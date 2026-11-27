@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+storage/*
+!storage/.gitkeep
+coverage/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+/tmp/

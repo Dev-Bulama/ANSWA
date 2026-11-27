@@ -1,0 +1,6 @@
+node_modules
+public/app
+public/widget.js
+storage
+docs/screenshots
+package-lock.json
