@@ -44,6 +44,13 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'brand'],
   },
   {
+    key: 'admin_alert',
+    name: 'Platform alert (to staff)',
+    subject: '[Alert] {{title}}',
+    body_html: '<h1 style="font-size:20px;margin:0 0 12px">{{title}}</h1><p>{{body}}</p>',
+    variables: ['name', 'title', 'body'],
+  },
+  {
     key: 'contact_form',
     name: 'Contact form (to support)',
     subject: 'New contact message from {{name}}',

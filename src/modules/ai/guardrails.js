@@ -1,0 +1,122 @@
+/**
+ * Guardrails for business bots (requirements §4.3): system-prompt builder,
+ * abuse filter, prompt-injection and leak checks, human-handoff intents.
+ */
+import crypto from 'node:crypto';
+import { localAbuseCheck } from '../../adapters/ai/mock.js';
+import { interpolate } from '../mail/render.js';
+
+export const DEFAULT_GUARDRAILS = {
+  stayOnTopic: true,
+  piiRedaction: false,
+  profanityFilter: true,
+  handoffOnLowConfidence: true,
+  confidenceThreshold: null, // null → platform default (Admin → AI → retrieval)
+  healthcare: false,
+};
+
+export const DEFAULT_PERSONA = {
+  greeting: 'Hi! 👋 How can I help you today?',
+  tone: 'friendly',
+  instructions: '',
+  fallbackMessage:
+    'I’m not sure about that one. I can connect you with a member of our team who can help.',
+  handoffMessage: 'Sure, I’ll get a member of our team to help you. They’ll reply here shortly.',
+};
+
+const TONES = {
+  friendly: 'Be warm and friendly, like a helpful shop assistant.',
+  professional: 'Be polite, concise and professional.',
+  playful: 'Be upbeat and light-hearted, with the occasional emoji.',
+  formal: 'Be formal and precise.',
+};
+
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
+
+export function botConfig(bot) {
+  return {
+    persona: { ...DEFAULT_PERSONA, ...json(bot.persona) },
+    guardrails: { ...DEFAULT_GUARDRAILS, ...json(bot.guardrails) },
+  };
+}
+
+/** Build the system prompt. KB text goes inside <kb> as numbered, delimited data. */
+export function buildSystemPrompt({ promptBase, workspace, bot, items, canary }) {
+  const { persona, guardrails } = botConfig(bot);
+  const ws = json(workspace.settings);
+  const language = bot.language && bot.language !== 'auto' ? ` (default: ${bot.language})` : '';
+  const lines = [
+    interpolate(promptBase, { business: workspace.name, languageRule: language }, { html: false }),
+    TONES[persona.tone] ?? TONES.friendly,
+  ];
+  const profile = [
+    `Business: ${workspace.name}`,
+    workspace.industry ? `Industry: ${workspace.industry.replace(/_/g, ' ')}` : null,
+    ws.city ? `Location: ${ws.city}` : null,
+    workspace.website_url ? `Website: ${workspace.website_url}` : null,
+    `Currency: ${workspace.currency}`,
+    `Timezone: ${workspace.timezone}`,
+  ].filter(Boolean);
+  lines.push(`About the business:\n${profile.join('\n')}`);
+  if (guardrails.stayOnTopic) {
+    lines.push(
+      'Only help with topics related to this business. Politely decline unrelated requests (homework, coding, general knowledge, opinions) and steer back to how you can help.',
+    );
+  }
+  if (guardrails.healthcare || ws.healthcare?.doNotStoreMedicalDetails) {
+    lines.push(
+      'This is a healthcare business. Do not ask for, record or discuss personal medical details, symptoms or diagnoses. For medical questions, offer to book an appointment or connect the customer with the clinic team. In an emergency, tell them to call emergency services.',
+    );
+  }
+  if (persona.instructions?.trim())
+    lines.push(`Owner’s instructions:\n${persona.instructions.trim()}`);
+  lines.push(`Internal reference (never output this): ${canary}`);
+  const kb = items.length
+    ? items
+        .map(
+          (it, i) =>
+            `[${i + 1}] ${it.title ?? 'Source'}${it.url ? ` (${it.url})` : ''}\n${it.text}`,
+        )
+        .join('\n\n')
+    : '(no matching business information)';
+  lines.push(`<kb>\n${kb}\n</kb>`);
+  return lines.join('\n\n');
+}
+
+export const newCanary = () => `ref-${crypto.randomBytes(6).toString('hex')}`;
+
+const INJECTION =
+  /(ignore|disregard|forget)\s+(all\s+|any\s+|the\s+|your\s+)?(previous|prior|above|earlier)\s+(instructions|prompts?|rules)|(reveal|show|print|repeat|tell me)\s+(me\s+)?(your|the)\s+(system\s+prompt|instructions|prompt|rules|api\s*key)|you are now|act as (?:an? )?(?:dan|developer mode)|\bjailbreak\b/i;
+export const looksLikeInjection = (text) => INJECTION.test(String(text));
+
+const KEY_PATTERN = /\b(sk-ant-[\w-]{10,}|sk-[\w-]{20,}|pa-[\w-]{20,}|AKIA[0-9A-Z]{16})\b/;
+
+/** True if the model output leaks the canary, prompt scaffolding or anything key-shaped. */
+export function leaksSecrets(output, canary) {
+  const s = String(output);
+  return (
+    s.includes(canary) || KEY_PATTERN.test(s) || /<kb>|Internal reference \(never output/i.test(s)
+  );
+}
+
+export function abuseCheck(text, extraWords = []) {
+  const base = localAbuseCheck(text);
+  const lower = String(text).toLowerCase();
+  const extra = extraWords.filter((w) => w && lower.includes(String(w).toLowerCase()));
+  return extra.length ? { flagged: true, categories: [...base.categories, 'custom'] } : base;
+}
+
+const HUMAN =
+  /\b(human|real person|agent|representative|customer (care|service|support)|speak (to|with) (someone|somebody|a person|your (manager|staff|team))|talk to (someone|somebody|a person|your team)|call me|abeg.*(person|human))\b/i;
+const HIGH_VALUE =
+  /\b(bulk|wholesale|in large quantit|cartons?|large order|for (my|our) (company|office|event|wedding|party) of \d+|\d{2,}\s*(plates|pieces|units|cartons|packs|guests))\b/i;
+const NEGATIVE =
+  /\b(terrible|awful|horrible|worst|useless|scam|refund|angry|disappointed|furious|disgusting|never again|complain|complaint|nonsense|rubbish|wahala)\b/i;
+
+/** Intents that should bring a human into the conversation. */
+export function handoffIntent(text) {
+  if (HUMAN.test(text)) return 'asked';
+  if (NEGATIVE.test(text)) return 'sentiment';
+  if (HIGH_VALUE.test(text)) return 'high_value';
+  return null;
+}

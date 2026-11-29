@@ -105,3 +105,43 @@ export async function freshTotpWindow(minSeconds = 8) {
   const remaining = 30 - (Math.floor(Date.now() / 1000) % 30);
   if (remaining < minSeconds) await new Promise((r) => setTimeout(r, (remaining + 0.2) * 1000));
 }
+
+/** Run queued jobs until the queue is empty (crawl, embed, email…). */
+export async function drainJobs() {
+  const { createWorker } = await import('../../src/jobs/worker.js');
+  await probeCapabilities();
+  await createWorker({
+    queues: { default: 2, ai: 2, crawl: 2, email: 2, scan: 1, campaign: 1 },
+    minDelay: 1,
+  }).drain(200);
+}
+
+/** Parse an SSE response body into [{event, data}]. */
+export function parseSse(text) {
+  return String(text)
+    .split('\n\n')
+    .filter(Boolean)
+    .map((block) => {
+      const event = block.match(/^event: (.+)$/m)?.[1];
+      const data = block.match(/^data: (.+)$/m)?.[1];
+      return { event, data: data ? JSON.parse(data) : null };
+    });
+}
+
+/** Ask a bot in the playground and return the final `done` payload (plus all events). */
+export async function ask(a, wsId, botId, message, history = []) {
+  const res = await a.post(`/api/w/${wsId}/bots/${botId}/chat`).send({ message, history });
+  const events = parseSse(res.text);
+  const done = events.find((e) => e.event === 'done')?.data;
+  const error = events.find((e) => e.event === 'error')?.data;
+  return {
+    status: res.status,
+    events,
+    done,
+    error,
+    text: events
+      .filter((e) => e.event === 'delta')
+      .map((e) => e.data.text)
+      .join(''),
+  };
+}

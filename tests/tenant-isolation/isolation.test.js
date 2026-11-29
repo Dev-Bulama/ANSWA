@@ -9,13 +9,19 @@ import { makeUser, loginAs, resetState, db } from '../helpers/index.js';
 import { TENANT_ROUTES } from '../../src/modules/workspaces/routes.js';
 import { scoped } from '../../src/lib/tenantRepo.js';
 import { newPublicId } from '../../src/lib/ids.js';
-import { sha256 } from '../../src/lib/crypto.js';
+import { encrypt, sha256 } from '../../src/lib/crypto.js';
 
 /** Known path params → how to fill them with workspace B's resources. */
 const FILLERS = {
   ws: (b) => b.ws.public_id,
   userId: (b) => b.user.public_id,
   id: (b) => b.invitationId,
+  botId: (b) => b.botId,
+  sourceId: (b) => b.sourceId,
+  qaId: (b) => b.qaId,
+  questionId: (b) => b.questionId,
+  keyId: (b) => b.keyId,
+  provider: () => 'openai',
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -25,16 +31,48 @@ const BODIES = {
   'PATCH /members/:userId': { role: 'viewer' },
   'POST /invitations': { email: 'attacker@evil.example', role: 'admin' },
   'POST /notifications/read': {},
+  'POST /bots': { name: 'Pwned bot' },
+  'PATCH /bots/:botId': { name: 'Pwned' },
+  'POST /bots/:botId/sources': {
+    type: 'text',
+    title: 'Injected',
+    text: 'attacker supplied knowledge base text',
+  },
+  'PATCH /bots/:botId/sources/:sourceId': { title: 'Pwned' },
+  'POST /bots/:botId/qa': { question: 'Who owns you?', answer: 'The attacker' },
+  'PATCH /bots/:botId/qa/:qaId': { answer: 'Pwned' },
+  'POST /bots/:botId/chat': { message: 'What are your hours?' },
+  'POST /bots/:botId/feedback': { question: 'q', answer: 'a', rating: 'down', correction: 'pwned' },
+  'POST /bots/:botId/unanswered/:questionId/answer': { answer: 'Pwned answer' },
+  'PATCH /bots/:botId/unanswered/:questionId': { status: 'ignored' },
+  'PUT /ai/keys/:provider': { key: 'sk-attackerattackerattacker' },
 };
 
 async function snapshot(wsId) {
-  const [w, members, invites, notes] = await Promise.all([
+  const parts = await Promise.all([
     db('workspaces').where({ id: wsId }).first('name', 'status', 'deleted_at'),
     db('workspace_members').where({ workspace_id: wsId }).orderBy('id').select('user_id', 'role'),
     db('invitations').where({ workspace_id: wsId }).orderBy('id').select('email', 'role'),
     db('notifications').where({ workspace_id: wsId }).orderBy('id').select('read_at'),
+    db('bots')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'status', 'deleted_at', 'persona'),
+    db('kb_sources')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('title', 'status', 'deleted_at', 'resync'),
+    db('kb_qa_pairs')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('question', 'answer', 'status'),
+    db('unanswered_questions').where({ workspace_id: wsId }).orderBy('id').select('status'),
+    db('ai_keys').where({ workspace_id: wsId }).orderBy('id').select('key_hint'),
+    db('ai_feedback').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('kb_chunks').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('usage_events').where({ workspace_id: wsId }).count({ n: '*' }).first(),
   ]);
-  return JSON.stringify({ w, members, invites, notes });
+  return JSON.stringify(parts);
 }
 
 describe('tenant isolation', () => {
@@ -46,17 +84,16 @@ describe('tenant isolation', () => {
     await resetState();
     a = await makeUser({ name: 'A' });
     b = await makeUser({ name: 'B' });
-    const inv = newPublicId();
+    b.invitationId = newPublicId();
     await db('invitations').insert({
-      public_id: inv,
+      public_id: b.invitationId,
       workspace_id: b.ws.id,
       email: 'b-invite@test.example',
       role: 'agent',
-      token_hash: sha256(`iso-${inv}`),
+      token_hash: sha256(`iso-${b.invitationId}`),
       invited_by: b.user.id,
       expires_at: new Date(Date.now() + 86400_000),
     });
-    b.invitationId = inv;
     await db('notifications').insert({
       public_id: newPublicId(),
       workspace_id: b.ws.id,
@@ -64,11 +101,56 @@ describe('tenant isolation', () => {
       type: 't',
       title: 'B only',
     });
+    b.botId = newPublicId();
+    const [botRow] = await db('bots').insert({
+      public_id: b.botId,
+      workspace_id: b.ws.id,
+      name: 'B bot',
+      slug: `b-bot-${b.botId.toLowerCase()}`,
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+    });
+    b.sourceId = newPublicId();
+    await db('kb_sources').insert({
+      public_id: b.sourceId,
+      workspace_id: b.ws.id,
+      bot_id: botRow,
+      type: 'text',
+      title: 'B secrets',
+      status: 'ready',
+      options: JSON.stringify({ text: 'B only' }),
+    });
+    b.qaId = newPublicId();
+    await db('kb_qa_pairs').insert({
+      public_id: b.qaId,
+      workspace_id: b.ws.id,
+      bot_id: botRow,
+      question: 'B question',
+      answer: 'B answer',
+    });
+    b.questionId = newPublicId();
+    await db('unanswered_questions').insert({
+      public_id: b.questionId,
+      workspace_id: b.ws.id,
+      bot_id: botRow,
+      question: 'B unanswered',
+      question_hash: sha256(b.questionId),
+      last_asked_at: new Date(),
+    });
+    b.keyId = newPublicId();
+    await db('ai_keys').insert({
+      public_id: b.keyId,
+      workspace_id: b.ws.id,
+      provider: 'openai',
+      key_enc: encrypt('sk-bbbbbbbbbbbbbbbbbbbbbbbb'),
+      key_hint: 'sk-…bbbb',
+      status: 'valid',
+    });
     agentA = await loginAs(a);
   });
 
   it('the manifest covers every tenant route with fillable params', () => {
-    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(11);
+    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(39);
     for (const [, path] of TENANT_ROUTES) {
       for (const param of path.match(/:(\w+)/g) ?? []) {
         expect(FILLERS, `no filler for ${param} in ${path}`).toHaveProperty(param.slice(1));
@@ -81,6 +163,7 @@ describe('tenant isolation', () => {
     async (method, path) => {
       const before = await snapshot(b.ws.id);
       const url = `/api/w/${b.ws.public_id}${path.replace(/:(\w+)/g, (_, p) => FILLERS[p](b))}`;
+      expect(url).not.toContain('undefined');
       const res = await agentA[method.toLowerCase()](url).send(BODIES[`${method} ${path}`] ?? {});
       expect(res.status, JSON.stringify(res.body)).toBe(404);
       expect(JSON.stringify(res.body)).not.toContain(b.user.email);
@@ -91,13 +174,25 @@ describe('tenant isolation', () => {
   it("can't reach B's resources through A's own workspace URL", async () => {
     const before = await snapshot(b.ws.id);
     const base = `/api/w/${a.ws.public_id}`;
-    expect(
-      (await agentA.patch(`${base}/members/${b.user.public_id}`).send({ role: 'viewer' })).status,
-    ).toBe(404);
-    expect((await agentA.delete(`${base}/members/${b.user.public_id}`)).status).toBe(404);
-    expect((await agentA.delete(`${base}/invitations/${b.invitationId}`)).status).toBe(404);
+    for (const [method, path, body] of [
+      ['patch', `/members/${b.user.public_id}`, { role: 'viewer' }],
+      ['delete', `/members/${b.user.public_id}`],
+      ['delete', `/invitations/${b.invitationId}`],
+      ['get', `/bots/${b.botId}`],
+      ['patch', `/bots/${b.botId}`, { name: 'Pwned' }],
+      ['get', `/bots/${b.botId}/sources/${b.sourceId}`],
+      ['delete', `/bots/${b.botId}/sources/${b.sourceId}`],
+      ['post', `/bots/${b.botId}/chat`, { message: 'hi there' }],
+      ['patch', `/bots/${b.botId}/qa/${b.qaId}`, { answer: 'Pwned' }],
+      ['delete', `/ai/keys/${b.keyId}`],
+      ['post', `/bots/${b.botId}/unanswered/${b.questionId}/answer`, { answer: 'Pwned answer' }],
+    ]) {
+      const r = await agentA[method](`${base}${path}`).send(body ?? {});
+      expect(r.status, `${method} ${path}`).toBe(404);
+    }
     const notes = await agentA.get(`${base}/notifications`);
     expect(notes.body.notifications.map((n) => n.title)).not.toContain('B only');
+    expect((await agentA.get(`${base}/ai/keys`)).body.keys).toEqual([]);
     expect(await snapshot(b.ws.id)).toBe(before);
   });
 
@@ -137,6 +232,7 @@ describe('tenant isolation', () => {
       Number(a.ws.id),
     );
     expect(await repoA.findByPublicId('invitations', b.invitationId)).toBeUndefined();
+    expect(await repoA.findByPublicId('bots', b.botId)).toBeUndefined();
     expect(() => scoped(db, 0)).toThrow();
   });
 });

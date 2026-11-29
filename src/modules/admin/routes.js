@@ -31,6 +31,10 @@ import { switchSession } from '../auth/session.js';
 import { DEFAULT_TEMPLATES } from '../mail/templates.js';
 import { env } from '../../config/env.js';
 import { randomToken } from '../../lib/crypto.js';
+import { adminUsage, workspaceUsage } from '../ai/usage.service.js';
+import { buildDriver } from '../ai/drivers.js';
+import { getSecret } from '../platform/settings.service.js';
+import { checkDailyCap } from '../ai/metering.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
@@ -342,6 +346,14 @@ adminRouter.get(
       },
       members,
       overrides,
+      ai: await workspaceUsage(w, 30).then((u) => ({
+        spendCapUsd: (json(w.settings) ?? {}).ai?.spendCapUsd ?? null,
+        messages: u.platformKey.quota.messages,
+        spend: u.platformKey.quota.spend,
+        globalAllowed: u.platformKey.allowed,
+        reason: u.platformKey.reason,
+        monthCostMicros: u.totals.costMicros,
+      })),
       audit: recentAudit,
     });
   },
@@ -375,6 +387,12 @@ adminRouter.patch(
       const plan = await db('plans').where({ code: b.planCode }).first('id');
       if (!plan) throw new AppError('NO_PLAN', 'Unknown plan', 422);
       patch.plan_id = plan.id;
+    }
+    if (b.aiSpendCapUsd !== undefined) {
+      const settings = json(w.settings) ?? {};
+      settings.ai = { ...(settings.ai ?? {}), spendCapUsd: b.aiSpendCapUsd };
+      if (b.aiSpendCapUsd === null) delete settings.ai.spendCapUsd;
+      patch.settings = JSON.stringify(settings);
     }
     if (Object.keys(patch).length) await db('workspaces').where({ id: w.id }).update(patch);
     for (const [key, mode] of Object.entries(b.overrides ?? {})) {
@@ -928,3 +946,42 @@ adminRouter.get(
     res.json(r);
   },
 );
+
+// ---- AI ------------------------------------------------------------------------------------
+
+adminRouter.get(
+  '/ai/usage',
+  requirePlatform('admin.billing.read'),
+  validate({ query: z.object({ days: z.coerce.number().int().min(7).max(90).default(30) }) }),
+  async (req, res) => {
+    res.json(await adminUsage(req.valid.query.days));
+  },
+);
+
+adminRouter.post(
+  '/ai/test/:provider',
+  requirePlatform('admin.settings.write'),
+  validate({ params: z.object({ provider: z.enum(['openai', 'anthropic', 'voyage']) }) }),
+  async (req, res) => {
+    const key = await getSecret(`ai.${req.valid.params.provider}.apiKey`);
+    if (!key) return res.json({ ok: false, error: 'No platform key saved for this provider yet.' });
+    try {
+      const out = await buildDriver(
+        req.valid.params.provider,
+        key,
+        await getSetting('ai'),
+      ).validateKey();
+      res.json({ ok: true, detail: out.detail });
+    } catch (err) {
+      res.json({ ok: false, error: err.message });
+    }
+  },
+);
+
+adminRouter.post('/ai/resume', requirePlatform('admin.settings.write'), async (req, res) => {
+  await setSetting('ai', { globalKey: { disabledUntil: null } }, req.ctx.user.id);
+  await audit(req, 'admin.ai.global_key_resumed');
+  // Re-check immediately in case spend is still above the cap.
+  const tripped = await checkDailyCap(true);
+  res.json({ ok: true, stillOverCap: tripped });
+});

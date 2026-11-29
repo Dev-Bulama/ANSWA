@@ -2,15 +2,25 @@
  * Small fetch wrapper for calls to provider APIs configured by the platform
  * admin (trusted base URLs). User-supplied URLs must use safeFetch instead.
  */
+let globalFetch = (...args) => fetch(...args);
+
+/** Tests replace the transport used by every provider adapter (no real network calls). */
+export function setProviderFetch(fn) {
+  globalFetch = fn ?? ((...args) => fetch(...args));
+}
+export const getProviderFetch = () => globalFetch;
+
 export async function providerFetch(
   url,
-  { method = 'GET', headers = {}, body, timeoutMs = 20_000, fetchImpl = fetch } = {},
+  { method = 'GET', headers = {}, body, timeoutMs = 20_000, fetchImpl, signal } = {},
 ) {
-  const res = await fetchImpl(url, {
+  const f = fetchImpl ?? globalFetch;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const res = await f(url, {
     method,
     headers,
     body,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const text = await res.text();
   let json;
@@ -43,4 +53,36 @@ export function parseAddress(addr) {
   return m
     ? { name: m[1].replace(/^"|"$/g, ''), email: m[2] }
     : { name: '', email: String(addr).trim() };
+}
+
+/** Errors that a retry on another provider might fix (rate limits, outages, timeouts, network). */
+export function isTransient(err) {
+  if (!err) return false;
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return true;
+  const status = err.status ?? err.statusCode;
+  if (status === 429 || (status >= 500 && status < 600)) return true;
+  return !status && /fetch failed|ECONN|ENOTFOUND|socket|network/i.test(String(err.message));
+}
+
+/** Read an SSE response body and yield parsed `data:` payloads (string). */
+export async function* sseData(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf('\n\n')) !== -1) {
+      const raw = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const data = raw
+        .split('\n')
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trimStart())
+        .join('\n');
+      if (data) yield data;
+    }
+  }
 }

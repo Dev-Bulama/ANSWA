@@ -39,6 +39,7 @@ export async function storeUpload({
   userId = null,
   purpose = null,
   visibility = 'private',
+  forceMime = null,
 }) {
   if (!buffer?.length) throw new AppError('EMPTY_FILE', 'The file is empty', 400);
   if (buffer.length > maxBytes) {
@@ -49,9 +50,11 @@ export async function storeUpload({
     );
   }
   let mime = (await fileTypeFromBuffer(buffer))?.mime;
+  // Callers that already validated the content (e.g. text/CSV, Office files) pass the final type.
+  if (forceMime && (!mime || allowed.includes(mime))) mime = forceMime;
   if (!mime && allowed.includes('image/svg+xml') && looksLikeSafeSvg(buffer))
     mime = 'image/svg+xml';
-  if (!mime || !allowed.includes(mime)) {
+  if (!mime || (!allowed.includes(mime) && mime !== forceMime)) {
     throw new AppError('FILE_TYPE', 'That file type is not allowed', 415, { details: { allowed } });
   }
   const ext =

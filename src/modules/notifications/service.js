@@ -76,3 +76,17 @@ export function markRead(repo, userId, publicId) {
   if (publicId) q.where({ public_id: publicId });
   return q.update({ read_at: new Date() });
 }
+
+/** Alert every platform staff member with owner/admin role (in-app + email). */
+export async function notifyStaff({ type, title, body, link }) {
+  const staff = await db('users')
+    .whereIn('platform_role', ['owner', 'admin'])
+    .where({ status: 'active' })
+    .whereNull('deleted_at');
+  for (const u of staff) {
+    await notify({ userId: u.id, workspaceId: null, type, title, body, link });
+  }
+  const { sendTemplate } = await import('../mail/mailer.js');
+  for (const u of staff)
+    await sendTemplate('admin_alert', u.email, { name: u.name, title, body: body ?? '' });
+}
