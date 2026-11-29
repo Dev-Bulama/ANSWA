@@ -6,8 +6,32 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node: [20, 22]
+        db: ['mariadb:10.11', 'mysql:8.0']
+    services:
+      db:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MARIADB_ROOT_PASSWORD: root
+          MYSQL_DATABASE: answa_test
+          MARIADB_DATABASE: answa_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot || healthcheck.sh --connect"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: answa
+      DB_NAME_TEST: answa_test
+      SESSION_SECRET: ci-session-secret
+      CRON_TOKEN: ci-cron-token
+      SEED_ADMIN_PASSWORD: 'ci-Admin#2026'
+      SEED_DEMO_PASSWORD: 'ci-Demo#2026'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,4 +39,12 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - run: mysql -h 127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS answa CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
       - run: npm run ci
+      - name: E2E (seeded app)
+        run: |
+          npm run seed:fresh
+          PORT=3000 node server.js &
+          npx wait-on -t 30000 http://localhost:3000/api/health
+          npx playwright install --with-deps chromium
+          npm run e2e

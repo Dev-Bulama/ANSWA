@@ -1,0 +1,101 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<section class="relative overflow-hidden">
+  <div class="absolute inset-0 -z-10 bg-gradient-to-b from-brand/10 via-white to-white"></div>
+  <div class="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-14 md:grid-cols-2 md:pt-20">
+    <div>
+      <p class="inline-flex items-center gap-2 rounded-full border border-brand/20 bg-white px-3 py-1 text-xs font-semibold text-brand"><%- icon('zap', 'h-3.5 w-3.5') %> Live in under 5 minutes</p>
+      <h1 class="mt-5 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl"><%= marketing.heroTitle %></h1>
+      <p class="mt-5 text-lg leading-relaxed text-slate-600"><%= marketing.heroSubtitle %></p>
+      <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+        <a href="/app/register" class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-semibold text-white shadow-sm hover:opacity-90">Start free <%- icon('arrow', 'h-4 w-4') %></a>
+        <a href="/pricing" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 text-base font-semibold text-slate-800 hover:bg-slate-50">See pricing</a>
+      </div>
+      <p class="mt-4 text-sm text-slate-500">No card needed · WhatsApp, website chat, SMS and phone in one place</p>
+    </div>
+    <div class="relative pb-10 sm:pb-12">
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-200/60">
+        <div class="flex items-center gap-3 border-b border-slate-100 pb-3">
+          <span class="grid h-9 w-9 place-items-center rounded-full bg-[#25D366] text-white"><%- icon('whatsapp', 'h-5 w-5') %></span>
+          <div><p class="text-sm font-semibold text-slate-900">Iya Bisi's Kitchen</p><p class="text-xs text-emerald-600">AI assistant · online</p></div>
+        </div>
+        <div class="space-y-3 py-4 text-sm">
+          <div class="max-w-[80%] rounded-2xl rounded-tl-sm bg-slate-100 px-3 py-2">Good evening, una still dey deliver to Yaba? I want 2 plates of jollof with chicken</div>
+          <div class="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-brand px-3 py-2 text-white">Good evening! Yes, we deliver to Yaba till 10pm (₦1,500 delivery). 2 × Jollof Rice & Chicken = ₦7,000. Shall I send a payment link?</div>
+          <div class="max-w-[80%] rounded-2xl rounded-tl-sm bg-slate-100 px-3 py-2">Yes abeg 🙏</div>
+          <div class="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-brand px-3 py-2 text-white">Done ✅ Here's your Paystack link for ₦8,500. Your order will be on its way as soon as payment comes through.</div>
+        </div>
+      </div>
+      <div class="absolute bottom-0 -left-4 hidden rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg sm:block">
+        <p class="text-xs text-slate-500">Revenue this week</p><p class="text-xl font-bold text-slate-900">₦1,240,500</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="border-y border-slate-100 bg-slate-50 py-10">
+  <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 text-center md:grid-cols-4">
+    <div><p class="text-3xl font-bold text-slate-900">24/7</p><p class="text-sm text-slate-600">Answers on every channel</p></div>
+    <div><p class="text-3xl font-bold text-slate-900">&lt; 60s</p><p class="text-sm text-slate-600">Speed to every new lead</p></div>
+    <div><p class="text-3xl font-bold text-slate-900">5 min</p><p class="text-sm text-slate-600">From sign-up to live</p></div>
+    <div><p class="text-3xl font-bold text-slate-900">₦ + $</p><p class="text-sm text-slate-600">Paystack, Flutterwave, Stripe</p></div>
+  </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 py-20">
+  <div class="mx-auto max-w-2xl text-center">
+    <h2 class="text-3xl font-bold tracking-tight text-slate-900">Everything your front desk does, done by AI</h2>
+    <p class="mt-3 text-slate-600">One platform to answer customers, capture leads, book jobs and get paid, with your team in control.</p>
+  </div>
+  <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <% features.slice(0, 9).forEach(function (f) { %>
+    <a href="/features/<%= f.slug %>" class="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-lg">
+      <span class="grid h-10 w-10 place-items-center rounded-xl bg-brand/10 text-brand"><%- icon(f.icon) %></span>
+      <h3 class="mt-4 font-semibold text-slate-900"><%= f.title %></h3>
+      <p class="mt-2 text-sm leading-relaxed text-slate-600"><%= f.short %></p>
+    </a>
+    <% }) %>
+  </div>
+  <p class="mt-8 text-center"><a href="/features" class="inline-flex items-center gap-1 font-semibold text-brand hover:underline">See all features <%- icon('arrow', 'h-4 w-4') %></a></p>
+</section>
+
+<section class="bg-slate-900 py-20 text-white">
+  <div class="mx-auto max-w-6xl px-4">
+    <h2 class="text-center text-3xl font-bold tracking-tight">Live in three steps</h2>
+    <ol class="mt-12 grid gap-8 md:grid-cols-3">
+      <li class="rounded-2xl bg-white/5 p-6"><span class="text-sm font-semibold text-emerald-400">Step 1</span><h3 class="mt-2 text-lg font-semibold">Enter your website</h3><p class="mt-2 text-sm text-slate-300">We read your pages and learn your services, prices, hours and FAQs.</p></li>
+      <li class="rounded-2xl bg-white/5 p-6"><span class="text-sm font-semibold text-emerald-400">Step 2</span><h3 class="mt-2 text-lg font-semibold">Check what we learned</h3><p class="mt-2 text-sm text-slate-300">Fix anything that’s wrong, pick your colours and preview your assistant.</p></li>
+      <li class="rounded-2xl bg-white/5 p-6"><span class="text-sm font-semibold text-emerald-400">Step 3</span><h3 class="mt-2 text-lg font-semibold">Go live everywhere</h3><p class="mt-2 text-sm text-slate-300">Paste one line on your site, connect WhatsApp and get a phone number.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 py-20">
+  <h2 class="text-center text-3xl font-bold tracking-tight text-slate-900">Built for businesses like yours</h2>
+  <div class="mt-10 flex flex-wrap justify-center gap-3">
+    <% industries.forEach(function (i) { %><a href="/solutions/<%= i.slug %>" class="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-brand/40 hover:text-brand"><%= i.title %></a><% }) %>
+  </div>
+</section>
+
+<section class="bg-slate-50 py-20">
+  <div class="mx-auto max-w-6xl px-4">
+    <h2 class="text-center text-3xl font-bold tracking-tight text-slate-900">Simple pricing in <%= currency === 'NGN' ? 'Naira' : 'Dollars' %></h2>
+    <div class="mt-10 grid gap-5 md:grid-cols-4">
+      <% plans.filter(function (p) { return !p.is_agency; }).forEach(function (p) { %>
+      <div class="rounded-2xl border border-slate-200 bg-white p-6">
+        <h3 class="font-semibold text-slate-900"><%= p.name %></h3>
+        <p class="mt-3 text-3xl font-bold text-slate-900"><%= p.prices[currency].monthly === 0 ? 'Free' : formatMoney(p.prices[currency].monthly, currency) %><% if (p.prices[currency].monthly) { %><span class="text-sm font-normal text-slate-500">/mo</span><% } %></p>
+        <p class="mt-2 text-sm text-slate-600"><%= p.tagline %></p>
+      </div>
+      <% }) %>
+    </div>
+    <p class="mt-8 text-center"><a href="/pricing" class="font-semibold text-brand hover:underline">Compare plans</a></p>
+  </div>
+</section>
+
+<section class="mx-auto max-w-4xl px-4 py-20 text-center">
+  <h2 class="text-3xl font-bold tracking-tight text-slate-900">Stop missing customers tonight</h2>
+  <p class="mt-3 text-slate-600">Set up your AI front desk in minutes. Free to start.</p>
+  <a href="/app/register" class="mt-8 inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3 font-semibold text-white shadow-sm hover:opacity-90">Create my AI assistant <%- icon('arrow', 'h-4 w-4') %></a>
+</section>
+<%- include('../partials/footer') %>

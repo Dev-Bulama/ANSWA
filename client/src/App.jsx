@@ -1,0 +1,205 @@
+import { lazy, Suspense, useEffect } from 'react';
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { ShieldAlert } from 'lucide-react';
+import { useBootstrap, useMe } from '@/hooks/useSession';
+import { useBrandColors } from '@/hooks/useTheme';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { WORKSPACE_NAV } from '@/lib/nav';
+import { AppShell } from '@/components/layout/AppShell';
+import { Skeleton } from '@/components/ui/misc';
+import { buttonVariants } from '@/components/ui/button';
+import Login from '@/pages/auth/Login';
+import Register from '@/pages/auth/Register';
+import { AcceptInvite, ForgotPassword, ResetPassword, VerifyEmail } from '@/pages/auth/Recovery';
+import Home from '@/pages/app/Home';
+import Planned from '@/pages/app/Planned';
+import NewWorkspace from '@/pages/app/NewWorkspace';
+import SettingsLayout from '@/pages/app/settings/SettingsLayout';
+import WorkspaceSettings from '@/pages/app/settings/WorkspaceSettings';
+import Team from '@/pages/app/settings/Team';
+import Profile from '@/pages/app/settings/Profile';
+import Security from '@/pages/app/settings/Security';
+
+// The admin panel is only for staff: load it on demand.
+const AdminShell = lazy(() =>
+  import('@/components/layout/AdminShell').then((m) => ({ default: m.AdminShell })),
+);
+const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard'));
+const AdminUsers = lazy(() => import('@/pages/admin/Users'));
+const AdminWorkspaces = lazy(() => import('@/pages/admin/Workspaces'));
+const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
+const lazyMisc = (name) =>
+  lazy(() => import('@/pages/admin/Misc').then((m) => ({ default: m[name] })));
+const AdminPlans = lazyMisc('AdminPlans');
+const AdminFlags = lazyMisc('AdminFlags');
+const AdminEmailTemplates = lazyMisc('AdminEmailTemplates');
+const AdminJobs = lazyMisc('AdminJobs');
+const AdminLogs = lazyMisc('AdminLogs');
+const AdminMessages = lazyMisc('AdminMessages');
+const AdminSystem = lazyMisc('AdminSystem');
+
+function FullPageLoader() {
+  return (
+    <div className="flex min-h-dvh" aria-busy="true" aria-label="Loading">
+      <div className="hidden w-64 border-r border-border bg-sidebar p-4 lg:block">
+        <Skeleton className="mb-6 h-8 w-32" />
+        {Array.from({ length: 10 }, (_, i) => (
+          <Skeleton key={i} className="mb-2 h-8" />
+        ))}
+      </div>
+      <div className="flex-1 p-8">
+        <Skeleton className="mb-4 h-8 w-64" />
+        <Skeleton className="h-40" />
+      </div>
+    </div>
+  );
+}
+
+function RequireAuth() {
+  const { data, isLoading } = useMe();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  useEffect(() => {
+    const onExpired = () => {
+      qc.setQueryData(['me'], (old) => ({ ...(old ?? {}), user: null }));
+      navigate(`/app/login?next=${encodeURIComponent(location.pathname)}`);
+    };
+    window.addEventListener('auth:expired', onExpired);
+    return () => window.removeEventListener('auth:expired', onExpired);
+  }, [navigate, location.pathname, qc]);
+  if (isLoading) return <FullPageLoader />;
+  if (!data?.user)
+    return (
+      <Navigate
+        to={`/app/login?next=${encodeURIComponent(location.pathname + location.search)}`}
+        replace
+      />
+    );
+  return <Outlet />;
+}
+
+function GuestOnly() {
+  const { data, isLoading } = useMe();
+  if (isLoading) return <FullPageLoader />;
+  if (data?.user) return <Navigate to="/app" replace />;
+  return <Outlet />;
+}
+
+function AppIndex() {
+  const { data } = useMe();
+  const first = data.workspaces?.[0];
+  if (first) return <Navigate to={`/app/w/${first.id}`} replace />;
+  if (data.user.platformRole) return <Navigate to="/app/admin" replace />;
+  return <Navigate to="/app/new-workspace" replace />;
+}
+
+function WorkspaceRoute() {
+  const { wsId } = useParams();
+  const { data } = useMe();
+  const workspace = data.workspaces.find((w) => w.id === wsId);
+  if (!workspace) return <Navigate to="/app" replace />;
+  return (
+    <WorkspaceContext.Provider value={{ workspace }}>
+      <AppShell />
+    </WorkspaceContext.Provider>
+  );
+}
+
+function AdminRoute() {
+  const { data } = useMe();
+  if (!data.user.platformRole) return <Navigate to="/app" replace />;
+  if (data.impersonator) return <Navigate to="/app" replace />;
+  if (!data.user.twoFactorEnabled) {
+    const first = data.workspaces?.[0];
+    return (
+      <div className="grid min-h-dvh place-items-center p-6">
+        <div className="max-w-md text-center">
+          <ShieldAlert className="mx-auto size-10 text-warning" aria-hidden />
+          <h1 className="mt-4 text-xl font-semibold">Turn on two-factor authentication</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Platform staff must use two-factor authentication before opening the admin panel.
+          </p>
+          {first && (
+            <a
+              href={`/app/w/${first.id}/settings/security`}
+              className={buttonVariants({ className: 'mt-6' })}
+            >
+              Set up two-factor
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <Suspense fallback={<FullPageLoader />}>
+      <AdminShell />
+    </Suspense>
+  );
+}
+
+const lazyPage = (el) => (
+  <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>{el}</Suspense>
+);
+
+export default function App() {
+  const { data: boot } = useBootstrap();
+  useBrandColors(boot?.branding);
+  useEffect(() => {
+    if (boot?.branding?.name) document.title = boot.branding.name;
+  }, [boot?.branding?.name]);
+
+  return (
+    <Routes>
+      <Route path="/app" element={<GuestOnly />}>
+        <Route path="login" element={<Login />} />
+        <Route path="register" element={<Register />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
+        <Route path="reset-password" element={<ResetPassword />} />
+      </Route>
+      <Route path="/app/verify-email" element={<VerifyEmail />} />
+      <Route path="/app/invite" element={<AcceptInvite />} />
+      <Route path="/app" element={<RequireAuth />}>
+        <Route index element={<AppIndex />} />
+        <Route path="new-workspace" element={<NewWorkspace />} />
+        <Route path="w/:wsId" element={<WorkspaceRoute />}>
+          <Route index element={<Home />} />
+          <Route path="settings" element={<SettingsLayout />}>
+            <Route index element={<Navigate to="workspace" replace />} />
+            <Route path="workspace" element={<WorkspaceSettings />} />
+            <Route path="team" element={<Team />} />
+            <Route path="profile" element={<Profile />} />
+            <Route path="security" element={<Security />} />
+          </Route>
+          {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
+            <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
+          ))}
+        </Route>
+        <Route path="admin" element={<AdminRoute />}>
+          <Route index element={lazyPage(<AdminDashboard />)} />
+          <Route path="users/:id?" element={lazyPage(<AdminUsers />)} />
+          <Route path="workspaces/:id?" element={lazyPage(<AdminWorkspaces />)} />
+          <Route path="plans" element={lazyPage(<AdminPlans />)} />
+          <Route path="settings" element={lazyPage(<AdminSettings />)} />
+          <Route path="flags" element={lazyPage(<AdminFlags />)} />
+          <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />
+          <Route path="jobs" element={lazyPage(<AdminJobs />)} />
+          <Route path="logs" element={lazyPage(<AdminLogs />)} />
+          <Route path="messages" element={lazyPage(<AdminMessages />)} />
+          <Route path="system" element={lazyPage(<AdminSystem />)} />
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/app" replace />} />
+    </Routes>
+  );
+}

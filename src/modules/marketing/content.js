@@ -1,0 +1,251 @@
+/**
+ * Marketing content used by the EJS site. Admin-managed landing sections arrive
+ * in Phase 12 (CMS); these are the defaults. Brand name is injected at render.
+ */
+export const FEATURES = [
+  {
+    slug: 'ai-chatbot',
+    icon: 'chat',
+    title: 'AI chatbot trained on your business',
+    short:
+      'Learns your website, documents and products in minutes, then answers customers 24/7 with sources.',
+    points: [
+      'Trains on your website, PDFs, FAQs and catalogue',
+      'Answers with citations, says "I don’t know" instead of guessing',
+      'One line of code or a WordPress plugin to install',
+      'Hosted chat page and QR code if you have no website',
+    ],
+  },
+  {
+    slug: 'whatsapp',
+    icon: 'whatsapp',
+    title: 'WhatsApp Business, connected in one click',
+    short:
+      'Connect your number with Meta’s official API and let AI reply instantly, with your team stepping in any time.',
+    points: [
+      'Official WhatsApp Cloud API with Embedded Signup',
+      'Templates, buttons, catalogues and voice notes',
+      '24-hour window awareness and opt-out handling',
+      'Click-to-WhatsApp links and QR codes',
+    ],
+  },
+  {
+    slug: 'ai-receptionist',
+    icon: 'phone',
+    title: 'AI receptionist for every call',
+    short:
+      'Answers calls in a natural voice, books jobs, takes messages and transfers urgent calls to you.',
+    points: [
+      'Get a local number or forward your existing line',
+      'Books appointments and captures caller details',
+      'Missed-call text-back within seconds',
+      'Transcripts, summaries and instant alerts',
+    ],
+  },
+  {
+    slug: 'unified-inbox',
+    icon: 'inbox',
+    title: 'One inbox for every channel',
+    short:
+      'Website chat, WhatsApp, SMS, email and calls in one place, with AI suggested replies for your team.',
+    points: [
+      'Real-time inbox on desktop and phone',
+      'Automatic handoff from AI to a human',
+      'AI copilot: suggest, summarise, translate',
+      'Notes, assignments and canned replies',
+    ],
+  },
+  {
+    slug: 'crm',
+    icon: 'users',
+    title: 'Leads & CRM that fill themselves',
+    short:
+      'Every conversation becomes a contact. Score leads, track deals and never forget a follow-up.',
+    points: [
+      'Auto-created, deduplicated contacts',
+      'Pipeline board, tasks and reminders',
+      'Lead scoring with AI',
+      'CSV import/export and Zapier triggers',
+    ],
+  },
+  {
+    slug: 'commerce',
+    icon: 'cart',
+    title: 'Sell and get paid inside the chat',
+    short: 'Customers browse, order and pay without leaving WhatsApp or your website chat.',
+    points: [
+      'Catalogue with variants and stock',
+      'Paystack, Flutterwave and Stripe payment links',
+      '“Where is my order?” answered automatically',
+      'Abandoned-inquiry follow-ups',
+    ],
+  },
+  {
+    slug: 'bookings',
+    icon: 'calendar',
+    title: 'Bookings & appointments',
+    short:
+      'Let customers book over chat, WhatsApp, SMS or phone, with reminders that cut no-shows.',
+    points: [
+      'Staff availability and buffers',
+      'Google Calendar sync',
+      'Deposits and reminders',
+      'Hosted booking page',
+    ],
+  },
+  {
+    slug: 'campaigns',
+    icon: 'megaphone',
+    title: 'Broadcasts & campaigns',
+    short:
+      'Send WhatsApp, SMS and email campaigns to opted-in customers and see the revenue they bring.',
+    points: [
+      'Segments and personalisation',
+      'Consent enforcement built in',
+      'A/B tests and drip sequences',
+      'Revenue attribution',
+    ],
+  },
+  {
+    slug: 'reviews',
+    icon: 'star',
+    title: 'Reviews & reputation',
+    short:
+      'Ask every customer for a review at the right moment and reply to reviews with AI drafts.',
+    points: [
+      'Automatic review requests',
+      'Same public link for every customer',
+      'Reviews dashboard',
+      'AI reply drafts',
+    ],
+  },
+  {
+    slug: 'content-studio',
+    icon: 'sparkles',
+    title: 'AI Content Studio',
+    short:
+      'Create on-brand flyers, product shots and captions in English, Pidgin, Yoruba, Hausa and Igbo.',
+    points: [
+      'Image generation with your Brand Kit',
+      'Captions, ad copy and descriptions',
+      'Content calendar',
+      'Link-in-bio page',
+    ],
+  },
+  {
+    slug: 'website-toolkit',
+    icon: 'shield',
+    title: 'Website Toolkit',
+    short:
+      'SEO audits, uptime and SSL monitoring and passive security checks, explained in plain English.',
+    points: [
+      'One-click SEO audit with AI fixes',
+      'Uptime, SSL and domain expiry alerts',
+      'Security headers and email records check',
+      'Public status page',
+    ],
+  },
+  {
+    slug: 'business-email',
+    icon: 'mail',
+    title: 'Professional business email',
+    short: 'Send and receive as info@yourbusiness.com, right inside the same inbox as your chats.',
+    points: [
+      'Guided DNS setup with live checker',
+      'Shared team inboxes and aliases',
+      'AI email assistant',
+      'Works with Zoho, Google Workspace and Microsoft 365',
+    ],
+  },
+  {
+    slug: 'analytics',
+    icon: 'chart',
+    title: 'Analytics that show the money',
+    short: 'See the revenue, leads and bookings your AI front desk brought in, every week.',
+    points: [
+      'Revenue generated, front and centre',
+      'Unanswered questions to improve your AI',
+      'Busiest hours and channels',
+      'Weekly email digest',
+    ],
+  },
+];
+
+export const INDUSTRIES = [
+  {
+    slug: 'restaurants',
+    title: 'Restaurants',
+    pitch:
+      'Take orders on WhatsApp, share the menu, collect payment and answer “Una dey open?” at 11pm.',
+  },
+  {
+    slug: 'retail',
+    title: 'Retail & Supermarkets',
+    pitch: 'Answer stock and price questions instantly, take orders and broadcast weekly promos.',
+  },
+  {
+    slug: 'fashion',
+    title: 'Fashion',
+    pitch: 'Share catalogues with sizes, book fittings and create Instagram-ready content.',
+  },
+  {
+    slug: 'real-estate',
+    title: 'Real Estate',
+    pitch: 'Qualify buyers and tenants, share listings and book viewings while you’re on site.',
+  },
+  {
+    slug: 'clinics',
+    title: 'Clinics',
+    pitch:
+      'Book appointments, send reminders and answer common questions without storing medical details.',
+  },
+  {
+    slug: 'salons',
+    title: 'Salons & Spas',
+    pitch:
+      'Fill your calendar with bookings over WhatsApp and cut no-shows with reminders and deposits.',
+  },
+  {
+    slug: 'schools',
+    title: 'Schools',
+    pitch: 'Answer admission and fees questions for parents, any time of day.',
+  },
+  {
+    slug: 'home-services',
+    title: 'HVAC, Plumbing & Home Services',
+    pitch: 'Never miss a job: AI answers every call, books visits and texts back missed callers.',
+  },
+  {
+    slug: 'law-firms',
+    title: 'Law Firms',
+    pitch: 'Screen new enquiries, book consultations and route urgent matters to the right lawyer.',
+  },
+  {
+    slug: 'auto-repair',
+    title: 'Auto Repair',
+    pitch: 'Give quotes ranges, book service slots and update customers when their car is ready.',
+  },
+];
+
+export const INTEGRATIONS = [
+  { name: 'WhatsApp Business (Meta)', category: 'Messaging' },
+  { name: '360dialog', category: 'Messaging' },
+  { name: 'Twilio', category: 'Voice & SMS' },
+  { name: 'Termii', category: 'SMS' },
+  { name: "Africa's Talking", category: 'SMS' },
+  { name: 'Telegram', category: 'Messaging' },
+  { name: 'OpenAI', category: 'AI' },
+  { name: 'Anthropic Claude', category: 'AI' },
+  { name: 'Paystack', category: 'Payments' },
+  { name: 'Flutterwave', category: 'Payments' },
+  { name: 'Stripe', category: 'Payments' },
+  { name: 'Google Calendar', category: 'Bookings' },
+  { name: 'Google Sheets', category: 'CRM' },
+  { name: 'WordPress', category: 'Website' },
+  { name: 'Shopify', category: 'Website' },
+  { name: 'Zapier & Make', category: 'Automation' },
+  { name: 'Cloudflare', category: 'Email & DNS' },
+  { name: 'Zoho Mail', category: 'Email' },
+];
+
+export const LEGAL_SLUGS = ['terms', 'privacy', 'acceptable-use', 'dpa', 'cookies', 'ndpr-gdpr'];

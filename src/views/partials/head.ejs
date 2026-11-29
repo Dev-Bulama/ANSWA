@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %></title>
+  <meta name="description" content="<%= description %>">
+  <link rel="canonical" href="<%= canonical %>">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="<%= brand %>">
+  <meta property="og:title" content="<%= title %>">
+  <meta property="og:description" content="<%= description %>">
+  <meta property="og:url" content="<%= canonical %>">
+  <% if (branding.logoUrl) { %><meta property="og:image" content="<%= branding.logoUrl.startsWith('/') ? appUrl + branding.logoUrl : branding.logoUrl %>"><% } %>
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="<%= title %>">
+  <meta name="twitter:description" content="<%= description %>">
+  <meta name="theme-color" content="<%= branding.primaryColor %>">
+  <% if (branding.faviconUrl) { %><link rel="icon" href="<%= branding.faviconUrl %>"><% } else { %><link rel="icon" href="/favicon.svg" type="image/svg+xml"><% } %>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/site.css?v=<%= assetVersion %>">
+  <style nonce="<%= cspNonce %>">:root{--brand:<%= branding.primaryColor %>;--accent:<%= branding.accentColor %>}</style>
+  <script type="application/ld+json" nonce="<%= cspNonce %>"><%- JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Organization', name: brand, url: appUrl, email: branding.supportEmail || undefined, logo: branding.logoUrl || undefined },
+      { '@type': 'SoftwareApplication', name: brand, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', description: marketing.heroSubtitle, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }
+    ]
+  }).replace(/</g, '\\u003c') %></script>
+</head>
+<body class="bg-white text-slate-800 antialiased">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
+<% if (marketing.announcement) { %>
+<div class="bg-brand px-4 py-2 text-center text-sm font-medium text-white"><%= marketing.announcement %></div>
+<% } %>

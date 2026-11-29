@@ -1,0 +1,282 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Building2, Search } from 'lucide-react';
+import { api } from '@/lib/api';
+import { formatDate, timeAgo, titleCase } from '@/lib/utils';
+import { useAdminList } from '@/hooks/useAdminList';
+import { Card } from '@/components/ui/card';
+import { Field, Input, Select } from '@/components/ui/form';
+import { Button } from '@/components/ui/button';
+import { Badge, EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { Tabs } from '@/components/ui/tabs';
+import { Dialog } from '@/components/ui/dialog';
+
+function WorkspaceDetail({ id, onClose }) {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-ws', id],
+    queryFn: () => api.get(`/admin/workspaces/${id}`),
+    enabled: Boolean(id),
+  });
+  const plans = useQuery({ queryKey: ['admin-plans'], queryFn: () => api.get('/admin/plans') });
+  const [plan, setPlan] = useState('');
+  const [trial, setTrial] = useState('');
+  const [busy, setBusy] = useState(false);
+  const w = data?.workspace;
+  const save = async (body, msg) => {
+    setBusy(true);
+    try {
+      await api.patch(`/admin/workspaces/${id}`, body);
+      toast.success(msg);
+      qc.invalidateQueries({ queryKey: ['admin-ws', id] });
+      qc.invalidateQueries({ queryKey: ['/admin/workspaces'] });
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open={Boolean(id)}
+      onClose={onClose}
+      title={w?.name ?? 'Workspace'}
+      description={w ? `${w.slug} · ${w.country} · ${w.currency}` : ''}
+      size="lg"
+    >
+      {isLoading || !w ? (
+        <TableSkeleton rows={4} cols={2} />
+      ) : (
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant={w.status === 'active' ? 'success' : 'warning'} className="capitalize">
+              {w.status}
+            </Badge>
+            <Badge>{w.plan.name}</Badge>
+            {w.agency && <Badge variant="outline">Agency: {w.agency}</Badge>}
+            {w.industry && <Badge variant="secondary">{titleCase(w.industry)}</Badge>}
+          </div>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-muted-foreground">Created</dt>
+              <dd>{formatDate(w.createdAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Trial ends</dt>
+              <dd>{w.trialEndsAt ? formatDate(w.trialEndsAt) : '—'}</dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-muted-foreground">Website</dt>
+              <dd className="truncate">{w.websiteUrl ?? '—'}</dd>
+            </div>
+          </dl>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Members</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+              {data.members.map((m) => (
+                <li key={m.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span className="min-w-0 truncate">
+                    {m.name} <span className="text-muted-foreground">· {m.email}</span>
+                  </span>
+                  <Badge variant="secondary" className="capitalize">
+                    {m.role}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+            <Field label="Change plan">
+              {(a) => (
+                <div className="flex gap-2">
+                  <Select
+                    {...a}
+                    value={plan || w.plan.code}
+                    onChange={(e) => setPlan(e.target.value)}
+                  >
+                    {(plans.data?.plans ?? []).map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    variant="outline"
+                    disabled={!plan || plan === w.plan.code}
+                    loading={busy}
+                    onClick={() => save({ planCode: plan }, 'Plan changed')}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              )}
+            </Field>
+            <Field label="Extend trial to">
+              {(a) => (
+                <div className="flex gap-2">
+                  <Input
+                    {...a}
+                    type="date"
+                    value={trial}
+                    onChange={(e) => setTrial(e.target.value)}
+                  />
+                  <Button
+                    variant="outline"
+                    disabled={!trial}
+                    loading={busy}
+                    onClick={() => save({ trialEndsAt: trial }, 'Trial updated')}
+                  >
+                    Save
+                  </Button>
+                </div>
+              )}
+            </Field>
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Recent activity</h3>
+            <ul className="space-y-1.5 text-sm">
+              {data.audit.length === 0 && (
+                <li className="text-muted-foreground">No activity yet.</li>
+              )}
+              {data.audit.map((a2, i) => (
+                <li key={i} className="flex justify-between gap-2">
+                  <span className="truncate">
+                    <code className="text-xs">{a2.action}</code> by {a2.actor ?? 'system'}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">{timeAgo(a2.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex gap-2 border-t border-border pt-4">
+            {w.status === 'active' ? (
+              <Button
+                variant="destructive"
+                loading={busy}
+                onClick={() => save({ status: 'suspended' }, 'Workspace suspended')}
+              >
+                Suspend workspace
+              </Button>
+            ) : (
+              <Button
+                loading={busy}
+                onClick={() => save({ status: 'active' }, 'Workspace reactivated')}
+              >
+                Reactivate
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+export default function AdminWorkspaces() {
+  const list = useAdminList('/admin/workspaces');
+  const { id } = useParams();
+  const navigate = useNavigate();
+  return (
+    <div>
+      <PageHeader title="Workspaces" description="Every business on the platform." />
+      <Card>
+        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Tabs
+            className="border-0"
+            value={list.status}
+            onChange={list.setStatus}
+            tabs={[
+              { value: '', label: 'All' },
+              { value: 'active', label: 'Active' },
+              { value: 'suspended', label: 'Suspended' },
+            ]}
+          />
+          <div className="relative sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              value={list.q}
+              onChange={(e) => list.setQ(e.target.value)}
+              placeholder="Search workspaces"
+              className="pl-9"
+              aria-label="Search workspaces"
+            />
+          </div>
+        </div>
+        {list.error ? (
+          <div className="p-4">
+            <ErrorState error={list.error} onRetry={list.refetch} />
+          </div>
+        ) : list.isLoading ? (
+          <TableSkeleton />
+        ) : list.data.rows.length === 0 ? (
+          <div className="p-4">
+            <EmptyState icon={Building2} title="No workspaces found" />
+          </div>
+        ) : (
+          <>
+            <Table>
+              <THead>
+                <tr>
+                  <TH>Workspace</TH>
+                  <TH>Plan</TH>
+                  <TH className="hidden md:table-cell">Country</TH>
+                  <TH className="hidden lg:table-cell">Members</TH>
+                  <TH className="hidden md:table-cell">Status</TH>
+                  <TH className="hidden lg:table-cell">Created</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {list.data.rows.map((w) => (
+                  <TR
+                    key={w.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/app/admin/workspaces/${w.id}`)}
+                  >
+                    <TD>
+                      <p className="font-medium">{w.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {w.industry ? titleCase(w.industry) : '—'}
+                        {w.agency ? ` · ${w.agency}` : ''}
+                      </p>
+                    </TD>
+                    <TD>
+                      <Badge variant={w.plan.code === 'free' ? 'secondary' : 'default'}>
+                        {w.plan.name}
+                      </Badge>
+                    </TD>
+                    <TD className="hidden md:table-cell">{w.country}</TD>
+                    <TD className="hidden lg:table-cell">{w.members}</TD>
+                    <TD className="hidden md:table-cell">
+                      <Badge
+                        variant={w.status === 'active' ? 'success' : 'warning'}
+                        className="capitalize"
+                      >
+                        {w.status}
+                      </Badge>
+                    </TD>
+                    <TD className="hidden text-muted-foreground lg:table-cell">
+                      {formatDate(w.createdAt)}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+            <Pagination
+              page={list.page}
+              per={list.data.per}
+              total={list.data.total}
+              onPage={list.setPage}
+            />
+          </>
+        )}
+      </Card>
+      <WorkspaceDetail id={id} onClose={() => navigate('/app/admin/workspaces')} />
+    </div>
+  );
+}

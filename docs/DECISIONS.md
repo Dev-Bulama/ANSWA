@@ -50,3 +50,33 @@ start (Nov 2026), and Node ≥ 20 is required.
 **D-015: Phase 1 dev/test database.** The build container has no MySQL by default. We install MariaDB
 locally for development and tests (it's also the most likely engine on hPanel). CI runs against MySQL 8
 and MariaDB.
+
+**D-016: In-house Knex session store instead of `express-mysql-session`.** The latter bundles an old
+`mysql2` with known advisories (npm audit high). `src/middleware/sessionStore.js` is ~60 lines, uses the
+same pool and is pruned by the hourly `system.prune` job.
+
+**D-017: System email templates use `{{var}}` placeholders, not EJS or MJML.** Admin-editable templates
+must not be able to run code (EJS executes JavaScript). MJML was dropped because its dependency tree
+fails `npm audit` and it is heavy for hPanel. The shared layout is a hand-written, table-based responsive
+HTML wrapper (`src/modules/mail/render.js`) that renders well in Gmail, Outlook and Apple Mail.
+
+**D-018: TOTP implemented on `node:crypto`.** RFC 6238 is ~60 lines and verified against the RFC test
+vectors. That avoids churn in third-party OTP libraries. Codes are accepted ±1 step, and a used step is
+stored to block replay.
+
+**D-019: Demo staff accounts have 2FA on with deterministic secrets.** Staff 2FA is enforced from day one
+(requirement §7). Seeded secrets derive from `SEED_ADMIN_PASSWORD`, so `npm run totp -- admin` and the
+screenshot/E2E scripts can sign in. Real deployments must set their own password and re-enrol 2FA.
+
+**D-020: Screenshots at deviceScaleFactor 1.** The brief fixes exact pixel viewports (1440×900, 390×844),
+and 2× captures would add ~50 MB of PNGs per phase to the repository.
+
+**D-021: Modules not built yet get a sidebar entry and an honest "on the way" page.** The full navigation
+from the brief exists from Phase 1 so the layout is final. Each unbuilt module explains what it will do,
+with no fake controls. Admin feature flags can hide any module or mark it "Coming Soon".
+
+**D-022: Identity switches (impersonate / stop) do a full page reload.** Clearing the React Query cache
+and reloading guarantees no data from the previous identity stays in memory.
+
+**D-023: Local development database is MariaDB 10.11**, installed in the dev container. CI runs the test
+suite on both MariaDB 10.11 and MySQL 8.0.

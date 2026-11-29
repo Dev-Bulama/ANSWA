@@ -1,0 +1,196 @@
+import {
+  Home,
+  Inbox,
+  Bot,
+  Radio,
+  PhoneCall,
+  Users,
+  ShoppingBag,
+  CalendarDays,
+  Megaphone,
+  Star,
+  Sparkles,
+  Mail,
+  ShieldCheck,
+  BarChart3,
+  Globe,
+  Puzzle,
+  Settings,
+  CreditCard,
+  LifeBuoy,
+} from 'lucide-react';
+
+/**
+ * Dashboard sidebar (order from the brief, Section 9). `phase` marks modules
+ * that aren't built yet; their page explains what's coming and when.
+ * `flag` ties an item to an admin feature flag.
+ */
+export const WORKSPACE_NAV = [
+  { key: 'home', label: 'Home', icon: Home, path: '' },
+  {
+    key: 'inbox',
+    label: 'Inbox',
+    icon: Inbox,
+    path: 'inbox',
+    phase: 4,
+    flag: 'inbox',
+    blurb:
+      'Every chat, WhatsApp message, SMS, email and call in one real-time inbox, with AI suggested replies and smooth handoff from the bot to your team.',
+  },
+  {
+    key: 'bots',
+    label: 'Bots & Training',
+    icon: Bot,
+    path: 'bots',
+    phase: 2,
+    flag: 'bots',
+    blurb:
+      'Train your AI on your website, documents, FAQs and products. Test it in the playground and see the sources behind every answer.',
+  },
+  {
+    key: 'channels',
+    label: 'Channels',
+    icon: Radio,
+    path: 'channels',
+    phase: 3,
+    flag: 'channels',
+    blurb:
+      'Put the chat widget on your website in one click, then connect WhatsApp, SMS and Telegram.',
+  },
+  {
+    key: 'receptionist',
+    label: 'AI Receptionist',
+    icon: PhoneCall,
+    path: 'receptionist',
+    phase: 7,
+    flag: 'voice',
+    blurb:
+      'Get a phone number or forward your line. Your AI answers calls, books jobs, transfers urgent calls and texts back missed callers.',
+  },
+  {
+    key: 'contacts',
+    label: 'Contacts & Leads',
+    icon: Users,
+    path: 'contacts',
+    phase: 4,
+    flag: 'crm',
+    blurb:
+      'Contacts created automatically from every channel, lead scoring, a pipeline board, tasks and reminders.',
+  },
+  {
+    key: 'orders',
+    label: 'Orders & Products',
+    icon: ShoppingBag,
+    path: 'orders',
+    phase: 6,
+    flag: 'commerce',
+    blurb:
+      'Your catalogue, in-chat checkout and payment links with Paystack, Flutterwave and Stripe.',
+  },
+  {
+    key: 'bookings',
+    label: 'Bookings',
+    icon: CalendarDays,
+    path: 'bookings',
+    phase: 6,
+    flag: 'bookings',
+    blurb: 'Services, staff availability, Google Calendar sync, deposits and automatic reminders.',
+  },
+  {
+    key: 'campaigns',
+    label: 'Campaigns',
+    icon: Megaphone,
+    path: 'campaigns',
+    phase: 8,
+    flag: 'campaigns',
+    blurb: 'Broadcasts to opted-in customers on WhatsApp, SMS and email, with revenue attribution.',
+  },
+  {
+    key: 'reviews',
+    label: 'Reviews',
+    icon: Star,
+    path: 'reviews',
+    phase: 8,
+    flag: 'reviews',
+    blurb: 'Automatic review requests after every order or appointment, and AI-drafted replies.',
+  },
+  {
+    key: 'content',
+    label: 'Content Studio',
+    icon: Sparkles,
+    path: 'content',
+    phase: 8,
+    flag: 'content',
+    blurb: 'On-brand images, captions and ad copy in English, Pidgin, Yoruba, Hausa and Igbo.',
+  },
+  {
+    key: 'email',
+    label: 'Business Email',
+    icon: Mail,
+    path: 'email',
+    phase: '9B',
+    flag: 'business_email',
+    blurb: 'Send and receive as info@yourbusiness.com, right in your inbox, with guided DNS setup.',
+  },
+  {
+    key: 'toolkit',
+    label: 'Website Toolkit',
+    icon: ShieldCheck,
+    path: 'toolkit',
+    phase: 9,
+    flag: 'toolkit',
+    blurb: 'SEO audits with AI fixes, uptime and SSL monitoring and passive security checks.',
+  },
+  {
+    key: 'analytics',
+    label: 'Analytics',
+    icon: BarChart3,
+    path: 'analytics',
+    phase: 11,
+    flag: 'analytics',
+    blurb:
+      'The revenue, leads and bookings your AI front desk brought in, plus the questions it couldn’t answer.',
+  },
+  {
+    key: 'domains',
+    label: 'Domains & Hosting',
+    icon: Globe,
+    path: 'domains',
+    phase: 11,
+    flag: 'domains',
+    blurb: 'Buy a domain and hosting for your business without leaving the dashboard.',
+  },
+  {
+    key: 'integrations',
+    label: 'Integrations',
+    icon: Puzzle,
+    path: 'integrations',
+    phase: 11,
+    blurb: 'Connect Zapier, Make, Google Sheets, webhooks and the developer API.',
+  },
+  { key: 'settings', label: 'Settings', icon: Settings, path: 'settings' },
+  {
+    key: 'billing',
+    label: 'Billing',
+    icon: CreditCard,
+    path: 'billing',
+    phase: 10,
+    blurb:
+      'Your plan, usage, invoices, add-ons and top-ups, paid with Paystack, Flutterwave or Stripe.',
+  },
+  {
+    key: 'help',
+    label: 'Help',
+    icon: LifeBuoy,
+    path: 'help',
+    phase: 11,
+    blurb: 'Guides, video walkthroughs, the support assistant and tickets.',
+  },
+];
+
+export const SETTINGS_NAV = [
+  { key: 'workspace', label: 'Business profile', path: 'settings/workspace' },
+  { key: 'team', label: 'Team', path: 'settings/team' },
+  { key: 'profile', label: 'My profile', path: 'settings/profile' },
+  { key: 'security', label: 'Security', path: 'settings/security' },
+];

@@ -1,0 +1,854 @@
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Check, Inbox, ListChecks, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { api } from '@/lib/api';
+import { formatDate, formatMoney, formatNumber, timeAgo, describeUserAgent } from '@/lib/utils';
+import { useAdminList } from '@/hooks/useAdminList';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Field, Input, Switch, Textarea } from '@/components/ui/form';
+import { Button } from '@/components/ui/button';
+import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { Tabs } from '@/components/ui/tabs';
+import { Dialog } from '@/components/ui/dialog';
+
+// ---- Plans ----------------------------------------------------------------------
+const LIMIT_LABELS = {
+  bots: 'Bots',
+  seats: 'Team seats',
+  ai_messages: 'AI messages / mo',
+  kb_pages: 'KB pages',
+  kb_files: 'KB files',
+  channels: 'Channels',
+  phone_numbers: 'Phone numbers',
+  voice_minutes: 'Voice minutes',
+  image_credits: 'Image credits',
+  monitors: 'Monitors',
+  email_domains: 'Email domains',
+  client_workspaces: 'Client workspaces',
+};
+
+export function AdminPlans() {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['admin-plans'],
+    queryFn: () => api.get('/admin/plans'),
+  });
+  return (
+    <div>
+      <PageHeader
+        title="Plans"
+        description="Prices are in NGN and USD. Plan editing, coupons and add-ons arrive with billing (Phase 10)."
+      />
+      {error ? (
+        <ErrorState error={error} onRetry={refetch} />
+      ) : isLoading ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {data.plans.map((p) => (
+            <Card key={p.code}>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>{p.name}</CardTitle>
+                  <Badge variant="secondary">{p.workspaces} workspaces</Badge>
+                </div>
+                <CardDescription>{p.tagline}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  {['NGN', 'USD'].map((c) => (
+                    <div key={c} className="rounded-lg bg-muted p-2.5">
+                      <p className="text-xs text-muted-foreground">{c} monthly / yearly</p>
+                      <p className="font-semibold">{formatMoney(p.prices[c].monthly, c)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatMoney(p.prices[c].yearly, c)} / yr
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  {Object.entries(p.limits)
+                    .filter(([k]) => LIMIT_LABELS[k])
+                    .map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">{LIMIT_LABELS[k]}</dt>
+                        <dd className="font-medium">{formatNumber(v)}</dd>
+                      </div>
+                    ))}
+                </dl>
+                <p className="text-xs text-muted-foreground">
+                  {p.trialDays ? `${p.trialDays}-day free trial` : 'No trial'}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- Feature flags ------------------------------------------------------------------
+export function AdminFlags() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-flags'],
+    queryFn: () => api.get('/admin/flags'),
+  });
+  const update = async (key, patch) => {
+    try {
+      await api.patch(`/admin/flags/${key}`, patch);
+      qc.invalidateQueries({ queryKey: ['admin-flags'] });
+      qc.invalidateQueries({ queryKey: ['bootstrap'] });
+      toast.success('Flag updated');
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+  return (
+    <div>
+      <PageHeader
+        title="Feature flags"
+        description="Turn modules on or off for everyone, or show them as “Coming Soon”. Per-plan rules arrive with billing."
+      />
+      <Card>
+        {isLoading ? (
+          <TableSkeleton />
+        ) : (
+          <ul className="divide-y divide-border">
+            {data.flags.map((f) => (
+              <li key={f.key} className="flex flex-wrap items-center gap-4 px-5 py-3.5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{f.label}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{f.key}</p>
+                </div>
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  Coming soon{' '}
+                  <Switch
+                    checked={f.comingSoon}
+                    onChange={(v) => update(f.key, { comingSoon: v })}
+                    label={`${f.label} coming soon`}
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  Enabled{' '}
+                  <Switch
+                    checked={f.enabled}
+                    onChange={(v) => update(f.key, { enabled: v })}
+                    label={`${f.label} enabled`}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ---- Email templates ------------------------------------------------------------------
+function TemplateEditor({ template, onClose }) {
+  const qc = useQueryClient();
+  const [subject, setSubject] = useState(template.subject);
+  const [body, setBody] = useState(template.bodyHtml);
+  const [saving, setSaving] = useState(false);
+  const { data: preview, refetch } = useQuery({
+    queryKey: ['tpl-preview', template.key],
+    queryFn: () => api.get(`/admin/email-templates/${template.key}/preview`),
+  });
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put(`/admin/email-templates/${template.key}`, { subject, bodyHtml: body });
+      toast.success('Template saved');
+      qc.invalidateQueries({ queryKey: ['admin-templates'] });
+      refetch();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const reset = async () => {
+    await api.post(`/admin/email-templates/${template.key}/reset`);
+    toast.success('Restored the default');
+    qc.invalidateQueries({ queryKey: ['admin-templates'] });
+    onClose();
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={template.name}
+      size="xl"
+      description={`Variables: ${(template.variables ?? []).map((v) => `{{${v}}}`).join(' ')}  ·  {{{button}}} renders the action button`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={reset}>
+            Restore default
+          </Button>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+          <Button onClick={save} loading={saving}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-3">
+          <Field label="Subject">
+            {(a) => <Input {...a} value={subject} onChange={(e) => setSubject(e.target.value)} />}
+          </Field>
+          <Field label="Body (HTML)">
+            {(a) => (
+              <Textarea
+                {...a}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={14}
+                className="font-mono text-xs"
+              />
+            )}
+          </Field>
+        </div>
+        <div>
+          <p className="mb-1.5 text-sm font-medium">Preview (saved version, sample data)</p>
+          <p className="mb-2 truncate text-sm text-muted-foreground">{preview?.subject}</p>
+          <iframe
+            title="Email preview"
+            sandbox=""
+            srcDoc={preview?.html ?? ''}
+            className="h-96 w-full rounded-lg border border-border bg-white"
+          />
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export function AdminEmailTemplates() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-templates'],
+    queryFn: () => api.get('/admin/email-templates'),
+  });
+  const [editing, setEditing] = useState(null);
+  return (
+    <div>
+      <PageHeader
+        title="Email templates"
+        description="System emails sent by the platform. Branding and layout are applied automatically."
+      />
+      <Card>
+        {isLoading ? (
+          <TableSkeleton />
+        ) : (
+          <ul className="divide-y divide-border">
+            {data.templates.map((t) => (
+              <li key={t.key} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{t.name}</p>
+                  <p className="truncate text-sm text-muted-foreground">{t.subject}</p>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  Updated {timeAgo(t.updatedAt)}
+                </span>
+                <Button variant="outline" size="sm" onClick={() => setEditing(t)}>
+                  Edit
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {editing && <TemplateEditor template={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+// ---- Jobs ------------------------------------------------------------------------------
+const JOB_VARIANT = {
+  pending: 'secondary',
+  running: 'default',
+  done: 'success',
+  failed: 'warning',
+  dead: 'danger',
+};
+
+export function AdminJobs() {
+  const list = useAdminList('/admin/jobs');
+  const qc = useQueryClient();
+  const act = async (id, action) => {
+    try {
+      if (action === 'retry') await api.post(`/admin/jobs/${id}/retry`);
+      else await api.del(`/admin/jobs/${id}`);
+      toast.success(action === 'retry' ? 'Job queued again' : 'Job deleted');
+      qc.invalidateQueries({ queryKey: ['/admin/jobs'] });
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+  const counts = list.data?.counts ?? {};
+  return (
+    <div>
+      <PageHeader
+        title="Job queue"
+        description="Background work: emails, crawls, scans, campaigns. Dead jobs failed every retry and can be re-queued."
+      />
+      <Card>
+        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Tabs
+            className="border-0"
+            value={list.status}
+            onChange={list.setStatus}
+            tabs={[
+              { value: '', label: 'All' },
+              ...['pending', 'running', 'done', 'dead'].map((s) => ({
+                value: s,
+                label: s[0].toUpperCase() + s.slice(1),
+                count: counts[s] ?? 0,
+              })),
+            ]}
+          />
+          <div className="relative sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              value={list.q}
+              onChange={(e) => list.setQ(e.target.value)}
+              placeholder="Job name"
+              className="pl-9"
+              aria-label="Search jobs"
+            />
+          </div>
+        </div>
+        {list.isLoading ? (
+          <TableSkeleton />
+        ) : list.data.rows.length === 0 ? (
+          <div className="p-4">
+            <EmptyState icon={ListChecks} title="No jobs here" description="The queue is clear." />
+          </div>
+        ) : (
+          <>
+            <Table>
+              <THead>
+                <tr>
+                  <TH>Job</TH>
+                  <TH>Status</TH>
+                  <TH className="hidden md:table-cell">Attempts</TH>
+                  <TH className="hidden lg:table-cell">Run at</TH>
+                  <TH className="text-right">Actions</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {list.data.rows.map((j) => (
+                  <TR key={j.id}>
+                    <TD>
+                      <p className="font-mono text-xs font-medium">{j.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        #{j.id} · {j.queue}
+                      </p>
+                      {j.lastError && (
+                        <p
+                          className="mt-1 max-w-md truncate text-xs text-danger"
+                          title={j.lastError}
+                        >
+                          {j.lastError}
+                        </p>
+                      )}
+                    </TD>
+                    <TD>
+                      <Badge variant={JOB_VARIANT[j.status]} className="capitalize">
+                        {j.status}
+                      </Badge>
+                    </TD>
+                    <TD className="hidden md:table-cell">
+                      {j.attempts}/{j.maxAttempts}
+                    </TD>
+                    <TD className="hidden text-muted-foreground lg:table-cell">
+                      {formatDate(j.runAt, { time: true })}
+                    </TD>
+                    <TD className="text-right">
+                      <div className="flex justify-end gap-1">
+                        {['dead', 'failed'].includes(j.status) && (
+                          <Button size="sm" variant="outline" onClick={() => act(j.id, 'retry')}>
+                            <RotateCcw /> Retry
+                          </Button>
+                        )}
+                        {j.status !== 'running' && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => act(j.id, 'delete')}
+                            aria-label={`Delete job ${j.id}`}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
+                      </div>
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+            <Pagination
+              page={list.page}
+              per={list.data.per}
+              total={list.data.total}
+              onPage={list.setPage}
+            />
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ---- Logs ------------------------------------------------------------------------------
+function LogTable({ kind }) {
+  const list = useAdminList(`/admin/logs/${kind}`);
+  const [preview, setPreview] = useState(null);
+  const openPreview = async (id) => {
+    try {
+      setPreview(await api.get(`/admin/logs/emails/${id}/preview`));
+    } catch {
+      toast.error('No preview stored for this email (only Demo Mode emails keep one).');
+    }
+  };
+  return (
+    <Card>
+      <div className="p-4">
+        <div className="relative sm:w-72">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            value={list.q}
+            onChange={(e) => list.setQ(e.target.value)}
+            placeholder="Search"
+            className="pl-9"
+            aria-label="Search logs"
+          />
+        </div>
+      </div>
+      {list.isLoading ? (
+        <TableSkeleton />
+      ) : list.data.rows.length === 0 ? (
+        <div className="p-4">
+          <EmptyState icon={Inbox} title="Nothing logged yet" />
+        </div>
+      ) : (
+        <>
+          <Table>
+            {kind === 'audit' && (
+              <>
+                <THead>
+                  <tr>
+                    <TH>Action</TH>
+                    <TH className="hidden md:table-cell">Actor</TH>
+                    <TH className="hidden lg:table-cell">Workspace</TH>
+                    <TH>When</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {list.data.rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD>
+                        <code className="text-xs font-medium">{r.action}</code>
+                        {r.target_type && (
+                          <p className="text-xs text-muted-foreground">
+                            {r.target_type} {r.target_id}
+                          </p>
+                        )}
+                        {r.impersonator && (
+                          <Badge variant="warning" className="mt-1">
+                            via {r.impersonator}
+                          </Badge>
+                        )}
+                      </TD>
+                      <TD className="hidden md:table-cell">{r.actor ?? 'system'}</TD>
+                      <TD className="hidden lg:table-cell">{r.workspace ?? '—'}</TD>
+                      <TD className="whitespace-nowrap text-muted-foreground">
+                        {timeAgo(r.created_at)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </>
+            )}
+            {kind === 'errors' && (
+              <>
+                <THead>
+                  <tr>
+                    <TH>Error</TH>
+                    <TH className="hidden md:table-cell">Request</TH>
+                    <TH>When</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {list.data.rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD>
+                        <p className="font-medium text-danger">{r.message}</p>
+                        <p className="font-mono text-xs text-muted-foreground">{r.request_id}</p>
+                      </TD>
+                      <TD className="hidden font-mono text-xs md:table-cell">
+                        {r.method} {r.path}
+                      </TD>
+                      <TD className="whitespace-nowrap text-muted-foreground">
+                        {timeAgo(r.created_at)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </>
+            )}
+            {kind === 'emails' && (
+              <>
+                <THead>
+                  <tr>
+                    <TH>Email</TH>
+                    <TH className="hidden md:table-cell">Driver</TH>
+                    <TH>Status</TH>
+                    <TH className="hidden sm:table-cell">When</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {list.data.rows.map((r) => (
+                    <TR key={r.id} className="cursor-pointer" onClick={() => openPreview(r.id)}>
+                      <TD>
+                        <p className="max-w-xs truncate font-medium">{r.subject}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {r.to_email} · {r.template}
+                        </p>
+                        {r.error && <p className="text-xs text-danger">{r.error}</p>}
+                      </TD>
+                      <TD className="hidden md:table-cell">
+                        <Badge variant="outline">{r.driver}</Badge>
+                      </TD>
+                      <TD>
+                        <Badge
+                          variant={r.status === 'sent' ? 'success' : 'danger'}
+                          className="capitalize"
+                        >
+                          {r.status}
+                        </Badge>
+                      </TD>
+                      <TD className="hidden whitespace-nowrap text-muted-foreground sm:table-cell">
+                        {timeAgo(r.created_at)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </>
+            )}
+            {kind === 'logins' && (
+              <>
+                <THead>
+                  <tr>
+                    <TH>Account</TH>
+                    <TH className="hidden md:table-cell">Device</TH>
+                    <TH>Result</TH>
+                    <TH className="hidden sm:table-cell">When</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {list.data.rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD>
+                        <p className="font-medium">{r.email}</p>
+                        <p className="text-xs text-muted-foreground">{r.ip}</p>
+                      </TD>
+                      <TD className="hidden md:table-cell">{describeUserAgent(r.user_agent)}</TD>
+                      <TD>
+                        {r.success ? (
+                          <Badge variant="success">
+                            <Check className="size-3" /> {r.reason === '2fa' ? '2FA' : 'OK'}
+                          </Badge>
+                        ) : (
+                          <Badge variant="danger">
+                            <X className="size-3" /> {r.reason ?? 'Failed'}
+                          </Badge>
+                        )}
+                      </TD>
+                      <TD className="hidden whitespace-nowrap text-muted-foreground sm:table-cell">
+                        {timeAgo(r.created_at)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </>
+            )}
+          </Table>
+          <Pagination
+            page={list.page}
+            per={list.data.per}
+            total={list.data.total}
+            onPage={list.setPage}
+          />
+        </>
+      )}
+      <Dialog
+        open={Boolean(preview)}
+        onClose={() => setPreview(null)}
+        title={preview?.subject}
+        size="lg"
+      >
+        <iframe
+          title="Email preview"
+          sandbox=""
+          srcDoc={preview?.html ?? ''}
+          className="h-[60vh] w-full rounded-lg border border-border bg-white"
+        />
+      </Dialog>
+    </Card>
+  );
+}
+
+export function AdminLogs() {
+  const [tab, setTab] = useState('audit');
+  return (
+    <div>
+      <PageHeader title="Logs" description="Audit trail, errors, outgoing email and sign-ins." />
+      <Tabs
+        className="mb-4"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: 'audit', label: 'Audit log' },
+          { value: 'errors', label: 'Errors' },
+          { value: 'emails', label: 'Emails' },
+          { value: 'logins', label: 'Sign-ins' },
+        ]}
+      />
+      <LogTable key={tab} kind={tab} />
+    </div>
+  );
+}
+
+// ---- Contact messages --------------------------------------------------------------------
+export function AdminMessages() {
+  const list = useAdminList('/admin/contact-messages');
+  return (
+    <div>
+      <PageHeader
+        title="Contact messages"
+        description="Sent from the Contact page on the marketing site."
+      />
+      <Card>
+        {list.isLoading ? (
+          <TableSkeleton />
+        ) : list.data.rows.length === 0 ? (
+          <div className="p-4">
+            <EmptyState icon={Inbox} title="No messages yet" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {list.data.rows.map((m) => (
+              <li key={m.id} className="space-y-1 px-5 py-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{m.name}</p>
+                  <a href={`mailto:${m.email}`} className="text-sm text-primary hover:underline">
+                    {m.email}
+                  </a>
+                  {m.company && (
+                    <span className="text-sm text-muted-foreground">· {m.company}</span>
+                  )}
+                  {m.status === 'new' && <Badge>New</Badge>}
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {timeAgo(m.created_at)}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap text-sm text-muted-foreground">{m.message}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {list.data && (
+          <Pagination
+            page={list.page}
+            per={list.data.per}
+            total={list.data.total}
+            onPage={list.setPage}
+          />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ---- System ------------------------------------------------------------------------------
+function bytes(n) {
+  if (!n) return '0 B';
+  const u = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+  return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+
+function Row({ label, children }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium">{children}</dd>
+    </div>
+  );
+}
+
+export function AdminSystem() {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['admin-system'],
+    queryFn: () => api.get('/admin/system'),
+    refetchInterval: 15_000,
+  });
+  const [transport, setTransport] = useState(null);
+  useEffect(() => {
+    import('@/lib/socket').then(({ getSocket }) => {
+      const s = getSocket();
+      const report = () => setTransport(s.io.engine?.transport?.name ?? null);
+      report();
+      s.on('connect', report);
+      s.io.engine?.on('upgrade', report);
+    });
+  }, []);
+  if (error) return <ErrorState error={error} onRetry={refetch} />;
+  if (isLoading) return <Skeleton className="h-96 rounded-xl" />;
+  const rt = data.realtime;
+  return (
+    <div>
+      <PageHeader
+        title="System"
+        description="Health of this deployment. Refreshes every 15 seconds."
+      />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Application</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border">
+              <Row label="Version">{data.version}</Row>
+              <Row label="Environment">
+                <Badge variant={data.env === 'production' ? 'success' : 'secondary'}>
+                  {data.env}
+                </Badge>
+              </Row>
+              <Row label="Node.js">{data.node}</Row>
+              <Row label="Uptime">
+                {Math.floor(data.uptimeSeconds / 3600)}h{' '}
+                {Math.floor((data.uptimeSeconds % 3600) / 60)}m
+              </Row>
+              <Row label="Memory">{data.memoryMb} MB</Row>
+              <Row label="Demo Mode">
+                {data.demo.active ? (
+                  <Badge variant="warning">On ({data.demo.mocks.join(', ')})</Badge>
+                ) : (
+                  <Badge variant="success">Off</Badge>
+                )}
+              </Row>
+            </dl>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Database & storage</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border">
+              <Row label="Engine">
+                {data.database.engine} {data.database.version.split('-')[0]}
+              </Row>
+              <Row label="SKIP LOCKED">
+                {data.database.skipLocked ? (
+                  <Badge variant="success">Supported</Badge>
+                ) : (
+                  <Badge variant="warning">Fallback mode</Badge>
+                )}
+              </Row>
+              <Row label="Database size">
+                {bytes(data.database.bytes)} · {data.database.tables} tables
+              </Row>
+              <Row label="Storage driver">{data.storage.driver}</Row>
+              <Row label="Stored files">
+                {formatNumber(data.storage.files)} · {bytes(data.storage.bytes)}
+              </Row>
+            </dl>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Real-time (Socket.IO)</CardTitle>
+            <CardDescription>
+              Whether real WebSockets work on this host, or only long-polling.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border">
+              <Row label="Your connection">
+                {transport ? (
+                  <Badge variant={transport === 'websocket' ? 'success' : 'warning'}>
+                    {transport}
+                  </Badge>
+                ) : (
+                  '—'
+                )}
+              </Row>
+              <Row label="WebSockets on this host">
+                {rt.websocketWorks == null ? (
+                  'Not tested yet'
+                ) : rt.websocketWorks ? (
+                  <Badge variant="success">Working</Badge>
+                ) : (
+                  <Badge variant="warning">Polling only</Badge>
+                )}
+              </Row>
+              <Row label="Connected clients">{rt.connectedClients}</Row>
+              <Row label="Upgrades to WebSocket">{rt.upgrades}</Row>
+            </dl>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Scheduler & queue</CardTitle>
+            <CardDescription>
+              Backup cron for hPanel: POST {data.cronEndpoint} every minute.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border">
+              {data.cron.map((c) => (
+                <Row key={c.task} label={c.task}>
+                  {timeAgo(c.lastRunAt)}{' '}
+                  <span className="text-xs font-normal text-muted-foreground">({c.source})</span>
+                </Row>
+              ))}
+              <Row label="Jobs">
+                {Object.entries(data.jobs)
+                  .map(([k, v]) => `${v} ${k}`)
+                  .join(' · ') || 'empty'}
+              </Row>
+              <Row label="Voice gateway">{data.voiceGateway.mode}</Row>
+            </dl>
+          </CardContent>
+          <CardFooter className="justify-start">
+            <Alert className="w-full">
+              Backups, DB size alerts and maintenance tools are completed in Phase 12.
+            </Alert>
+          </CardFooter>
+        </Card>
+      </div>
+    </div>
+  );
+}

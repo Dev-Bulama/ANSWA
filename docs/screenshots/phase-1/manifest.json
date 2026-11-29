@@ -1,0 +1,512 @@
+[
+  {
+    "file": "marketing-home-desktop.png",
+    "area": "marketing",
+    "caption": "Marketing home page (desktop)"
+  },
+  {
+    "file": "marketing-features-desktop.png",
+    "area": "marketing",
+    "caption": "Features index (desktop)"
+  },
+  {
+    "file": "marketing-feature-whatsapp-desktop.png",
+    "area": "marketing",
+    "caption": "Feature page: WhatsApp (desktop)"
+  },
+  {
+    "file": "marketing-solutions-desktop.png",
+    "area": "marketing",
+    "caption": "Solutions by industry (desktop)"
+  },
+  {
+    "file": "marketing-solution-restaurants-desktop.png",
+    "area": "marketing",
+    "caption": "Industry page: Restaurants (desktop)"
+  },
+  {
+    "file": "marketing-pricing-ngn-desktop.png",
+    "area": "marketing",
+    "caption": "Pricing in Naira (auto-detected for Nigeria) (desktop)"
+  },
+  {
+    "file": "marketing-pricing-usd-yearly-desktop.png",
+    "area": "marketing",
+    "caption": "Pricing in USD, yearly (desktop)"
+  },
+  {
+    "file": "marketing-integrations-desktop.png",
+    "area": "marketing",
+    "caption": "Integrations (desktop)"
+  },
+  {
+    "file": "marketing-contact-desktop.png",
+    "area": "marketing",
+    "caption": "Contact form (desktop)"
+  },
+  {
+    "file": "marketing-legal-privacy-desktop.png",
+    "area": "marketing",
+    "caption": "Legal: Privacy Policy (desktop)"
+  },
+  {
+    "file": "marketing-404-desktop.png",
+    "area": "marketing",
+    "caption": "Branded 404 page (desktop)"
+  },
+  {
+    "file": "marketing-contact-errors-desktop.png",
+    "area": "marketing",
+    "caption": "Contact form validation errors (desktop)"
+  },
+  {
+    "file": "marketing-home-mobile.png",
+    "area": "marketing",
+    "caption": "Marketing home page (mobile)"
+  },
+  {
+    "file": "marketing-features-mobile.png",
+    "area": "marketing",
+    "caption": "Features index (mobile)"
+  },
+  {
+    "file": "marketing-feature-whatsapp-mobile.png",
+    "area": "marketing",
+    "caption": "Feature page: WhatsApp (mobile)"
+  },
+  {
+    "file": "marketing-solutions-mobile.png",
+    "area": "marketing",
+    "caption": "Solutions by industry (mobile)"
+  },
+  {
+    "file": "marketing-solution-restaurants-mobile.png",
+    "area": "marketing",
+    "caption": "Industry page: Restaurants (mobile)"
+  },
+  {
+    "file": "marketing-pricing-ngn-mobile.png",
+    "area": "marketing",
+    "caption": "Pricing in Naira (auto-detected for Nigeria) (mobile)"
+  },
+  {
+    "file": "marketing-pricing-usd-yearly-mobile.png",
+    "area": "marketing",
+    "caption": "Pricing in USD, yearly (mobile)"
+  },
+  {
+    "file": "marketing-integrations-mobile.png",
+    "area": "marketing",
+    "caption": "Integrations (mobile)"
+  },
+  {
+    "file": "marketing-contact-mobile.png",
+    "area": "marketing",
+    "caption": "Contact form (mobile)"
+  },
+  {
+    "file": "marketing-legal-privacy-mobile.png",
+    "area": "marketing",
+    "caption": "Legal: Privacy Policy (mobile)"
+  },
+  {
+    "file": "marketing-404-mobile.png",
+    "area": "marketing",
+    "caption": "Branded 404 page (mobile)"
+  },
+  {
+    "file": "marketing-menu-open-mobile.png",
+    "area": "marketing",
+    "caption": "Mobile navigation menu (mobile)"
+  },
+  {
+    "file": "marketing-contact-errors-mobile.png",
+    "area": "marketing",
+    "caption": "Contact form validation errors (mobile)"
+  },
+  {
+    "file": "auth-login-desktop.png",
+    "area": "auth",
+    "caption": "Sign in (desktop)"
+  },
+  {
+    "file": "auth-login-error-desktop.png",
+    "area": "auth",
+    "caption": "Sign in with a wrong password (desktop)"
+  },
+  {
+    "file": "auth-register-desktop.png",
+    "area": "auth",
+    "caption": "Create account (desktop)"
+  },
+  {
+    "file": "auth-register-errors-desktop.png",
+    "area": "auth",
+    "caption": "Create account with field errors (desktop)"
+  },
+  {
+    "file": "auth-forgot-password-desktop.png",
+    "area": "auth",
+    "caption": "Forgot password (desktop)"
+  },
+  {
+    "file": "auth-forgot-password-sent-desktop.png",
+    "area": "auth",
+    "caption": "Forgot password: link sent (desktop)"
+  },
+  {
+    "file": "auth-reset-password-expired-desktop.png",
+    "area": "auth",
+    "caption": "Reset password with an expired link (desktop)"
+  },
+  {
+    "file": "auth-verify-email-invalid-desktop.png",
+    "area": "auth",
+    "caption": "Email confirmation link expired (desktop)"
+  },
+  {
+    "file": "auth-login-2fa-desktop.png",
+    "area": "auth",
+    "caption": "Two-factor code step (desktop)"
+  },
+  {
+    "file": "auth-login-mobile.png",
+    "area": "auth",
+    "caption": "Sign in (mobile)"
+  },
+  {
+    "file": "auth-login-error-mobile.png",
+    "area": "auth",
+    "caption": "Sign in with a wrong password (mobile)"
+  },
+  {
+    "file": "auth-register-mobile.png",
+    "area": "auth",
+    "caption": "Create account (mobile)"
+  },
+  {
+    "file": "auth-register-errors-mobile.png",
+    "area": "auth",
+    "caption": "Create account with field errors (mobile)"
+  },
+  {
+    "file": "auth-forgot-password-mobile.png",
+    "area": "auth",
+    "caption": "Forgot password (mobile)"
+  },
+  {
+    "file": "auth-forgot-password-sent-mobile.png",
+    "area": "auth",
+    "caption": "Forgot password: link sent (mobile)"
+  },
+  {
+    "file": "auth-reset-password-expired-mobile.png",
+    "area": "auth",
+    "caption": "Reset password with an expired link (mobile)"
+  },
+  {
+    "file": "auth-verify-email-invalid-mobile.png",
+    "area": "auth",
+    "caption": "Email confirmation link expired (mobile)"
+  },
+  {
+    "file": "auth-login-2fa-mobile.png",
+    "area": "auth",
+    "caption": "Two-factor code step (mobile)"
+  },
+  {
+    "file": "dashboard-home-desktop.png",
+    "area": "dashboard",
+    "caption": "Dashboard home with setup checklist (desktop)"
+  },
+  {
+    "file": "dashboard-settings-workspace-desktop.png",
+    "area": "dashboard",
+    "caption": "Settings: business profile (desktop)"
+  },
+  {
+    "file": "dashboard-settings-team-desktop.png",
+    "area": "dashboard",
+    "caption": "Settings: team & invitations (desktop)"
+  },
+  {
+    "file": "dashboard-settings-profile-desktop.png",
+    "area": "dashboard",
+    "caption": "Settings: my profile & appearance (desktop)"
+  },
+  {
+    "file": "dashboard-settings-security-desktop.png",
+    "area": "dashboard",
+    "caption": "Settings: security (2FA, password, devices) (desktop)"
+  },
+  {
+    "file": "dashboard-module-inbox-planned-desktop.png",
+    "area": "dashboard",
+    "caption": "Module not built yet: Inbox (arrives Phase 4) (desktop)"
+  },
+  {
+    "file": "dashboard-module-domains-coming-soon-desktop.png",
+    "area": "dashboard",
+    "caption": "Domains & Hosting: Coming Soon (desktop)"
+  },
+  {
+    "file": "dashboard-notifications-desktop.png",
+    "area": "dashboard",
+    "caption": "Notifications dropdown (desktop)"
+  },
+  {
+    "file": "dashboard-team-invite-dialog-desktop.png",
+    "area": "dashboard",
+    "caption": "Invite a teammate dialog (desktop)"
+  },
+  {
+    "file": "dashboard-2fa-setup-dialog-desktop.png",
+    "area": "dashboard",
+    "caption": "Two-factor setup with QR code (desktop)"
+  },
+  {
+    "file": "dashboard-home-desktop-dark.png",
+    "area": "dashboard",
+    "caption": "Dashboard home with setup checklist · dark mode (desktop-dark)"
+  },
+  {
+    "file": "dashboard-settings-workspace-desktop-dark.png",
+    "area": "dashboard",
+    "caption": "Settings: business profile · dark mode (desktop-dark)"
+  },
+  {
+    "file": "dashboard-settings-team-desktop-dark.png",
+    "area": "dashboard",
+    "caption": "Settings: team & invitations · dark mode (desktop-dark)"
+  },
+  {
+    "file": "dashboard-home-mobile.png",
+    "area": "dashboard",
+    "caption": "Dashboard home with setup checklist (mobile)"
+  },
+  {
+    "file": "dashboard-settings-workspace-mobile.png",
+    "area": "dashboard",
+    "caption": "Settings: business profile (mobile)"
+  },
+  {
+    "file": "dashboard-settings-team-mobile.png",
+    "area": "dashboard",
+    "caption": "Settings: team & invitations (mobile)"
+  },
+  {
+    "file": "dashboard-settings-profile-mobile.png",
+    "area": "dashboard",
+    "caption": "Settings: my profile & appearance (mobile)"
+  },
+  {
+    "file": "dashboard-settings-security-mobile.png",
+    "area": "dashboard",
+    "caption": "Settings: security (2FA, password, devices) (mobile)"
+  },
+  {
+    "file": "dashboard-module-inbox-planned-mobile.png",
+    "area": "dashboard",
+    "caption": "Module not built yet: Inbox (arrives Phase 4) (mobile)"
+  },
+  {
+    "file": "dashboard-module-domains-coming-soon-mobile.png",
+    "area": "dashboard",
+    "caption": "Domains & Hosting: Coming Soon (mobile)"
+  },
+  {
+    "file": "dashboard-mobile-menu-mobile.png",
+    "area": "dashboard",
+    "caption": "Sidebar as a mobile drawer (mobile)"
+  },
+  {
+    "file": "dashboard-notifications-mobile.png",
+    "area": "dashboard",
+    "caption": "Notifications dropdown (mobile)"
+  },
+  {
+    "file": "dashboard-team-invite-dialog-mobile.png",
+    "area": "dashboard",
+    "caption": "Invite a teammate dialog (mobile)"
+  },
+  {
+    "file": "dashboard-2fa-setup-dialog-mobile.png",
+    "area": "dashboard",
+    "caption": "Two-factor setup with QR code (mobile)"
+  },
+  {
+    "file": "dashboard-workspace-switcher-desktop.png",
+    "area": "dashboard",
+    "caption": "Workspace switcher (agency user, two client workspaces) (desktop)"
+  },
+  {
+    "file": "dashboard-home-us-workspace-desktop.png",
+    "area": "dashboard",
+    "caption": "US workspace (Dallas HVAC): USD currency and Central time (desktop)"
+  },
+  {
+    "file": "dashboard-viewer-readonly-settings-mobile.png",
+    "area": "dashboard",
+    "caption": "Viewer role sees settings read-only (mobile)"
+  },
+  {
+    "file": "dashboard-new-signup-home-desktop.png",
+    "area": "dashboard",
+    "caption": "Fresh sign-up: unverified email banner and empty checklist (desktop)"
+  },
+  {
+    "file": "dashboard-new-workspace-desktop.png",
+    "area": "dashboard",
+    "caption": "Add another business (desktop)"
+  },
+  {
+    "file": "admin-dashboard-desktop.png",
+    "area": "admin",
+    "caption": "Admin dashboard (desktop)"
+  },
+  {
+    "file": "admin-users-desktop.png",
+    "area": "admin",
+    "caption": "Users list (desktop)"
+  },
+  {
+    "file": "admin-workspaces-desktop.png",
+    "area": "admin",
+    "caption": "Workspaces list (desktop)"
+  },
+  {
+    "file": "admin-plans-desktop.png",
+    "area": "admin",
+    "caption": "Plans (desktop)"
+  },
+  {
+    "file": "admin-settings-branding-desktop.png",
+    "area": "admin",
+    "caption": "Settings: branding with live preview (desktop)"
+  },
+  {
+    "file": "admin-flags-desktop.png",
+    "area": "admin",
+    "caption": "Feature flags & Coming Soon toggles (desktop)"
+  },
+  {
+    "file": "admin-email-templates-desktop.png",
+    "area": "admin",
+    "caption": "Email templates (desktop)"
+  },
+  {
+    "file": "admin-jobs-desktop.png",
+    "area": "admin",
+    "caption": "Job queue monitor (desktop)"
+  },
+  {
+    "file": "admin-logs-audit-desktop.png",
+    "area": "admin",
+    "caption": "Logs: audit trail (desktop)"
+  },
+  {
+    "file": "admin-messages-desktop.png",
+    "area": "admin",
+    "caption": "Contact messages (desktop)"
+  },
+  {
+    "file": "admin-system-desktop.png",
+    "area": "admin",
+    "caption": "System health (desktop)"
+  },
+  {
+    "file": "admin-user-detail-desktop.png",
+    "area": "admin",
+    "caption": "User detail: workspaces, sign-ins, impersonate/suspend (desktop)"
+  },
+  {
+    "file": "admin-workspace-detail-desktop.png",
+    "area": "admin",
+    "caption": "Workspace detail: plan change, trial, suspend (desktop)"
+  },
+  {
+    "file": "admin-settings-email-desktop.png",
+    "area": "admin",
+    "caption": "Settings: email provider + Test Connection (desktop)"
+  },
+  {
+    "file": "admin-settings-storage-desktop.png",
+    "area": "admin",
+    "caption": "Settings: storage driver (desktop)"
+  },
+  {
+    "file": "admin-settings-security-desktop.png",
+    "area": "admin",
+    "caption": "Settings: security (desktop)"
+  },
+  {
+    "file": "admin-settings-site-desktop.png",
+    "area": "admin",
+    "caption": "Settings: maintenance & marketing (desktop)"
+  },
+  {
+    "file": "admin-email-template-editor-desktop.png",
+    "area": "admin",
+    "caption": "Email template editor with live preview (desktop)"
+  },
+  {
+    "file": "admin-jobs-dead-desktop.png",
+    "area": "admin",
+    "caption": "Dead-letter jobs with Retry (desktop)"
+  },
+  {
+    "file": "admin-logs-email-preview-desktop.png",
+    "area": "admin",
+    "caption": "Demo Mode email outbox preview (desktop)"
+  },
+  {
+    "file": "admin-logs-logins-desktop.png",
+    "area": "admin",
+    "caption": "Logs: sign-in history (desktop)"
+  },
+  {
+    "file": "admin-dashboard-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin dashboard · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-users-desktop-dark.png",
+    "area": "admin",
+    "caption": "Users list · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-workspaces-desktop-dark.png",
+    "area": "admin",
+    "caption": "Workspaces list · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-dashboard-mobile.png",
+    "area": "admin",
+    "caption": "Admin dashboard (mobile)"
+  },
+  {
+    "file": "admin-users-mobile.png",
+    "area": "admin",
+    "caption": "Users list (mobile)"
+  },
+  {
+    "file": "admin-workspaces-mobile.png",
+    "area": "admin",
+    "caption": "Workspaces list (mobile)"
+  },
+  {
+    "file": "admin-plans-mobile.png",
+    "area": "admin",
+    "caption": "Plans (mobile)"
+  },
+  {
+    "file": "admin-settings-branding-mobile.png",
+    "area": "admin",
+    "caption": "Settings: branding with live preview (mobile)"
+  },
+  {
+    "file": "admin-impersonation-banner-desktop.png",
+    "area": "admin",
+    "caption": "Impersonating a customer (audit-logged, banner shown) (desktop)"
+  }
+]

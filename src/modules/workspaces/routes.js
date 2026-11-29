@@ -1,0 +1,233 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../middleware/validate.js';
+import { requireAuth, notWhileImpersonating } from '../../middleware/auth.js';
+import { resolveWorkspace, requirePermission } from '../../middleware/tenant.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { audit } from '../../lib/audit.js';
+import { AppError } from '../../lib/errors.js';
+import { COUNTRIES, INDUSTRIES } from '../../config/countries.js';
+import * as ws from './service.js';
+import * as notifications from '../notifications/service.js';
+import { overview } from './overview.js';
+
+const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const role = z.enum(['admin', 'agent', 'viewer']);
+const country = z.string().length(2).toUpperCase();
+
+const createSchema = z.object({
+  name: z.string().trim().min(2, 'Enter a business name').max(120),
+  industry: z.enum(INDUSTRIES).optional(),
+  country: country.default('NG'),
+});
+const updateSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  industry: z.enum(INDUSTRIES).nullable().optional(),
+  country: country.optional(),
+  currency: z.enum(['NGN', 'USD']).optional(),
+  timezone: z
+    .string()
+    .max(64)
+    .refine((tz) => {
+      try {
+        Intl.DateTimeFormat('en', { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'Unknown timezone')
+    .optional(),
+  locale: z.string().max(16).optional(),
+  websiteUrl: z.union([z.url({ protocol: /^https?$/ }), z.literal('')]).optional(),
+});
+
+/** /api/workspaces: list and create (not tenant-scoped). */
+export const workspacesRouter = Router();
+workspacesRouter.use(requireAuth());
+
+workspacesRouter.get('/', async (req, res) => {
+  const rows = await ws.listForUser(req.ctx.user.id);
+  res.json({ workspaces: rows.map((w) => ws.publicWorkspace(w, w.role)) });
+});
+
+workspacesRouter.post(
+  '/',
+  rateLimit({
+    name: 'ws-create',
+    limit: 10,
+    windowSec: 3600,
+    key: (req) => String(req.ctx.user.id),
+  }),
+  validate({ body: createSchema }),
+  async (req, res) => {
+    const w = await ws.createWorkspace({ userId: req.ctx.user.id, ...req.valid.body });
+    await audit(req, 'workspace.created', {
+      workspaceId: w.id,
+      targetType: 'workspace',
+      targetId: w.public_id,
+    });
+    res.status(201).json({ workspace: ws.publicWorkspace(await ws.getDetail(w.id), 'owner') });
+  },
+);
+
+workspacesRouter.get('/meta', (req, res) => {
+  res.json({
+    countries: Object.entries(COUNTRIES).map(([code, c]) => ({
+      code,
+      name: c.name,
+      currency: c.currency,
+      timezone: c.timezone,
+    })),
+    industries: INDUSTRIES,
+  });
+});
+
+/**
+ * /api/w/:ws/* : every tenant-scoped route. Listed in TENANT_ROUTES below so the
+ * isolation test suite can prove each one refuses other tenants.
+ */
+export const tenantRouter = Router({ mergeParams: true });
+tenantRouter.use(requireAuth(), resolveWorkspace());
+
+tenantRouter.get('/', async (req, res) => {
+  const detail = await ws.getDetail(req.ctx.workspace.id);
+  const limits =
+    typeof detail.plan_limits === 'string' ? JSON.parse(detail.plan_limits) : detail.plan_limits;
+  res.json({ workspace: { ...ws.publicWorkspace(detail, req.ctx.role), limits } });
+});
+
+tenantRouter.patch(
+  '/',
+  requirePermission('workspace.update'),
+  validate({ body: updateSchema }),
+  async (req, res) => {
+    const detail = await ws.updateWorkspace(req.ctx.workspace.id, req.valid.body);
+    await audit(req, 'workspace.updated', { meta: { fields: Object.keys(req.valid.body) } });
+    res.json({ workspace: ws.publicWorkspace(detail, req.ctx.role) });
+  },
+);
+
+tenantRouter.delete(
+  '/',
+  requirePermission('workspace.delete'),
+  notWhileImpersonating(),
+  validate({ body: z.object({ confirm: z.string() }) }),
+  async (req, res) => {
+    if (req.valid.body.confirm !== req.ctx.workspace.name) {
+      throw new AppError('CONFIRM_MISMATCH', 'Type the workspace name exactly to confirm', 422, {
+        details: { fields: { confirm: 'Does not match the workspace name' } },
+      });
+    }
+    await ws.softDeleteWorkspace(req.ctx.workspace.id);
+    await audit(req, 'workspace.deleted');
+    res.json({ ok: true });
+  },
+);
+
+tenantRouter.get('/overview', async (req, res) => {
+  res.json(await overview(req.ctx));
+});
+
+tenantRouter.get('/members', requirePermission('members.read'), async (req, res) => {
+  res.json({ members: await ws.listMembers(req.ctx.repo), currentRole: req.ctx.role });
+});
+
+tenantRouter.patch(
+  '/members/:userId',
+  requirePermission('members.manage'),
+  validate({
+    params: z.object({ ws: ULID, userId: ULID }),
+    body: z.object({ role: z.enum(['owner', 'admin', 'agent', 'viewer']) }),
+  }),
+  async (req, res) => {
+    await ws.changeRole({ ...req.ctx }, req.valid.params.userId, req.valid.body.role);
+    await audit(req, 'member.role_changed', {
+      targetType: 'user',
+      targetId: req.valid.params.userId,
+      meta: { role: req.valid.body.role },
+    });
+    res.json({ ok: true });
+  },
+);
+
+tenantRouter.delete(
+  '/members/:userId',
+  validate({ params: z.object({ ws: ULID, userId: ULID }) }),
+  async (req, res) => {
+    const self = req.valid.params.userId === req.ctx.user.public_id;
+    if (!self && !['owner', 'admin'].includes(req.ctx.role))
+      throw new AppError('FORBIDDEN', 'You do not have permission to do that', 403);
+    await ws.removeMember(req.ctx, req.valid.params.userId);
+    await audit(req, self ? 'member.left' : 'member.removed', {
+      targetType: 'user',
+      targetId: req.valid.params.userId,
+    });
+    res.json({ ok: true });
+  },
+);
+
+tenantRouter.get('/invitations', requirePermission('members.manage'), async (req, res) => {
+  res.json({ invitations: await ws.listInvitations(req.ctx.repo) });
+});
+
+tenantRouter.post(
+  '/invitations',
+  requirePermission('members.manage'),
+  rateLimit({
+    name: 'invite',
+    limit: 30,
+    windowSec: 3600,
+    key: (req) => String(req.ctx.workspace.id),
+  }),
+  validate({
+    body: z.object({
+      email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address')),
+      role,
+    }),
+  }),
+  async (req, res) => {
+    const { id } = await ws.invite(req.ctx, req.valid.body);
+    await audit(req, 'member.invited', {
+      targetType: 'invitation',
+      targetId: id,
+      meta: { email: req.valid.body.email, role: req.valid.body.role },
+    });
+    res.status(201).json({ id });
+  },
+);
+
+tenantRouter.delete(
+  '/invitations/:id',
+  requirePermission('members.manage'),
+  validate({ params: z.object({ ws: ULID, id: ULID }) }),
+  async (req, res) => {
+    await ws.revokeInvitation(req.ctx.repo, req.valid.params.id);
+    await audit(req, 'member.invitation_revoked', {
+      targetType: 'invitation',
+      targetId: req.valid.params.id,
+    });
+    res.json({ ok: true });
+  },
+);
+
+tenantRouter.get('/notifications', async (req, res) => {
+  res.json(
+    await notifications.list(req.ctx.repo, req.ctx.user.id, {
+      unreadOnly: req.query.unread === '1',
+    }),
+  );
+});
+
+tenantRouter.post(
+  '/notifications/read',
+  validate({ body: z.object({ id: ULID.optional() }) }),
+  async (req, res) => {
+    await notifications.markRead(req.ctx.repo, req.ctx.user.id, req.valid.body.id);
+    res.json({ ok: true });
+  },
+);
+
+/** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
+export const TENANT_ROUTES = tenantRouter.stack
+  .filter((l) => l.route)
+  .flatMap((l) => Object.keys(l.route.methods).map((m) => [m.toUpperCase(), l.route.path]));

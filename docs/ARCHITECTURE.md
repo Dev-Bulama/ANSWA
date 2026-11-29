@@ -214,7 +214,7 @@ erDiagram
   }
 ```
 
-`sessions` is the `express-mysql-session` store table plus our own `user_sessions` (device, IP, UA,
+`sessions` is the express-session store table (in-house Knex store, D-016) plus our own `user_sessions` (device, IP, UA,
 last_seen, revoked_at) for the "manage devices" screen.
 
 ### 3.2 AI, bots and knowledge base
@@ -759,7 +759,7 @@ plain HTTP webhooks and always works on hPanel.
 | Concern     | Implementation                                                                                                                                                                                                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Passwords   | argon2id (`@node-rs/argon2`: prebuilt binaries, no node-gyp on hPanel); bcryptjs fallback if the binary fails to load                                                                                                                                                                   |
-| 2FA         | TOTP (`otplib`), recovery codes hashed, forced for platform staff                                                                                                                                                                                                                       |
+| 2FA         | TOTP (RFC 6238 on node:crypto, D-018), recovery codes hashed, replay-protected, forced for platform staff                                                                                                                                                                               |
 | Sessions    | `express-session` + MySQL store, `httpOnly`, `secure`, `sameSite=lax`, rotation on login, device list                                                                                                                                                                                   |
 | CSRF        | double-submit token for cookie-auth mutating routes; API-key routes exempt                                                                                                                                                                                                              |
 | Headers     | Helmet strict CSP for app/admin/marketing; relaxed CSP + `frame-ancestors *` only on widget/hosted chat routes                                                                                                                                                                          |

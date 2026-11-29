@@ -1,0 +1,15 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<section class="mx-auto max-w-4xl px-4 py-16">
+  <a href="/solutions" class="text-sm font-medium text-brand hover:underline">← All industries</a>
+  <h1 class="mt-6 text-4xl font-extrabold tracking-tight text-slate-900"><%= brand %> for <%= industry.title %></h1>
+  <p class="mt-4 text-lg text-slate-600"><%= industry.pitch %></p>
+  <h2 class="mt-12 text-xl font-semibold text-slate-900">What you get</h2>
+  <div class="mt-6 grid gap-4 sm:grid-cols-2">
+    <% features.slice(0, 6).forEach(function (f) { %>
+    <a href="/features/<%= f.slug %>" class="flex gap-3 rounded-xl border border-slate-200 p-4 hover:border-brand/40"><span class="text-brand"><%- icon(f.icon) %></span><span><span class="block font-medium text-slate-900"><%= f.title %></span><span class="text-sm text-slate-600"><%= f.short %></span></span></a>
+    <% }) %>
+  </div>
+  <a href="/app/register" class="mt-12 inline-flex rounded-xl bg-brand px-6 py-3 font-semibold text-white hover:opacity-90">Start free</a>
+</section>
+<%- include('../partials/footer') %>

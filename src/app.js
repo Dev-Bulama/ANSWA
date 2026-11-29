@@ -4,43 +4,176 @@
  */
 import express from 'express';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { env } from './config/env.js';
 import { requestId } from './middleware/requestId.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
+import { sessionMiddleware } from './middleware/session.js';
+import { csrfCookie, csrfProtect } from './middleware/csrf.js';
+import { loadUser } from './middleware/auth.js';
+import { AppError } from './lib/errors.js';
 import { healthRouter } from './modules/system/health.routes.js';
+import { internalRouter } from './modules/system/internal.routes.js';
+import { filesRouter } from './modules/system/files.routes.js';
+import { authRouter } from './modules/auth/routes.js';
+import { workspacesRouter, tenantRouter } from './modules/workspaces/routes.js';
+import { publicRouter } from './modules/platform/public.routes.js';
+import { adminRouter } from './modules/admin/routes.js';
+import { marketingRouter } from './modules/marketing/routes.js';
+import { getSetting } from './modules/platform/settings.service.js';
+import { icon } from './views/icons.js';
+import './jobs/handlers.js';
 
-export function createApp() {
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SPA_INDEX = path.join(root, 'public/app/index.html');
+
+const baseDirectives = {
+  'default-src': ["'self'"],
+  'base-uri': ["'self'"],
+  'object-src': ["'none'"],
+  'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+  'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+  'connect-src': ["'self'"],
+  'frame-ancestors': ["'none'"],
+  'form-action': ["'self'"],
+};
+
+/** Marketing pages: nonce-based CSP (inline brand style + JSON-LD only). */
+const marketingHelmet = helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      ...baseDirectives,
+      'script-src': ["'self'", (req, res) => `'nonce-${res.locals.cspNonce}'`],
+      'style-src': [
+        "'self'",
+        'https://fonts.googleapis.com',
+        (req, res) => `'nonce-${res.locals.cspNonce}'`,
+      ],
+      'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+});
+
+/** SPA + API: no inline scripts; inline styles allowed for UI libraries' runtime styles. */
+const appHelmet = helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      ...baseDirectives,
+      'script-src': ["'self'"],
+      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+});
+
+/** Block the workspace API during maintenance (admins, auth and public routes still work). */
+function maintenanceGate() {
+  return async (req, res, next) => {
+    if (/^\/(auth|public|admin|health)/.test(req.path)) return next();
+    const m = await getSetting('maintenance');
+    if (m.enabled && !req.ctx?.user?.platform_role) {
+      return next(new AppError('MAINTENANCE', m.message, 503));
+    }
+    next();
+  };
+}
+
+export function createApp({ worker = null } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (env.TRUST_PROXY) app.set('trust proxy', 1);
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(root, 'src/views'));
+  app.locals.icon = icon;
+  app.locals.assetVersion = `${process.env.npm_package_version ?? '0'}-${Date.now().toString(36)}`;
 
   app.use(requestId());
+  app.use((req, res, next) => {
+    res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
+    next();
+  });
+  app.use(cookieParser());
+
+  // Static assets (built SPA under /app/assets is fingerprinted → long cache).
   app.use(
-    helmet({
-      contentSecurityPolicy: {
-        useDefaults: true,
-        directives: {
-          'default-src': ["'self'"],
-          'script-src': ["'self'"],
-          'style-src': ["'self'", 'https://fonts.googleapis.com'],
-          'font-src': ["'self'", 'https://fonts.gstatic.com'],
-          'img-src': ["'self'", 'data:', 'blob:'],
-          'connect-src': ["'self'"],
-          'frame-ancestors': ["'none'"],
-        },
+    express.static(path.join(root, 'public'), {
+      index: false,
+      setHeaders(res, filePath) {
+        if (filePath.includes(`${path.sep}assets${path.sep}`))
+          res.set('Cache-Control', 'public, max-age=31536000, immutable');
       },
-      crossOriginEmbedderPolicy: false,
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api', healthRouter);
+  // ---- API ----
+  const api = express.Router();
+  api.use(appHelmet);
+  api.use(express.json({ limit: '1mb' }));
+  api.use(sessionMiddleware);
+  api.use(csrfCookie());
+  api.use(loadUser());
+  api.use(healthRouter);
+  api.use(csrfProtect());
+  api.use(maintenanceGate());
+  api.use('/public', publicRouter);
+  api.use('/auth', authRouter);
+  api.use('/workspaces', workspacesRouter);
+  api.use('/w/:ws', tenantRouter);
+  api.use('/admin', adminRouter);
+  api.use(notFoundHandler);
+  app.use('/api', api);
 
-  app.get('/', (req, res) => {
-    res.type('text/plain').send('Answa platform: Phase 0 scaffold is running.');
+  app.use('/internal', appHelmet, internalRouter(worker));
+  app.use('/files', appHelmet, filesRouter);
+
+  // ---- SPA (dashboard + admin) ----
+  app.get(['/app', '/app/*rest'], appHelmet, (req, res) => {
+    if (!fs.existsSync(SPA_INDEX)) {
+      return res
+        .status(503)
+        .type('text/plain')
+        .send('Dashboard not built yet. Run `npm run build`.');
+    }
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(SPA_INDEX);
   });
 
-  app.use('/api', notFoundHandler);
+  // ---- Marketing site ----
+  app.use(marketingHelmet);
+  app.use(marketingRouter);
+  app.use(async (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    try {
+      const [branding, marketing] = await Promise.all([
+        getSetting('branding'),
+        getSetting('marketing'),
+      ]);
+      const brand = branding.name || new URL(env.APP_URL).hostname;
+      res.status(404).render('pages/404', {
+        brand,
+        branding,
+        marketing,
+        title: `Page not found · ${brand}`,
+        description: '',
+        canonical: env.APP_URL,
+        appUrl: env.APP_URL,
+        path: req.path,
+        features: (await import('./modules/marketing/content.js')).FEATURES,
+        industries: [],
+        year: new Date().getFullYear(),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
   app.use(errorHandler);
   return app;
 }

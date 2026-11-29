@@ -26,7 +26,7 @@ function destinations() {
   if (env.LOG_DIR) {
     const dir = path.resolve(env.LOG_DIR);
     fs.mkdirSync(dir, { recursive: true });
-    streams.push({ stream: pino.destination({ dest: path.join(dir, 'app.log'), sync: false }) });
+    streams.push({ stream: pino.destination({ dest: path.join(dir, 'app.log'), sync: true }) });
   }
   return pino.multistream(streams);
 }

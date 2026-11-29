@@ -1,0 +1,930 @@
+/**
+ * /api/admin: platform staff only (requirePlatform). Every write is audit-logged.
+ */
+import { Router } from 'express';
+import express from 'express';
+import fs from 'node:fs/promises';
+import { z } from 'zod';
+import { db, capabilities } from '../../db/knex.js';
+import { requireAuth, requirePlatform } from '../../middleware/auth.js';
+import { validate } from '../../middleware/validate.js';
+import { audit } from '../../lib/audit.js';
+import { AppError, notFound, forbidden } from '../../lib/errors.js';
+import { SETTING_DEFAULTS, SECRET_KEYS } from '../../config/defaults.js';
+import {
+  getSetting,
+  setSetting,
+  setSecret,
+  secretStatuses,
+  invalidateSettings,
+} from '../platform/settings.service.js';
+import { invalidateDemoStatus, demoStatus } from '../../lib/demo.js';
+import { retryJob } from '../../jobs/queue.js';
+import { registeredJobs } from '../../jobs/registry.js';
+import { realtimeHealth } from '../../realtime/io.js';
+import { deliver, renderTemplate } from '../mail/mailer.js';
+import { resolveEmailSender, EMAIL_DRIVERS } from '../../adapters/email/index.js';
+import { resolveStorage } from '../../adapters/storage/index.js';
+import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
+import { publicUser } from '../auth/service.js';
+import { switchSession } from '../auth/session.js';
+import { DEFAULT_TEMPLATES } from '../mail/templates.js';
+import { env } from '../../config/env.js';
+import { randomToken } from '../../lib/crypto.js';
+
+export const adminRouter = Router();
+adminRouter.use(requireAuth(), requirePlatform('admin.access'));
+
+const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const page = z.object({
+  q: z.string().trim().max(120).optional().default(''),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  per: z.coerce.number().int().min(5).max(100).default(25),
+  status: z.string().max(32).optional(),
+});
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+
+async function paginate(query, { page: p, per }) {
+  const countRow = await query.clone().clearSelect().clearOrder().count({ n: '*' }).first();
+  const rows = await query.offset((p - 1) * per).limit(per);
+  return { rows, total: Number(countRow?.n ?? 0), page: p, per };
+}
+
+// ---- dashboard ----------------------------------------------------------------
+
+adminRouter.get('/stats', async (req, res) => {
+  const day = 86400_000;
+  const since30 = new Date(Date.now() - 30 * day);
+  const [users, workspaces, signups, plans, jobs, emails24, errors24, logins24] = await Promise.all(
+    [
+      db('users').whereNull('deleted_at').count({ n: '*' }).first(),
+      db('workspaces').whereNull('deleted_at').select('status').count({ n: '*' }).groupBy('status'),
+      db('users')
+        .whereNull('deleted_at')
+        .where('created_at', '>=', since30)
+        .select(db.raw('DATE(created_at) as d'))
+        .count({ n: '*' })
+        .groupByRaw('DATE(created_at)'),
+      db('workspaces as w')
+        .join('plans as p', 'p.id', 'w.plan_id')
+        .whereNull('w.deleted_at')
+        .select('p.name', 'p.code')
+        .count({ n: '*' })
+        .groupBy('p.name', 'p.code', 'p.sort')
+        .orderBy('p.sort'),
+      db('jobs').select('status').count({ n: '*' }).groupBy('status'),
+      db('email_logs')
+        .where('created_at', '>=', new Date(Date.now() - day))
+        .select('status')
+        .count({ n: '*' })
+        .groupBy('status'),
+      db('error_logs')
+        .where('created_at', '>=', new Date(Date.now() - day))
+        .count({ n: '*' })
+        .first(),
+      db('login_history')
+        .where('created_at', '>=', new Date(Date.now() - day))
+        .select('success')
+        .count({ n: '*' })
+        .groupBy('success'),
+    ],
+  );
+  const byDay = Object.fromEntries(
+    signups.map((r) => [new Date(r.d).toISOString().slice(0, 10), Number(r.n)]),
+  );
+  const series = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(Date.now() - i * day).toISOString().slice(0, 10);
+    series.push({ date: d, signups: byDay[d] ?? 0 });
+  }
+  const wsByStatus = Object.fromEntries(workspaces.map((r) => [r.status, Number(r.n)]));
+  res.json({
+    users: Number(users.n),
+    workspaces: { total: Object.values(wsByStatus).reduce((a, b) => a + b, 0), ...wsByStatus },
+    signups30d: series.reduce((a, b) => a + b.signups, 0),
+    signupSeries: series,
+    planDistribution: plans.map((p) => ({ code: p.code, name: p.name, count: Number(p.n) })),
+    jobs: Object.fromEntries(jobs.map((r) => [r.status, Number(r.n)])),
+    emails24h: Object.fromEntries(emails24.map((r) => [r.status, Number(r.n)])),
+    errors24h: Number(errors24.n),
+    logins24h: Object.fromEntries(
+      logins24.map((r) => [r.success ? 'success' : 'failed', Number(r.n)]),
+    ),
+    demo: await demoStatus(),
+  });
+});
+
+// ---- users ----------------------------------------------------------------------
+
+adminRouter.get(
+  '/users',
+  requirePlatform('admin.users.read'),
+  validate({ query: page }),
+  async (req, res) => {
+    const { q, status } = req.valid.query;
+    const query = db('users as u')
+      .whereNull('u.deleted_at')
+      .leftJoin(
+        db('workspace_members').select('user_id').count({ c: '*' }).groupBy('user_id').as('m'),
+        'm.user_id',
+        'u.id',
+      )
+      .leftJoin('two_factor as tf', 'tf.user_id', 'u.id')
+      .select('u.*', db.raw('COALESCE(m.c, 0) as workspace_count'), 'tf.enabled_at as tf_enabled')
+      .orderBy('u.created_at', 'desc');
+    if (q)
+      query.where((w) => w.where('u.email', 'like', `%${q}%`).orWhere('u.name', 'like', `%${q}%`));
+    if (status === 'staff') query.whereNotNull('u.platform_role');
+    else if (status) query.where('u.status', status);
+    const r = await paginate(query, req.valid.query);
+    res.json({
+      ...r,
+      rows: r.rows.map((u) => ({
+        ...publicUser({ ...u, two_factor_enabled: Boolean(u.tf_enabled) }),
+        status: u.status,
+        lastLoginAt: u.last_login_at,
+        workspaceCount: Number(u.workspace_count),
+      })),
+    });
+  },
+);
+
+adminRouter.get(
+  '/users/:id',
+  requirePlatform('admin.users.read'),
+  validate({ params: z.object({ id: ULID }) }),
+  async (req, res) => {
+    const u = await db('users').where({ public_id: req.valid.params.id }).first();
+    if (!u) throw notFound('User');
+    const [memberships, logins, tf] = await Promise.all([
+      db('workspace_members as m')
+        .join('workspaces as w', 'w.id', 'm.workspace_id')
+        .where('m.user_id', u.id)
+        .select('w.public_id as id', 'w.name', 'w.status', 'm.role'),
+      db('login_history').where({ user_id: u.id }).orderBy('created_at', 'desc').limit(20),
+      db('two_factor').where({ user_id: u.id }).whereNotNull('enabled_at').first('id'),
+    ]);
+    res.json({
+      user: {
+        ...publicUser({ ...u, two_factor_enabled: Boolean(tf) }),
+        status: u.status,
+        lastLoginAt: u.last_login_at,
+      },
+      memberships,
+      logins: logins.map((l) => ({
+        at: l.created_at,
+        ip: l.ip,
+        success: Boolean(l.success),
+        reason: l.reason,
+        userAgent: l.user_agent,
+      })),
+    });
+  },
+);
+
+adminRouter.patch(
+  '/users/:id',
+  requirePlatform('admin.users.write'),
+  validate({
+    params: z.object({ id: ULID }),
+    body: z.object({
+      name: z.string().trim().min(2).max(120).optional(),
+      status: z.enum(['active', 'suspended', 'banned']).optional(),
+      platformRole: z.enum(['owner', 'admin', 'support', 'finance']).nullable().optional(),
+    }),
+  }),
+  async (req, res) => {
+    const u = await db('users')
+      .where({ public_id: req.valid.params.id })
+      .whereNull('deleted_at')
+      .first();
+    if (!u) throw notFound('User');
+    const b = req.valid.body;
+    if (Number(u.id) === Number(req.ctx.user.id) && (b.status || b.platformRole !== undefined)) {
+      throw new AppError('SELF_CHANGE', 'You can’t change your own status or role', 400);
+    }
+    if (b.platformRole !== undefined && req.ctx.user.platform_role !== 'owner')
+      throw forbidden('Only the platform owner can change staff roles');
+    const patch = {};
+    if (b.name) patch.name = b.name;
+    if (b.status) patch.status = b.status;
+    if (b.platformRole !== undefined) patch.platform_role = b.platformRole;
+    await db('users').where({ id: u.id }).update(patch);
+    if (b.status && b.status !== 'active') {
+      const sids = await db('user_sessions')
+        .where({ user_id: u.id })
+        .whereNull('revoked_at')
+        .pluck('sid');
+      await db('user_sessions').where({ user_id: u.id }).update({ revoked_at: new Date() });
+      if (sids.length) await db('sessions').whereIn('sid', sids).delete();
+    }
+    await audit(req, 'admin.user.updated', { targetType: 'user', targetId: u.public_id, meta: b });
+    res.json({ ok: true });
+  },
+);
+
+adminRouter.post(
+  '/users/:id/impersonate',
+  requirePlatform('admin.impersonate'),
+  validate({ params: z.object({ id: ULID }) }),
+  async (req, res) => {
+    const target = await db('users')
+      .where({ public_id: req.valid.params.id, status: 'active' })
+      .whereNull('deleted_at')
+      .first();
+    if (!target) throw notFound('User');
+    if (target.platform_role) throw forbidden('Staff accounts can’t be impersonated');
+    const admin = req.ctx.user;
+    await audit(req, 'admin.impersonation_started', {
+      targetType: 'user',
+      targetId: target.public_id,
+    });
+    await switchSession(req, target, {
+      impersonatorId: admin.id,
+      returnTo: `/app/admin/users/${target.public_id}`,
+    });
+    res.json({ ok: true });
+  },
+);
+
+// ---- workspaces ------------------------------------------------------------------
+
+adminRouter.get(
+  '/workspaces',
+  requirePlatform('admin.workspaces.read'),
+  validate({ query: page }),
+  async (req, res) => {
+    const { q, status } = req.valid.query;
+    const query = db('workspaces as w')
+      .join('plans as p', 'p.id', 'w.plan_id')
+      .leftJoin('agencies as a', 'a.id', 'w.agency_id')
+      .leftJoin(
+        db('workspace_members')
+          .select('workspace_id')
+          .count({ c: '*' })
+          .groupBy('workspace_id')
+          .as('m'),
+        'm.workspace_id',
+        'w.id',
+      )
+      .whereNull('w.deleted_at')
+      .select(
+        'w.*',
+        'p.name as plan_name',
+        'p.code as plan_code',
+        'a.name as agency_name',
+        db.raw('COALESCE(m.c,0) as member_count'),
+      )
+      .orderBy('w.created_at', 'desc');
+    if (q)
+      query.where((w) => w.where('w.name', 'like', `%${q}%`).orWhere('w.slug', 'like', `%${q}%`));
+    if (status) query.where('w.status', status);
+    const r = await paginate(query, req.valid.query);
+    res.json({
+      ...r,
+      rows: r.rows.map((w) => ({
+        id: w.public_id,
+        name: w.name,
+        slug: w.slug,
+        country: w.country,
+        currency: w.currency,
+        industry: w.industry,
+        status: w.status,
+        plan: { code: w.plan_code, name: w.plan_name },
+        agency: w.agency_name,
+        members: Number(w.member_count),
+        trialEndsAt: w.trial_ends_at,
+        createdAt: w.created_at,
+      })),
+    });
+  },
+);
+
+adminRouter.get(
+  '/workspaces/:id',
+  requirePlatform('admin.workspaces.read'),
+  validate({ params: z.object({ id: ULID }) }),
+  async (req, res) => {
+    const w = await db('workspaces as w')
+      .join('plans as p', 'p.id', 'w.plan_id')
+      .leftJoin('agencies as a', 'a.id', 'w.agency_id')
+      .where('w.public_id', req.valid.params.id)
+      .first('w.*', 'p.code as plan_code', 'p.name as plan_name', 'a.name as agency_name');
+    if (!w) throw notFound('Workspace');
+    const [members, overrides, recentAudit] = await Promise.all([
+      db('workspace_members as m')
+        .join('users as u', 'u.id', 'm.user_id')
+        .where('m.workspace_id', w.id)
+        .select('u.public_id as id', 'u.name', 'u.email', 'm.role'),
+      db('feature_overrides').where({ workspace_id: w.id }).select('feature_key as key', 'mode'),
+      db('audit_logs as l')
+        .leftJoin('users as u', 'u.id', 'l.actor_id')
+        .where('l.workspace_id', w.id)
+        .orderBy('l.created_at', 'desc')
+        .limit(20)
+        .select('l.action', 'l.created_at as at', 'u.name as actor'),
+    ]);
+    res.json({
+      workspace: {
+        id: w.public_id,
+        name: w.name,
+        slug: w.slug,
+        country: w.country,
+        currency: w.currency,
+        timezone: w.timezone,
+        industry: w.industry,
+        status: w.status,
+        websiteUrl: w.website_url,
+        plan: { code: w.plan_code, name: w.plan_name },
+        agency: w.agency_name,
+        trialEndsAt: w.trial_ends_at,
+        createdAt: w.created_at,
+      },
+      members,
+      overrides,
+      audit: recentAudit,
+    });
+  },
+);
+
+adminRouter.patch(
+  '/workspaces/:id',
+  requirePlatform('admin.workspaces.write'),
+  validate({
+    params: z.object({ id: ULID }),
+    body: z.object({
+      status: z.enum(['active', 'suspended']).optional(),
+      planCode: z.string().max(32).optional(),
+      trialEndsAt: z.coerce.date().nullable().optional(),
+      overrides: z
+        .record(z.string().max(64), z.enum(['force_on', 'force_off', 'inherit']))
+        .optional(),
+    }),
+  }),
+  async (req, res) => {
+    const w = await db('workspaces')
+      .where({ public_id: req.valid.params.id })
+      .whereNull('deleted_at')
+      .first();
+    if (!w) throw notFound('Workspace');
+    const b = req.valid.body;
+    const patch = {};
+    if (b.status) patch.status = b.status;
+    if (b.trialEndsAt !== undefined) patch.trial_ends_at = b.trialEndsAt;
+    if (b.planCode) {
+      const plan = await db('plans').where({ code: b.planCode }).first('id');
+      if (!plan) throw new AppError('NO_PLAN', 'Unknown plan', 422);
+      patch.plan_id = plan.id;
+    }
+    if (Object.keys(patch).length) await db('workspaces').where({ id: w.id }).update(patch);
+    for (const [key, mode] of Object.entries(b.overrides ?? {})) {
+      if (mode === 'inherit')
+        await db('feature_overrides').where({ workspace_id: w.id, feature_key: key }).delete();
+      else
+        await db('feature_overrides')
+          .insert({ workspace_id: w.id, feature_key: key, mode })
+          .onConflict(['workspace_id', 'feature_key'])
+          .merge(['mode', 'updated_at']);
+    }
+    await audit(req, 'admin.workspace.updated', {
+      workspaceId: w.id,
+      targetType: 'workspace',
+      targetId: w.public_id,
+      meta: b,
+    });
+    res.json({ ok: true });
+  },
+);
+
+adminRouter.get('/plans', requirePlatform('admin.workspaces.read'), async (req, res) => {
+  const plans = await db('plans as p')
+    .leftJoin(
+      db('workspaces')
+        .whereNull('deleted_at')
+        .select('plan_id')
+        .count({ c: '*' })
+        .groupBy('plan_id')
+        .as('w'),
+      'w.plan_id',
+      'p.id',
+    )
+    .orderBy('p.sort')
+    .select('p.*', db.raw('COALESCE(w.c,0) as workspace_count'));
+  res.json({
+    plans: plans.map((p) => ({
+      code: p.code,
+      name: p.name,
+      tagline: p.tagline,
+      prices: json(p.prices),
+      limits: json(p.limits),
+      trialDays: p.trial_days,
+      isPublic: Boolean(p.is_public),
+      workspaces: Number(p.workspace_count),
+    })),
+  });
+});
+
+// ---- settings ---------------------------------------------------------------------
+
+const GROUPS = Object.keys(SETTING_DEFAULTS);
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #4f46e5');
+const optionalUrl = z.union([
+  z.url(),
+  z.string().regex(/^\/files\/public\/[\w/.-]+$/),
+  z.literal(''),
+]);
+const GROUP_SCHEMAS = {
+  branding: z
+    .object({
+      name: z.string().trim().min(1).max(60),
+      tagline: z.string().max(160),
+      logoUrl: optionalUrl,
+      logoDarkUrl: optionalUrl,
+      faviconUrl: optionalUrl,
+      primaryColor: hex,
+      accentColor: hex,
+      supportEmail: z.union([z.email(), z.literal('')]),
+      supportWhatsapp: z.string().max(32),
+      defaultCurrency: z.enum(['NGN', 'USD']),
+      defaultLocale: z.string().max(16),
+      legalEntity: z.string().max(160),
+      address: z.string().max(300),
+    })
+    .partial(),
+  security: z
+    .object({
+      requireAdmin2fa: z.boolean(),
+      sessionDays: z.number().int().min(1).max(365),
+      passwordMinLength: z.number().int().min(8).max(64),
+      allowRegistration: z.boolean(),
+    })
+    .partial(),
+  email: z
+    .object({
+      driver: z.enum(['auto', ...EMAIL_DRIVERS]),
+      fromName: z.string().max(80),
+      fromEmail: z.email(),
+      replyTo: z.union([z.email(), z.literal('')]),
+      smtp: z
+        .object({
+          host: z.string().max(191),
+          port: z.number().int().min(1).max(65535),
+          secure: z.boolean(),
+          user: z.string().max(191),
+        })
+        .partial(),
+      resend: z.object({ baseUrl: z.url() }).partial(),
+      brevo: z.object({ baseUrl: z.url() }).partial(),
+      ses: z.object({ region: z.string().max(32), accessKeyId: z.string().max(128) }).partial(),
+      mailgun: z.object({ baseUrl: z.url(), domain: z.string().max(191) }).partial(),
+      postmark: z.object({ baseUrl: z.url(), messageStream: z.string().max(64) }).partial(),
+    })
+    .partial(),
+  storage: z
+    .object({
+      driver: z.enum(['local', 's3']),
+      s3: z
+        .object({
+          endpoint: z.union([z.url(), z.literal('')]),
+          region: z.string().max(32),
+          bucket: z.string().max(63),
+          accessKeyId: z.string().max(128),
+          forcePathStyle: z.boolean(),
+        })
+        .partial(),
+      signedUrlTtlSeconds: z.number().int().min(60).max(86400),
+    })
+    .partial(),
+  maintenance: z.object({ enabled: z.boolean(), message: z.string().max(300) }).partial(),
+  marketing: z
+    .object({
+      heroTitle: z.string().max(120),
+      heroSubtitle: z.string().max(300),
+      announcement: z.string().max(200),
+    })
+    .partial(),
+};
+
+adminRouter.get('/settings', requirePlatform('admin.settings.read'), async (req, res) => {
+  const out = {};
+  for (const g of GROUPS) out[g] = await getSetting(g);
+  res.json({ settings: out, secrets: await secretStatuses(), emailDrivers: EMAIL_DRIVERS });
+});
+
+adminRouter.put(
+  '/settings/:group',
+  requirePlatform('admin.settings.write'),
+  validate({ params: z.object({ group: z.enum(GROUPS) }) }),
+  async (req, res) => {
+    const { group } = req.valid.params;
+    const parsed = GROUP_SCHEMAS[group].safeParse(req.body ?? {});
+    if (!parsed.success) {
+      const fields = Object.fromEntries(
+        parsed.error.issues.map((i) => [i.path.join('.'), i.message]),
+      );
+      throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+        details: { fields },
+      });
+    }
+    const value = await setSetting(group, parsed.data, req.ctx.user.id);
+    invalidateDemoStatus();
+    await audit(req, 'admin.settings.updated', {
+      targetType: 'settings',
+      targetId: group,
+      meta: { fields: Object.keys(parsed.data) },
+    });
+    res.json({ value });
+  },
+);
+
+adminRouter.put(
+  '/secrets/:key',
+  requirePlatform('admin.secrets.write'),
+  validate({
+    params: z.object({ key: z.enum(SECRET_KEYS) }),
+    body: z.object({ value: z.string().max(4000) }),
+  }),
+  async (req, res) => {
+    await setSecret(req.valid.params.key, req.valid.body.value, req.ctx.user.id);
+    invalidateSettings();
+    invalidateDemoStatus();
+    // Never log the value itself.
+    await audit(req, req.valid.body.value ? 'admin.secret.set' : 'admin.secret.cleared', {
+      targetType: 'secret',
+      targetId: req.valid.params.key,
+    });
+    res.json({ secrets: await secretStatuses() });
+  },
+);
+
+adminRouter.post(
+  '/settings/email/test',
+  requirePlatform('admin.settings.write'),
+  validate({ body: z.object({ to: z.email(), driver: z.enum(EMAIL_DRIVERS).optional() }) }),
+  async (req, res) => {
+    try {
+      const sender = await resolveEmailSender({ driver: req.valid.body.driver });
+      const check = await sender.verify();
+      const sent = await deliver({
+        template: 'welcome',
+        to: req.valid.body.to,
+        vars: {
+          name: req.ctx.user.name,
+          workspace: 'Test workspace',
+          buttonUrl: env.APP_URL,
+          buttonLabel: 'Open the app',
+        },
+        driverOverride: req.valid.body.driver,
+      });
+      res.json({ ok: true, driver: sent.driver, isMock: sent.isMock, detail: check.detail });
+    } catch (err) {
+      res.json({ ok: false, error: err.message });
+    }
+  },
+);
+
+adminRouter.post(
+  '/settings/storage/test',
+  requirePlatform('admin.settings.write'),
+  async (req, res) => {
+    try {
+      const storage = await resolveStorage();
+      const key = `platform/healthcheck/${randomToken(8)}.txt`;
+      const payload = Buffer.from(`ok ${new Date().toISOString()}`);
+      await storage.put(key, payload, { contentType: 'text/plain' });
+      const back = await storage.get(key);
+      await storage.delete(key);
+      if (!back || !back.equals(payload)) throw new Error('Read-back did not match');
+      res.json({ ok: true, driver: storage.name, detail: 'Write, read and delete all worked' });
+    } catch (err) {
+      res.json({ ok: false, error: err.message });
+    }
+  },
+);
+
+adminRouter.post(
+  '/branding/upload',
+  requirePlatform('admin.settings.write'),
+  express.raw({ type: ['image/*', 'application/octet-stream'], limit: '2mb' }),
+  async (req, res) => {
+    const kind = z.enum(['logoUrl', 'logoDarkUrl', 'faviconUrl']).parse(req.query.kind);
+    const file = await storeUpload({
+      buffer: req.body,
+      filename: String(req.get('x-filename') ?? 'logo'),
+      allowed: IMAGE_TYPES,
+      maxBytes: 2 * 1024 * 1024,
+      userId: req.ctx.user.id,
+      purpose: 'branding',
+      visibility: 'public',
+    });
+    await setSetting('branding', { [kind]: file.url }, req.ctx.user.id);
+    await audit(req, 'admin.branding.uploaded', { meta: { kind } });
+    res.json({ url: file.url });
+  },
+);
+
+// ---- feature flags -----------------------------------------------------------------
+
+adminRouter.get('/flags', requirePlatform('admin.settings.read'), async (req, res) => {
+  const rows = await db('feature_flags').where({ scope: 'global' }).orderBy('label');
+  res.json({
+    flags: rows.map((r) => ({
+      key: r.key,
+      label: r.label,
+      enabled: Boolean(r.enabled),
+      comingSoon: Boolean(r.coming_soon),
+    })),
+  });
+});
+
+adminRouter.patch(
+  '/flags/:key',
+  requirePlatform('admin.flags.write'),
+  validate({
+    params: z.object({ key: z.string().max(64) }),
+    body: z.object({ enabled: z.boolean().optional(), comingSoon: z.boolean().optional() }),
+  }),
+  async (req, res) => {
+    const patch = {};
+    if (req.valid.body.enabled !== undefined) patch.enabled = req.valid.body.enabled;
+    if (req.valid.body.comingSoon !== undefined) patch.coming_soon = req.valid.body.comingSoon;
+    const n = await db('feature_flags')
+      .where({ key: req.valid.params.key, scope: 'global' })
+      .update(patch);
+    if (!n) throw notFound('Flag');
+    await audit(req, 'admin.flag.updated', {
+      targetType: 'flag',
+      targetId: req.valid.params.key,
+      meta: req.valid.body,
+    });
+    res.json({ ok: true });
+  },
+);
+
+// ---- email templates ----------------------------------------------------------------
+
+adminRouter.get('/email-templates', requirePlatform('admin.settings.read'), async (req, res) => {
+  const rows = await db('email_templates').orderBy('name');
+  res.json({
+    templates: rows.map((t) => ({
+      key: t.key,
+      name: t.name,
+      subject: t.subject,
+      bodyHtml: t.body_html,
+      variables: json(t.variables),
+      updatedAt: t.updated_at,
+    })),
+  });
+});
+
+adminRouter.put(
+  '/email-templates/:key',
+  requirePlatform('admin.content.write'),
+  validate({
+    params: z.object({ key: z.string().max(64) }),
+    body: z.object({
+      subject: z.string().trim().min(1).max(255),
+      bodyHtml: z.string().min(1).max(100_000),
+    }),
+  }),
+  async (req, res) => {
+    const n = await db('email_templates').where({ key: req.valid.params.key }).update({
+      subject: req.valid.body.subject,
+      body_html: req.valid.body.bodyHtml,
+      updated_by: req.ctx.user.id,
+    });
+    if (!n) throw notFound('Template');
+    await audit(req, 'admin.email_template.updated', {
+      targetType: 'email_template',
+      targetId: req.valid.params.key,
+    });
+    res.json({ ok: true });
+  },
+);
+
+adminRouter.post(
+  '/email-templates/:key/reset',
+  requirePlatform('admin.content.write'),
+  async (req, res) => {
+    const def = DEFAULT_TEMPLATES.find((t) => t.key === req.params.key);
+    if (!def) throw notFound('Template');
+    await db('email_templates')
+      .where({ key: def.key })
+      .update({ subject: def.subject, body_html: def.body_html });
+    await audit(req, 'admin.email_template.reset', {
+      targetType: 'email_template',
+      targetId: def.key,
+    });
+    res.json({ ok: true });
+  },
+);
+
+adminRouter.get(
+  '/email-templates/:key/preview',
+  requirePlatform('admin.settings.read'),
+  async (req, res) => {
+    const sample = {
+      name: 'Adaeze Okafor',
+      workspace: 'Adaeze Couture',
+      inviter: 'Bisi Adeyemi',
+      role: 'agent',
+      buttonUrl: `${env.APP_URL}/app`,
+      buttonLabel: 'Open the app',
+      email: 'customer@example.com',
+      company: 'Example Ltd',
+      message: 'Hello! I would like a demo.',
+    };
+    const { subject, html } = await renderTemplate(req.params.key, sample);
+    res.json({ subject, html });
+  },
+);
+
+// ---- jobs ------------------------------------------------------------------------------
+
+adminRouter.get(
+  '/jobs',
+  requirePlatform('admin.jobs.read'),
+  validate({ query: page }),
+  async (req, res) => {
+    const { q, status } = req.valid.query;
+    const query = db('jobs').orderBy('id', 'desc');
+    if (status) query.where({ status });
+    if (q) query.where('name', 'like', `%${q}%`);
+    const [r, counts] = await Promise.all([
+      paginate(query, req.valid.query),
+      db('jobs').select('status').count({ n: '*' }).groupBy('status'),
+    ]);
+    res.json({
+      ...r,
+      counts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
+      handlers: registeredJobs(),
+      rows: r.rows.map((j) => ({
+        id: j.id,
+        name: j.name,
+        queue: j.queue,
+        status: j.status,
+        attempts: j.attempts,
+        maxAttempts: j.max_attempts,
+        runAt: j.run_at,
+        lastError: j.last_error ? String(j.last_error).split('\n')[0].slice(0, 300) : null,
+        createdAt: j.created_at,
+        finishedAt: j.finished_at,
+      })),
+    });
+  },
+);
+
+adminRouter.post(
+  '/jobs/:id/retry',
+  requirePlatform('admin.jobs.write'),
+  validate({ params: z.object({ id: z.coerce.number().int() }) }),
+  async (req, res) => {
+    const n = await retryJob(req.valid.params.id);
+    if (!n) throw new AppError('NOT_RETRYABLE', 'Only dead or failed jobs can be retried', 409);
+    await audit(req, 'admin.job.retried', { targetType: 'job', targetId: req.valid.params.id });
+    res.json({ ok: true });
+  },
+);
+
+adminRouter.delete(
+  '/jobs/:id',
+  requirePlatform('admin.jobs.write'),
+  validate({ params: z.object({ id: z.coerce.number().int() }) }),
+  async (req, res) => {
+    const n = await db('jobs')
+      .where({ id: req.valid.params.id })
+      .whereNot({ status: 'running' })
+      .delete();
+    if (!n) throw new AppError('NOT_DELETABLE', 'Running jobs can’t be deleted', 409);
+    await audit(req, 'admin.job.deleted', { targetType: 'job', targetId: req.valid.params.id });
+    res.json({ ok: true });
+  },
+);
+
+// ---- logs ------------------------------------------------------------------------------
+
+adminRouter.get(
+  '/logs/:kind',
+  requirePlatform('admin.logs.read'),
+  validate({
+    params: z.object({ kind: z.enum(['audit', 'errors', 'emails', 'logins']) }),
+    query: page,
+  }),
+  async (req, res) => {
+    const { kind } = req.valid.params;
+    const { q } = req.valid.query;
+    let query;
+    if (kind === 'audit') {
+      query = db('audit_logs as l')
+        .leftJoin('users as u', 'u.id', 'l.actor_id')
+        .leftJoin('users as imp', 'imp.id', 'l.impersonator_id')
+        .leftJoin('workspaces as w', 'w.id', 'l.workspace_id')
+        .select(
+          'l.id',
+          'l.action',
+          'l.target_type',
+          'l.target_id',
+          'l.meta',
+          'l.ip',
+          'l.created_at',
+          'u.email as actor',
+          'imp.email as impersonator',
+          'w.name as workspace',
+        )
+        .orderBy('l.id', 'desc');
+      if (q)
+        query.where((w) =>
+          w.where('l.action', 'like', `%${q}%`).orWhere('u.email', 'like', `%${q}%`),
+        );
+    } else if (kind === 'errors') {
+      query = db('error_logs')
+        .select('id', 'level', 'message', 'request_id', 'method', 'path', 'created_at', 'stack')
+        .orderBy('id', 'desc');
+      if (q) query.where('message', 'like', `%${q}%`);
+    } else if (kind === 'emails') {
+      query = db('email_logs')
+        .select('id', 'template', 'to_email', 'subject', 'driver', 'status', 'error', 'created_at')
+        .orderBy('id', 'desc');
+      if (q)
+        query.where((w) =>
+          w.where('to_email', 'like', `%${q}%`).orWhere('subject', 'like', `%${q}%`),
+        );
+    } else {
+      query = db('login_history')
+        .select('id', 'email', 'ip', 'user_agent', 'success', 'reason', 'created_at')
+        .orderBy('id', 'desc');
+      if (q) query.where('email', 'like', `%${q}%`);
+    }
+    const r = await paginate(query, req.valid.query);
+    res.json({
+      ...r,
+      rows: r.rows.map((row) => ({ ...row, meta: row.meta ? json(row.meta) : undefined })),
+    });
+  },
+);
+
+adminRouter.get(
+  '/logs/emails/:id/preview',
+  requirePlatform('admin.logs.read'),
+  async (req, res) => {
+    const row = await db('email_logs')
+      .where({ id: Number(req.params.id) })
+      .first('preview_html', 'subject');
+    if (!row?.preview_html) throw notFound('Preview');
+    res.json({ subject: row.subject, html: row.preview_html });
+  },
+);
+
+// ---- system ------------------------------------------------------------------------------
+
+adminRouter.get('/system', requirePlatform('admin.logs.read'), async (req, res) => {
+  const [[dbSize], cron, jobs, pkg] = await Promise.all([
+    db.raw(
+      'SELECT COALESCE(SUM(data_length + index_length),0) AS bytes, COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = DATABASE()',
+    ),
+    db('cron_runs').orderBy('task'),
+    db('jobs').select('status').count({ n: '*' }).groupBy('status'),
+    fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8').then(JSON.parse),
+  ]);
+  const files = await db('files').sum({ bytes: 'size' }).count({ n: '*' }).first();
+  res.json({
+    version: pkg.version,
+    node: process.version,
+    env: env.NODE_ENV,
+    uptimeSeconds: Math.round(process.uptime()),
+    memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+    database: {
+      engine: capabilities.engine,
+      version: capabilities.version,
+      skipLocked: capabilities.skipLocked,
+      bytes: Number(dbSize[0]?.bytes ?? 0),
+      tables: Number(dbSize[0]?.tables ?? 0),
+    },
+    storage: {
+      driver: (await getSetting('storage')).driver,
+      files: Number(files.n),
+      bytes: Number(files.bytes ?? 0),
+    },
+    cron: cron.map((c) => ({
+      task: c.task,
+      source: c.source,
+      lastRunAt: c.last_run_at,
+      runs: c.runs,
+    })),
+    cronEndpoint: `${env.APP_URL}/internal/cron/tick?token=…`,
+    jobs: Object.fromEntries(jobs.map((j) => [j.status, Number(j.n)])),
+    realtime: realtimeHealth(),
+    voiceGateway: { mode: env.VOICE_GATEWAY_MODE, url: env.VOICE_GATEWAY_URL || null },
+    demo: await demoStatus(),
+  });
+});
+
+adminRouter.get(
+  '/contact-messages',
+  requirePlatform('admin.users.read'),
+  validate({ query: page }),
+  async (req, res) => {
+    const r = await paginate(db('contact_messages').orderBy('id', 'desc'), req.valid.query);
+    res.json(r);
+  },
+);

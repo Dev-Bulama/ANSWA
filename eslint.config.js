@@ -1,9 +1,17 @@
 import js from '@eslint/js';
 import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
   {
-    ignores: ['node_modules/**', 'public/app/**', 'public/widget.js', 'storage/**', 'coverage/**'],
+    ignores: [
+      'node_modules/**',
+      'public/app/**',
+      'e2e/**/*.png',
+      'public/widget.js',
+      'storage/**',
+      'coverage/**',
+    ],
   },
   js.configs.recommended,
   {
@@ -21,7 +29,32 @@ export default [
     },
   },
   {
-    files: ['scripts/**/*.js', 'server.js'],
+    files: ['client/**/*.{js,jsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { ...globals.browser },
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['client/vite.config.js'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    files: ['public/js/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
+    rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }] },
+  },
+  {
+    files: ['scripts/**/*.js', 'server.js', 'e2e/**/*.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: { 'no-console': 'off' },
   },
 ];

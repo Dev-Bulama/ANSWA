@@ -1,0 +1,207 @@
+import { Router } from 'express';
+import express from 'express';
+import { db } from '../../db/knex.js';
+import { getSetting } from '../platform/settings.service.js';
+import { env } from '../../config/env.js';
+import { FEATURES, INDUSTRIES, INTEGRATIONS, LEGAL_SLUGS } from './content.js';
+import { contactSchema, saveContactMessage } from '../platform/public.routes.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+
+export const marketingRouter = Router();
+
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+
+/** NGN for Nigerian visitors, USD otherwise. Manual switch via ?currency= (remembered in a cookie). */
+export function detectCurrency(req) {
+  const q = String(req.query.currency ?? '').toUpperCase();
+  if (q === 'NGN' || q === 'USD') return { currency: q, remember: true };
+  const c = req.cookies?.currency;
+  if (c === 'NGN' || c === 'USD') return { currency: c };
+  const country = String(req.get('cf-ipcountry') ?? req.get('x-country-code') ?? '').toUpperCase();
+  if (country) return { currency: country === 'NG' ? 'NGN' : 'USD' };
+  return { currency: /-NG\b/i.test(req.get('accept-language') ?? '') ? 'NGN' : 'USD' };
+}
+
+export function formatMoney(minor, currency) {
+  const amount = minor / 100;
+  return new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : 'en-US', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+async function base(req, { title, description, path }) {
+  const [branding, marketing] = await Promise.all([
+    getSetting('branding'),
+    getSetting('marketing'),
+  ]);
+  const brand = branding.name || new URL(env.APP_URL).hostname;
+  return {
+    brand,
+    branding,
+    marketing,
+    title: title ? `${title} · ${brand}` : `${brand}: ${marketing.heroTitle}`,
+    description: description ?? marketing.heroSubtitle,
+    canonical: `${env.APP_URL}${path ?? req.path}`,
+    appUrl: env.APP_URL,
+    path: req.path,
+    features: FEATURES,
+    industries: INDUSTRIES,
+    year: new Date().getFullYear(),
+  };
+}
+
+async function publicPlans() {
+  const rows = await db('plans').where({ is_public: true }).orderBy('sort');
+  return rows.map((p) => ({
+    ...p,
+    prices: json(p.prices),
+    limits: json(p.limits),
+    highlights: json(p.highlights) ?? [],
+  }));
+}
+
+marketingRouter.get('/', async (req, res) => {
+  const plans = await publicPlans();
+  const { currency } = detectCurrency(req);
+  res.render('pages/home', { ...(await base(req, { path: '/' })), plans, currency, formatMoney });
+});
+
+marketingRouter.get('/features', async (req, res) => {
+  res.render(
+    'pages/features',
+    await base(req, {
+      title: 'Features',
+      description:
+        'Everything your business needs to answer, capture, book and sell, on every channel.',
+    }),
+  );
+});
+
+marketingRouter.get('/features/:slug', async (req, res, next) => {
+  const feature = FEATURES.find((f) => f.slug === req.params.slug);
+  if (!feature) return next();
+  res.render('pages/feature', {
+    ...(await base(req, { title: feature.title, description: feature.short })),
+    feature,
+  });
+});
+
+marketingRouter.get('/solutions', async (req, res) => {
+  res.render(
+    'pages/solutions',
+    await base(req, {
+      title: 'Solutions by industry',
+      description: 'See how businesses like yours use an AI front desk.',
+    }),
+  );
+});
+
+marketingRouter.get('/solutions/:slug', async (req, res, next) => {
+  const industry = INDUSTRIES.find((i) => i.slug === req.params.slug);
+  if (!industry) return next();
+  res.render('pages/solution', {
+    ...(await base(req, { title: `For ${industry.title}`, description: industry.pitch })),
+    industry,
+  });
+});
+
+marketingRouter.get('/pricing', async (req, res) => {
+  const { currency, remember } = detectCurrency(req);
+  if (remember)
+    res.cookie('currency', currency, { maxAge: 365 * 86400_000, sameSite: 'lax', httpOnly: true });
+  const plans = await publicPlans();
+  res.render('pages/pricing', {
+    ...(await base(req, {
+      title: 'Pricing',
+      description: 'Simple plans in Naira and US Dollars. Start free.',
+    })),
+    plans,
+    currency,
+    formatMoney,
+    interval: req.query.interval === 'yearly' ? 'yearly' : 'monthly',
+  });
+});
+
+marketingRouter.get('/integrations', async (req, res) => {
+  res.render('pages/integrations', {
+    ...(await base(req, {
+      title: 'Integrations',
+      description: 'Works with the tools you already use.',
+    })),
+    integrations: INTEGRATIONS,
+  });
+});
+
+marketingRouter.get('/contact', async (req, res) => {
+  res.render('pages/contact', {
+    ...(await base(req, { title: 'Contact us' })),
+    sent: req.query.sent === '1',
+    errors: {},
+    values: {},
+  });
+});
+
+marketingRouter.post(
+  '/contact',
+  express.urlencoded({ extended: false, limit: '20kb' }),
+  rateLimit({ name: 'contact', limit: 5, windowSec: 3600, persist: true }),
+  async (req, res) => {
+    const parsed = contactSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      const errors = Object.fromEntries(
+        parsed.error.issues.map((i) => [i.path.join('.'), i.message]),
+      );
+      return res.status(422).render('pages/contact', {
+        ...(await base(req, { title: 'Contact us' })),
+        sent: false,
+        errors,
+        values: req.body ?? {},
+      });
+    }
+    await saveContactMessage(parsed.data, req.ip);
+    res.redirect(303, '/contact?sent=1');
+  },
+);
+
+marketingRouter.get('/legal/:slug', async (req, res, next) => {
+  if (!LEGAL_SLUGS.includes(req.params.slug)) return next();
+  const page = await db('legal_pages').where({ slug: req.params.slug }).first();
+  if (!page) return next();
+  const all = await db('legal_pages').select('slug', 'title').orderBy('id');
+  res.render('pages/legal', { ...(await base(req, { title: page.title })), page, legalPages: all });
+});
+
+marketingRouter.get('/robots.txt', (req, res) => {
+  res
+    .type('text/plain')
+    .send(
+      `User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /api/\nDisallow: /files/\n\nSitemap: ${env.APP_URL}/sitemap.xml\n`,
+    );
+});
+
+marketingRouter.get('/sitemap.xml', async (req, res) => {
+  const paths = [
+    '/',
+    '/features',
+    '/solutions',
+    '/pricing',
+    '/integrations',
+    '/contact',
+    ...FEATURES.map((f) => `/features/${f.slug}`),
+    ...INDUSTRIES.map((i) => `/solutions/${i.slug}`),
+    ...LEGAL_SLUGS.map((s) => `/legal/${s}`),
+  ];
+  const urls = paths
+    .map(
+      (p) =>
+        `  <url><loc>${env.APP_URL}${p}</loc><changefreq>weekly</changefreq><priority>${p === '/' ? '1.0' : '0.7'}</priority></url>`,
+    )
+    .join('\n');
+  res
+    .type('application/xml')
+    .send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+    );
+});

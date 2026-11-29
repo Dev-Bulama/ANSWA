@@ -1,0 +1,786 @@
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { KeyRound, Upload } from 'lucide-react';
+import { api } from '@/lib/api';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form';
+import { Button } from '@/components/ui/button';
+import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Tabs } from '@/components/ui/tabs';
+
+const get = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
+function set(obj, path, value) {
+  const keys = path.split('.');
+  const out = structuredClone(obj);
+  let cur = out;
+  keys.slice(0, -1).forEach((k) => {
+    cur[k] ??= {};
+    cur = cur[k];
+  });
+  cur[keys.at(-1)] = value;
+  return out;
+}
+
+/** Form state for one settings group, saved with PUT /admin/settings/:group. */
+function useGroup(group, initial) {
+  const qc = useQueryClient();
+  const [values, setValues] = useState(initial);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setValues(initial), [initial]);
+  const save = async (e, pick) => {
+    e?.preventDefault();
+    setSaving(true);
+    setErrors({});
+    try {
+      await api.put(`/admin/settings/${group}`, pick ? pick(values) : values);
+      toast.success('Settings saved');
+      qc.invalidateQueries({ queryKey: ['admin-settings'] });
+      qc.invalidateQueries({ queryKey: ['bootstrap'] });
+    } catch (err) {
+      setErrors(err.fields ?? {});
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const bind = (path, { type = 'text' } = {}) => ({
+    value: get(values, path) ?? '',
+    invalid: Boolean(errors[path]),
+    onChange: (e) =>
+      setValues((v) => set(v, path, type === 'number' ? Number(e.target.value) : e.target.value)),
+  });
+  return {
+    values,
+    setValues,
+    errors,
+    saving,
+    save,
+    bind,
+    setPath: (p, v) => setValues((s) => set(s, p, v)),
+  };
+}
+
+function SecretField({ secretKey, label, status, hint }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async (v) => {
+    setSaving(true);
+    try {
+      await api.put(`/admin/secrets/${secretKey}`, { value: v });
+      toast.success(v ? 'Secret saved (encrypted)' : 'Secret removed');
+      setEditing(false);
+      setValue('');
+      qc.invalidateQueries({ queryKey: ['admin-settings'] });
+      qc.invalidateQueries({ queryKey: ['bootstrap'] });
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Field label={label} hint={hint}>
+      {(a) =>
+        editing ? (
+          <div className="flex gap-2">
+            <Input
+              {...a}
+              type="password"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              autoComplete="off"
+              autoFocus
+              placeholder="Paste the secret"
+            />
+            <Button onClick={() => save(value)} loading={saving} disabled={!value}>
+              Save
+            </Button>
+            <Button variant="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              id={a.id}
+              className="inline-flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-dashed border-input px-3 font-mono text-sm text-muted-foreground"
+            >
+              <KeyRound className="size-4 shrink-0" aria-hidden />
+              {status?.set ? status.masked : 'Not set'}
+            </span>
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              {status?.set ? 'Replace' : 'Add'}
+            </Button>
+            {status?.set && (
+              <Button variant="ghost" onClick={() => save('')} loading={saving}>
+                Remove
+              </Button>
+            )}
+          </div>
+        )
+      }
+    </Field>
+  );
+}
+
+function TestResult({ result }) {
+  if (!result) return null;
+  return result.ok ? (
+    <Alert
+      variant="success"
+      title={result.isMock ? 'Captured by the Demo Mode outbox' : `Sent via ${result.driver}`}
+    >
+      {result.detail}
+    </Alert>
+  ) : (
+    <Alert variant="danger" title="Test failed">
+      {result.error}
+    </Alert>
+  );
+}
+
+function BrandingTab({ settings }) {
+  const g = useGroup('branding', settings.branding);
+  const qc = useQueryClient();
+  const [uploading, setUploading] = useState(null);
+  const upload = async (kind, file) => {
+    if (!file) return;
+    setUploading(kind);
+    try {
+      const r = await api(`/admin/branding/upload?kind=${kind}`, {
+        method: 'POST',
+        body: file,
+        raw: true,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Filename': file.name,
+        },
+      });
+      g.setPath(kind, r.url);
+      qc.invalidateQueries({ queryKey: ['bootstrap'] });
+      toast.success('Uploaded');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setUploading(null);
+    }
+  };
+  const v = g.values;
+  return (
+    <form onSubmit={g.save} className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <Card>
+        <CardHeader>
+          <CardTitle>Brand</CardTitle>
+          <CardDescription>
+            Used everywhere: dashboard, emails, marketing site and the widget badge. Rename the
+            platform in one step here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Platform name" error={g.errors.name}>
+            {(a) => <Input {...a} {...g.bind('name')} />}
+          </Field>
+          <Field label="Tagline" error={g.errors.tagline}>
+            {(a) => <Input {...a} {...g.bind('tagline')} />}
+          </Field>
+          {['primaryColor', 'accentColor'].map((k) => (
+            <Field
+              key={k}
+              label={k === 'primaryColor' ? 'Primary colour' : 'Accent colour'}
+              error={g.errors[k]}
+            >
+              {(a) => (
+                <div className="flex gap-2">
+                  <input
+                    type="color"
+                    aria-label={`${k} picker`}
+                    value={v[k] || '#000000'}
+                    onChange={(e) => g.setPath(k, e.target.value)}
+                    className="h-10 w-12 cursor-pointer rounded-lg border border-input bg-card p-1"
+                  />
+                  <Input {...a} {...g.bind(k)} className="font-mono" />
+                </div>
+              )}
+            </Field>
+          ))}
+          {[
+            ['logoUrl', 'Logo (light backgrounds)'],
+            ['logoDarkUrl', 'Logo (dark backgrounds)'],
+            ['faviconUrl', 'Favicon'],
+          ].map(([k, label]) => (
+            <Field
+              key={k}
+              label={label}
+              hint="PNG, JPG, WebP or SVG up to 2 MB"
+              className="sm:col-span-2"
+            >
+              {(a) => (
+                <div className="flex items-center gap-3">
+                  <span className="grid h-12 w-24 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-muted">
+                    {v[k] ? (
+                      <img src={v[k]} alt="" className="max-h-10 max-w-20 object-contain" />
+                    ) : (
+                      <span className="text-xs text-muted-foreground">None</span>
+                    )}
+                  </span>
+                  <input
+                    id={a.id}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon"
+                    className="sr-only"
+                    onChange={(e) => upload(k, e.target.files?.[0])}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={uploading === k}
+                    onClick={() => document.getElementById(a.id).click()}
+                  >
+                    <Upload /> Upload
+                  </Button>
+                  {v[k] && (
+                    <Button variant="ghost" size="sm" onClick={() => g.setPath(k, '')}>
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Field>
+          ))}
+          <Field label="Support email" error={g.errors.supportEmail}>
+            {(a) => <Input {...a} {...g.bind('supportEmail')} type="email" />}
+          </Field>
+          <Field label="Support WhatsApp" error={g.errors.supportWhatsapp}>
+            {(a) => <Input {...a} {...g.bind('supportWhatsapp')} placeholder="+234…" />}
+          </Field>
+          <Field label="Default currency">
+            {(a) => (
+              <Select {...a} {...g.bind('defaultCurrency')}>
+                <option value="NGN">NGN (₦)</option>
+                <option value="USD">USD ($)</option>
+              </Select>
+            )}
+          </Field>
+          <Field label="Default locale">
+            {(a) => <Input {...a} {...g.bind('defaultLocale')} />}
+          </Field>
+          <Field label="Legal entity" hint="Shown in footers and legal pages">
+            {(a) => <Input {...a} {...g.bind('legalEntity')} />}
+          </Field>
+          <Field label="Address">{(a) => <Input {...a} {...g.bind('address')} />}</Field>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" loading={g.saving}>
+            Save branding
+          </Button>
+        </CardFooter>
+      </Card>
+      <Card className="h-fit lg:sticky lg:top-20">
+        <CardHeader>
+          <CardTitle>Preview</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4" style={{ '--primary': v.primaryColor }}>
+          <div className="flex items-center gap-2 font-semibold">
+            {v.logoUrl ? (
+              <img src={v.logoUrl} alt="" className="h-8" />
+            ) : (
+              <span
+                className="grid h-8 w-8 place-items-center rounded-lg text-white"
+                style={{ background: v.primaryColor }}
+              >
+                {(v.name || '?')[0]}
+              </span>
+            )}
+            {!v.logoUrl && v.name}
+          </div>
+          <div className="rounded-xl border border-border p-3 text-sm">
+            <p className="font-medium">Welcome to {v.name || 'your platform'}</p>
+            <p className="text-muted-foreground">{v.tagline}</p>
+            <button
+              type="button"
+              className="mt-3 rounded-lg px-3 py-1.5 text-sm font-semibold text-white"
+              style={{ background: v.primaryColor }}
+            >
+              Primary button
+            </button>
+            <span
+              className="ml-2 inline-block h-3 w-3 rounded-full align-middle"
+              style={{ background: v.accentColor }}
+              aria-label="Accent colour"
+            />
+          </div>
+        </CardContent>
+      </Card>
+    </form>
+  );
+}
+
+const EMAIL_GUIDES = {
+  auto: 'Uses the mock outbox while no provider is configured (Demo Mode). Pick a provider below to go live.',
+  mock: 'Never delivers. Every email is captured in Logs → Emails with a preview. Good for testing.',
+  smtp: 'Works with Hostinger email, Zoho, Gmail (app password) or any SMTP server. Port 465 = SSL, 587 = STARTTLS.',
+  resend: 'Create an API key at resend.com → API Keys, and verify your sending domain there.',
+  brevo: 'Brevo → SMTP & API → API keys. Verify your sender domain in Brevo first.',
+  ses: 'Create an IAM user with ses:SendEmail, verify your domain in the SES console and leave the sandbox.',
+  mailgun:
+    'Use your sending domain (e.g. mg.yourdomain.com). EU accounts use https://api.eu.mailgun.net/v3.',
+  postmark: 'Postmark → Server → API Tokens. Use the "outbound" message stream for system email.',
+};
+
+function EmailTab({ settings, secrets, drivers }) {
+  const g = useGroup('email', settings.email);
+  const [to, setTo] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState(null);
+  const d = g.values.driver;
+  const test = async () => {
+    setTesting(true);
+    setResult(null);
+    try {
+      setResult(
+        await api.post('/admin/settings/email/test', { to, driver: d === 'auto' ? undefined : d }),
+      );
+    } finally {
+      setTesting(false);
+    }
+  };
+  return (
+    <div className="space-y-6">
+      <Card>
+        <form onSubmit={g.save}>
+          <CardHeader>
+            <CardTitle>System email</CardTitle>
+            <CardDescription>
+              Sign-up confirmations, password resets, invitations and alerts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field label="Provider" className="sm:col-span-2" hint={EMAIL_GUIDES[d]}>
+              {(a) => (
+                <Select {...a} {...g.bind('driver')}>
+                  <option value="auto">Automatic (Demo Mode until configured)</option>
+                  {drivers.map((x) => (
+                    <option key={x} value={x}>
+                      {x === 'ses'
+                        ? 'Amazon SES'
+                        : x === 'smtp'
+                          ? 'SMTP (Nodemailer)'
+                          : x[0].toUpperCase() + x.slice(1)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="From name" error={g.errors.fromName}>
+              {(a) => <Input {...a} {...g.bind('fromName')} />}
+            </Field>
+            <Field label="From email" error={g.errors.fromEmail}>
+              {(a) => <Input {...a} {...g.bind('fromEmail')} type="email" />}
+            </Field>
+            <Field label="Reply-to" error={g.errors.replyTo} optional>
+              {(a) => <Input {...a} {...g.bind('replyTo')} type="email" />}
+            </Field>
+            {d === 'smtp' && (
+              <>
+                <Field label="SMTP host">
+                  {(a) => (
+                    <Input {...a} {...g.bind('smtp.host')} placeholder="smtp.hostinger.com" />
+                  )}
+                </Field>
+                <Field label="Port">
+                  {(a) => (
+                    <Input {...a} {...g.bind('smtp.port', { type: 'number' })} type="number" />
+                  )}
+                </Field>
+                <Field label="Username">{(a) => <Input {...a} {...g.bind('smtp.user')} />}</Field>
+                <Field label="Use SSL (port 465)">
+                  {() => (
+                    <Switch
+                      checked={Boolean(g.values.smtp?.secure)}
+                      onChange={(v) => g.setPath('smtp.secure', v)}
+                      label="Use SSL"
+                    />
+                  )}
+                </Field>
+                <div className="sm:col-span-2">
+                  <SecretField
+                    secretKey="email.smtp.password"
+                    label="SMTP password"
+                    status={secrets['email.smtp.password']}
+                  />
+                </div>
+              </>
+            )}
+            {d === 'resend' && (
+              <>
+                <Field label="API base URL" className="sm:col-span-2">
+                  {(a) => <Input {...a} {...g.bind('resend.baseUrl')} />}
+                </Field>
+                <div className="sm:col-span-2">
+                  <SecretField
+                    secretKey="email.resend.apiKey"
+                    label="Resend API key"
+                    status={secrets['email.resend.apiKey']}
+                  />
+                </div>
+              </>
+            )}
+            {d === 'brevo' && (
+              <>
+                <Field label="API base URL" className="sm:col-span-2">
+                  {(a) => <Input {...a} {...g.bind('brevo.baseUrl')} />}
+                </Field>
+                <div className="sm:col-span-2">
+                  <SecretField
+                    secretKey="email.brevo.apiKey"
+                    label="Brevo API key"
+                    status={secrets['email.brevo.apiKey']}
+                  />
+                </div>
+              </>
+            )}
+            {d === 'ses' && (
+              <>
+                <Field label="Region">
+                  {(a) => <Input {...a} {...g.bind('ses.region')} placeholder="eu-west-1" />}
+                </Field>
+                <Field label="Access key ID">
+                  {(a) => <Input {...a} {...g.bind('ses.accessKeyId')} />}
+                </Field>
+                <div className="sm:col-span-2">
+                  <SecretField
+                    secretKey="email.ses.secretAccessKey"
+                    label="Secret access key"
+                    status={secrets['email.ses.secretAccessKey']}
+                  />
+                </div>
+              </>
+            )}
+            {d === 'mailgun' && (
+              <>
+                <Field label="API base URL">
+                  {(a) => <Input {...a} {...g.bind('mailgun.baseUrl')} />}
+                </Field>
+                <Field label="Sending domain">
+                  {(a) => (
+                    <Input {...a} {...g.bind('mailgun.domain')} placeholder="mg.yourdomain.com" />
+                  )}
+                </Field>
+                <div className="sm:col-span-2">
+                  <SecretField
+                    secretKey="email.mailgun.apiKey"
+                    label="Mailgun API key"
+                    status={secrets['email.mailgun.apiKey']}
+                  />
+                </div>
+              </>
+            )}
+            {d === 'postmark' && (
+              <>
+                <Field label="API base URL">
+                  {(a) => <Input {...a} {...g.bind('postmark.baseUrl')} />}
+                </Field>
+                <Field label="Message stream">
+                  {(a) => <Input {...a} {...g.bind('postmark.messageStream')} />}
+                </Field>
+                <div className="sm:col-span-2">
+                  <SecretField
+                    secretKey="email.postmark.serverToken"
+                    label="Server API token"
+                    status={secrets['email.postmark.serverToken']}
+                  />
+                </div>
+              </>
+            )}
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" loading={g.saving}>
+              Save email settings
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Test connection</CardTitle>
+          <CardDescription>
+            Checks the credentials with the provider, then sends a sample email. Save your settings
+            first.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              type="email"
+              placeholder="you@example.com"
+              aria-label="Send test to"
+            />
+            <Button onClick={test} loading={testing} disabled={!to}>
+              Send test email
+            </Button>
+          </div>
+          <TestResult result={result} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function StorageTab({ settings, secrets }) {
+  const g = useGroup('storage', settings.storage);
+  const [result, setResult] = useState(null);
+  const [testing, setTesting] = useState(false);
+  const test = async () => {
+    setTesting(true);
+    try {
+      setResult(await api.post('/admin/settings/storage/test'));
+    } finally {
+      setTesting(false);
+    }
+  };
+  return (
+    <Card>
+      <form onSubmit={g.save}>
+        <CardHeader>
+          <CardTitle>File storage</CardTitle>
+          <CardDescription>
+            Uploads (documents, images, recordings). Local disk works on hPanel; S3/R2 scales
+            better.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Driver" className="sm:col-span-2">
+            {(a) => (
+              <Select {...a} {...g.bind('driver')}>
+                <option value="local">Local disk (storage/ folder)</option>
+                <option value="s3">S3-compatible (AWS S3, Cloudflare R2)</option>
+              </Select>
+            )}
+          </Field>
+          {g.values.driver === 's3' && (
+            <>
+              <Field
+                label="Endpoint"
+                hint="R2: https://<account>.r2.cloudflarestorage.com"
+                className="sm:col-span-2"
+                error={g.errors['s3.endpoint']}
+              >
+                {(a) => <Input {...a} {...g.bind('s3.endpoint')} />}
+              </Field>
+              <Field label="Bucket">{(a) => <Input {...a} {...g.bind('s3.bucket')} />}</Field>
+              <Field label="Region">{(a) => <Input {...a} {...g.bind('s3.region')} />}</Field>
+              <Field label="Access key ID" className="sm:col-span-2">
+                {(a) => <Input {...a} {...g.bind('s3.accessKeyId')} />}
+              </Field>
+              <div className="sm:col-span-2">
+                <SecretField
+                  secretKey="storage.s3.secretAccessKey"
+                  label="Secret access key"
+                  status={secrets['storage.s3.secretAccessKey']}
+                />
+              </div>
+            </>
+          )}
+          <Field label="Signed link lifetime (seconds)">
+            {(a) => (
+              <Input {...a} {...g.bind('signedUrlTtlSeconds', { type: 'number' })} type="number" />
+            )}
+          </Field>
+          <div className="sm:col-span-2">
+            <TestResult result={result} />
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button variant="outline" onClick={test} loading={testing}>
+            Test connection
+          </Button>
+          <Button type="submit" loading={g.saving}>
+            Save storage settings
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
+function SecurityTab({ settings }) {
+  const g = useGroup('security', settings.security);
+  return (
+    <Card>
+      <form onSubmit={g.save}>
+        <CardHeader>
+          <CardTitle>Security</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {[
+            [
+              'requireAdmin2fa',
+              'Require two-factor authentication for platform staff',
+              'Strongly recommended. Staff without 2FA can’t open the admin panel.',
+            ],
+            ['allowRegistration', 'Allow new sign-ups', 'Turn off to run invite-only.'],
+          ].map(([k, label, hint]) => (
+            <div key={k} className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">{label}</p>
+                <p className="text-sm text-muted-foreground">{hint}</p>
+              </div>
+              <Switch
+                checked={Boolean(g.values[k])}
+                onChange={(v) => g.setPath(k, v)}
+                label={label}
+              />
+            </div>
+          ))}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Minimum password length" error={g.errors.passwordMinLength}>
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('passwordMinLength', { type: 'number' })}
+                  type="number"
+                  min={8}
+                />
+              )}
+            </Field>
+            <Field label="Session length (days)" error={g.errors.sessionDays}>
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('sessionDays', { type: 'number' })}
+                  type="number"
+                  min={1}
+                />
+              )}
+            </Field>
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
+function MaintenanceTab({ settings }) {
+  const g = useGroup('maintenance', settings.maintenance);
+  const m = useGroup('marketing', settings.marketing);
+  return (
+    <div className="space-y-6">
+      <Card>
+        <form onSubmit={g.save}>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              Maintenance mode {g.values.enabled && <Badge variant="danger">On</Badge>}
+            </CardTitle>
+            <CardDescription>
+              Pauses the workspace dashboard for everyone except platform staff. Sign-in and the
+              admin panel keep working.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-sm font-medium">Enable maintenance mode</span>
+              <Switch
+                checked={Boolean(g.values.enabled)}
+                onChange={(v) => g.setPath('enabled', v)}
+                label="Maintenance mode"
+              />
+            </div>
+            <Field label="Message shown to users">
+              {(a) => <Textarea {...a} {...g.bind('message')} rows={2} />}
+            </Field>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" loading={g.saving}>
+              Save
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
+      <Card>
+        <form onSubmit={m.save}>
+          <CardHeader>
+            <CardTitle>Marketing site</CardTitle>
+            <CardDescription>Homepage hero and the announcement bar.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Field label="Hero title" error={m.errors.heroTitle}>
+              {(a) => <Input {...a} {...m.bind('heroTitle')} />}
+            </Field>
+            <Field label="Hero subtitle" error={m.errors.heroSubtitle}>
+              {(a) => <Textarea {...a} {...m.bind('heroSubtitle')} rows={2} />}
+            </Field>
+            <Field label="Announcement bar" hint="Leave empty to hide" optional>
+              {(a) => <Input {...a} {...m.bind('announcement')} />}
+            </Field>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" loading={m.saving}>
+              Save
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+export default function AdminSettings() {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['admin-settings'],
+    queryFn: () => api.get('/admin/settings'),
+  });
+  const [tab, setTab] = useState('branding');
+  return (
+    <div>
+      <PageHeader
+        title="Settings"
+        description="Platform-wide configuration. Secrets are encrypted at rest and never shown in full."
+      />
+      <Tabs
+        className="mb-6"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: 'branding', label: 'Branding' },
+          { value: 'email', label: 'Email' },
+          { value: 'storage', label: 'Storage' },
+          { value: 'security', label: 'Security' },
+          { value: 'site', label: 'Maintenance & site' },
+        ]}
+      />
+      {error ? (
+        <ErrorState error={error} onRetry={refetch} />
+      ) : isLoading ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : (
+        <>
+          {tab === 'branding' && <BrandingTab settings={data.settings} />}
+          {tab === 'email' && (
+            <EmailTab settings={data.settings} secrets={data.secrets} drivers={data.emailDrivers} />
+          )}
+          {tab === 'storage' && <StorageTab settings={data.settings} secrets={data.secrets} />}
+          {tab === 'security' && <SecurityTab settings={data.settings} />}
+          {tab === 'site' && <MaintenanceTab settings={data.settings} />}
+        </>
+      )}
+    </div>
+  );
+}

@@ -16,15 +16,23 @@ Architecture: `docs/ARCHITECTURE.md`. Phase checklist: `docs/PLAN.md`. Decisions
 
 ## Commands
 
-| Command                           | What it does                                                     |
-| --------------------------------- | ---------------------------------------------------------------- |
-| `npm run dev`                     | start with `--watch`                                             |
-| `npm start`                       | start (`server.js`, what hPanel runs)                            |
-| `npm test`                        | Vitest unit + API tests                                          |
-| `npm run lint` / `npm run format` | ESLint / Prettier                                                |
-| `npm run ci`                      | lint → format check → tests → audit (more steps added per phase) |
+| Command                                                   | What it does                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                                             | start with `--watch`                                                      |
+| `npm start`                                               | start (`server.js`, what hPanel runs)                                     |
+| `npm test`                                                | Vitest unit + API tests                                                   |
+| `npm run lint` / `npm run format`                         | ESLint / Prettier                                                         |
+| `npm run ci`                                              | lint → format check → tests → build → audit                               |
+| `npm run migrate` / `migrate:rollback` / `migrate:status` | Knex migrations (`scripts/db.js`)                                         |
+| `npm run seed` / `npm run seed:fresh`                     | idempotent seeds / drop everything, migrate, seed                         |
+| `npm run build`                                           | marketing CSS (Tailwind CLI) + SPA (Vite → `public/app`)                  |
+| `npm run dev:client`                                      | Vite dev server on :5173 proxying the API on :3000                        |
+| `npm run screenshots`                                     | Playwright captures → `docs/screenshots/phase-<n>/` (app must be running) |
+| `npm run e2e`                                             | Playwright E2E specs in `e2e/` (app must be running, seeded)              |
+| `npm run totp -- admin`                                   | current 2FA code for the seeded staff account                             |
 
-Phase 1 adds: `migrate`, `migrate:rollback`, `seed`, `seed:fresh`, `build`, `screenshots`.
+Local DB: MariaDB. If it isn't running: `mkdir -p /run/mysqld && chown mysql:mysql /run/mysqld && service mariadb start`.
+Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` values containing `#`.
 
 ## Code conventions
 
@@ -42,3 +50,17 @@ Phase 1 adds: `migrate`, `migrate:rollback`, `seed`, `seed:fresh`, `build`, `scr
 - Server-side HTTP to user-supplied URLs **must** use `safeFetch()` (SSRF protection).
 - The brand name is never hardcoded in code or templates; read it from platform settings.
 - Built frontends (`public/app`, `public/widget.js`) are committed (D-006).
+
+## Where things live (Phase 1)
+
+- Auth/session: `src/modules/auth/*`, `src/middleware/{session,sessionStore,auth,csrf}.js`
+- Tenancy: `src/middleware/tenant.js` (`/api/w/:ws/*`), `src/lib/tenantRepo.js`; every tenant route is
+  listed in `TENANT_ROUTES` and covered by `tests/tenant-isolation/`. New tenant routes go on `tenantRouter`.
+- Settings/branding: `src/modules/platform/settings.service.js` (`getSetting`, `setSecret`, `brandName`)
+- Jobs: `enqueue()` from `src/jobs/queue.js`; register handlers with `registerJob()` and import the module
+  in `src/jobs/handlers.js`. Recurring tasks: `TASKS` in `src/jobs/scheduler.js` (enqueue-only).
+- Email: `sendTemplate(key, to, vars)` from `src/modules/mail/mailer.js`
+- Realtime: `emitToUser` / `emitToWorkspace` from `src/realtime/io.js`
+- SPA: `client/src` (`@/` alias). Server state via TanStack Query + `api()`; forms via `useForm`;
+  UI primitives in `components/ui`. Sidebar items in `lib/nav.js`.
+- Marketing: `src/modules/marketing/` + `src/views/` (EJS, nonce CSP; no inline scripts without `cspNonce`)

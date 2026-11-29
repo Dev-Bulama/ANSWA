@@ -1,6 +1,7 @@
 /**
  * CI pipeline: run every quality gate in order and stop at the first failure.
- * Later phases append: client build, widget build + size check, e2e.
+ *   lint → format → unit/API/tenant-isolation tests (needs a test DB) → build → audit
+ * E2E (npm run e2e) runs separately against a seeded, running app.
  */
 import { spawnSync } from 'node:child_process';
 
@@ -8,6 +9,7 @@ const steps = [
   ['lint', 'npm', ['run', 'lint']],
   ['format', 'npm', ['run', 'format:check']],
   ['test', 'npm', ['test']],
+  ['build', 'npm', ['run', 'build']],
   ['audit', 'npm', ['run', 'audit']],
 ];
 

@@ -1,0 +1,55 @@
+/**
+ * Recurring tasks. Each task only ENQUEUES a job, keyed by a time bucket, so
+ * node-cron and the hPanel backup (POST /internal/cron/tick) can both fire
+ * without duplicating work (D-013).
+ */
+import cron from 'node-cron';
+import { enqueue } from './queue.js';
+import { db } from '../db/knex.js';
+import { logger } from '../lib/logger.js';
+
+/** name → { every: minutes, job, queue } */
+export const TASKS = {
+  'system.prune': { every: 60, job: 'system.prune' },
+  'system.heartbeat': { every: 1, job: 'system.heartbeat' },
+};
+
+function bucketKey(task, everyMin, now = new Date()) {
+  const ms = everyMin * 60_000;
+  const bucket = new Date(Math.floor(now.getTime() / ms) * ms).toISOString().slice(0, 16);
+  return `cron:${task}:${bucket}`;
+}
+
+/** Enqueue every task due in the current bucket. Safe to call any number of times. */
+export async function runDueTasks(source = 'scheduler', now = new Date()) {
+  const enqueued = [];
+  for (const [task, def] of Object.entries(TASKS)) {
+    const id = await enqueue(
+      def.job,
+      { task },
+      { queue: def.queue ?? 'default', uniqueKey: bucketKey(task, def.every, now), maxAttempts: 3 },
+    );
+    if (id) enqueued.push(task);
+    await db.raw(
+      `INSERT INTO cron_runs (task, source, last_run_at, runs) VALUES (?, ?, NOW(3), 1)
+       ON DUPLICATE KEY UPDATE source = VALUES(source), last_run_at = NOW(3), runs = runs + 1`,
+      [task, source],
+    );
+  }
+  return enqueued;
+}
+
+let scheduled = null;
+
+export function startScheduler() {
+  if (scheduled) return;
+  scheduled = cron.schedule('* * * * *', () => {
+    runDueTasks('scheduler').catch((err) => logger.error({ err }, 'scheduler failed'));
+  });
+  logger.info('scheduler started');
+}
+
+export function stopScheduler() {
+  scheduled?.stop();
+  scheduled = null;
+}

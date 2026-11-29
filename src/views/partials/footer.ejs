@@ -1,0 +1,43 @@
+</main>
+<footer class="border-t border-slate-200 bg-slate-50">
+  <div class="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-4">
+    <div>
+      <a href="/" class="flex items-center gap-2 font-bold text-slate-900"><span class="grid h-7 w-7 place-items-center rounded-lg bg-brand text-white"><%- icon('chat', 'h-4 w-4') %></span><%= brand %></a>
+      <p class="mt-3 text-sm text-slate-600"><%= branding.tagline || marketing.heroTitle %></p>
+    </div>
+    <div>
+      <h2 class="text-sm font-semibold text-slate-900">Product</h2>
+      <ul class="mt-3 space-y-2 text-sm text-slate-600">
+        <% features.slice(0, 6).forEach(function (f) { %><li><a href="/features/<%= f.slug %>" class="hover:text-slate-900"><%= f.title.split(',')[0].replace(/ for every call| that fill themselves| inside the chat/, '') %></a></li><% }) %>
+      </ul>
+    </div>
+    <div>
+      <h2 class="text-sm font-semibold text-slate-900">Company</h2>
+      <ul class="mt-3 space-y-2 text-sm text-slate-600">
+        <li><a href="/pricing" class="hover:text-slate-900">Pricing</a></li>
+        <li><a href="/solutions" class="hover:text-slate-900">Solutions</a></li>
+        <li><a href="/integrations" class="hover:text-slate-900">Integrations</a></li>
+        <li><a href="/contact" class="hover:text-slate-900">Contact</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="text-sm font-semibold text-slate-900">Legal</h2>
+      <ul class="mt-3 space-y-2 text-sm text-slate-600">
+        <li><a href="/legal/terms" class="hover:text-slate-900">Terms of Service</a></li>
+        <li><a href="/legal/privacy" class="hover:text-slate-900">Privacy Policy</a></li>
+        <li><a href="/legal/acceptable-use" class="hover:text-slate-900">Acceptable Use</a></li>
+        <li><a href="/legal/dpa" class="hover:text-slate-900">Data Processing Agreement</a></li>
+        <li><a href="/legal/cookies" class="hover:text-slate-900">Cookie Policy</a></li>
+        <li><a href="/legal/ndpr-gdpr" class="hover:text-slate-900">NDPR / GDPR</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="border-t border-slate-200 py-6 text-center text-xs text-slate-500">© <%= year %> <%= branding.legalEntity || brand %>. All rights reserved.</div>
+</footer>
+<div id="cookie-banner" class="fixed inset-x-3 bottom-3 z-50 hidden rounded-xl border border-slate-200 bg-white p-4 shadow-xl sm:inset-x-auto sm:right-4 sm:max-w-sm" role="dialog" aria-label="Cookie notice">
+  <p class="text-sm text-slate-700">We use essential cookies to keep you signed in and remember your preferences. We don’t use advertising cookies. <a href="/legal/cookies" class="font-medium text-brand underline">Learn more</a></p>
+  <div class="mt-3 flex gap-2"><button type="button" data-cookie="accept" class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white">OK</button><button type="button" data-cookie="essential" class="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100">Essential only</button></div>
+</div>
+<script src="/js/site.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

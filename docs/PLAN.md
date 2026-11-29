@@ -17,23 +17,23 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 1: Foundation
 
-- [ ] Knex config (MySQL/MariaDB, utf8mb4), migrations for identity/tenancy/platform/jobs/logs/notifications
-- [ ] Capability probe (SKIP LOCKED, JSON type, FULLTEXT) stored at boot
-- [ ] Crypto lib (AES-256-GCM + rotation), `safeFetch` (SSRF), errors, zod `validate`, rate limiter (MySQL)
-- [ ] Auth: register, email verify, login, logout, forgot/reset, TOTP 2FA + recovery codes, sessions/devices, account deletion
-- [ ] Workspaces, members, invitations, roles → RBAC middleware, tenant-scoped repo helper
-- [ ] Tenant isolation test harness + route manifest meta-test
-- [ ] Platform settings + branding (cached), feature flags, Demo Mode detection + badge
-- [ ] Job queue + worker + scheduler + `/internal/cron/tick` + stale-lock reaper + dead-letter
-- [ ] EmailSender adapter (SMTP, Resend, Brevo, SES, Mailgun, Postmark, Mock) + MJML templates (admin-editable)
-- [ ] Storage adapter (local + S3/R2) with signed URLs
-- [ ] Logging: pino file + `error_logs` table
-- [ ] Socket.IO bootstrap + realtime health
-- [ ] Client SPA shell: auth pages, dashboard layout + full sidebar nav (modules not yet built show an empty "planned" state), theme/dark mode, Demo badge
-- [ ] Admin shell: dashboard skeleton, users/workspaces list, platform settings/branding, jobs monitor, logs
-- [ ] Marketing skeleton (EJS): home, features, pricing (NGN/USD), legal, contact, sitemap/robots
-- [ ] Seeds: super admin, 5 plans, 6 demo workspaces + members + agency, `docs/DEMO_ACCOUNTS.md`
-- [ ] Playwright screenshot harness + gallery generator
+- [x] Knex config (MySQL/MariaDB, utf8mb4), migrations for identity/tenancy/platform/jobs/logs/notifications
+- [x] Capability probe (SKIP LOCKED, JSON type, FULLTEXT) stored at boot
+- [x] Crypto lib (AES-256-GCM + rotation), `safeFetch` (SSRF), errors, zod `validate`, rate limiter (MySQL)
+- [x] Auth: register, email verify, login, logout, forgot/reset, TOTP 2FA + recovery codes, sessions/devices, account deletion
+- [x] Workspaces, members, invitations, roles → RBAC middleware, tenant-scoped repo helper
+- [x] Tenant isolation test harness + route manifest meta-test
+- [x] Platform settings + branding (cached), feature flags, Demo Mode detection + badge
+- [x] Job queue + worker + scheduler + `/internal/cron/tick` + stale-lock reaper + dead-letter
+- [x] EmailSender adapter (SMTP, Resend, Brevo, SES, Mailgun, Postmark, Mock) + MJML templates (admin-editable)
+- [x] Storage adapter (local + S3/R2) with signed URLs
+- [x] Logging: pino file + `error_logs` table
+- [x] Socket.IO bootstrap + realtime health
+- [x] Client SPA shell: auth pages, dashboard layout + full sidebar nav (modules not yet built show an empty "planned" state), theme/dark mode, Demo badge
+- [x] Admin shell: dashboard skeleton, users/workspaces list, platform settings/branding, jobs monitor, logs
+- [x] Marketing skeleton (EJS): home, features, pricing (NGN/USD), legal, contact, sitemap/robots
+- [x] Seeds: super admin, 5 plans, 6 demo workspaces + members + agency, `docs/DEMO_ACCOUNTS.md`
+- [x] Playwright screenshot harness + gallery generator
 
 ## Phase 2: AI core + Knowledge base + Playground
 

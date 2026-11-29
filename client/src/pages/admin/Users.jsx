@@ -1,0 +1,268 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Eye, Search, ShieldCheck, Users as UsersIcon } from 'lucide-react';
+import { api } from '@/lib/api';
+import { describeUserAgent, formatDate, timeAgo } from '@/lib/utils';
+import { useAdminList } from '@/hooks/useAdminList';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/form';
+import { Button } from '@/components/ui/button';
+import { Avatar, Badge, EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { Tabs } from '@/components/ui/tabs';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
+
+const STATUS_VARIANT = { active: 'success', suspended: 'warning', banned: 'danger' };
+
+function UserDetail({ id, onClose }) {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-user', id],
+    queryFn: () => api.get(`/admin/users/${id}`),
+    enabled: Boolean(id),
+  });
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const setStatus = async (status) => {
+    setBusy(true);
+    try {
+      await api.patch(`/admin/users/${id}`, { status });
+      toast.success(`User ${status === 'active' ? 'reactivated' : status}`);
+      qc.invalidateQueries({ queryKey: ['admin-user', id] });
+      qc.invalidateQueries({ queryKey: ['/admin/users'] });
+      setConfirm(null);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const impersonate = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/admin/users/${id}/impersonate`);
+      // Identity changed: reload so no admin data or queries survive in memory.
+      qc.clear();
+      window.location.assign('/app');
+    } catch (e) {
+      toast.error(e.message);
+      setBusy(false);
+    }
+  };
+  const u = data?.user;
+  return (
+    <Dialog
+      open={Boolean(id)}
+      onClose={onClose}
+      title={u?.name ?? 'User'}
+      description={u?.email}
+      size="lg"
+    >
+      {isLoading || !u ? (
+        <TableSkeleton rows={4} cols={2} />
+      ) : (
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant={STATUS_VARIANT[u.status]} className="capitalize">
+              {u.status}
+            </Badge>
+            {u.platformRole && <Badge className="capitalize">Staff: {u.platformRole}</Badge>}
+            <Badge variant={u.emailVerified ? 'success' : 'secondary'}>
+              {u.emailVerified ? 'Email verified' : 'Email unverified'}
+            </Badge>
+            <Badge variant={u.twoFactorEnabled ? 'success' : 'secondary'}>
+              {u.twoFactorEnabled ? '2FA on' : '2FA off'}
+            </Badge>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-muted-foreground">Joined</dt>
+              <dd>{formatDate(u.createdAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Last sign-in</dt>
+              <dd>{timeAgo(u.lastLoginAt)}</dd>
+            </div>
+          </dl>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Workspaces</h3>
+            {data.memberships.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No workspaces.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {data.memberships.map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                  >
+                    <span className="truncate">{m.name}</span>
+                    <Badge variant="secondary" className="capitalize">
+                      {m.role}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Recent sign-ins</h3>
+            <ul className="max-h-48 divide-y divide-border overflow-y-auto rounded-lg border border-border text-sm">
+              {data.logins.map((l, i) => (
+                <li key={i} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span className="truncate">
+                    {describeUserAgent(l.userAgent)} · {l.ip}
+                  </span>
+                  <span className={l.success ? 'text-muted-foreground' : 'text-danger'}>
+                    {l.success ? timeAgo(l.at) : `Failed ${timeAgo(l.at)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+            {!u.platformRole && u.status === 'active' && (
+              <Button variant="outline" onClick={impersonate} loading={busy}>
+                <Eye /> Impersonate
+              </Button>
+            )}
+            {u.status === 'active' ? (
+              <Button variant="destructive" onClick={() => setConfirm('suspended')}>
+                Suspend
+              </Button>
+            ) : (
+              <Button onClick={() => setStatus('active')} loading={busy}>
+                Reactivate
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirm === 'suspended'}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => setStatus('suspended')}
+        loading={busy}
+        destructive
+        title={`Suspend ${u?.name}?`}
+        description="They’ll be signed out everywhere and can’t sign in until reactivated. This is logged."
+        confirmLabel="Suspend"
+      />
+    </Dialog>
+  );
+}
+
+export default function AdminUsers() {
+  const list = useAdminList('/admin/users');
+  const { id } = useParams();
+  const navigate = useNavigate();
+  return (
+    <div>
+      <PageHeader title="Users" description="Everyone with an account, including platform staff." />
+      <Card>
+        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Tabs
+            className="border-0"
+            value={list.status}
+            onChange={list.setStatus}
+            tabs={[
+              { value: '', label: 'All' },
+              { value: 'active', label: 'Active' },
+              { value: 'suspended', label: 'Suspended' },
+              { value: 'staff', label: 'Staff' },
+            ]}
+          />
+          <div className="relative sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              value={list.q}
+              onChange={(e) => list.setQ(e.target.value)}
+              placeholder="Search name or email"
+              className="pl-9"
+              aria-label="Search users"
+            />
+          </div>
+        </div>
+        {list.error ? (
+          <div className="p-4">
+            <ErrorState error={list.error} onRetry={list.refetch} />
+          </div>
+        ) : list.isLoading ? (
+          <TableSkeleton />
+        ) : list.data.rows.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              icon={UsersIcon}
+              title="No users found"
+              description="Try a different search."
+            />
+          </div>
+        ) : (
+          <>
+            <Table>
+              <THead>
+                <tr>
+                  <TH>User</TH>
+                  <TH className="hidden md:table-cell">Status</TH>
+                  <TH className="hidden lg:table-cell">Workspaces</TH>
+                  <TH className="hidden sm:table-cell">Last sign-in</TH>
+                  <TH className="hidden lg:table-cell">Joined</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {list.data.rows.map((u) => (
+                  <TR
+                    key={u.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/app/admin/users/${u.id}`)}
+                  >
+                    <TD>
+                      <div className="flex items-center gap-3">
+                        <Avatar name={u.name} />
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 truncate font-medium">
+                            {u.name}{' '}
+                            {u.platformRole && (
+                              <ShieldCheck
+                                className="size-3.5 text-primary"
+                                aria-label={`Staff: ${u.platformRole}`}
+                              />
+                            )}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                        </div>
+                      </div>
+                    </TD>
+                    <TD className="hidden md:table-cell">
+                      <Badge variant={STATUS_VARIANT[u.status]} className="capitalize">
+                        {u.status}
+                      </Badge>
+                    </TD>
+                    <TD className="hidden lg:table-cell">{u.workspaceCount}</TD>
+                    <TD className="hidden text-muted-foreground sm:table-cell">
+                      {timeAgo(u.lastLoginAt)}
+                    </TD>
+                    <TD className="hidden text-muted-foreground lg:table-cell">
+                      {formatDate(u.createdAt)}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+            <Pagination
+              page={list.page}
+              per={list.data.per}
+              total={list.data.total}
+              onPage={list.setPage}
+            />
+          </>
+        )}
+      </Card>
+      <UserDetail id={id} onClose={() => navigate('/app/admin/users')} />
+    </div>
+  );
+}

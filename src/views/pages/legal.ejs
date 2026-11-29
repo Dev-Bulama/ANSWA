@@ -1,0 +1,15 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<section class="mx-auto grid max-w-6xl gap-10 px-4 py-16 md:grid-cols-[220px_1fr]">
+  <nav aria-label="Legal pages" class="text-sm">
+    <ul class="space-y-1">
+      <% legalPages.forEach(function (l) { %><li><a href="/legal/<%= l.slug %>" class="block rounded-lg px-3 py-2 <%= l.slug === page.slug ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-50' %>"><%= l.title %></a></li><% }) %>
+    </ul>
+  </nav>
+  <article class="prose-legal max-w-3xl">
+    <h1 class="text-3xl font-extrabold tracking-tight text-slate-900"><%= page.title %></h1>
+    <% if (page.effective_at) { %><p class="mt-2 text-sm text-slate-500">Effective <%= new Date(page.effective_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) %></p><% } %>
+    <div class="mt-8"><%- page.body_html %></div>
+  </article>
+</section>
+<%- include('../partials/footer') %>

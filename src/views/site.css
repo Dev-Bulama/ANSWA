@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+@source './**/*.ejs';
+@source '../modules/marketing/*.js';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-brand: var(--brand, #4f46e5);
+  --color-accent: var(--accent, #10b981);
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.prose-legal h2 {
+  margin-top: 2rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--color-slate-900);
+}
+.prose-legal h3 {
+  margin-top: 1.5rem;
+  font-weight: 600;
+  color: var(--color-slate-900);
+}
+.prose-legal p,
+.prose-legal li {
+  margin-top: 0.75rem;
+  line-height: 1.7;
+  color: var(--color-slate-700);
+}
+.prose-legal ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.prose-legal a {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
