@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Bot,
   Building2,
   Cpu,
   FileText,
@@ -34,6 +35,7 @@ export const ADMIN_NAV = [
   { to: '/app/admin/users', label: 'Users', icon: Users },
   { to: '/app/admin/workspaces', label: 'Workspaces', icon: Building2 },
   { to: '/app/admin/plans', label: 'Plans', icon: Package },
+  { to: '/app/admin/ai', label: 'AI', icon: Bot },
   { to: '/app/admin/settings', label: 'Settings', icon: Settings },
   { to: '/app/admin/flags', label: 'Feature flags', icon: Flag },
   { to: '/app/admin/email-templates', label: 'Email templates', icon: Mail },
@@ -50,7 +52,9 @@ export function AdminShell() {
   const qc = useQueryClient();
   const location = useLocation();
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
   const first = me?.workspaces?.[0];
 
   const logout = async () => {

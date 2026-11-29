@@ -24,6 +24,7 @@ function WorkspaceDetail({ id, onClose }) {
   const plans = useQuery({ queryKey: ['admin-plans'], queryFn: () => api.get('/admin/plans') });
   const [plan, setPlan] = useState('');
   const [trial, setTrial] = useState('');
+  const [cap, setCap] = useState(null);
   const [busy, setBusy] = useState(false);
   const w = data?.workspace;
   const save = async (body, msg) => {
@@ -135,6 +136,62 @@ function WorkspaceDetail({ id, onClose }) {
               )}
             </Field>
           </div>
+          {data.ai && (
+            <div className="space-y-3 border-t border-border pt-4">
+              <h3 className="text-sm font-semibold">AI</h3>
+              <p className="text-sm text-muted-foreground">
+                Platform key {data.ai.globalAllowed ? 'available' : 'not available'}
+                {data.ai.reason ? ` (${data.ai.reason})` : ''} ·{' '}
+                {data.ai.messages.used.toLocaleString()} of{' '}
+                {data.ai.messages.limit.toLocaleString()} messages this month · $
+                {(data.ai.monthCostMicros / 1e6).toFixed(2)} AI cost (30 days)
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Platform key override">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      value={
+                        data.overrides.find((o) => o.key === 'ai_global_key')?.mode ?? 'inherit'
+                      }
+                      onChange={(e) =>
+                        save({ overrides: { ai_global_key: e.target.value } }, 'AI access updated')
+                      }
+                    >
+                      <option value="inherit">Follow plan rules</option>
+                      <option value="force_on">Always allow</option>
+                      <option value="force_off">Never allow</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Monthly spend cap override (USD)" hint="Empty = plan default">
+                  {(a) => (
+                    <div className="flex gap-2">
+                      <Input
+                        {...a}
+                        type="number"
+                        min={0}
+                        value={cap ?? data.ai.spendCapUsd ?? ''}
+                        onChange={(e) => setCap(e.target.value)}
+                      />
+                      <Button
+                        variant="outline"
+                        loading={busy}
+                        onClick={() =>
+                          save(
+                            { aiSpendCapUsd: (cap ?? '') === '' ? null : Number(cap) },
+                            'Spend cap updated',
+                          )
+                        }
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  )}
+                </Field>
+              </div>
+            </div>
+          )}
           <div>
             <h3 className="mb-2 text-sm font-semibold">Recent activity</h3>
             <ul className="space-y-1.5 text-sm">

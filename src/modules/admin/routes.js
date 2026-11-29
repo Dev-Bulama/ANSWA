@@ -514,6 +514,93 @@ const GROUP_SCHEMAS = {
     })
     .partial(),
   maintenance: z.object({ enabled: z.boolean(), message: z.string().max(300) }).partial(),
+  ai: z
+    .object({
+      globalKey: z
+        .object({
+          enabled: z.boolean(),
+          dailyCapUsd: z.number().min(0).max(1_000_000),
+          disabledUntil: z.string().datetime({ offset: true }).nullable(),
+        })
+        .partial(),
+      plans: z.record(
+        z.string().max(32),
+        z
+          .object({
+            allowGlobal: z.boolean(),
+            spendCapUsd: z.number().min(0).max(1_000_000),
+            models: z.array(z.string().max(120)).max(50),
+          })
+          .partial(),
+      ),
+      defaults: z
+        .object({
+          provider: z.enum(['openai', 'anthropic']),
+          model: z.string().max(120),
+          fallbackProvider: z.enum(['openai', 'anthropic']).nullable(),
+          fallbackModel: z.string().max(120).nullable(),
+        })
+        .partial(),
+      providers: z
+        .object({
+          anthropic: z
+            .object({
+              baseUrl: z.url(),
+              effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
+              maxTokens: z.number().int().min(256).max(128000),
+              serverFallbackBeta: z.string().max(80),
+              serverFallbackModels: z.array(z.string().max(120)).max(20),
+            })
+            .partial(),
+          openai: z
+            .object({
+              baseUrl: z.url(),
+              maxTokens: z.number().int().min(256).max(128000),
+              embeddingModel: z.string().max(120),
+              embeddingDims: z.number().int().min(64).max(4096),
+              moderationModel: z.string().max(120),
+            })
+            .partial(),
+          voyage: z
+            .object({
+              baseUrl: z.url(),
+              embeddingModel: z.string().max(120),
+              embeddingDims: z.number().int().min(64).max(4096),
+            })
+            .partial(),
+        })
+        .partial(),
+      models: z
+        .array(
+          z.object({
+            id: z.string().trim().min(1).max(120),
+            provider: z.enum(['openai', 'anthropic']),
+            label: z.string().trim().min(1).max(120),
+            input: z.number().min(0).max(10000),
+            output: z.number().min(0).max(10000),
+            verify: z.boolean().optional(),
+          }),
+        )
+        .min(1)
+        .max(60),
+      embeddingPrices: z.record(z.string().max(120), z.number().min(0).max(1000)),
+      retrieval: z
+        .object({
+          topK: z.number().int().min(1).max(20),
+          candidates: z.number().int().min(20).max(1000),
+          fullScanMaxChunks: z.number().int().min(0).max(50000),
+          confidenceThreshold: z.number().min(0).max(1),
+        })
+        .partial(),
+      moderation: z
+        .object({
+          useProvider: z.boolean(),
+          extraBlockedWords: z.array(z.string().max(60)).max(500),
+        })
+        .partial(),
+      promptBase: z.string().min(50).max(8000),
+    })
+    .partial(),
   marketing: z
     .object({
       heroTitle: z.string().max(120),

@@ -60,9 +60,9 @@ export const SETTING_DEFAULTS = {
     // Per plan: may workspaces use the platform key, and the monthly spend cap on it.
     // The monthly message quota is the plan's `ai_messages` limit.
     plans: {
-      free: { allowGlobal: true, spendCapUsd: 1, models: [] },
-      starter: { allowGlobal: true, spendCapUsd: 5, models: [] },
-      growth: { allowGlobal: true, spendCapUsd: 20, models: [] },
+      free: { allowGlobal: true, spendCapUsd: 2, models: [] },
+      starter: { allowGlobal: true, spendCapUsd: 25, models: [] },
+      growth: { allowGlobal: true, spendCapUsd: 100, models: [] },
       pro: { allowGlobal: false, spendCapUsd: 0, models: [] },
       agency: { allowGlobal: false, spendCapUsd: 0, models: [] },
     },

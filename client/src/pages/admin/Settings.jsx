@@ -30,12 +30,14 @@ function set(obj, path, value) {
 }
 
 /** Form state for one settings group, saved with PUT /admin/settings/:group. */
-function useGroup(group, initial) {
+export function useGroup(group, initial) {
   const qc = useQueryClient();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  useEffect(() => setValues(initial), [initial]);
+  useEffect(() => {
+    setValues(initial);
+  }, [initial]);
   const save = async (e, pick) => {
     e?.preventDefault();
     setSaving(true);
@@ -69,7 +71,7 @@ function useGroup(group, initial) {
   };
 }
 
-function SecretField({ secretKey, label, status, hint }) {
+export function SecretField({ secretKey, label, status, hint }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
@@ -134,7 +136,7 @@ function SecretField({ secretKey, label, status, hint }) {
   );
 }
 
-function TestResult({ result }) {
+export function TestResult({ result }) {
   if (!result) return null;
   return result.ok ? (
     <Alert

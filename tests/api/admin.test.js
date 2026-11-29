@@ -138,6 +138,36 @@ describe('admin API', () => {
     ).toBe('WORKSPACE_SUSPENDED');
   });
 
+  it('saves AI settings (plan rules, models, daily cap) with validation', async () => {
+    const staff = await makeUser({ platformRole: 'owner', workspace: false, twoFactor: true });
+    const a = await loginAs(staff);
+    const bad = await a
+      .put('/api/admin/settings/ai')
+      .send({ models: [{ id: '', provider: 'x', label: '', input: -1, output: 0 }] });
+    expect(bad.status).toBe(422);
+    const ok = await a.put('/api/admin/settings/ai').send({
+      globalKey: { dailyCapUsd: 75, disabledUntil: new Date(Date.now() + 3600_000).toISOString() },
+      plans: { starter: { allowGlobal: false, spendCapUsd: 10 } },
+      providers: { anthropic: { effort: 'low' } },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body.value.globalKey.dailyCapUsd).toBe(75);
+    expect(ok.body.value.plans.starter).toMatchObject({ allowGlobal: false, spendCapUsd: 10 });
+    expect(ok.body.value.plans.growth.allowGlobal).toBe(true); // untouched plans keep their values
+    expect(ok.body.value.providers.anthropic).toMatchObject({
+      effort: 'low',
+      baseUrl: 'https://api.anthropic.com',
+    });
+    expect(
+      (await a.get('/api/admin/settings')).body.settings.ai.globalKey.disabledUntil,
+    ).toBeTruthy();
+    await a.put('/api/admin/settings/ai').send({
+      globalKey: { dailyCapUsd: 50, disabledUntil: null },
+      plans: { starter: { allowGlobal: true, spendCapUsd: 25 } },
+      providers: { anthropic: { effort: 'medium' } },
+    });
+  });
+
   it('lists jobs and retries dead ones; previews email templates; sends a test email via mock', async () => {
     const staff = await makeUser({ platformRole: 'owner', workspace: false, twoFactor: true });
     const a = await loginAs(staff);

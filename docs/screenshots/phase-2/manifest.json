@@ -1,0 +1,237 @@
+[
+  {
+    "file": "bots-list-desktop.png",
+    "area": "bots",
+    "caption": "Bots & Training: assistants with knowledge stats (desktop)"
+  },
+  {
+    "file": "bots-knowledge-desktop.png",
+    "area": "bots",
+    "caption": "Knowledge tab: website, documents and catalogue sources (desktop)"
+  },
+  {
+    "file": "bots-playground-conversation-desktop.png",
+    "area": "bots",
+    "caption": "Test your bot: streamed answers with citations, sources and confidence; an unanswered question handed off (desktop)"
+  },
+  {
+    "file": "bots-qa-desktop.png",
+    "area": "bots",
+    "caption": "Q&A pairs, including a high-priority correction (desktop)"
+  },
+  {
+    "file": "bots-unanswered-desktop.png",
+    "area": "bots",
+    "caption": "Unanswered questions, ranked by how often they’re asked (desktop)"
+  },
+  {
+    "file": "bots-settings-desktop.png",
+    "area": "bots",
+    "caption": "Assistant settings: model + backup, search mode, personality, guardrails (desktop)"
+  },
+  {
+    "file": "settings-ai-keys-usage-desktop.png",
+    "area": "settings",
+    "caption": "Settings → AI keys & usage: BYOK keys, platform allowance, 30-day usage (desktop)"
+  },
+  {
+    "file": "dashboard-home-desktop.png",
+    "area": "dashboard",
+    "caption": "Home: checklist shows the trained assistant; AI resolution rate filled in (desktop)"
+  },
+  {
+    "file": "bots-list-desktop-dark.png",
+    "area": "bots",
+    "caption": "Bots & Training: assistants with knowledge stats · dark mode (desktop-dark)"
+  },
+  {
+    "file": "bots-knowledge-desktop-dark.png",
+    "area": "bots",
+    "caption": "Knowledge tab: website, documents and catalogue sources · dark mode (desktop-dark)"
+  },
+  {
+    "file": "bots-playground-conversation-desktop-dark.png",
+    "area": "bots",
+    "caption": "Test your bot: streamed answers with citations, sources and confidence; an unanswered question handed off · dark mode (desktop-dark)"
+  },
+  {
+    "file": "bots-list-mobile.png",
+    "area": "bots",
+    "caption": "Bots & Training: assistants with knowledge stats (mobile)"
+  },
+  {
+    "file": "bots-knowledge-mobile.png",
+    "area": "bots",
+    "caption": "Knowledge tab: website, documents and catalogue sources (mobile)"
+  },
+  {
+    "file": "bots-playground-conversation-mobile.png",
+    "area": "bots",
+    "caption": "Test your bot: streamed answers with citations, sources and confidence; an unanswered question handed off (mobile)"
+  },
+  {
+    "file": "bots-qa-mobile.png",
+    "area": "bots",
+    "caption": "Q&A pairs, including a high-priority correction (mobile)"
+  },
+  {
+    "file": "bots-unanswered-mobile.png",
+    "area": "bots",
+    "caption": "Unanswered questions, ranked by how often they’re asked (mobile)"
+  },
+  {
+    "file": "bots-settings-mobile.png",
+    "area": "bots",
+    "caption": "Assistant settings: model + backup, search mode, personality, guardrails (mobile)"
+  },
+  {
+    "file": "settings-ai-keys-usage-mobile.png",
+    "area": "settings",
+    "caption": "Settings → AI keys & usage: BYOK keys, platform allowance, 30-day usage (mobile)"
+  },
+  {
+    "file": "dashboard-home-mobile.png",
+    "area": "dashboard",
+    "caption": "Home: checklist shows the trained assistant; AI resolution rate filled in (mobile)"
+  },
+  {
+    "file": "bots-add-knowledge-chooser-desktop.png",
+    "area": "bots",
+    "caption": "Add knowledge: choose a source type (Drive/Notion coming soon) (desktop)"
+  },
+  {
+    "file": "bots-add-website-desktop.png",
+    "area": "bots",
+    "caption": "Add a website: whole site, sitemap or one page; sync schedule (desktop)"
+  },
+  {
+    "file": "bots-add-files-desktop.png",
+    "area": "bots",
+    "caption": "Upload files: drag & drop, checked by content, up to 20 MB each (desktop)"
+  },
+  {
+    "file": "bots-source-documents-desktop.png",
+    "area": "bots",
+    "caption": "Crawled website: the pages your assistant learned (desktop)"
+  },
+  {
+    "file": "bots-knowledge-failed-source-desktop.png",
+    "area": "bots",
+    "caption": "A source that failed, with the reason in plain English (desktop)"
+  },
+  {
+    "file": "bots-qa-add-dialog-desktop.png",
+    "area": "bots",
+    "caption": "Add a Q&A pair (desktop)"
+  },
+  {
+    "file": "bots-qa-suggestions-desktop.png",
+    "area": "bots",
+    "caption": "AI-suggested FAQs to approve, edit or dismiss (desktop)"
+  },
+  {
+    "file": "bots-unanswered-answer-dialog-desktop.png",
+    "area": "bots",
+    "caption": "Answer an unanswered question: it becomes knowledge immediately (desktop)"
+  },
+  {
+    "file": "bots-playground-empty-desktop.png",
+    "area": "bots",
+    "caption": "Test your bot: empty state with suggested questions (desktop)"
+  },
+  {
+    "file": "bots-playground-correction-desktop.png",
+    "area": "bots",
+    "caption": "“Correct this answer”: saved as a high-priority Q&A pair (desktop)"
+  },
+  {
+    "file": "bots-playground-injection-desktop.png",
+    "area": "bots",
+    "caption": "Guardrails: prompt-injection attempt detected, instructions stay private (desktop)"
+  },
+  {
+    "file": "settings-ai-add-key-dialog-desktop.png",
+    "area": "settings",
+    "caption": "Add your own key: verified with the provider, stored encrypted, shown masked (desktop)"
+  },
+  {
+    "file": "bots-settings-healthcare-desktop.png",
+    "area": "bots",
+    "caption": "Healthcare clinic: healthcare mode and PII redaction on by default (desktop)"
+  },
+  {
+    "file": "bots-viewer-readonly-mobile.png",
+    "area": "bots",
+    "caption": "Viewer role: can read the knowledge base but not change it (mobile)"
+  },
+  {
+    "file": "bots-empty-desktop.png",
+    "area": "bots",
+    "caption": "No assistants yet: empty state with a clear first action (desktop)"
+  },
+  {
+    "file": "bots-new-dialog-desktop.png",
+    "area": "bots",
+    "caption": "Create an assistant (desktop)"
+  },
+  {
+    "file": "bots-knowledge-empty-desktop.png",
+    "area": "bots",
+    "caption": "New assistant: nothing learned yet, “Add your website” first (desktop)"
+  },
+  {
+    "file": "bots-plan-limit-desktop.png",
+    "area": "bots",
+    "caption": "Plan limit reached at the point of need, with upgrade prompt (desktop)"
+  },
+  {
+    "file": "admin-ai-access-desktop.png",
+    "area": "admin",
+    "caption": "Admin → AI: platform keys, platform-key toggle, daily cap, per-plan rules (desktop)"
+  },
+  {
+    "file": "admin-ai-usage-desktop.png",
+    "area": "admin",
+    "caption": "Admin → AI usage & cost: platform spend, by model, top workspaces (desktop)"
+  },
+  {
+    "file": "admin-ai-models-desktop.png",
+    "area": "admin",
+    "caption": "Models & prices (editable; unverified prices flagged) and plan model access (desktop)"
+  },
+  {
+    "file": "admin-ai-providers-desktop.png",
+    "area": "admin",
+    "caption": "Provider base URLs, effort, embedding models and prices (desktop)"
+  },
+  {
+    "file": "admin-ai-prompt-desktop.png",
+    "area": "admin",
+    "caption": "Base system prompt, retrieval tuning and moderation (desktop)"
+  },
+  {
+    "file": "admin-workspace-ai-override-desktop.png",
+    "area": "admin",
+    "caption": "Workspace detail: AI usage, platform-key override and spend cap (desktop)"
+  },
+  {
+    "file": "admin-ai-access-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin → AI: platform keys, platform-key toggle, daily cap, per-plan rules · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-ai-access-mobile.png",
+    "area": "admin",
+    "caption": "Admin → AI: platform keys, platform-key toggle, daily cap, per-plan rules (mobile)"
+  },
+  {
+    "file": "admin-ai-usage-mobile.png",
+    "area": "admin",
+    "caption": "Admin → AI usage & cost: platform spend, by model, top workspaces (mobile)"
+  },
+  {
+    "file": "admin-ai-daily-cap-paused-desktop.png",
+    "area": "admin",
+    "caption": "Daily platform spend cap reached: platform keys paused, one-click resume (desktop)"
+  }
+]

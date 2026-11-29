@@ -28,6 +28,14 @@ import WorkspaceSettings from '@/pages/app/settings/WorkspaceSettings';
 import Team from '@/pages/app/settings/Team';
 import Profile from '@/pages/app/settings/Profile';
 import Security from '@/pages/app/settings/Security';
+const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
+import BotsList from '@/pages/app/bots/BotsList';
+import BotLayout from '@/pages/app/bots/BotLayout';
+import Knowledge from '@/pages/app/bots/Knowledge';
+import Qa from '@/pages/app/bots/Qa';
+import Playground from '@/pages/app/bots/Playground';
+import Unanswered from '@/pages/app/bots/Unanswered';
+import BotSettings from '@/pages/app/bots/BotSettings';
 
 // The admin panel is only for staff: load it on demand.
 const AdminShell = lazy(() =>
@@ -37,6 +45,7 @@ const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard'));
 const AdminUsers = lazy(() => import('@/pages/admin/Users'));
 const AdminWorkspaces = lazy(() => import('@/pages/admin/Workspaces'));
 const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
+const AdminAi = lazy(() => import('@/pages/admin/Ai'));
 const lazyMisc = (name) =>
   lazy(() => import('@/pages/admin/Misc').then((m) => ({ default: m[name] })));
 const AdminPlans = lazyMisc('AdminPlans');
@@ -180,6 +189,15 @@ export default function App() {
             <Route path="team" element={<Team />} />
             <Route path="profile" element={<Profile />} />
             <Route path="security" element={<Security />} />
+            <Route path="ai" element={lazyPage(<AiSettings />)} />
+          </Route>
+          <Route path="bots" element={<BotsList />} />
+          <Route path="bots/:botId" element={<BotLayout />}>
+            <Route index element={<Knowledge />} />
+            <Route path="qa" element={<Qa />} />
+            <Route path="playground" element={<Playground />} />
+            <Route path="unanswered" element={<Unanswered />} />
+            <Route path="settings" element={<BotSettings />} />
           </Route>
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
@@ -191,6 +209,7 @@ export default function App() {
           <Route path="workspaces/:id?" element={lazyPage(<AdminWorkspaces />)} />
           <Route path="plans" element={lazyPage(<AdminPlans />)} />
           <Route path="settings" element={lazyPage(<AdminSettings />)} />
+          <Route path="ai" element={lazyPage(<AdminAi />)} />
           <Route path="flags" element={lazyPage(<AdminFlags />)} />
           <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />
           <Route path="jobs" element={lazyPage(<AdminJobs />)} />

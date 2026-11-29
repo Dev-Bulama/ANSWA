@@ -51,6 +51,7 @@ function SignupChart({ data }) {
             labelStyle={{ color: 'var(--foreground)' }}
           />
           <Area
+            isAnimationActive={false}
             type="monotone"
             dataKey="signups"
             name="Sign-ups"

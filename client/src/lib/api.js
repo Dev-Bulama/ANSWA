@@ -50,3 +50,54 @@ api.post = (p, body) => api(p, { method: 'POST', body: body ?? {} });
 api.patch = (p, body) => api(p, { method: 'PATCH', body });
 api.put = (p, body) => api(p, { method: 'PUT', body });
 api.del = (p, body) => api(p, { method: 'DELETE', body });
+
+/**
+ * POST and read a Server-Sent Events response, calling onEvent({event, data}) per event.
+ * Used by the playground for streaming answers.
+ */
+export async function streamPost(path, body, onEvent, { signal } = {}) {
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      'X-CSRF-Token': csrfToken(),
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new ApiError(res.status, text ? JSON.parse(text) : null);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const event = block.match(/^event: (.+)$/m)?.[1];
+      const data = block.match(/^data: (.+)$/m)?.[1];
+      if (event) onEvent({ event, data: data ? JSON.parse(data) : null });
+    }
+  }
+}
+
+/** Upload a file as the raw request body (one file per request). */
+export function uploadRaw(path, file) {
+  return api(path, {
+    method: 'POST',
+    body: file,
+    raw: true,
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'X-Filename': encodeURIComponent(file.name),
+    },
+  });
+}

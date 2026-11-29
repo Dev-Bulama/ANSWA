@@ -4,7 +4,7 @@ An all-in-one AI customer engagement platform for small businesses in Nigeria/Af
 and the USA (voice + SMS-first): website chatbot, WhatsApp, SMS, AI phone receptionist, unified inbox,
 CRM, in-chat commerce, bookings, campaigns, website toolkit and business email.
 
-**Status:** Phase 1 (foundation) complete. See [`docs/PLAN.md`](docs/PLAN.md) and [`docs/progress/`](docs/progress/).
+**Status:** Phase 2 (AI core, knowledge base, playground) complete. See [`docs/PLAN.md`](docs/PLAN.md) and [`docs/progress/`](docs/progress/).
 
 ## Quick start (development)
 
@@ -28,4 +28,4 @@ Then open http://localhost:3000 (marketing site) and http://localhost:3000/app (
 - [Requirements](docs/BUILD_PROMPT.md)
 - [Progress reports](docs/progress/)
 - [Demo accounts](docs/DEMO_ACCOUNTS.md)
-- [Phase 1 screenshots](docs/screenshots/phase-1/index.html)
+- [Phase 1 screenshots](docs/screenshots/phase-1/index.html) · [Phase 2 screenshots](docs/screenshots/phase-2/index.html)

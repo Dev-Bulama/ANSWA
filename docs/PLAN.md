@@ -37,17 +37,17 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 2: AI core + Knowledge base + Playground
 
-- [ ] AIProvider adapters: OpenAI, Anthropic, Voyage (embed), Mock (realistic canned + KB-grounded answers)
-- [ ] BYOK keys (encrypted, masked, validated on save); global keys in admin
-- [ ] Global-key toggle: global / per-plan / per-workspace override; quotas; spend caps; daily cap cut-off + alert
-- [ ] Usage metering + charts (workspace + admin); failover provider
-- [ ] KB sources: URL, sitemap, crawl (robots.txt, plan page limit), files (PDF/DOCX/TXT/MD/CSV/XLSX/PPTX), Q&A, text, catalogue, YouTube transcript; Drive/Notion _(CS)_
-- [ ] Pipeline jobs: extract → clean → chunk → embed → index; statuses; resync schedule
-- [ ] Hybrid retrieval (FULLTEXT + cosine + RRF) with citations; embedding mode indicator
-- [ ] Bot builder (persona, guardrails, model choice), playground with citations, 👍/👎, "correct this answer"
-- [ ] AI FAQ suggestions; Unanswered Questions → add to KB
-- [ ] Guardrails: stay on topic, injection defences, abuse filter, PII redaction, low-confidence handoff
-- [ ] Seed KB content for the 6 demo businesses
+- [x] AIProvider adapters: OpenAI, Anthropic, Voyage (embed), Mock (realistic canned + KB-grounded answers)
+- [x] BYOK keys (encrypted, masked, validated on save); global keys in admin
+- [x] Global-key toggle: global / per-plan / per-workspace override; quotas; spend caps; daily cap cut-off + alert
+- [x] Usage metering + charts (workspace + admin); failover provider
+- [x] KB sources: URL, sitemap, crawl (robots.txt, plan page limit), files (PDF/DOCX/TXT/MD/CSV/XLSX/PPTX), Q&A, text, catalogue, YouTube transcript; Drive/Notion _(CS)_
+- [x] Pipeline jobs: extract → clean → chunk → embed → index; statuses; resync schedule
+- [x] Hybrid retrieval (FULLTEXT + cosine + RRF) with citations; embedding mode indicator
+- [x] Bot builder (persona, guardrails, model choice), playground with citations, 👍/👎, "correct this answer"
+- [x] AI FAQ suggestions; Unanswered Questions → add to KB
+- [x] Guardrails: stay on topic, injection defences, abuse filter, PII redaction, low-confidence handoff
+- [x] Seed KB content for the 6 demo businesses
 
 ## Phase 3: Widget + install + onboarding
 

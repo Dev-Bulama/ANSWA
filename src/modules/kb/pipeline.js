@@ -178,7 +178,7 @@ async function ingestWebsite(source, state) {
   return more;
 }
 
-function catalogText(rows) {
+export function catalogText(rows) {
   if (!rows.length) return '';
   const [header, ...body] = rows;
   const h = header.map((x) => String(x).trim().toLowerCase());

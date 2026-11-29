@@ -2,15 +2,12 @@
  * Phase 1 critical flows, run against a seeded app (npm run e2e).
  */
 import { test, expect } from '@playwright/test';
+import { resetRateLimits, waitForFreshTotpStep } from './helpers.js';
 import { env } from '../src/config/env.js';
 import { demoTotpSecret } from '../src/db/seeds/demo.js';
 import { totp } from '../src/lib/totp.js';
 
-test.beforeAll(async () => {
-  const { db } = await import('../src/db/knex.js');
-  await db('rate_limits').delete();
-  await db.destroy();
-});
+test.beforeAll(resetRateLimits);
 
 test('marketing → sign up → dashboard → sign out → sign in', async ({ page }) => {
   const email = `e2e.${Date.now()}@lagosbakes.example`;
@@ -60,9 +57,8 @@ test('staff sign in with two-factor and reach the admin panel', async ({ page })
   await page.getByLabel('Authentication code').fill('000000');
   await page.getByRole('button', { name: /Verify/ }).click();
   await expect(page.getByRole('alert').first()).toBeVisible();
-  // Wait for a fresh 30 s step if needed so the code isn't a replay.
-  const remaining = 30 - (Math.floor(Date.now() / 1000) % 30);
-  if (remaining < 4) await page.waitForTimeout((remaining + 1) * 1000);
+  // Replay protection rejects a code from an already-used 30 s step.
+  await waitForFreshTotpStep(env.SEED_ADMIN_EMAIL);
   await page
     .getByLabel('Authentication code')
     .fill(totp(demoTotpSecret('admin', env.SEED_ADMIN_PASSWORD)));

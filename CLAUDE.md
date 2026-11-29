@@ -64,3 +64,25 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - SPA: `client/src` (`@/` alias). Server state via TanStack Query + `api()`; forms via `useForm`;
   UI primitives in `components/ui`. Sidebar items in `lib/nav.js`.
 - Marketing: `src/modules/marketing/` + `src/views/` (EJS, nonce CSP; no inline scripts without `cspNonce`)
+
+## Where things live (Phase 2)
+
+- AI providers: `src/adapters/ai/{openai,anthropic,voyage,mock}.js`; build one with `buildDriver()` in
+  `src/modules/ai/drivers.js`. Tests swap the network with `setProviderFetch()` (`src/adapters/http.js`).
+- Which key answers: `resolveChat()` / `resolveEmbedding()` in `src/modules/ai/resolve.js` (own → platform →
+  demo). Quotas, caps and metering: `src/modules/ai/metering.js` (`recordUsage`, `globalKeyStatus`).
+- Every channel gets AI replies from `respond()` in `src/modules/ai/chat.service.js` (retrieval, prompt,
+  guardrails, failover, unanswered logging, metering). Don't call providers directly from features.
+- Knowledge base: `src/modules/kb/` (`extract`, `crawler` with injectable `setFetcher`, `chunk`, `vectors`,
+  `retrieval`, `pipeline` jobs `kb.ingest`/`kb.embed`/`kb.resync`, `faq`).
+- Bots API: `src/modules/bots/routes.js` registers on the tenant router (`registerBotRoutes`). New tenant
+  routes must be registered the same way so the isolation manifest sees them; add a FILLERS entry for new
+  path params in `tests/tenant-isolation/isolation.test.js`.
+
+## Gotchas learned the hard way
+
+- Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
+- Never return a value from a `useEffect` arrow (`useEffect(() => { … })`): Chromium's
+  `scrollIntoView()` returns a Promise, which React then calls as a cleanup and crashes.
+- Grid/flex children holding long text need `min-w-0` (and `minmax(0,1fr)` columns) or phones scroll sideways.
+- In Playwright, prefer `getByRole(..., { exact: true })` or anchored regexes; dialogs have accessible names too.

@@ -3,10 +3,10 @@ import { db } from '../db/knex.js';
 import { AppError } from './errors.js';
 
 const LABELS = {
-  bots: 'AI assistants',
-  kb_pages: 'knowledge pages',
-  kb_files: 'uploaded files',
-  seats: 'team seats',
+  bots: ['AI assistant', 'AI assistants'],
+  kb_pages: ['knowledge page', 'knowledge pages'],
+  kb_files: ['uploaded file', 'uploaded files'],
+  seats: ['team seat', 'team seats'],
 };
 
 export async function planLimits(workspace) {
@@ -23,7 +23,7 @@ export async function assertWithinLimit(workspace, key, current, adding = 1) {
   if (current + adding > max) {
     throw new AppError(
       'PLAN_LIMIT',
-      `Your ${name} plan includes ${Number(max).toLocaleString('en')} ${LABELS[key] ?? key}. Upgrade to add more.`,
+      `Your ${name} plan includes ${Number(max).toLocaleString('en')} ${LABELS[key]?.[max === 1 ? 0 : 1] ?? key}. Upgrade to add more.`,
       402,
       {
         cta: ['upgrade'],

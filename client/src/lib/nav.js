@@ -42,7 +42,6 @@ export const WORKSPACE_NAV = [
     label: 'Bots & Training',
     icon: Bot,
     path: 'bots',
-    phase: 2,
     flag: 'bots',
     blurb:
       'Train your AI on your website, documents, FAQs and products. Test it in the playground and see the sources behind every answer.',
@@ -193,4 +192,5 @@ export const SETTINGS_NAV = [
   { key: 'team', label: 'Team', path: 'settings/team' },
   { key: 'profile', label: 'My profile', path: 'settings/profile' },
   { key: 'security', label: 'Security', path: 'settings/security' },
+  { key: 'ai', label: 'AI keys & usage', path: 'settings/ai' },
 ];

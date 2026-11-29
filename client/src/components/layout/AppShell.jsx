@@ -276,7 +276,9 @@ export function AppShell() {
   const { workspace } = useWorkspace();
   const location = useLocation();
   useRealtime(workspace);
-  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
 
   const sidebar = (
     <div className="flex h-full flex-col">

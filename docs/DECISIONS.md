@@ -80,3 +80,46 @@ and reloading guarantees no data from the previous identity stays in memory.
 
 **D-023: Local development database is MariaDB 10.11**, installed in the dev container. CI runs the test
 suite on both MariaDB 10.11 and MySQL 8.0.
+
+**D-024: Anthropic via the official SDK, OpenAI and Voyage via raw HTTPS.** The Anthropic SDK
+(`@anthropic-ai/sdk` 1.x) gives typed streaming and errors and sends the current API version. OpenAI and
+Voyage are thin JSON APIs; raw `fetch` keeps the bundle small and lets admins point `baseUrl` at any
+OpenAI-compatible gateway. Every adapter's transport is swappable (`setProviderFetch`) so tests never hit
+the network.
+
+**D-025: Model IDs, prices, API options and the base prompt are settings, not code.** Defaults live in
+`src/config/defaults.js → ai`. The Anthropic defaults follow Anthropic's current guidance: `claude-opus-5-5`
+as the default model, no `temperature`, `output_config.effort` instead of thinking budgets, and server-side
+refusal fallback (`fallbacks: "default"` with the `server-side-fallback-2026-07-01` beta) on models that
+support it. `developers.openai.com` wasn't reachable from the build sandbox, so the OpenAI chat model IDs
+(`gpt-5.6-*`) come from search results. Two prices are marked `verify: true` and flagged in Admin → AI
+for the owner to confirm.
+
+**D-026: Demo Mode for AI = a grounded mock, and only while no platform chat key exists.** The mock answers
+extractively from the retrieved knowledge with [n] citations and says it doesn't know otherwise, so every
+screen behaves like production. As soon as any platform chat key is saved, the platform is "live" and a
+refused request never falls back to the mock (it returns the real reason and CTA).
+
+**D-027: Usage counters table for O(1) quota checks.** Every AI call writes a `usage_events` row (audit and
+charts) and increments `usage_counters` rows (workspace × month × metric, plus platform × day). Quota and cap
+checks are single primary-key lookups. The monthly message quota for the platform key is the plan's
+`ai_messages` limit, so there's one number for sales and enforcement. A cap of 0 means no cap.
+
+**D-028: Embeddings stored as Float32 BLOBs; cosine in Node; full scan for small bots.** Up to
+`fullScanMaxChunks` (default 3,000) chunks, every embedding is scored, so semantic-only matches are found;
+above that, only FULLTEXT candidates are. Mock embeddings are 256-d feature-hashed vectors so demos and
+tests exercise the real hybrid path. A changed embedding model re-embeds lazily in the background.
+
+**D-029: Bot settings live on the `bots` row (JSON columns `persona`, `guardrails`, `widget`)** instead of a
+separate `bot_settings` table: always read together, and one row keeps tenant scoping trivial.
+
+**D-030: Website crawls run as short, self-re-enqueuing jobs** (8 pages / 45 s per run, cursor stored on
+the source). That suits shared hosting, where long requests and long-lived processes get killed, and a
+restart resumes where it left off.
+
+**D-031: Catalogue sources are KB documents for now.** CSV/XLSX price lists and product rows are turned into
+readable lines for retrieval. Phase 6 (Commerce) creates real `products` from the same rows.
+
+**D-032: Mock and demo usage are both metered.** Demo replies are recorded with `provider=mock` but priced as
+the bot's configured model, so the usage and quota screens show realistic numbers in Demo Mode. They're
+labelled "Demo" in the tables.

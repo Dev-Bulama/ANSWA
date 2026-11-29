@@ -41,7 +41,6 @@ export async function overview(ctx) {
       label: 'Train your AI assistant',
       done: done.has('bot'),
       href: 'bots',
-      comingInPhase: 2,
     },
     {
       key: 'install',

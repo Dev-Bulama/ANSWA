@@ -218,6 +218,8 @@ export async function runSeeds(
     await seedDemo(knex, { passwordHash, seedPassword: env.SEED_DEMO_PASSWORD, log });
     const { renderTemplate } = await import('../../modules/mail/mailer.js');
     await seedActivity(knex, { renderTemplate });
+    const { seedAi } = await import('./ai.js');
+    await seedAi(knex, { log });
     await writeDemoAccounts(staff);
     log('');
     log('Demo accounts (details in docs/DEMO_ACCOUNTS.md):');

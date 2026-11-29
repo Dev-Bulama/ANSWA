@@ -113,7 +113,7 @@ describe('AI keys, key resolution, quotas and caps', () => {
     await db('usage_counters').where({ workspace_id: 0 }).delete();
     await setSetting('ai', {
       globalKey: { enabled: true, disabledUntil: null, dailyCapUsd: 50 },
-      plans: { growth: { allowGlobal: true, spendCapUsd: 20 } },
+      plans: { growth: { allowGlobal: true, spendCapUsd: 100 } },
     });
     invalidateSettings();
   });
@@ -252,7 +252,7 @@ describe('AI keys, key resolution, quotas and caps', () => {
     expect(r.error.code).toBe('AI_KEY_UNAVAILABLE');
     expect(r.error.message).toMatch(/used all 10,000 AI messages/);
     await db('usage_counters').where({ workspace_id: owner.ws.id }).delete();
-    await bump(owner.ws.id, monthKey(), 'global_cost_micros', 20 * 1e6);
+    await bump(owner.ws.id, monthKey(), 'global_cost_micros', 100 * 1e6);
     r = await ask(a, ws, botId, 'What time do you open?');
     expect(r.error.message).toMatch(/spend cap/);
   });

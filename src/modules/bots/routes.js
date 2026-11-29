@@ -17,6 +17,7 @@ import { FILE_TYPES, detectFileType, youtubeId } from '../kb/extract.js';
 import * as kb from '../kb/service.js';
 import * as bots from './service.js';
 import { respond } from '../ai/chat.service.js';
+import { registerOverviewContributor } from '../workspaces/overview.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const P = (extra = {}) => z.object({ ws: ULID, botId: ULID, ...extra });
@@ -88,6 +89,35 @@ function sse(res) {
   res.flushHeaders?.();
   return (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
+
+// Home checklist + metrics: the bot item is done once any assistant has learned something.
+registerOverviewContributor(async (ctx, result) => {
+  const since = new Date(Date.now() - 30 * 86400_000);
+  const [chunk, qa, replies, unanswered] = await Promise.all([
+    ctx.repo.table('kb_chunks').first('id'),
+    ctx.repo.table('kb_qa_pairs').where({ status: 'active' }).first('id'),
+    ctx.repo
+      .table('usage_events')
+      .where({ kind: 'chat' })
+      .where('created_at', '>=', since)
+      .count({ n: '*' })
+      .first(),
+    ctx.repo
+      .table('unanswered_questions')
+      .where('last_asked_at', '>=', since)
+      .sum({ n: 'times_asked' })
+      .first(),
+  ]);
+  const item = result.checklist.find((c) => c.key === 'bot');
+  if (item && (chunk || qa)) item.done = true;
+  const asked = Number(replies.n);
+  result.metrics.aiReplies = asked;
+  if (asked >= 10)
+    result.metrics.aiResolutionRate = Math.max(
+      0,
+      Math.min(100, Math.round(100 * (1 - Number(unanswered.n ?? 0) / asked))),
+    );
+});
 
 export function registerBotRoutes(r) {
   // ---- bots ----

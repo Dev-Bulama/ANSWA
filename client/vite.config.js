@@ -16,20 +16,6 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     chunkSizeWarningLimit: 700,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('recharts') || id.includes('d3-')) return 'charts';
-          if (
-            id.includes('node_modules/react') ||
-            id.includes('react-router') ||
-            id.includes('scheduler')
-          )
-            return 'react';
-          return undefined;
-        },
-      },
-    },
   },
   server: {
     port: 5173,

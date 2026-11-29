@@ -75,7 +75,12 @@ export function extractiveAnswer(
   if (!q.size || !context?.length) return NO_ANSWER;
   const scored = [];
   for (const c of context) {
-    for (const raw of sentences(c.text)) {
+    const units = String(c.text)
+      .split('\n')
+      .map((l) => l.replace(/^\s*[-*•]\s+/, '').trim())
+      .filter((l) => l && !/^#{1,6}\s/.test(l))
+      .flatMap((l) => sentences(l));
+    for (const raw of units) {
       // Q&A pairs: answer with the A part, never echo the question back.
       if (/^Q:/.test(raw) || /\?$/.test(raw)) continue;
       const s = raw.replace(/^A:\s*/, '');
@@ -93,7 +98,7 @@ export function extractiveAnswer(
   if (!best || covered.size / q.size < 0.34) return NO_ANSWER;
   const picked = [];
   for (const x of scored) {
-    if (picked.length >= 2) break;
+    if (picked.length >= 2 || (picked.length && x.score < best.score * 0.75)) break;
     if (picked.some((p) => p.s === x.s)) continue;
     picked.push(x);
   }
