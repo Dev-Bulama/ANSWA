@@ -261,8 +261,8 @@ const CATALOG = {
   },
   'summit-air-heating-cooling': {
     currency: 'USD',
-    zones: [['Houston metro', D(0), null, 'Shipped with your next visit']],
-    pickup: '4410 Westheimer Rd, Houston, TX',
+    zones: [['Dallas–Fort Worth', D(0), null, 'Brought on your next visit']],
+    pickup: '2210 Commerce St, Dallas, TX',
     coupons: [['WINTER20', 'fixed', D(20), D(80)]],
     products: [
       [
@@ -289,7 +289,7 @@ const CATALOG = {
       [
         'Plans',
         'Comfort Club Membership (1 year)',
-        D(149),
+        D(179),
         'Two tune-ups a year, priority service, 15% off repairs.',
         { kind: 'service' },
       ],
@@ -301,7 +301,7 @@ const CATALOG = {
         'Repair diagnostic visit',
         60,
         30,
-        D(79),
+        D(89),
         D(29),
         'Diagnose any heating or cooling problem. Fee waived if you go ahead with the repair.',
       ],

@@ -669,7 +669,7 @@ No cooling in a Texas summer is an emergency. We offer same-day service 7 days a
         path: '/maintenance-plan',
         title: 'Comfort Club maintenance plan',
         text: `## Comfort Club
-${dollars(19)} per month: two tune-ups a year (spring AC, fall heating), 15% off repairs, priority scheduling and no overtime fees.`,
+${dollars(179)} per year (or ${dollars(15)} per month): two tune-ups a year (spring AC, fall heating), 15% off repairs, priority scheduling and no overtime fees.`,
       },
       {
         path: '/financing',
@@ -700,7 +700,7 @@ All repairs carry a 1-year parts and labor warranty. New installations include a
         ['Duct cleaning', '$399–$699', 'Indoor air', 'Whole home'],
         ['New AC system (3 ton)', '$6,500–$9,500', 'Install', 'SEER2 16+'],
         ['Heat pump system', '$8,500–$14,000', 'Install', 'Cooling and heating'],
-        ['Comfort Club membership', '$19/month', 'Plan', '2 tune-ups a year'],
+        ['Comfort Club membership', '$179/year', 'Plan', '2 tune-ups a year'],
       ],
     },
     qa: [

@@ -343,3 +343,51 @@ change, so answers and cards always agree.
   each, and are skipped for bookings made within the hour.
 - Google Calendar: busy time (freeBusy) blocks availability; our booking events carry a private
   `bookingId`; events moved or deleted in Google move or cancel the booking. Polling runs every 15 minutes.
+
+**D-063: Phone numbers are bought by the platform and resold.**
+
+- One platform Twilio account (Admin → Voice) buys numbers for businesses. Businesses never sign up with
+  a telecom provider.
+- Each number gets two channels, Phone and SMS, so missed-call text-backs and lead replies come from the
+  same number the customer called.
+- Price = cost × (1 + markup %), rounded up to 5 cents. Cost and markup are admin settings.
+- Businesses can keep their existing number by forwarding it (carrier codes shown in the dashboard).
+  Porting numbers in is left for later.
+- Webhooks are signed with the platform auth token and verified on every request. Demo numbers accept
+  unsigned requests only while Demo Mode is on.
+
+**D-064: Compliance is enforced in one place (`canContact`).**
+
+- Every automatic text or call checks, in order:
+  - the do-not-contact list;
+  - STOP opt-outs;
+  - marketing consent (marketing messages only);
+  - quiet hours in the recipient's time zone (by country code, and by area code for US/Canada, falling
+    back to the business's zone).
+- Replies to someone who just contacted us (missed-call text-back, a confirmation during a call) are
+  transactional. They skip quiet hours but never DNC or STOP.
+- Speed-to-lead messages that land in quiet hours are scheduled for the end of the window, not dropped.
+- Forms show consent wording, and it is stored with the IP per channel.
+- The AI says it is an assistant (setting on by default) and announces recording before it starts.
+
+**D-065: The voice gateway is a dumb audio bridge.**
+
+- It connects Twilio Media Streams to the realtime model with μ-law (`audio/pcmu`) in and out, server
+  VAD, and barge-in that clears Twilio's buffer.
+- It holds no secrets and no data. On "start" it fetches the session (instructions, voice, tools and the
+  model key) from `/voice/session/:call` with an HMAC token from the TwiML `<Parameter>` (4-hour TTL).
+  Tool calls are posted back to the app, so the realtime engine and the IVR share the same tools
+  (`receptionist/tools.js`).
+- It runs embedded (`VOICE_GATEWAY_MODE=embedded`, `/voice/stream` on the same server) or standalone
+  (`services/voice-gateway`, for hosts without WebSockets such as shared hosting).
+- If the model can't be reached, the call is redirected to the speech IVR mid-call (`fallback`).
+
+**D-066: The speech IVR is the always-available engine.**
+
+- Without realtime voice (Demo Mode, no OpenAI key, gateway off), calls use Twilio `<Gather input="speech">`
+  turns. These run through `respond()` (knowledge base, guardrails, metering) plus deterministic steps:
+  booking (service → 3 spread-out slots → name → booked and texted), transfer keywords and VIP callers,
+  messages, and goodbye.
+- The dashboard "Test call" uses the same engine, so owners can rehearse without a phone.
+- Post-call analysis uses the workspace's model (JSON summary, sentiment, lead score, next step,
+  urgency). In Demo Mode it falls back to transparent heuristics.

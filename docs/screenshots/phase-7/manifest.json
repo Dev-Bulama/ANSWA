@@ -1,0 +1,142 @@
+[
+  {
+    "file": "receptionist-calls-desktop.png",
+    "area": "receptionist",
+    "caption": "Calls: 30-day stats, revenue saved, search and outcome filter, call log (desktop)"
+  },
+  {
+    "file": "receptionist-call-booked-desktop.png",
+    "area": "receptionist",
+    "caption": "Call detail: summary, next step, transcript, captured details, linked booking (desktop)"
+  },
+  {
+    "file": "receptionist-insights-desktop.png",
+    "area": "receptionist",
+    "caption": "Insights: answered/booked/recovered, revenue saved, call heatmap, outcomes, speed-to-lead (desktop)"
+  },
+  {
+    "file": "receptionist-leads-desktop.png",
+    "area": "receptionist",
+    "caption": "Leads: sources (form, Facebook, Google), recent leads with response times, do-not-contact list (desktop)"
+  },
+  {
+    "file": "receptionist-numbers-desktop.png",
+    "area": "receptionist",
+    "caption": "Numbers: the receptionist number and carrier call-forwarding codes (desktop)"
+  },
+  {
+    "file": "receptionist-settings-desktop.png",
+    "area": "receptionist",
+    "caption": "Settings: greeting, voice, disclosures, routing, transfers, text-back, alerts, speed-to-lead and quiet hours (desktop)"
+  },
+  {
+    "file": "receptionist-call-urgent-desktop.png",
+    "area": "receptionist",
+    "caption": "Call detail: an urgent no-heat call transferred to the on-call technician (desktop)"
+  },
+  {
+    "file": "receptionist-test-call-start-desktop.png",
+    "area": "receptionist",
+    "caption": "Test call: the greeting with the AI disclosure (desktop)"
+  },
+  {
+    "file": "receptionist-test-call-booked-desktop.png",
+    "area": "receptionist",
+    "caption": "Test call: a question answered from the knowledge base, then a booking made by phone (desktop)"
+  },
+  {
+    "file": "receptionist-test-call-summary-desktop.png",
+    "area": "receptionist",
+    "caption": "Test call: the post-call summary the owner receives (desktop)"
+  },
+  {
+    "file": "receptionist-numbers-search-desktop.png",
+    "area": "receptionist",
+    "caption": "Get a number: search by country, type and area code, with monthly prices (desktop)"
+  },
+  {
+    "file": "receptionist-lead-source-new-desktop.png",
+    "area": "receptionist",
+    "caption": "Add a lead source: form, webhook, Facebook Lead Ads, Google Ads (desktop)"
+  },
+  {
+    "file": "receptionist-calls-desktop-dark.png",
+    "area": "receptionist",
+    "caption": "Calls: 30-day stats, revenue saved, search and outcome filter, call log · dark mode (desktop-dark)"
+  },
+  {
+    "file": "receptionist-call-booked-desktop-dark.png",
+    "area": "receptionist",
+    "caption": "Call detail: summary, next step, transcript, captured details, linked booking · dark mode (desktop-dark)"
+  },
+  {
+    "file": "receptionist-insights-desktop-dark.png",
+    "area": "receptionist",
+    "caption": "Insights: answered/booked/recovered, revenue saved, call heatmap, outcomes, speed-to-lead · dark mode (desktop-dark)"
+  },
+  {
+    "file": "receptionist-leads-desktop-dark.png",
+    "area": "receptionist",
+    "caption": "Leads: sources (form, Facebook, Google), recent leads with response times, do-not-contact list · dark mode (desktop-dark)"
+  },
+  {
+    "file": "receptionist-calls-mobile.png",
+    "area": "receptionist",
+    "caption": "Calls: 30-day stats, revenue saved, search and outcome filter, call log (mobile)"
+  },
+  {
+    "file": "receptionist-call-booked-mobile.png",
+    "area": "receptionist",
+    "caption": "Call detail: summary, next step, transcript, captured details, linked booking (mobile)"
+  },
+  {
+    "file": "receptionist-insights-mobile.png",
+    "area": "receptionist",
+    "caption": "Insights: answered/booked/recovered, revenue saved, call heatmap, outcomes, speed-to-lead (mobile)"
+  },
+  {
+    "file": "receptionist-leads-mobile.png",
+    "area": "receptionist",
+    "caption": "Leads: sources (form, Facebook, Google), recent leads with response times, do-not-contact list (mobile)"
+  },
+  {
+    "file": "receptionist-numbers-mobile.png",
+    "area": "receptionist",
+    "caption": "Numbers: the receptionist number and carrier call-forwarding codes (mobile)"
+  },
+  {
+    "file": "receptionist-settings-mobile.png",
+    "area": "receptionist",
+    "caption": "Settings: greeting, voice, disclosures, routing, transfers, text-back, alerts, speed-to-lead and quiet hours (mobile)"
+  },
+  {
+    "file": "lead-form-form-desktop.png",
+    "area": "lead-form",
+    "caption": "Hosted lead form with consent wording (also embeddable) (desktop)"
+  },
+  {
+    "file": "lead-form-form-mobile.png",
+    "area": "lead-form",
+    "caption": "Hosted lead form with consent wording (also embeddable) (mobile)"
+  },
+  {
+    "file": "lead-form-errors-mobile.png",
+    "area": "lead-form",
+    "caption": "Lead form: validation and the required consent box (mobile)"
+  },
+  {
+    "file": "admin-voice-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Voice: Twilio account, number pricing and markup, realtime voice engine and gateway (desktop)"
+  },
+  {
+    "file": "admin-voice-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin → Voice: Twilio account, number pricing and markup, realtime voice engine and gateway · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-voice-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Voice: Twilio account, number pricing and markup, realtime voice engine and gateway (mobile)"
+  }
+]

@@ -4,7 +4,7 @@
  * transfer decisions, messages and lead capture.
  */
 import { db } from '../../db/knex.js';
-import { nextSlots, availability } from '../bookings/availability.js';
+import { availability } from '../bookings/availability.js';
 import { createBooking, manageUrl } from '../bookings/service.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { patchCall, smsCaller } from './calls.js';
@@ -62,18 +62,38 @@ export async function matchService(ws, text) {
   return best;
 }
 
-/** Next 3 free slots (optionally on/after a date), labelled for speech. */
+/**
+ * Up to 3 free slots (optionally on/after a date), spread out so the caller gets
+ * a real choice (not 1:00, 1:30 and 2:00), labelled for speech.
+ */
 export async function findSlots(ws, service, { date = null, n = 3 } = {}) {
   const tz = ws.timezone || 'UTC';
-  const slots = date
-    ? (await availability(ws, service, { from: date, days: 7 })).flatMap((d) => d.slots).slice(0, n)
-    : await nextSlots(ws, service, n);
-  return slots.map((s) => ({
-    start: new Date(s.start).toISOString(),
-    staffId: s.staffId ?? null,
-    serviceId: service.id,
-    label: slotLabel(new Date(s.start), tz),
-  }));
+  const all = (await availability(ws, service, { days: 14, ...(date ? { from: date } : {}) }))
+    .flatMap((d) => d.slots)
+    .slice(0, 200);
+  const dayOf = (s) => slotLabel(new Date(s.start), tz).split(' at ')[0];
+  const picked = [];
+  for (const s of all) {
+    if (picked.length >= n) break;
+    const t = new Date(s.start).getTime();
+    const sameDay = picked.filter((p) => dayOf(p) === dayOf(s));
+    // At most two per day, at least 3 hours apart.
+    if (
+      sameDay.length >= 2 ||
+      sameDay.some((p) => Math.abs(new Date(p.start).getTime() - t) < 3 * 3600_000)
+    )
+      continue;
+    picked.push(s);
+  }
+  for (const s of all) if (picked.length < n && !picked.includes(s)) picked.push(s);
+  return picked
+    .sort((a, b) => new Date(a.start) - new Date(b.start))
+    .map((s) => ({
+      start: new Date(s.start).toISOString(),
+      staffId: s.staffId ?? null,
+      serviceId: service.id,
+      label: slotLabel(new Date(s.start), tz),
+    }));
 }
 
 const ORD = [

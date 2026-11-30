@@ -93,13 +93,13 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 7: AI Receptionist + lead capture
 
-- [ ] Number search/buy (Twilio, admin markup); forwarding guides; port-in _(CS)_
-- [ ] voice-gateway (realtime) embedded/standalone + IVR fallback; voices, languages, hours modes
-- [ ] Tools: FAQ, availability, booking, transfer rules, voicemail
-- [ ] Post-call: recording + disclosure, transcript, summary, sentiment, score, next step, instant owner alert
-- [ ] Missed-call text-back; speed-to-lead (forms, API, FB Lead Ads, Google Lead Form) within 60s
-- [ ] Compliance: AI disclosure, consent records, quiet hours, DNC list, STOP; `docs/COMPLIANCE.md`
-- [ ] Call analytics (heatmap, recovered, revenue saved); 40 seeded calls for Summit Air
+- [x] Number search/buy (Twilio, admin markup); forwarding guides; port-in _(CS)_
+- [x] voice-gateway (realtime) embedded/standalone + IVR fallback; voices, languages, hours modes
+- [x] Tools: FAQ, availability, booking, transfer rules, voicemail
+- [x] Post-call: recording + disclosure, transcript, summary, sentiment, score, next step, instant owner alert
+- [x] Missed-call text-back; speed-to-lead (forms, API, FB Lead Ads, Google Lead Form) within 60s
+- [x] Compliance: AI disclosure, consent records, quiet hours, DNC list, STOP; `docs/COMPLIANCE.md`
+- [x] Call analytics (heatmap, recovered, revenue saved); 40 seeded calls for Summit Air
 
 ## Phase 8: Campaigns + Reviews + Content Studio
 

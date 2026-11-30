@@ -406,6 +406,22 @@ describe('AI receptionist', () => {
     });
   });
 
+  it('GDPR erase removes the caller’s calls and lead submissions', async () => {
+    const call = await db('calls')
+      .where({ workspace_id: wsRow.id })
+      .whereNotNull('contact_id')
+      .first();
+    const contact = await db('contacts').where({ id: call.contact_id }).first();
+    await db('lead_submissions')
+      .where({ workspace_id: wsRow.id })
+      .first()
+      .then((l) => db('lead_submissions').where({ id: l.id }).update({ contact_id: contact.id }));
+    expect((await a.delete(W(`/contacts/${contact.public_id}`))).status).toBe(200);
+    expect(await db('calls').where({ contact_id: contact.id }).first()).toBeUndefined();
+    expect(await db('calls').where({ id: call.id }).first()).toBeUndefined();
+    expect(await db('lead_submissions').where({ contact_id: contact.id }).first()).toBeUndefined();
+  });
+
   it('reports analytics', async () => {
     const r = await a.get(W('/receptionist/analytics?days=30'));
     expect(r.status).toBe(200);

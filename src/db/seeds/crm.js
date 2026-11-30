@@ -600,7 +600,7 @@ export async function seedCrm(knex, { log = () => {} } = {}) {
         r() < 0.85
           ? ng
             ? `+23480${3 + (i % 6)}555${String(1000 + i).slice(-4)}`
-            : `+1${pick(['214', '469', '972', '813', '727'])}5550${String(100 + (i % 100)).slice(-3)}`
+            : `+1${pick(slug === 'harbor-family-dental' ? ['813', '727'] : ['214', '469', '972'])}5550${String(100 + (i % 100)).slice(-3)}`
           : null;
       const created = ago(Math.floor(r() * 88) + 1);
       const lifecycle = r() < 0.35 ? 'customer' : email || phone ? 'lead' : 'visitor';

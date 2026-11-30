@@ -644,10 +644,31 @@ export async function exportContact(repo, c) {
   };
 }
 
-/** NDPR/GDPR erase: removes the contact and their conversations, messages and timeline. */
+/**
+ * NDPR/GDPR erase: removes the contact and their conversations, messages, timeline,
+ * calls (transcripts, recordings) and lead submissions.
+ */
 export async function eraseContact(workspaceId, c) {
+  const recordings = await db('calls')
+    .join('files', 'files.id', 'calls.recording_file_id')
+    .where({ 'calls.workspace_id': workspaceId, 'calls.contact_id': c.id })
+    .select('files.id', 'files.storage_key');
   await db.transaction(async (trx) => {
+    await trx('lead_submissions').where({ workspace_id: workspaceId, contact_id: c.id }).delete();
+    await trx('calls').where({ workspace_id: workspaceId, contact_id: c.id }).delete();
+    if (recordings.length)
+      await trx('files')
+        .whereIn(
+          'id',
+          recordings.map((f) => f.id),
+        )
+        .delete();
     await trx('conversations').where({ workspace_id: workspaceId, contact_id: c.id }).delete();
     await trx('contacts').where({ id: c.id }).delete();
   });
+  if (recordings.length) {
+    const { resolveStorage } = await import('../../adapters/storage/index.js');
+    const storage = await resolveStorage();
+    for (const f of recordings) await storage.delete(f.storage_key).catch(() => {});
+  }
 }

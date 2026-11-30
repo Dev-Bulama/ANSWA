@@ -85,7 +85,8 @@ export function extractiveAnswer(
       if (/^Q:/.test(raw) || /\?$/.test(raw)) continue;
       const s = raw.replace(/^A:\s*/, '');
       const st = terms(s);
-      if (st.length < 2) continue;
+      // Skip titles and fragments ("Comfort Club"): answers need a real sentence.
+      if (st.length < 3) continue;
       const overlap = st.filter((t) => q.has(t)).length;
       if (overlap)
         scored.push({ s, n: c.n, score: overlap / Math.sqrt(st.length) + (c.n === 1 ? 0.05 : 0) });

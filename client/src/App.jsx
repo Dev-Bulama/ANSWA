@@ -46,6 +46,13 @@ const BookingDetail = lazy(() => import('@/pages/app/bookings/BookingDetail'));
 const BookingServices = lazy(() => import('@/pages/app/bookings/Services'));
 const BookingTeam = lazy(() => import('@/pages/app/bookings/Team'));
 const BookingSettings = lazy(() => import('@/pages/app/bookings/BookingSettings'));
+const Calls = lazy(() => import('@/pages/app/receptionist/Calls'));
+const CallDetail = lazy(() => import('@/pages/app/receptionist/CallDetail'));
+const TestCall = lazy(() => import('@/pages/app/receptionist/TestCall'));
+const Numbers = lazy(() => import('@/pages/app/receptionist/Numbers'));
+const Leads = lazy(() => import('@/pages/app/receptionist/Leads'));
+const Insights = lazy(() => import('@/pages/app/receptionist/Insights'));
+const ReceptionistSettings = lazy(() => import('@/pages/app/receptionist/ReceptionistSettings'));
 
 const Onboarding = lazy(() => import('@/pages/app/onboarding/Onboarding'));
 const Inbox = lazy(() => import('@/pages/app/inbox/Inbox'));
@@ -76,6 +83,7 @@ const AdminWorkspaces = lazy(() => import('@/pages/admin/Workspaces'));
 const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
 const AdminAi = lazy(() => import('@/pages/admin/Ai'));
 const AdminMessaging = lazy(() => import('@/pages/admin/Messaging'));
+const AdminVoice = lazy(() => import('@/pages/admin/Voice'));
 const lazyMisc = (name) =>
   lazy(() => import('@/pages/admin/Misc').then((m) => ({ default: m[name] })));
 const AdminPlans = lazyMisc('AdminPlans');
@@ -263,6 +271,13 @@ export default function App() {
           <Route path="bookings/team" element={lazyPage(<BookingTeam />)} />
           <Route path="bookings/settings" element={lazyPage(<BookingSettings />)} />
           <Route path="bookings/:bookingId" element={lazyPage(<BookingDetail />)} />
+          <Route path="receptionist" element={lazyPage(<Calls />)} />
+          <Route path="receptionist/calls/:callId" element={lazyPage(<CallDetail />)} />
+          <Route path="receptionist/test" element={lazyPage(<TestCall />)} />
+          <Route path="receptionist/numbers" element={lazyPage(<Numbers />)} />
+          <Route path="receptionist/leads" element={lazyPage(<Leads />)} />
+          <Route path="receptionist/insights" element={lazyPage(<Insights />)} />
+          <Route path="receptionist/settings" element={lazyPage(<ReceptionistSettings />)} />
           <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
@@ -276,6 +291,7 @@ export default function App() {
           <Route path="settings" element={lazyPage(<AdminSettings />)} />
           <Route path="ai" element={lazyPage(<AdminAi />)} />
           <Route path="messaging" element={lazyPage(<AdminMessaging />)} />
+          <Route path="voice" element={lazyPage(<AdminVoice />)} />
           <Route path="flags" element={lazyPage(<AdminFlags />)} />
           <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />
           <Route path="jobs" element={lazyPage(<AdminJobs />)} />

@@ -265,9 +265,9 @@ export async function seedMessaging(knex, { log = () => {} } = {}) {
             email: `ops@${ws.slug}.example`,
             address: {
               street: '100 Main Street',
-              city: 'Houston',
+              city: 'Dallas',
               region: 'TX',
-              postalCode: '77002',
+              postalCode: '75201',
               country: 'US',
             },
             contact: { firstName: 'Jordan', lastName: 'Reyes', email: '', phone: '+15555550100' },

@@ -59,7 +59,6 @@ export const WORKSPACE_NAV = [
     label: 'AI Receptionist',
     icon: PhoneCall,
     path: 'receptionist',
-    phase: 7,
     flag: 'voice',
     blurb:
       'Get a phone number or forward your line. Your AI answers calls, books jobs, transfers urgent calls and texts back missed callers.',

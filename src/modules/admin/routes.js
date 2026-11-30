@@ -758,7 +758,12 @@ const GROUP_SCHEMAS = {
 adminRouter.get('/settings', requirePlatform('admin.settings.read'), async (req, res) => {
   const out = {};
   for (const g of GROUPS) out[g] = await getSetting(g);
-  res.json({ settings: out, secrets: await secretStatuses(), emailDrivers: EMAIL_DRIVERS });
+  res.json({
+    settings: out,
+    secrets: await secretStatuses(),
+    emailDrivers: EMAIL_DRIVERS,
+    voiceGateway: env.VOICE_GATEWAY_MODE,
+  });
 });
 
 adminRouter.put(

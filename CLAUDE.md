@@ -150,6 +150,23 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - SPA: `pages/app/commerce/*`, `pages/app/bookings/*`, `pages/app/settings/PaymentSettings.jsx`,
   `components/SectionTabs.jsx`. Widget renders `buttons` / `cards` / `link` from message payloads.
 
+## Where things live (Phase 7)
+
+- Receptionist: `src/modules/receptionist/` (`settings.js` receptionist + compliance settings and `isOpen`,
+  `numbers.js` search/buy/release + forwarding guides, `calls.js` call records, finish, text-back,
+  `analyzeCall`, owner alerts, jobs `calls.*`, `ivr.js` speech-turn engine, `tools.js` shared booking/
+  transfer/message/lead tools, `realtime.js` gateway session config + tool calls, `gateway.js` stream
+  tokens, `twiml.js`, `compliance.js` `canContact()` (DNC, STOP, consent, quiet hours), `leads.js`
+  sources/intake/`processLead`, `form.public.js` hosted form `/f/:token`, `routes.js` + `leads.routes.js`).
+- Public voice webhooks: `voice.routes.js` mounted at `/voice` (Twilio-signed; `/voice/session/:call` uses the
+  HMAC stream token). Lead webhooks: `/webhooks/leads/:token`, `/webhooks/google-leads/:token`, FB `leadgen`
+  inside `/webhooks/meta`.
+- Voice adapter: `src/adapters/voice/index.js` (Twilio + mock; tests swap with `setVoiceDriverFactory`).
+- Gateway: `services/voice-gateway/bridge.js` (`attachVoiceGateway`; embedded from `server.js` when
+  `VOICE_GATEWAY_MODE=embedded`, standalone `server.js`). Tests use fake WS servers (`tests/api/voice-gateway.test.js`).
+- Every automatic text/call to a customer must go through `canContact()` first.
+- SPA: `pages/app/receptionist/*`, admin `pages/admin/Voice.jsx`. Settings group `voice`, secret `voice.twilio.authToken`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -175,3 +192,6 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   page scripts); use classes in `partials/store-head.ejs`.
 - Booking tests pick slots a few days out: cancellation windows (12–24 h) hide the Cancel button for
   tomorrow's slots.
+- Tests share one DB and run files in order: reset platform secrets/settings you change (e.g. an OpenAI key)
+  in `afterAll`, or later files leave Demo Mode.
+- Simulator ("Test call") calls have `engine = 'simulator'`: they're excluded from the call log and analytics.

@@ -224,7 +224,8 @@ export function registerReceptionistRoutes(r) {
       const { outcome, q, urgent, page } = req.valid.query;
       const per = 25;
       const base = () => {
-        const qb = req.ctx.repo.table('calls');
+        // Test calls from the simulator stay out of the call log (they open from the Test call page).
+        const qb = req.ctx.repo.table('calls').whereNot('engine', 'simulator');
         if (outcome) qb.where('outcome', outcome);
         if (urgent) qb.where('urgency', 'high');
         if (q) {
