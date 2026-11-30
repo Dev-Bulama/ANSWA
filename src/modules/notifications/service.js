@@ -27,6 +27,16 @@ export const EVENTS = [
     defaults: ['in_app', 'email'],
   },
   {
+    key: 'call_summary',
+    label: 'A call to your AI receptionist ends (summary)',
+    defaults: ['in_app', 'email', 'push'],
+  },
+  {
+    key: 'new_lead_form',
+    label: 'A lead comes in from a form or ad',
+    defaults: ['in_app', 'push'],
+  },
+  {
     key: 'restock',
     label: 'Customers are waiting for an out-of-stock product',
     defaults: ['in_app'],

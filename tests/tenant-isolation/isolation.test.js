@@ -45,6 +45,10 @@ const FILLERS = {
   staffId: (b) => b.staffId,
   timeOffId: (b) => b.timeOffId,
   bookingId: (b) => b.bookingId,
+  numberId: (b) => b.numberId,
+  callId: (b) => b.callId,
+  leadId: (b) => b.leadId,
+  entryId: (b) => b.entryId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -140,6 +144,15 @@ const BODIES = {
   'POST /time-off': { startsAt: '2030-01-01T00:00:00.000Z', endsAt: '2030-01-02T00:00:00.000Z' },
   'POST /bookings/:bookingId/action': { action: 'cancel' },
   'PUT /bookings-settings': { enabled: false },
+  'PATCH /receptionist/settings': { enabled: false, forwardTo: '+15555550100' },
+  'PATCH /receptionist/compliance': { quietHours: { enabled: false } },
+  'POST /receptionist/numbers': { e164: '+12145550999', type: 'local', country: 'US' },
+  'PATCH /receptionist/numbers/:numberId': { forwardedFrom: '+15555550101' },
+  'POST /receptionist/simulator': { from: '+15555550102' },
+  'POST /receptionist/simulator/:callId': { text: 'pwned' },
+  'POST /receptionist/lead-sources': { type: 'form', name: 'Pwned' },
+  'PATCH /receptionist/lead-sources/:sourceId': { active: false },
+  'POST /receptionist/dnc': { values: ['+15555550103'] },
   'PUT /notification-prefs': { prefs: { handoff: { email: false } } },
   'PATCH /onboarding': { step: 'done', business: { name: 'Pwned' }, brand: { color: '#000000' } },
 };
@@ -236,6 +249,20 @@ async function snapshot(wsId) {
     db('integrations').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('notification_prefs').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('jobs').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('phone_numbers')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('status', 'forwarded_from'),
+    db('calls')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('outcome', 'analyzed_at', 'ended_at'),
+    db('lead_sources')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'active', 'token'),
+    db('lead_submissions').where({ workspace_id: wsId }).orderBy('id').select('status'),
+    db('dnc_entries').where({ workspace_id: wsId }).count({ n: '*' }).first(),
   ]);
   return JSON.stringify(parts);
 }
@@ -535,6 +562,48 @@ describe('tenant isolation', () => {
       kind: 'a2p_10dlc',
       data: JSON.stringify({ businessName: 'B Co' }),
     });
+    const [numberRow] = await db('phone_numbers').insert({
+      public_id: (b.numberId = newPublicId()),
+      workspace_id: b.ws.id,
+      e164: '+15555550190',
+      provider: 'demo',
+      type: 'local',
+      country: 'US',
+      monthly_price: 175,
+      cost_price: 115,
+      currency: 'USD',
+    });
+    await db('calls').insert({
+      public_id: (b.callId = newPublicId()),
+      workspace_id: b.ws.id,
+      phone_number_id: numberRow,
+      direction: 'inbound',
+      from_number: '+15555550191',
+      to_number: '+15555550190',
+      engine: 'simulator',
+      status: 'in_progress',
+      started_at: new Date(),
+    });
+    const [leadSrc] = await db('lead_sources').insert({
+      public_id: (b.leadSourceId = newPublicId()),
+      workspace_id: b.ws.id,
+      type: 'form',
+      name: 'B form',
+      token: 'b-lead-form-token-123456',
+    });
+    await db('lead_submissions').insert({
+      public_id: (b.leadId = newPublicId()),
+      workspace_id: b.ws.id,
+      source_id: leadSrc,
+      payload: JSON.stringify({ fields: {} }),
+      status: 'failed',
+    });
+    await db('dnc_entries').insert({
+      public_id: (b.entryId = newPublicId()),
+      workspace_id: b.ws.id,
+      value: '+15555550192',
+      kind: 'phone',
+    });
     agentA = await loginAs(a);
   });
 
@@ -619,6 +688,17 @@ describe('tenant isolation', () => {
       ['delete', `/time-off/${b.timeOffId}`],
       ['get', `/bookings/${b.bookingId}`],
       ['post', `/bookings/${b.bookingId}/action`, { action: 'cancel' }],
+      ['get', `/receptionist/calls/${b.callId}`],
+      ['post', `/receptionist/calls/${b.callId}/reanalyze`],
+      ['post', `/receptionist/simulator/${b.callId}`, { text: 'pwned' }],
+      ['post', `/receptionist/simulator/${b.callId}/hangup`],
+      ['patch', `/receptionist/numbers/${b.numberId}`, { forwardedFrom: null }],
+      ['delete', `/receptionist/numbers/${b.numberId}`],
+      ['patch', `/receptionist/lead-sources/${b.leadSourceId}`, { active: false }],
+      ['delete', `/receptionist/lead-sources/${b.leadSourceId}`],
+      ['post', `/receptionist/lead-sources/${b.leadSourceId}/test`],
+      ['post', `/receptionist/leads/${b.leadId}/retry`],
+      ['delete', `/receptionist/dnc/${b.entryId}`],
     ]) {
       const r = await agentA[method](`${base}${path}`).send(body ?? {});
       expect(r.status, `${method} ${path}`).toBe(404);

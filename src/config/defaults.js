@@ -229,6 +229,52 @@ export const SETTING_DEFAULTS = {
         'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
     },
   },
+  /** AI receptionist: phone numbers, realtime voice and the IVR fallback (D-063). */
+  voice: {
+    twilio: { accountSid: '', apiBase: 'https://api.twilio.com/2010-04-01' },
+    // wss URL of the voice gateway; empty = embedded in this app at /voice/stream (needs WebSockets).
+    gatewayUrl: '',
+    realtime: {
+      enabled: true,
+      url: 'wss://api.openai.com/v1/realtime',
+      model: 'gpt-realtime',
+      // Caller-side transcript for the call log (the model hears the audio directly).
+      transcribeModel: 'gpt-4o-mini-transcribe',
+      // Rough cost of a realtime minute for usage metering (Admin can tune).
+      usdPerMinute: 0.1,
+      voices: [
+        'alloy',
+        'ash',
+        'ballad',
+        'coral',
+        'echo',
+        'sage',
+        'shimmer',
+        'verse',
+        'marin',
+        'cedar',
+      ],
+      verify: true,
+    },
+    ivr: {
+      speechModel: 'phone_call',
+      voices: {
+        en: 'Polly.Joanna-Neural',
+        'en-GB': 'Polly.Amy-Neural',
+        fr: 'Polly.Lea-Neural',
+        es: 'Polly.Lupe-Neural',
+      },
+    },
+    pricing: {
+      currency: 'USD',
+      // Provider cost per month by number type (sample values: check Twilio's price list).
+      numberCost: { local: 115, toll_free: 215, mobile: 115 },
+      markupPercent: 50,
+      minuteCostMicros: 14000, // ~$0.014/min inbound + media, for usage estimates
+      verify: true,
+    },
+    defaultCountry: 'US',
+  },
   /** Payment gateways businesses connect with their own keys (D-059). */
   payments: {
     providers: { paystack: true, flutterwave: true, stripe: true },
@@ -268,6 +314,7 @@ export const SECRET_KEYS = [
   'messaging.dialog360.partnerApiKey',
   'messaging.twilio.isvAuthToken',
   'integrations.google.clientSecret',
+  'voice.twilio.authToken',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

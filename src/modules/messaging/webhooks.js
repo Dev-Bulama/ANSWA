@@ -18,6 +18,7 @@ import {
   parseMessengerWebhook,
 } from '../../adapters/channels/meta.js';
 import { verifyTwilioSignature, parseTwilioWebhook } from '../../adapters/channels/twilio.js';
+import { handleLeadgen, intake, googleRaw, sourceCredential } from '../receptionist/leads.js';
 import {
   parseTermiiWebhook,
   parseAfricasTalkingWebhook,
@@ -89,6 +90,11 @@ webhooksRouter.post(
     if (!verifyMetaSignature(req.body, req.get('x-hub-signature-256'), secret))
       return res.sendStatus(401);
     const body = JSON.parse(req.body.toString('utf8') || '{}');
+    // Facebook Lead Ads arrive on the same Page subscription (field "leadgen").
+    if (body.object === 'page')
+      for (const entry of body.entry ?? [])
+        for (const change of entry.changes ?? [])
+          if (change.field === 'leadgen') await handleLeadgen(change);
     const parsed =
       body.object === 'whatsapp_business_account'
         ? { type: 'whatsapp', events: parseWhatsAppWebhook(body) }
@@ -261,5 +267,57 @@ webhooksRouter.post(
       return res.sendStatus(401);
     await store('telegram', channel, parseTelegramUpdate(req.body ?? {}));
     res.sendStatus(200);
+  }),
+);
+
+/* ---------------- Lead sources: generic webhook + Google Ads lead forms ---------------- */
+
+const leadJson = express.json({ limit: '256kb' });
+
+webhooksRouter.post(
+  '/leads/:token',
+  leadJson,
+  form,
+  handle(async (req, res) => {
+    const src = await db('lead_sources')
+      .where({ token: String(req.params.token), type: 'webhook', active: true })
+      .first();
+    if (!src) return res.sendStatus(404);
+    const raw = req.body && typeof req.body === 'object' ? req.body : {};
+    const fields = raw.fields && typeof raw.fields === 'object' ? raw.fields : raw;
+    const { submission, duplicate } = await intake(src, {
+      raw: Object.fromEntries(
+        Object.entries(fields)
+          .slice(0, 50)
+          .map(([k, v]) => [String(k).slice(0, 60), String(v ?? '').slice(0, 2000)]),
+      ),
+      externalId: raw.id ?? raw.lead_id ?? null,
+      isTest: raw.test === true || raw.test === 'true',
+      consent: raw.consent
+        ? { granted: true, wording: String(raw.consent_text ?? raw.consent) }
+        : null,
+      ip: req.ip,
+    });
+    res.status(duplicate ? 200 : 201).json({ ok: true, id: submission.public_id, duplicate });
+  }),
+);
+
+webhooksRouter.post(
+  '/google-leads/:token',
+  leadJson,
+  handle(async (req, res) => {
+    const src = await db('lead_sources')
+      .where({ token: String(req.params.token), type: 'google', active: true })
+      .first();
+    if (!src) return res.sendStatus(404);
+    const b = req.body ?? {};
+    const key = sourceCredential(src);
+    if (!key || !same(String(b.google_key ?? ''), key)) return res.sendStatus(401);
+    await intake(src, {
+      raw: googleRaw(b),
+      externalId: b.lead_id ?? null,
+      isTest: Boolean(b.is_test),
+    });
+    res.status(200).json({});
   }),
 );

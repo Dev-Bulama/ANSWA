@@ -40,7 +40,7 @@ async function workspaceBySlug(slug) {
   return ws;
 }
 
-async function brand(ws) {
+export async function brand(ws) {
   const bot = await db('bots')
     .where({ workspace_id: ws.id })
     .whereNull('deleted_at')

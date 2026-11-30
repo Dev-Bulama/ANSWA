@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body<%- embed ? ' class="embed"' : '' %>>
+<% if (!embed) { %><%- include('../partials/store-top', {}) %><% } %>
+<main class="u19 wrap lf">
+  <% if (done) { %>
+  <section class="card u9" role="status">
+    <h1>Thanks! ✅</h1>
+    <p>We’ve got your details. Keep your phone handy: <%= business %> will be in touch in a moment.</p>
+  </section>
+  <% } else { %>
+  <h1><%= heading %></h1>
+  <p class="muted"><%= intro %></p>
+  <form class="card u9" method="post" action="/f/<%= token %><%= embed ? '?embed=1' : '' %>" novalidate>
+    <% fields.forEach(function (f) { %>
+    <div class="field">
+      <label for="f-<%= f.key %>"><%= f.label %><% if (!f.required) { %> <span class="muted small">(optional)</span><% } %></label>
+      <% if (f.type === 'textarea') { %>
+      <textarea id="f-<%= f.key %>" name="<%= f.key %>" rows="4"><%= values[f.key] || '' %></textarea>
+      <% } else { %>
+      <input id="f-<%= f.key %>" name="<%= f.key %>" type="<%= f.type %>" autocomplete="<%= f.auto %>" value="<%= values[f.key] || '' %>" <%= f.required ? 'required' : '' %> <%= errors[f.key] ? 'aria-invalid=true' : '' %>>
+      <% } %>
+      <% if (errors[f.key]) { %><div class="err" role="alert"><%= errors[f.key] %></div><% } %>
+    </div>
+    <% }) %>
+    <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+    <label class="consent"><input type="checkbox" name="consent" value="yes" required> <span class="small"><%= consent %></span></label>
+    <% if (errors.consent) { %><div class="err" role="alert"><%= errors.consent %></div><% } %>
+    <button class="btn block u4">Send</button>
+  </form>
+  <% } %>
+</main>
+<% if (!embed) { %><footer class="foot"><%= business %></footer><% } %>
+</body>
+</html>

@@ -1,0 +1,370 @@
+/**
+ * Dashboard API for the AI receptionist (tenant router): settings, numbers,
+ * calls, the test-call simulator, lead sources, leads, DNC and analytics.
+ */
+import { z } from 'zod';
+import { db } from '../../db/knex.js';
+import { validate } from '../../middleware/validate.js';
+import { requirePermission } from '../../middleware/tenant.js';
+import { audit } from '../../lib/audit.js';
+import { AppError, notFound } from '../../lib/errors.js';
+import { signedUrl } from '../../adapters/storage/index.js';
+import {
+  receptionistSettings,
+  receptionistSchema,
+  complianceSettings,
+  complianceSchema,
+  saveSection,
+  isOpen,
+} from './settings.js';
+import * as numbers from './numbers.js';
+import { CALL_FIELDS, startCall, finishCall, analyzeCall } from './calls.js';
+import { greeting, ivrTurn } from './ivr.js';
+import { realtimeAvailable } from './gateway.js';
+import { registerLeadRoutes } from './leads.routes.js';
+
+const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const WS = z.object({ ws: ULID });
+const CP = z.object({ ws: ULID, callId: ULID });
+const NP = z.object({ ws: ULID, numberId: ULID });
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
+
+async function callByPublic(repo, id) {
+  const c = await repo.table('calls').where({ public_id: id }).first();
+  if (!c) throw notFound('Call');
+  return c;
+}
+
+async function withContacts(rows) {
+  const ids = [...new Set(rows.map((r) => r.contact_id).filter(Boolean))];
+  const contacts = ids.length
+    ? await db('contacts').whereIn('id', ids).select('id', 'public_id', 'name', 'phone_e164')
+    : [];
+  const m = new Map(contacts.map((c) => [c.id, c]));
+  return rows.map((r) => {
+    const c = m.get(r.contact_id);
+    return CALL_FIELDS(r, {
+      contact: c ? { id: c.public_id, name: c.name, phone: c.phone_e164 } : null,
+    });
+  });
+}
+
+const listQuery = z.object({
+  outcome: z
+    .enum(['answered', 'booked', 'transferred', 'voicemail', 'missed', 'spam', 'abandoned'])
+    .optional(),
+  q: z.string().trim().max(80).optional(),
+  urgent: z.enum(['1']).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+});
+
+export function registerReceptionistRoutes(r) {
+  // ---------------- settings ----------------
+  r.get('/receptionist', requirePermission('workspace.read'), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const s = receptionistSettings(ws);
+    const nums = await req.ctx.repo
+      .table('phone_numbers')
+      .whereNot('status', 'released')
+      .orderBy('id');
+    res.json({
+      settings: s,
+      compliance: complianceSettings(ws),
+      numbers: nums.map(numbers.serializeNumber),
+      openNow: isOpen(ws),
+      realtime: await realtimeAvailable(ws, s),
+      forwardingGuides: numbers.FORWARDING_GUIDES,
+    });
+  });
+  r.patch(
+    '/receptionist/settings',
+    requirePermission('settings.manage'),
+    validate({ params: WS, body: receptionistSchema }),
+    async (req, res) => {
+      const b = req.valid.body;
+      if (
+        b.botId &&
+        !(await req.ctx.repo
+          .table('bots')
+          .where({ public_id: b.botId })
+          .whereNull('deleted_at')
+          .first('id'))
+      )
+        throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+          details: { fields: { botId: 'Unknown assistant' } },
+        });
+      const settings = await saveSection(req.ctx.workspace, 'receptionist', b);
+      await audit(req, 'receptionist.settings.update', {
+        targetType: 'workspace',
+        targetId: req.ctx.workspace.public_id,
+      });
+      res.json({ settings });
+    },
+  );
+  r.patch(
+    '/receptionist/compliance',
+    requirePermission('settings.manage'),
+    validate({ params: WS, body: complianceSchema }),
+    async (req, res) => {
+      const compliance = await saveSection(req.ctx.workspace, 'compliance', req.valid.body);
+      await audit(req, 'receptionist.compliance.update', {
+        targetType: 'workspace',
+        targetId: req.ctx.workspace.public_id,
+      });
+      res.json({ compliance });
+    },
+  );
+
+  // ---------------- numbers ----------------
+  r.get(
+    '/receptionist/numbers/search',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      query: z.object({
+        country: z
+          .string()
+          .regex(/^[A-Z]{2}$/)
+          .default('US'),
+        type: z.enum(['local', 'toll_free', 'mobile']).default('local'),
+        areaCode: z
+          .string()
+          .regex(/^\d{2,5}$/)
+          .optional(),
+        contains: z
+          .string()
+          .regex(/^[0-9*]{2,10}$/)
+          .optional(),
+      }),
+    }),
+    async (req, res) => res.json(await numbers.searchNumbers(req.valid.query)),
+  );
+  r.post(
+    '/receptionist/numbers',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        e164: z.string().regex(/^\+[1-9]\d{6,14}$/),
+        type: z.enum(['local', 'toll_free', 'mobile']).default('local'),
+        country: z
+          .string()
+          .regex(/^[A-Z]{2}$/)
+          .default('US'),
+        locality: z.string().max(120).nullish(),
+        forwardedFrom: z
+          .string()
+          .regex(/^\+?[0-9 ()-]{7,20}$/)
+          .nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const s = receptionistSettings(req.ctx.workspace);
+      const row = await numbers.buyNumber(req.ctx.workspace, b, { botId: s.botId });
+      if (b.forwardedFrom)
+        await db('phone_numbers').where({ id: row.id }).update({ forwarded_from: b.forwardedFrom });
+      await audit(req, 'receptionist.number.buy', {
+        targetType: 'phone_number',
+        targetId: row.public_id,
+        meta: { e164: row.e164 },
+      });
+      res.status(201).json({
+        number: numbers.serializeNumber(await db('phone_numbers').where({ id: row.id }).first()),
+      });
+    },
+  );
+  r.patch(
+    '/receptionist/numbers/:numberId',
+    requirePermission('channels.manage'),
+    validate({
+      params: NP,
+      body: z.object({
+        forwardedFrom: z
+          .string()
+          .regex(/^\+?[0-9 ()-]{7,20}$/)
+          .nullable(),
+      }),
+    }),
+    async (req, res) => {
+      const n = await numbers.getNumber(req.ctx.repo, req.valid.params.numberId);
+      await req.ctx.repo
+        .table('phone_numbers')
+        .where({ id: n.id })
+        .update({ forwarded_from: req.valid.body.forwardedFrom });
+      res.json({
+        number: numbers.serializeNumber(
+          await req.ctx.repo.table('phone_numbers').where({ id: n.id }).first(),
+        ),
+      });
+    },
+  );
+  r.delete(
+    '/receptionist/numbers/:numberId',
+    requirePermission('channels.manage'),
+    validate({ params: NP }),
+    async (req, res) => {
+      const n = await numbers.getNumber(req.ctx.repo, req.valid.params.numberId);
+      await numbers.releaseNumber(n);
+      await audit(req, 'receptionist.number.release', {
+        targetType: 'phone_number',
+        targetId: n.public_id,
+        meta: { e164: n.e164 },
+      });
+      res.json({ ok: true });
+    },
+  );
+
+  // ---------------- calls ----------------
+  r.get(
+    '/receptionist/calls',
+    requirePermission('inbox.read'),
+    validate({ params: WS, query: listQuery }),
+    async (req, res) => {
+      const { outcome, q, urgent, page } = req.valid.query;
+      const per = 25;
+      const base = () => {
+        const qb = req.ctx.repo.table('calls');
+        if (outcome) qb.where('outcome', outcome);
+        if (urgent) qb.where('urgency', 'high');
+        if (q) {
+          const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
+          qb.where((w) =>
+            w
+              .where('from_number', 'like', like)
+              .orWhere('to_number', 'like', like)
+              .orWhere('summary', 'like', like)
+              .orWhereIn(
+                'contact_id',
+                db('contacts')
+                  .where({ workspace_id: req.ctx.workspace.id })
+                  .where('name', 'like', like)
+                  .select('id'),
+              ),
+          );
+        }
+        return qb;
+      };
+      const [{ n }] = await base().count({ n: '*' });
+      const rows = await base()
+        .orderBy('started_at', 'desc')
+        .limit(per)
+        .offset((page - 1) * per);
+      res.json({ calls: await withContacts(rows), total: Number(n), page, per });
+    },
+  );
+  r.get(
+    '/receptionist/calls/:callId',
+    requirePermission('inbox.read'),
+    validate({ params: CP }),
+    async (req, res) => {
+      const c = await callByPublic(req.ctx.repo, req.valid.params.callId);
+      const [call] = await withContacts([c]);
+      const file = c.recording_file_id
+        ? await db('files').where({ id: c.recording_file_id }).first('storage_key')
+        : null;
+      const booking = c.booking_id
+        ? await db('bookings').where({ id: c.booking_id }).first('public_id', 'starts_at', 'status')
+        : null;
+      const conv = c.conversation_id
+        ? await db('conversations').where({ id: c.conversation_id }).first('public_id')
+        : null;
+      res.json({
+        call: {
+          ...call,
+          transcript: json(c.transcript) ?? [],
+          recordingUrl: file ? signedUrl(file.storage_key, 3600) : null,
+          recordingS: c.recording_s,
+          booking: booking
+            ? { id: booking.public_id, startsAt: booking.starts_at, status: booking.status }
+            : null,
+          conversationId: conv?.public_id ?? null,
+          costMicros: Number(c.cost_micros ?? 0),
+        },
+      });
+    },
+  );
+  r.post(
+    '/receptionist/calls/:callId/reanalyze',
+    requirePermission('inbox.reply'),
+    validate({ params: CP }),
+    async (req, res) => {
+      const c = await callByPublic(req.ctx.repo, req.valid.params.callId);
+      await req.ctx.repo
+        .table('calls')
+        .where({ id: c.id })
+        .update({ analyzed_at: null, alerted_at: new Date() });
+      await analyzeCall(c.id);
+      const [call] = await withContacts([
+        await req.ctx.repo.table('calls').where({ id: c.id }).first(),
+      ]);
+      res.json({ call });
+    },
+  );
+
+  // ---------------- test-call simulator (IVR engine, typed instead of spoken) ----------------
+  r.post(
+    '/receptionist/simulator',
+    requirePermission('settings.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        from: z
+          .string()
+          .regex(/^\+?[0-9 ()-]{7,20}$/)
+          .default('+15555550142'),
+      }),
+    }),
+    async (req, res) => {
+      const ws = req.ctx.workspace;
+      const number = await req.ctx.repo
+        .table('phone_numbers')
+        .where({ status: 'active' })
+        .orderBy('id')
+        .first();
+      const call = await startCall(ws, {
+        number,
+        from: req.valid.body.from,
+        to: number?.e164 ?? 'simulator',
+        engine: 'simulator',
+      });
+      const say = greeting(ws);
+      const { appendTranscript } = await import('./calls.js');
+      await appendTranscript(call, 'ai', say);
+      res.status(201).json({ callId: call.public_id, say, action: 'gather' });
+    },
+  );
+  r.post(
+    '/receptionist/simulator/:callId',
+    requirePermission('settings.manage'),
+    validate({ params: CP, body: z.object({ text: z.string().trim().max(500).nullable() }) }),
+    async (req, res) => {
+      const c = await callByPublic(req.ctx.repo, req.valid.params.callId);
+      if (c.engine !== 'simulator' || c.ended_at)
+        throw new AppError('CALL_ENDED', 'This test call has ended.', 409);
+      const turn = await ivrTurn(req.ctx.workspace, c, req.valid.body.text || null);
+      if (turn.action !== 'gather') await finishSim(c);
+      res.json(turn);
+    },
+  );
+  r.post(
+    '/receptionist/simulator/:callId/hangup',
+    requirePermission('settings.manage'),
+    validate({ params: CP }),
+    async (req, res) => {
+      const c = await callByPublic(req.ctx.repo, req.valid.params.callId);
+      if (c.engine !== 'simulator') throw notFound('Call');
+      const done = await finishSim(c);
+      const [call] = await withContacts([done]);
+      res.json({ call });
+    },
+  );
+
+  registerLeadRoutes(r);
+}
+
+async function finishSim(c) {
+  await finishCall(c, {});
+  await analyzeCall(c.id);
+  return db('calls').where({ id: c.id }).first();
+}

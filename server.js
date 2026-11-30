@@ -29,6 +29,15 @@ const worker = createWorker();
 const app = createApp({ worker });
 const server = http.createServer(app);
 attachRealtime(server, sessionMiddleware);
+// Realtime voice (Twilio Media Streams ↔ realtime model) on /voice/stream (D-065).
+if (env.VOICE_GATEWAY_MODE === 'embedded') {
+  const { attachVoiceGateway } = await import('./services/voice-gateway/bridge.js');
+  attachVoiceGateway(server, {
+    path: '/voice/stream',
+    appUrl: `http://127.0.0.1:${env.PORT}`,
+    log: logger,
+  });
+}
 
 server.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV, demoMode: env.DEMO_MODE }, 'server listening');

@@ -8,6 +8,7 @@ import { contactSchema, saveContactMessage } from '../platform/public.routes.js'
 import { rateLimit } from '../../middleware/rateLimit.js';
 import { registerWidgetPages } from './widget-pages.js';
 import { registerStorePages } from '../commerce/public.js';
+import { registerLeadFormPages } from '../receptionist/form.public.js';
 
 export const marketingRouter = Router();
 
@@ -183,6 +184,7 @@ marketingRouter.post(
 
 registerWidgetPages(marketingRouter, base);
 registerStorePages(marketingRouter);
+registerLeadFormPages(marketingRouter);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {
   if (!LEGAL_SLUGS.includes(req.params.slug)) return next();

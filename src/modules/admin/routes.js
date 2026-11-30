@@ -549,6 +549,39 @@ const GROUP_SCHEMAS = {
         .partial(),
     })
     .partial(),
+  voice: z
+    .object({
+      twilio: z
+        .object({
+          accountSid: z.union([z.string().regex(/^AC[0-9a-f]{32}$/i), z.literal('')]),
+          apiBase: httpsBase,
+        })
+        .partial(),
+      gatewayUrl: z.union([
+        z.string().regex(/^wss?:\/\/[^\s]+$/, 'A ws:// or wss:// URL'),
+        z.literal(''),
+      ]),
+      realtime: z
+        .object({
+          enabled: z.boolean(),
+          url: z.string().regex(/^wss:\/\//),
+          model: z.string().trim().min(1).max(80),
+          transcribeModel: z.string().trim().min(1).max(80),
+          usdPerMinute: z.number().min(0).max(10),
+        })
+        .partial(),
+      pricing: z
+        .object({
+          markupPercent: z.number().min(0).max(500),
+          numberCost: z.partialRecord(
+            z.enum(['local', 'toll_free', 'mobile']),
+            z.number().int().min(0),
+          ),
+        })
+        .partial(),
+      defaultCountry: z.string().regex(/^[A-Z]{2}$/),
+    })
+    .partial(),
   payments: z
     .object({
       providers: z
