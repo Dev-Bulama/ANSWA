@@ -103,12 +103,12 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 8: Campaigns + Reviews + Content Studio
 
-- [ ] Broadcasts (segments, channels, schedule, variables, A/B, throttle, consent enforcement, opt-out, tracking, cost preview, attribution)
-- [ ] Drip sequences
-- [ ] Review requests (same public link for everyone, no gating), reviews dashboard, AI reply drafts
-- [ ] Image generation (presets, brand kit, server-side text overlay with sharp, variations, edit where supported, gallery)
-- [ ] Copy generator (7 languages incl. Pidgin, Yoruba, Hausa, Igbo); content calendar + month generator + export; Meta publishing _(CS)_
-- [ ] Link-in-bio builder + QR; credit usage; content safety
+- [x] Broadcasts (segments, channels, schedule, variables, A/B, throttle, consent enforcement, opt-out, tracking, cost preview, attribution)
+- [x] Drip sequences
+- [x] Review requests (same public link for everyone, no gating), reviews dashboard, AI reply drafts
+- [x] Image generation (presets, brand kit, server-side text overlay with sharp, variations, edit where supported, gallery)
+- [x] Copy generator (7 languages incl. Pidgin, Yoruba, Hausa, Igbo); content calendar + month generator + export; Meta publishing _(CS)_
+- [x] Link-in-bio builder + QR; credit usage; content safety
 
 ## Phase 9: Website Toolkit
 

@@ -205,7 +205,7 @@ export default function CampaignDetail() {
             {c.name} <CampaignStatus value={c.status} />
           </span>
         }
-        description={`${CHANNEL_LABEL[c.channelType]}${c.channel ? ` from ${c.channel.name}` : ''} · ${c.startedAt ? `started ${formatDateTime(c.startedAt)}` : c.scheduledAt ? `scheduled for ${formatDateTime(c.scheduledAt)}` : 'not sent yet'}`}
+        description={`${CHANNEL_LABEL[c.channelType]}${c.channel && c.channel.name !== CHANNEL_LABEL[c.channelType] ? ` from ${c.channel.name}` : ''} · ${c.startedAt ? `started ${formatDateTime(c.startedAt)}` : c.scheduledAt ? `scheduled for ${formatDateTime(c.scheduledAt)}` : 'not sent yet'}`}
         actions={
           <div className="flex flex-wrap gap-2">
             {c.status === 'draft' && (

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Megaphone, Plus } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatMoney, timeAgo } from '@/lib/utils';
+import { formatDate, formatMoney, timeAgo } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
@@ -95,7 +95,7 @@ export default function Campaigns() {
                       <span className="block truncate text-xs text-muted-foreground">
                         {CHANNEL_LABEL[c.channelType]} ·{' '}
                         {c.status === 'scheduled' && c.scheduledAt
-                          ? `sends ${new Date(c.scheduledAt).toLocaleString()}`
+                          ? `sends ${formatDate(c.scheduledAt, { time: true })}`
                           : timeAgo(c.startedAt ?? c.createdAt)}
                         {c.abSplit ? ' · A/B test' : ''}
                       </span>

@@ -295,7 +295,7 @@ export default function Reviews() {
               description="Turn on automatic review requests in Settings, or add reviews you already have."
             />
           ) : (
-            <div className="grid gap-3 xl:grid-cols-2">
+            <div className="grid items-start gap-3 xl:grid-cols-2">
               {q.data.reviews.map((r) => (
                 <ReviewCard key={r.id} r={r} workspace={workspace} />
               ))}

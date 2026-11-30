@@ -413,3 +413,41 @@ change, so answers and cards always agree.
   business's SMS channel (e.g. Termii in Nigeria). Twilio lines still get their own SMS channel.
 - A booking made during a call outranks a later transfer for the call's outcome. An unclear answer gets
   one "could you say it another way?" before the assistant hands over.
+
+**D-068: Campaigns check consent when each message is sent, not when the campaign is built.**
+
+- Launching a campaign queues everyone in the audience. The `campaigns.batch` job checks each person
+  with `canContact(…, 'marketing')` right before sending:
+  - consent on that channel;
+  - do-not-contact list and STOP;
+  - quiet hours in their time zone (deferred, not dropped).
+    Ineligible people are kept as "skipped" with the reason. Consent revoked mid-send is honoured.
+- The preview runs the same check on up to 5,000 contacts, so the count and cost shown before sending
+  match what happens.
+- Every link is rewritten to `/r/:token/:n` per person. Opens come from WhatsApp read receipts (SMS has
+  none; email opens aren't tracked because pixels are unreliable).
+- Revenue attribution: paid orders and bookings by a recipient within N days (default 7) after their
+  message. Last touch is not deduplicated across campaigns, so two campaigns can both claim an order.
+- A/B: a stable hash of contact + campaign assigns the variant, so retries never switch variants.
+- Failed sends count as "sent" for rates, so delivery rate = delivered / attempted.
+
+**D-069: Every customer gets the same public review links (no review gating).**
+
+- The review page shows the business's public review links to everyone. The optional private feedback
+  form sits next to them, and submitting it, at any rating, doesn't remove them.
+- Asking only happy customers to review publicly ("gating") breaks Google's and Trustpilot's policies,
+  and consumer-protection rules in several markets. The settings page says so.
+- At most one request per contact every 30 days. Requests respect `canContact()` (transactional purpose:
+  they follow a purchase or visit).
+
+**D-070: Content Studio renders text itself and meters images with plan credits.**
+
+- Image models misspell text, so the model is asked for an image with room for text, and headlines are
+  drawn server-side with sharp (bundled open-licence fonts, `assets/fonts/README.md`). The clean base
+  image is stored, so editing the text is free.
+- Images cost plan credits (`image_credits`), counted per month and refunded if the provider fails.
+  Provider order: the business's own OpenAI key → the platform key (admin switch) → demo artwork.
+- Prompts are checked before any call: built-in rules (weapons, fake documents, sexual content involving
+  minors, impersonation…), the admin's blocked terms, and OpenAI moderation when a key exists. Refusals
+  are logged with the prompt.
+- Social publishing is "coming soon" until Meta app review; the calendar exports CSV/.ics.

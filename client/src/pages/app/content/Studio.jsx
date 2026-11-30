@@ -70,7 +70,7 @@ export default function Studio() {
               <CardTitle>Describe your image</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {m.imageSource === 'demo' && (
+              {m.imageSource === 'mock' && (
                 <Alert title="Demo images">
                   Sample artwork while no image provider is connected.
                 </Alert>

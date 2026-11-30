@@ -316,7 +316,8 @@ export async function stats(c) {
     for (const t of [total, byVariant[r.variant] ?? (byVariant[r.variant] = blank())]) {
       t.recipients++;
       const rank = RANKED.indexOf(r.status);
-      if (rank >= 2) t.sent++;
+      // Failed sends were attempted, so they count as sent (and lower the delivery rate).
+      if (rank >= 2 || r.status === 'failed') t.sent++;
       if (rank >= 3) t.delivered++;
       if (rank >= 4) t.read++;
       if (r.status === 'failed') t.failed++;

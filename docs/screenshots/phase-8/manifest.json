@@ -1,0 +1,277 @@
+[
+  {
+    "file": "campaigns-list-desktop.png",
+    "area": "campaigns",
+    "caption": "Broadcasts: sent, scheduled and draft campaigns with results (desktop)"
+  },
+  {
+    "file": "campaigns-report-ab-desktop.png",
+    "area": "campaigns",
+    "caption": "Campaign report: funnel, A/B results, revenue attributed, recipients (desktop)"
+  },
+  {
+    "file": "campaigns-report-sms-desktop.png",
+    "area": "campaigns",
+    "caption": "SMS campaign report: clicks, replies and skipped reasons (consent, STOP) (desktop)"
+  },
+  {
+    "file": "campaigns-drips-desktop.png",
+    "area": "campaigns",
+    "caption": "Drip sequences with progress (desktop)"
+  },
+  {
+    "file": "campaigns-drip-editor-desktop.png",
+    "area": "campaigns",
+    "caption": "Drip editor: trigger, steps with delays, stop on reply (desktop)"
+  },
+  {
+    "file": "campaigns-wizard-audience-desktop.png",
+    "area": "campaigns",
+    "caption": "New campaign 1/4: channel, sender and audience (consent checked per person) (desktop)"
+  },
+  {
+    "file": "campaigns-wizard-message-desktop.png",
+    "area": "campaigns",
+    "caption": "New campaign 2/4: message with variables, SMS counter, A/B variant and live preview (desktop)"
+  },
+  {
+    "file": "campaigns-wizard-review-desktop.png",
+    "area": "campaigns",
+    "caption": "New campaign 4/4: who gets it, who is skipped and why, and the cost estimate (desktop)"
+  },
+  {
+    "file": "reviews-dashboard-desktop.png",
+    "area": "reviews",
+    "caption": "Reviews: rating, requests, click-through, reviews with AI reply drafts (desktop)"
+  },
+  {
+    "file": "reviews-requests-desktop.png",
+    "area": "reviews",
+    "caption": "Review requests sent after completed jobs (desktop)"
+  },
+  {
+    "file": "reviews-settings-desktop.png",
+    "area": "reviews",
+    "caption": "Review settings: automatic requests, links, optional private feedback, no gating (desktop)"
+  },
+  {
+    "file": "content-studio-desktop.png",
+    "area": "content",
+    "caption": "Create images: presets, styles, sizes, text overlay with brand font, credits (desktop)"
+  },
+  {
+    "file": "content-copy-desktop.png",
+    "area": "content",
+    "caption": "Write copy in 7 languages (here: Nigerian Pidgin) (desktop)"
+  },
+  {
+    "file": "content-calendar-desktop.png",
+    "area": "content",
+    "caption": "Content calendar for the month, export to CSV / .ics (desktop)"
+  },
+  {
+    "file": "content-calendar-generate-desktop.png",
+    "area": "content",
+    "caption": "One-click month planner (desktop)"
+  },
+  {
+    "file": "content-gallery-desktop.png",
+    "area": "content",
+    "caption": "Gallery: download, add text, variations, favourites (desktop)"
+  },
+  {
+    "file": "content-brand-kit-desktop.png",
+    "area": "content",
+    "caption": "Brand kit: logo, colours, font, tone of voice (desktop)"
+  },
+  {
+    "file": "content-bio-builder-desktop.png",
+    "area": "content",
+    "caption": "Link-in-bio builder with live preview, stats and QR code (desktop)"
+  },
+  {
+    "file": "campaigns-list-desktop-dark.png",
+    "area": "campaigns",
+    "caption": "Broadcasts: sent, scheduled and draft campaigns with results · dark mode (desktop-dark)"
+  },
+  {
+    "file": "campaigns-report-ab-desktop-dark.png",
+    "area": "campaigns",
+    "caption": "Campaign report: funnel, A/B results, revenue attributed, recipients · dark mode (desktop-dark)"
+  },
+  {
+    "file": "campaigns-report-sms-desktop-dark.png",
+    "area": "campaigns",
+    "caption": "SMS campaign report: clicks, replies and skipped reasons (consent, STOP) · dark mode (desktop-dark)"
+  },
+  {
+    "file": "campaigns-drips-desktop-dark.png",
+    "area": "campaigns",
+    "caption": "Drip sequences with progress · dark mode (desktop-dark)"
+  },
+  {
+    "file": "reviews-dashboard-desktop-dark.png",
+    "area": "reviews",
+    "caption": "Reviews: rating, requests, click-through, reviews with AI reply drafts · dark mode (desktop-dark)"
+  },
+  {
+    "file": "reviews-requests-desktop-dark.png",
+    "area": "reviews",
+    "caption": "Review requests sent after completed jobs · dark mode (desktop-dark)"
+  },
+  {
+    "file": "reviews-settings-desktop-dark.png",
+    "area": "reviews",
+    "caption": "Review settings: automatic requests, links, optional private feedback, no gating · dark mode (desktop-dark)"
+  },
+  {
+    "file": "content-studio-desktop-dark.png",
+    "area": "content",
+    "caption": "Create images: presets, styles, sizes, text overlay with brand font, credits · dark mode (desktop-dark)"
+  },
+  {
+    "file": "content-copy-desktop-dark.png",
+    "area": "content",
+    "caption": "Write copy in 7 languages (here: Nigerian Pidgin) · dark mode (desktop-dark)"
+  },
+  {
+    "file": "content-calendar-desktop-dark.png",
+    "area": "content",
+    "caption": "Content calendar for the month, export to CSV / .ics · dark mode (desktop-dark)"
+  },
+  {
+    "file": "content-gallery-desktop-dark.png",
+    "area": "content",
+    "caption": "Gallery: download, add text, variations, favourites · dark mode (desktop-dark)"
+  },
+  {
+    "file": "content-brand-kit-desktop-dark.png",
+    "area": "content",
+    "caption": "Brand kit: logo, colours, font, tone of voice · dark mode (desktop-dark)"
+  },
+  {
+    "file": "content-bio-builder-desktop-dark.png",
+    "area": "content",
+    "caption": "Link-in-bio builder with live preview, stats and QR code · dark mode (desktop-dark)"
+  },
+  {
+    "file": "campaigns-list-mobile.png",
+    "area": "campaigns",
+    "caption": "Broadcasts: sent, scheduled and draft campaigns with results (mobile)"
+  },
+  {
+    "file": "campaigns-report-ab-mobile.png",
+    "area": "campaigns",
+    "caption": "Campaign report: funnel, A/B results, revenue attributed, recipients (mobile)"
+  },
+  {
+    "file": "campaigns-report-sms-mobile.png",
+    "area": "campaigns",
+    "caption": "SMS campaign report: clicks, replies and skipped reasons (consent, STOP) (mobile)"
+  },
+  {
+    "file": "campaigns-drips-mobile.png",
+    "area": "campaigns",
+    "caption": "Drip sequences with progress (mobile)"
+  },
+  {
+    "file": "campaigns-drip-editor-mobile.png",
+    "area": "campaigns",
+    "caption": "Drip editor: trigger, steps with delays, stop on reply (mobile)"
+  },
+  {
+    "file": "campaigns-wizard-audience-mobile.png",
+    "area": "campaigns",
+    "caption": "New campaign 1/4: channel, sender and audience (consent checked per person) (mobile)"
+  },
+  {
+    "file": "campaigns-wizard-message-mobile.png",
+    "area": "campaigns",
+    "caption": "New campaign 2/4: message with variables, SMS counter, A/B variant and live preview (mobile)"
+  },
+  {
+    "file": "campaigns-wizard-review-mobile.png",
+    "area": "campaigns",
+    "caption": "New campaign 4/4: who gets it, who is skipped and why, and the cost estimate (mobile)"
+  },
+  {
+    "file": "reviews-dashboard-mobile.png",
+    "area": "reviews",
+    "caption": "Reviews: rating, requests, click-through, reviews with AI reply drafts (mobile)"
+  },
+  {
+    "file": "reviews-requests-mobile.png",
+    "area": "reviews",
+    "caption": "Review requests sent after completed jobs (mobile)"
+  },
+  {
+    "file": "reviews-settings-mobile.png",
+    "area": "reviews",
+    "caption": "Review settings: automatic requests, links, optional private feedback, no gating (mobile)"
+  },
+  {
+    "file": "content-studio-mobile.png",
+    "area": "content",
+    "caption": "Create images: presets, styles, sizes, text overlay with brand font, credits (mobile)"
+  },
+  {
+    "file": "content-copy-mobile.png",
+    "area": "content",
+    "caption": "Write copy in 7 languages (here: Nigerian Pidgin) (mobile)"
+  },
+  {
+    "file": "content-calendar-mobile.png",
+    "area": "content",
+    "caption": "Content calendar for the month, export to CSV / .ics (mobile)"
+  },
+  {
+    "file": "content-calendar-generate-mobile.png",
+    "area": "content",
+    "caption": "One-click month planner (mobile)"
+  },
+  {
+    "file": "content-gallery-mobile.png",
+    "area": "content",
+    "caption": "Gallery: download, add text, variations, favourites (mobile)"
+  },
+  {
+    "file": "content-brand-kit-mobile.png",
+    "area": "content",
+    "caption": "Brand kit: logo, colours, font, tone of voice (mobile)"
+  },
+  {
+    "file": "content-bio-builder-mobile.png",
+    "area": "content",
+    "caption": "Link-in-bio builder with live preview, stats and QR code (mobile)"
+  },
+  {
+    "file": "public-review-desktop.png",
+    "area": "public",
+    "caption": "Review page: the same public links for every customer, plus optional private feedback (desktop)"
+  },
+  {
+    "file": "public-bio-desktop.png",
+    "area": "public",
+    "caption": "Link-in-bio page (Adaeze Couture) (desktop)"
+  },
+  {
+    "file": "public-unsubscribe-desktop.png",
+    "area": "public",
+    "caption": "One-click unsubscribe page (desktop)"
+  },
+  {
+    "file": "public-review-mobile.png",
+    "area": "public",
+    "caption": "Review page: the same public links for every customer, plus optional private feedback (mobile)"
+  },
+  {
+    "file": "public-bio-mobile.png",
+    "area": "public",
+    "caption": "Link-in-bio page (Adaeze Couture) (mobile)"
+  },
+  {
+    "file": "public-unsubscribe-mobile.png",
+    "area": "public",
+    "caption": "One-click unsubscribe page (mobile)"
+  }
+]

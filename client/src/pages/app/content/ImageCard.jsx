@@ -164,20 +164,24 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
           >
             <Download className="size-4" />
           </a>
-          <Button size="sm" variant="ghost" onClick={() => setDialog('overlay')}>
-            <Type className="size-4" /> Text
+          <Button size="sm" variant="ghost" title="Text" onClick={() => setDialog('overlay')}>
+            <Type className="size-4" />{' '}
+            <span className={compact ? 'sr-only' : undefined}>Text</span>
           </Button>
           <Button
             size="sm"
             variant="ghost"
+            title="Variations"
             onClick={() => variations.mutate()}
             loading={variations.isPending}
           >
-            <Copy className="size-4" /> Variations
+            <Copy className="size-4" />{' '}
+            <span className={compact ? 'sr-only' : undefined}>Variations</span>
           </Button>
-          {meta?.imageSource !== 'demo' && (
-            <Button size="sm" variant="ghost" onClick={() => setDialog('edit')}>
-              <Wand2 className="size-4" /> Edit
+          {meta && (
+            <Button size="sm" variant="ghost" title="Edit" onClick={() => setDialog('edit')}>
+              <Wand2 className="size-4" />{' '}
+              <span className={compact ? 'sr-only' : undefined}>Edit</span>
             </Button>
           )}
         </div>

@@ -160,7 +160,9 @@ export async function compose(buffer, { format, overlay, kit, logo }) {
     const top = overlay.position === 'top';
     const centre = overlay.position === 'center';
     const color = overlay.color ?? '#ffffff';
-    const size = Math.round(Math.min(W, H) * (overlay.headline.length > 30 ? 0.065 : 0.085));
+    // Wide images are shown small in feeds, so their text is a little larger.
+    const wide = W / H > 1.4 ? 1.35 : 1;
+    const size = Math.round(Math.min(W, H) * (overlay.headline.length > 30 ? 0.065 : 0.085) * wide);
     const head = await sharp({
       text: {
         text: `<span foreground="${color}">${esc(overlay.headline)}</span>`,

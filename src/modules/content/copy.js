@@ -137,7 +137,7 @@ export function templateCopy({ kind, language, topic, ws }) {
     case 'blog_draft':
       return `# ${topic}\n\n${b.love}. Here’s what to know from ${ws.name}.\n\n## Why it matters\n…\n\n## How it works\n…\n\n## Getting started\n…\n\n${b.send} — ${b.cta}!`;
     default:
-      return `✨ ${b.hi} ${ws.name}: ${topic}!\n${b.love}. ${b.cta} ${b.today} 👇\n${b.send}.`;
+      return `${topic} ✨\n${b.love}. ${b.cta} ${b.today} 👇\n${b.send}: ${ws.name}.`;
   }
 }
 

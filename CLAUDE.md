@@ -170,6 +170,21 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Every automatic text/call to a customer must go through `canContact()` first.
 - SPA: `pages/app/receptionist/*`, admin `pages/admin/Voice.jsx`. Settings group `voice`, secrets `voice.{twilio.authToken,telnyx.apiKey,signals.apiKey,signals.authToken}`.
 
+## Where things live (Phase 8)
+
+- Campaigns: `src/modules/campaigns/` (`personalize.js` variables/links/SMS segments, `deliver.js` one message
+  per channel, `service.js` audience/preview/cost/launch/stats/attribution, `jobs.js` `campaigns.batch`
+  (consent + quiet hours checked per person at send time), drips `drips.tick` + triggers, `public.js`
+  `/r/:token/:n` clicks and `/u/:token` unsubscribe, `routes.js`). Settings group `campaigns` (rates, throttle).
+- Reviews: `src/modules/reviews/` (`service.js` settings/requests/`draftReply`, job `reviews.send`,
+  `public.js` `/review/:token`: same public links for everyone, D-069).
+- Content Studio: `src/modules/content/` (`images.js` driver choice/credits/`compose()` overlay with sharp,
+  `safety.js` `checkPrompt()` before every generation, `brandkit.js`, `copy.js` 7 languages + demo banks,
+  `calendar.js` month generator + CSV/ICS, `bio.js` + `public.js` `/l/:slug` and QR). Image adapters in
+  `src/adapters/images/` (`setImageDriverFactory`). Fonts in `assets/fonts/`. Settings group `content`.
+- SPA: `pages/app/campaigns/*` (wizard, report, drips), `pages/app/reviews/*`, `pages/app/content/*`.
+- Seeds: `src/db/seeds/growth.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -198,3 +213,5 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Tests share one DB and run files in order: reset platform secrets/settings you change (e.g. an OpenAI key)
   in `afterAll`, or later files leave Demo Mode.
 - Simulator ("Test call") calls have `engine = 'simulator'`: they're excluded from the call log and analytics.
+- Campaign recipients are queued first and checked for consent when the batch sends: "queued" is not
+  "eligible". Tests that run at night (Lagos time) must turn quiet hours off or messages are deferred.
