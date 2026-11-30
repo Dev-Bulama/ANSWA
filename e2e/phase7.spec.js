@@ -98,18 +98,20 @@ test('a lead from the hosted form is answered within a minute', async ({ page, b
   await expect(row.getByText(/Contacted|Scheduled|Received/)).toBeVisible();
 });
 
-test('a business gets a demo number', async ({ page }) => {
+test('a business gets its AI phone line in one click', async ({ page }) => {
   const home = await signIn(page, 'sarah@harborfamilydental.com');
   await page.goto(`${home}/receptionist/numbers`);
-  await page.getByRole('button', { name: 'Get a number' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'Get a phone number' });
+  await page.getByRole('button', { name: 'Get my AI phone line' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Get your AI phone line' });
+  await expect(dialog.getByText('It’s included in your plan')).toBeVisible();
   await dialog.getByLabel('Area code').fill('813');
-  await dialog.getByRole('button', { name: 'Search' }).click();
-  await expect(dialog.getByText('Demo numbers')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Choose' }).first().click();
-  await expect(page.getByText(/is yours/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Get my number' }).click();
+  const ready = page.getByRole('dialog', { name: /Your AI phone line is ready/ });
+  await expect(ready.getByText(/^\+1 \(813\) 555-\d{4}$/)).toBeVisible();
+  await expect(ready.getByText(/\*\*61\*\+1813555\d{4}#/)).toBeVisible();
+  await ready.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: /^Release \+1813555/ })).toBeVisible();
-  await expect(page.getByText(/\*\*61\*\+1813555/)).toBeVisible();
+  await expect(page.getByText(/\/mo/)).toHaveCount(0);
   // Release it again (the phase screenshots show the seeded state).
   await page.getByRole('button', { name: /^Release \+1813555/ }).click();
   await page.getByRole('button', { name: 'Release number' }).click();

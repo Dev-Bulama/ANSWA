@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Phone, PhoneForwarded, Plus, Search, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Phone, PhoneCall, PhoneForwarded, Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
@@ -21,60 +22,119 @@ const COUNTRIES = [
   ['KE', 'Kenya'],
 ];
 
-function BuyDialog({ open, onClose, workspace }) {
+/** One click: we pick a free number in the business's country and wire it to the assistant. */
+function ConnectDialog({ open, onClose, workspace }) {
   const qc = useQueryClient();
-  const [country, setCountry] = useState(workspace.country === 'NG' ? 'NG' : 'US');
-  const [type, setType] = useState('local');
+  const [country, setCountry] = useState(
+    COUNTRIES.some(([k]) => k === workspace.country) ? workspace.country : 'US',
+  );
   const [areaCode, setAreaCode] = useState('');
   const [results, setResults] = useState(null);
-  const [searching, setSearching] = useState(false);
-  const search = async (e) => {
-    e?.preventDefault();
-    setSearching(true);
+  const [done, setDone] = useState(null);
+  const finish = (r) => {
+    qc.invalidateQueries({ queryKey: ['receptionist', workspace.id] });
+    setDone(r.number);
+  };
+  const connect = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/receptionist/numbers/connect`, {
+        country,
+        areaCode: areaCode || null,
+      }),
+    onSuccess: finish,
+    onError: (err) => toast.error(err.message),
+  });
+  const choose = useMutation({
+    mutationFn: (n) =>
+      api.post(`/w/${workspace.id}/receptionist/numbers`, {
+        e164: n.e164,
+        country,
+        locality: n.locality,
+      }),
+    onSuccess: finish,
+    onError: (err) => toast.error(err.message),
+  });
+  const search = async () => {
     try {
       setResults(
         await api.get(
-          `/w/${workspace.id}/receptionist/numbers/search?country=${country}&type=${type}${areaCode ? `&areaCode=${areaCode}` : ''}`,
+          `/w/${workspace.id}/receptionist/numbers/search?country=${country}${areaCode ? `&areaCode=${areaCode}` : ''}`,
         ),
       );
     } catch (err) {
       toast.error(err.message);
-    } finally {
-      setSearching(false);
     }
   };
-  const buy = useMutation({
-    mutationFn: (n) =>
-      api.post(`/w/${workspace.id}/receptionist/numbers`, {
-        e164: n.e164,
-        type,
-        country,
-        locality: n.locality,
-      }),
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ['receptionist', workspace.id] });
-      toast.success(
-        `${phone(r.number.e164)} is yours. Calls to it are answered by your assistant.`,
-      );
-      onClose();
-    },
-    onError: (err) => toast.error(err.message),
-  });
+  if (done)
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Your AI phone line is ready 🎉"
+        footer={
+          <>
+            <Button variant="outline" onClick={onClose}>
+              Done
+            </Button>
+            <Link to={wsPath(workspace, 'receptionist/test')} className={buttonVariants()}>
+              Try a test call
+            </Link>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-border bg-muted/40 p-4 text-center">
+            <p className="text-sm text-muted-foreground">Your assistant answers on</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{phone(done.e164)}</p>
+            {done.setup === 'activating' && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Activating: ready in a few minutes.
+              </p>
+            )}
+          </div>
+          <ol className="list-decimal space-y-2 pl-5 text-sm">
+            <li>
+              <b>Keep your current number:</b> from your business phone, dial{' '}
+              <code className="rounded bg-muted px-1 font-mono">**61*{done.e164}#</code> and press
+              call. Calls you don’t answer now go to your assistant.
+            </li>
+            <li>Or simply share the new number with customers and put it on your website.</li>
+          </ol>
+        </div>
+      </Dialog>
+    );
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="Get a phone number"
-      description="Choose a number for your business. It answers calls and sends text-backs."
-      size="lg"
+      title="Get your AI phone line"
+      description="We set up a number for your business and connect it to your assistant. It’s included in your plan."
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => connect.mutate()}
+            loading={connect.isPending}
+            disabled={choose.isPending}
+          >
+            <PhoneCall className="size-4" /> Get my number
+          </Button>
+        </>
+      }
     >
-      <form
-        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,8rem)_auto] sm:items-end"
-        onSubmit={search}
-      >
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Country">
           {(p) => (
-            <Select {...p} value={country} onChange={(e) => setCountry(e.target.value)}>
+            <Select
+              {...p}
+              value={country}
+              onChange={(e) => {
+                setCountry(e.target.value);
+                setResults(null);
+              }}
+            >
               {COUNTRIES.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
@@ -83,70 +143,63 @@ function BuyDialog({ open, onClose, workspace }) {
             </Select>
           )}
         </Field>
-        <Field label="Type">
-          {(p) => (
-            <Select {...p} value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="local">Local</option>
-              <option value="toll_free">Toll-free</option>
-              <option value="mobile">Mobile</option>
-            </Select>
-          )}
-        </Field>
-        <Field label="Area code" optional>
+        <Field label="Area code" optional hint="Leave empty for any number.">
           {(p) => (
             <Input
               {...p}
               inputMode="numeric"
-              placeholder="214"
+              placeholder={country === 'NG' ? '201' : '214'}
               value={areaCode}
               onChange={(e) => setAreaCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
             />
           )}
         </Field>
-        <Button type="submit" loading={searching}>
-          <Search className="size-4" /> Search
-        </Button>
-      </form>
-      {results && (
-        <div className="mt-4">
-          {results.demo && (
-            <Alert className="mb-3" title="Demo numbers">
-              These are fictional numbers for trying things out. Real numbers appear once the
-              platform’s phone provider is connected.
-            </Alert>
-          )}
-          {!results.numbers.length ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              No numbers available. Try another area code.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {results.numbers.map((n) => (
-                <li key={n.e164} className="flex items-center gap-3 px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium tabular-nums">{phone(n.e164)}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {[n.locality, n.capabilities.sms ? 'Voice + SMS' : 'Voice only']
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm text-muted-foreground">{n.priceLabel}</span>
-                  <Button
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => buy.mutate(n)}
-                    loading={buy.isPending && buy.variables?.e164 === n.e164}
-                    disabled={buy.isPending}
-                  >
-                    Choose
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      </div>
+      <details className="mt-4" onToggle={(e) => e.currentTarget.open && !results && search()}>
+        <summary className="cursor-pointer text-sm text-muted-foreground">
+          I’d like to pick the number myself
+        </summary>
+        {results && (
+          <div className="mt-3">
+            {results.demo && (
+              <Alert className="mb-3" title="Demo numbers">
+                Fictional numbers for trying things out.
+              </Alert>
+            )}
+            {!results.numbers.length ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                No numbers free here. Try another area code.
+              </p>
+            ) : (
+              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {results.numbers.map((n) => (
+                  <li key={n.e164} className="flex items-center gap-3 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium tabular-nums">{phone(n.e164)}</p>
+                      {n.locality && (
+                        <p className="truncate text-xs text-muted-foreground">{n.locality}</p>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => choose.mutate(n)}
+                      loading={choose.isPending && choose.variables?.e164 === n.e164}
+                      disabled={choose.isPending || connect.isPending}
+                    >
+                      Use this
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button variant="link" size="sm" className="mt-1 px-0" onClick={search}>
+              <Search className="size-4" /> Show other numbers
+            </Button>
+          </div>
+        )}
+      </details>
     </Dialog>
   );
 }
@@ -180,7 +233,7 @@ export default function Numbers() {
         actions={
           canManage && (
             <Button onClick={() => setBuying(true)}>
-              <Plus className="size-4" /> Get a number
+              <Plus className="size-4" /> Get my AI phone line
             </Button>
           )
         }
@@ -202,10 +255,12 @@ export default function Numbers() {
               {!nums.length ? (
                 <EmptyState
                   icon={Phone}
-                  title="No number yet"
-                  description="Get a local or toll-free number in a minute. Keep your existing number by forwarding it."
+                  title="No phone line yet"
+                  description="Get a number for your business in one click (included in your plan). Keep your existing number by forwarding it."
                   action={
-                    canManage && <Button onClick={() => setBuying(true)}>Get a number</Button>
+                    canManage && (
+                      <Button onClick={() => setBuying(true)}>Get my AI phone line</Button>
+                    )
                   }
                 />
               ) : (
@@ -227,7 +282,7 @@ export default function Numbers() {
                                 ? 'Mobile'
                                 : 'Local',
                             n.locality,
-                            n.priceLabel,
+                            n.setup === 'activating' ? 'Activating…' : null,
                           ]
                             .filter(Boolean)
                             .join(' · ')}
@@ -293,14 +348,14 @@ export default function Numbers() {
           </Card>
         </div>
       )}
-      {buying && <BuyDialog open onClose={() => setBuying(false)} workspace={workspace} />}
+      {buying && <ConnectDialog open onClose={() => setBuying(false)} workspace={workspace} />}
       <ConfirmDialog
         open={Boolean(releasing)}
         onClose={() => setReleasing(null)}
         onConfirm={() => release.mutate(releasing)}
         loading={release.isPending}
         destructive
-        title="Release this number?"
+        title="Release this phone line?"
         description={`${phone(releasing?.e164)} stops working immediately and may be given to someone else. Calls forwarded to it will fail.`}
         confirmLabel="Release number"
       />

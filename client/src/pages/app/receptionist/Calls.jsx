@@ -59,19 +59,19 @@ export default function Calls() {
       <ReceptionistTabs />
       {noNumber && (
         <Alert
-          title="Get a number to start taking calls"
+          title="Get your AI phone line to start taking calls"
           className="mb-4"
           action={
             <Link
               to={wsPath(workspace, 'receptionist/numbers')}
               className={buttonVariants({ size: 'sm' })}
             >
-              Get a number
+              Get my AI phone line
             </Link>
           }
         >
-          Pick a local number for your business (or forward your existing line to it). Until then,
-          you can try the assistant with a test call.
+          One click gets your business a number (included in your plan). Keep your existing number
+          by forwarding it. Until then, try the assistant with a test call.
         </Alert>
       )}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

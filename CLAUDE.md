@@ -161,11 +161,14 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Public voice webhooks: `voice.routes.js` mounted at `/voice` (Twilio-signed; `/voice/session/:call` uses the
   HMAC stream token). Lead webhooks: `/webhooks/leads/:token`, `/webhooks/google-leads/:token`, FB `leadgen`
   inside `/webhooks/meta`.
-- Voice adapter: `src/adapters/voice/index.js` (Twilio + mock; tests swap with `setVoiceDriverFactory`).
+- Voice adapters: `src/adapters/voice/{index,telnyx,signals}.js`. `voiceDriver(provider)` for an existing number,
+  `voiceDriver(null, { country })` for new ones (admin default + country rules, D-067); demo driver in Demo Mode.
+  Tests swap with `setVoiceDriverFactory`. Markup per provider via `markup(dialect)` in `receptionist/twiml.js`
+  (twiml/texml/oneml). One-click lines: `connectLine()` in `numbers.js`; Signals routing retries in job `voice.route`.
 - Gateway: `services/voice-gateway/bridge.js` (`attachVoiceGateway`; embedded from `server.js` when
   `VOICE_GATEWAY_MODE=embedded`, standalone `server.js`). Tests use fake WS servers (`tests/api/voice-gateway.test.js`).
 - Every automatic text/call to a customer must go through `canContact()` first.
-- SPA: `pages/app/receptionist/*`, admin `pages/admin/Voice.jsx`. Settings group `voice`, secret `voice.twilio.authToken`.
+- SPA: `pages/app/receptionist/*`, admin `pages/admin/Voice.jsx`. Settings group `voice`, secrets `voice.{twilio.authToken,telnyx.apiKey,signals.apiKey,signals.authToken}`.
 
 ## Gotchas learned the hard way
 

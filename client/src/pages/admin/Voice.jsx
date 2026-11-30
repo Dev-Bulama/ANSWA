@@ -1,4 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
   Card,
@@ -9,111 +12,336 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Field, Input, Switch } from '@/components/ui/form';
-import { Alert, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Field, Input, Select, Switch } from '@/components/ui/form';
+import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '@/pages/app/channels/common';
 import { SecretField, useGroup } from './Settings';
 
-const TYPES = [
-  ['local', 'Local'],
-  ['toll_free', 'Toll-free'],
-  ['mobile', 'Mobile'],
+const PROVIDERS = {
+  telnyx: {
+    name: 'Telnyx',
+    tag: 'Recommended · global numbers',
+    docs: 'https://portal.telnyx.com',
+  },
+  signals: {
+    name: 'Signals (PressOne)',
+    tag: 'Nigerian numbers',
+    docs: 'https://console.signals.pressone.africa',
+  },
+  twilio: { name: 'Twilio', tag: 'Global numbers', docs: 'https://console.twilio.com' },
+};
+const COUNTRIES = [
+  ['NG', 'Nigeria'],
+  ['US', 'United States'],
+  ['CA', 'Canada'],
+  ['GB', 'United Kingdom'],
+  ['GH', 'Ghana'],
+  ['KE', 'Kenya'],
+  ['ZA', 'South Africa'],
+  ['AE', 'United Arab Emirates'],
 ];
+
+function TestButton({ provider, configured }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={!configured}
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await api.post(`/admin/voice/providers/${provider}/test`);
+          toast.success(`${PROVIDERS[provider].name} is connected`);
+        } catch (err) {
+          toast.error(err.message);
+        } finally {
+          setBusy(false);
+          qc.invalidateQueries({ queryKey: ['admin-voice-providers'] });
+        }
+      }}
+    >
+      Test connection
+    </Button>
+  );
+}
+
+function ProviderCard({ id, g, status, children, save }) {
+  const p = PROVIDERS[id];
+  const isDefault = g.values.defaultProvider === id;
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div className="min-w-0">
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {p.name}
+            {isDefault && <Badge>Default</Badge>}
+            {status?.configured ? (
+              <Badge variant="success">Connected</Badge>
+            ) : (
+              <Badge variant="secondary">Not set up</Badge>
+            )}
+          </CardTitle>
+          <CardDescription>{p.tag}</CardDescription>
+        </div>
+        <a
+          href={p.docs}
+          target="_blank"
+          rel="noreferrer"
+          className="shrink-0 text-sm text-primary hover:underline"
+        >
+          Open console
+        </a>
+      </CardHeader>
+      <CardContent className="space-y-3">{children}</CardContent>
+      <CardFooter className="flex-wrap justify-end gap-2">
+        <TestButton provider={id} configured={status?.configured} />
+        <Button onClick={save} loading={g.saving}>
+          Save
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
+function Routing({ g, status }) {
+  const v = g.values;
+  const rules = Object.entries(v.countryProviders ?? {}).filter(([, p]) => p && p !== 'default');
+  const used = new Set(rules.map(([c]) => c));
+  const [adding, setAdding] = useState('');
+  const options = Object.entries(PROVIDERS).map(([k, p]) => (
+    <option key={k} value={k}>
+      {p.name}
+      {status?.[k]?.configured ? '' : ' (not set up)'}
+    </option>
+  ));
+  return (
+    <Card className="min-w-0 lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Which provider gives businesses their number</CardTitle>
+        <CardDescription>
+          Businesses just click “Get my AI phone line”: we pick the provider here and set everything
+          up for them. Existing numbers keep their provider.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 md:grid-cols-2">
+        <Field label="Default provider">
+          {(a) => (
+            <Select
+              {...a}
+              value={v.defaultProvider ?? 'telnyx'}
+              onChange={(e) => g.setPath('defaultProvider', e.target.value)}
+            >
+              {options}
+            </Select>
+          )}
+        </Field>
+        <div className="min-w-0 space-y-2">
+          <p className="text-sm font-medium">Country rules</p>
+          {!rules.length && (
+            <p className="text-sm text-muted-foreground">Every country uses the default.</p>
+          )}
+          {rules.map(([c, prov]) => (
+            <div key={c} className="flex items-center gap-2">
+              <span className="w-20 shrink-0 truncate text-sm sm:w-32">
+                {COUNTRIES.find(([k]) => k === c)?.[1] ?? c}
+              </span>
+              <Select
+                aria-label={`Provider for ${c}`}
+                className="min-w-0 flex-1"
+                value={prov}
+                onChange={(e) => g.setPath(`countryProviders.${c}`, e.target.value)}
+              >
+                {options}
+              </Select>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                aria-label={`Remove rule for ${c}`}
+                onClick={() => g.setPath(`countryProviders.${c}`, 'default')}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            </div>
+          ))}
+          <div className="flex items-center gap-2">
+            <Select
+              aria-label="Add a country rule"
+              value={adding}
+              onChange={(e) => setAdding(e.target.value)}
+            >
+              <option value="">Add a country…</option>
+              {COUNTRIES.filter(([k]) => !used.has(k)).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={!adding}
+              onClick={() => {
+                g.setPath(
+                  `countryProviders.${adding}`,
+                  adding === 'NG' ? 'signals' : (v.defaultProvider ?? 'telnyx'),
+                );
+                setAdding('');
+              }}
+            >
+              Add
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+      <CardFooter className="justify-end">
+        <Button
+          onClick={(e) =>
+            g.save(e, (x) => ({
+              defaultProvider: x.defaultProvider,
+              countryProviders: x.countryProviders,
+            }))
+          }
+          loading={g.saving}
+        >
+          Save
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
 
 function Body({ data }) {
   const g = useGroup('voice', data.settings.voice);
-  const v = g.values;
-  const markup = Number(v.pricing?.markupPercent ?? 0);
-  const sell = (c) => Math.ceil((c * (1 + markup / 100)) / 5) * 5;
+  const st = useQuery({
+    queryKey: ['admin-voice-providers'],
+    queryFn: () => api.get('/admin/voice/providers'),
+  });
+  const status = st.data?.providers;
   const origin = location.origin;
+  const sec = (k) => data.secrets[k];
+  const v = g.values;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      {st.data?.demoMode === 'on' && (
+        <Alert className="lg:col-span-2" title="Demo Mode is on">
+          Businesses get fictional demo numbers until Demo Mode is turned off (DEMO_MODE in .env).
+        </Alert>
+      )}
+      <Routing g={g} status={status} />
+      <ProviderCard
+        id="telnyx"
+        g={g}
+        data={data}
+        status={status?.telnyx}
+        save={(e) => g.save(e, (x) => ({ telnyx: x.telnyx }))}
+      >
+        <SecretField
+          secretKey="voice.telnyx.apiKey"
+          label="API key"
+          status={sec('voice.telnyx.apiKey')}
+          hint="Portal → Keys & Credentials → API Keys."
+        />
+        <Field
+          label="Account ID"
+          error={g.errors['telnyx.accountId']}
+          hint="Portal → Account settings. Needed for transfers and call-backs."
+        >
+          {(a) => (
+            <Input
+              {...a}
+              {...g.bind('telnyx.accountId')}
+              placeholder="6a9a7976-…"
+              autoComplete="off"
+            />
+          )}
+        </Field>
+        <Field
+          label="Public key"
+          error={g.errors['telnyx.publicKey']}
+          hint="Portal → Keys & Credentials → Public Key. Verifies Telnyx’s webhooks."
+        >
+          {(a) => <Input {...a} {...g.bind('telnyx.publicKey')} autoComplete="off" />}
+        </Field>
+      </ProviderCard>
+      <ProviderCard
+        id="signals"
+        g={g}
+        data={data}
+        status={status?.signals}
+        save={(e) => g.save(e, (x) => ({ signals: x.signals }))}
+      >
+        <SecretField
+          secretKey="voice.signals.apiKey"
+          label="API key"
+          status={sec('voice.signals.apiKey')}
+          hint="Console → Develop → API keys (starts sk_live_ with two underscores)."
+        />
+        <Field
+          label="Voice Account SID"
+          error={g.errors['signals.accountSid']}
+          hint="Console → Developers → Voice Account."
+        >
+          {(a) => (
+            <Input {...a} {...g.bind('signals.accountSid')} placeholder="AC…" autoComplete="off" />
+          )}
+        </Field>
+        <SecretField
+          secretKey="voice.signals.authToken"
+          label="Voice auth token"
+          status={sec('voice.signals.authToken')}
+          hint="Same page, “Show”. Also verifies Signals’ webhooks."
+        />
+        <Field
+          label="Project ID"
+          optional
+          error={g.errors['signals.projectId']}
+          hint="Only if your Signals organization has several projects."
+        >
+          {(a) => (
+            <Input {...a} {...g.bind('signals.projectId')} placeholder="prj_…" autoComplete="off" />
+          )}
+        </Field>
+      </ProviderCard>
+      <ProviderCard
+        id="twilio"
+        g={g}
+        data={data}
+        status={status?.twilio}
+        save={(e) => g.save(e, (x) => ({ twilio: x.twilio }))}
+      >
+        <Field label="Account SID" error={g.errors['twilio.accountSid']}>
+          {(a) => (
+            <Input {...a} {...g.bind('twilio.accountSid')} placeholder="AC…" autoComplete="off" />
+          )}
+        </Field>
+        <SecretField
+          secretKey="voice.twilio.authToken"
+          label="Auth token"
+          status={sec('voice.twilio.authToken')}
+          hint="Also verifies Twilio’s webhooks."
+        />
+      </ProviderCard>
       <Card className="min-w-0">
         <CardHeader>
-          <CardTitle>Twilio account</CardTitle>
+          <CardTitle>Webhooks</CardTitle>
           <CardDescription>
-            The platform buys numbers and places calls with one Twilio account; businesses never
-            need their own.
+            Set automatically on every number we create. Nothing to paste.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <Field label="Account SID" error={g.errors['twilio.accountSid']}>
-            {(a) => (
-              <Input {...a} {...g.bind('twilio.accountSid')} placeholder="AC…" autoComplete="off" />
-            )}
-          </Field>
-          <SecretField
-            secretKey="voice.twilio.authToken"
-            label="Auth token"
-            status={data.secrets['voice.twilio.authToken']}
-            hint="Also used to verify Twilio’s webhook signatures."
-          />
-          <Field label="API base URL">
-            {(a) => <Input {...a} {...g.bind('twilio.apiBase')} />}
-          </Field>
-          <Alert title="Webhooks are set automatically">
-            Each number is configured with its own voice and SMS URLs when it’s bought. Status
-            callbacks go to <code className="break-all">{origin}/voice/number-status/…</code>
-          </Alert>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            Calls: <code className="break-all">{origin}/voice/incoming/…</code>
+          </p>
+          <p>
+            Status: <code className="break-all">{origin}/voice/number-status/…</code>
+          </p>
+          <p className="text-muted-foreground">Providers need to reach this address over HTTPS.</p>
         </CardContent>
-        <CardFooter className="justify-end">
-          <Button onClick={(e) => g.save(e, (x) => ({ twilio: x.twilio }))} loading={g.saving}>
-            Save
-          </Button>
-        </CardFooter>
-      </Card>
-
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle>Number pricing</CardTitle>
-          <CardDescription>
-            What a number costs you (US cents/month) and the markup businesses pay.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Field label="Markup %">
-            {(a) => (
-              <Input
-                {...a}
-                type="number"
-                min={0}
-                max={500}
-                {...g.bind('pricing.markupPercent', { type: 'number' })}
-              />
-            )}
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {TYPES.map(([k, l]) => (
-              <Field
-                key={k}
-                label={`${l} cost`}
-                hint={`Sells at US$${(sell(Number(v.pricing?.numberCost?.[k] ?? 0)) / 100).toFixed(2)}`}
-              >
-                {(a) => (
-                  <Input
-                    {...a}
-                    type="number"
-                    min={0}
-                    {...g.bind(`pricing.numberCost.${k}`, { type: 'number' })}
-                  />
-                )}
-              </Field>
-            ))}
-          </div>
-          <Field label="Default country for number search">
-            {(a) => <Input {...a} maxLength={2} {...g.bind('defaultCountry')} />}
-          </Field>
-        </CardContent>
-        <CardFooter className="justify-end">
-          <Button
-            onClick={(e) =>
-              g.save(e, (x) => ({ pricing: x.pricing, defaultCountry: x.defaultCountry }))
-            }
-            loading={g.saving}
-          >
-            Save
-          </Button>
-        </CardFooter>
       </Card>
 
       <Card className="min-w-0 lg:col-span-2">
@@ -207,7 +435,7 @@ export default function AdminVoice() {
     <div>
       <PageHeader
         title="Voice"
-        description="Phone numbers, call pricing and the AI receptionist’s voice engine."
+        description="Phone providers for businesses’ AI phone lines, and the receptionist’s voice engine."
       />
       {error ? (
         <ErrorState error={error} onRetry={refetch} />

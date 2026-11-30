@@ -138,19 +138,27 @@ export default async function phase7({ BASE, env, newContext, track, shot, apiLo
           sfx,
           'Test call: the post-call summary the owner receives',
         );
-        // Number search dialog.
+        // One-click phone line.
         await page.goto(`${W}/receptionist/numbers`);
-        await page.getByRole('button', { name: 'Get a number' }).first().click();
-        const dialog = page.getByRole('dialog', { name: 'Get a phone number' });
+        await page.getByRole('button', { name: 'Get my AI phone line' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Get your AI phone line' });
         await dialog.getByLabel('Area code').fill('214');
-        await dialog.getByRole('button', { name: 'Search' }).click();
-        await dialog.getByRole('button', { name: 'Choose' }).first().waitFor();
         await shot(
           page,
           'receptionist',
-          'numbers-search',
+          'line-connect',
           sfx,
-          'Get a number: search by country, type and area code, with monthly prices',
+          'Get your AI phone line: one click, included in the plan',
+          { fullPage: false },
+        );
+        await dialog.getByText('I’d like to pick the number myself').click();
+        await dialog.getByRole('button', { name: 'Use this' }).first().waitFor();
+        await shot(
+          page,
+          'receptionist',
+          'line-pick',
+          sfx,
+          'Optional: pick a specific number (no prices shown)',
           { fullPage: false },
         );
         await page.keyboard.press('Escape');

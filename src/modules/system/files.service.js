@@ -67,6 +67,7 @@ export async function storeUpload({
       'image/svg+xml': 'svg',
       'application/pdf': 'pdf',
       'audio/mpeg': 'mp3',
+      'audio/wav': 'wav',
     }[mime] ?? 'bin';
   const scope = workspaceId ? `w${workspaceId}` : 'platform';
   const folder =

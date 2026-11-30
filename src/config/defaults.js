@@ -231,6 +231,24 @@ export const SETTING_DEFAULTS = {
   },
   /** AI receptionist: phone numbers, realtime voice and the IVR fallback (D-063). */
   voice: {
+    // Which provider gets new numbers (D-067). Each existing number keeps its own provider.
+    defaultProvider: 'telnyx',
+    // Per-country choice, e.g. Nigerian numbers from Signals.
+    countryProviders: { NG: 'signals' },
+    telnyx: {
+      apiBase: 'https://api.telnyx.com/v2',
+      // Account UUID (Telnyx portal → Account): needed to place and update calls through TeXML.
+      accountId: '',
+      // Ed25519 public key (Telnyx portal → Keys & Credentials → Public Key) to verify webhooks.
+      publicKey: '',
+    },
+    signals: {
+      apiBase: 'https://api.signals.pressone.africa',
+      apiVersion: '2026-10-27',
+      // Voice Account SID (console → Developers → Voice Account).
+      accountSid: '',
+      projectId: '',
+    },
     twilio: { accountSid: '', apiBase: 'https://api.twilio.com/2010-04-01' },
     // wss URL of the voice gateway; empty = embedded in this app at /voice/stream (needs WebSockets).
     gatewayUrl: '',
@@ -258,6 +276,8 @@ export const SETTING_DEFAULTS = {
     },
     ivr: {
       speechModel: 'phone_call',
+      // Signals speaks with Google voices: "woman"/"man" (en, en-US) or Google.<voice-name>.
+      signalsVoice: 'woman',
       voices: {
         en: 'Polly.Joanna-Neural',
         'en-GB': 'Polly.Amy-Neural',
@@ -315,6 +335,9 @@ export const SECRET_KEYS = [
   'messaging.twilio.isvAuthToken',
   'integrations.google.clientSecret',
   'voice.twilio.authToken',
+  'voice.telnyx.apiKey',
+  'voice.signals.apiKey',
+  'voice.signals.authToken',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

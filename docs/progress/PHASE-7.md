@@ -151,9 +151,41 @@ phone_numbers, calls, lead_sources, lead_submissions, dnc_entries.
 D-063 numbers and markup, D-064 compliance in `canContact`, D-065 the gateway as a stateless bridge,
 D-066 the IVR as the always-available engine.
 
+## Addendum: cheaper providers, one-click phone lines (D-067)
+
+Done before Phase 7 approval, as requested.
+
+- **Telnyx** (default, global numbers) and **Signals by PressOne** (Nigerian numbers) added as voice
+  providers next to Twilio, built from their official docs.
+  - Admin → Voice: one card per provider with **Test connection**, a **default provider** and **country
+    rules** (Nigeria → Signals preset).
+  - Each number keeps its provider. Webhooks are verified per provider: Telnyx Ed25519, Signals and
+    Twilio HMAC.
+- **Businesses don't buy numbers any more:**
+  - **Get my AI phone line** picks a free number in their country in one click, included in the plan
+    (plan limit `phone_numbers`), with an optional "pick it myself" list and no prices anywhere;
+  - the success screen shows the forwarding code for their existing number.
+- The voice gateway also speaks Telnyx's stream format.
+- Fixed while testing a full call:
+  - a booking made in the call is no longer replaced by a later transfer as the outcome;
+  - an unclear answer gets "could you say it another way?" once before the assistant hands over.
+- Tests:
+  - `tests/api/voice-providers.test.js` (10) drives both providers end to end against fake provider
+    APIs: one-click line, signed webhooks (including forged, stale and wrong-account requests), speech
+    turns, transfer, booking by voice, text-back, recording download, Signals routing retry, release;
+  - a gateway test for the Telnyx stream format;
+  - a scripted live call against the running server: ring, price question, booking, unclear reply,
+    goodbye, hang-up, summary, alert and SMS confirmation all checked.
+- `npm run ci` passes: **512 tests**, **E2E 25/25**, 29 screenshots, 0 console errors.
+- Setup steps in plain words: `docs/guides/AI_RECEPTIONIST.md`.
+
 ## Not done / needs you
 
 - **Porting numbers in** is marked coming soon. Forwarding covers "keep my number" today.
+- **Real calls need provider accounts:** a Telnyx account (and Signals for Nigerian numbers) with keys in
+  Admin → Voice. Everything was tested against fake provider APIs built from their published docs; the
+  first real call should be made once the keys are in.
+- Signals calls aren't recorded (their API can't start a recording on a live call); voicemails are.
 - Real calls need: Twilio credentials in Admin → Voice, and for natural voice an OpenAI key plus
   `VOICE_GATEWAY_MODE=embedded` (or the standalone gateway on shared hosting). Setup steps:
   `docs/guides/AI_RECEPTIONIST.md`.

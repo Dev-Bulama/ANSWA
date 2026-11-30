@@ -7,6 +7,7 @@ const LABELS = {
   kb_pages: ['knowledge page', 'knowledge pages'],
   kb_files: ['uploaded file', 'uploaded files'],
   seats: ['team seat', 'team seats'],
+  phone_numbers: ['phone line', 'phone lines'],
 };
 
 export async function planLimits(workspace) {

@@ -391,3 +391,25 @@ change, so answers and cards always agree.
 - The dashboard "Test call" uses the same engine, so owners can rehearse without a phone.
 - Post-call analysis uses the workspace's model (JSON summary, sentiment, lead score, next step,
   urgency). In Demo Mode it falls back to transparent heuristics.
+
+**D-067: Phone lines come from Telnyx (default) and Signals (Nigeria), included in the plan.**
+
+- Businesses don't buy or see numbers' prices. "Get my AI phone line" picks the first free number in
+  their country and wires it up. The plan's `phone_numbers` limit applies (Starter 1, Growth 1, Pro 3,
+  Agency 10). Admin → Voice picks the provider: a default (Telnyx) plus per-country rules
+  (Nigeria → Signals). Each number keeps the provider it was bought from.
+- **Telnyx:** one TeXML application per number holds its voice and status URLs; the number is ordered
+  onto it (`connection_id`). TeXML is Twilio-compatible, so the IVR and transfers are unchanged except
+  speech attributes (`timeout`, no `speechModel`). Webhooks are verified with Ed25519 over
+  `{telnyx-timestamp}|{raw body}` with the account public key, within 5 minutes. Media streams use
+  `bidirectionalMode="rtp"` (PCMU) and `stream_id`. The call id and token ride on the stream URL as well
+  as `<Parameter>`s, which works for every provider.
+- **Signals:** a voice application per number (our URLs) → hold → quote → assign → route. Purchases
+  settle in the background, so routing retries in the `voice.route` job until the block is active.
+  Webhooks use Twilio's `X-Twilio-Signature`, keyed with the voice auth token, plus an `AccountSid`
+  check. `<Say>` uses Google voices (`woman`, en-US). Live calls can't start a recording, so Signals calls
+  aren't recorded (voicemails are, as WAV).
+- Telnyx and Signals lines are voice-only here: missed-call text-backs and lead replies use the
+  business's SMS channel (e.g. Termii in Nigeria). Twilio lines still get their own SMS channel.
+- A booking made during a call outranks a later transfer for the call's outcome. An unclear answer gets
+  one "could you say it another way?" before the assistant hands over.

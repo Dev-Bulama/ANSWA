@@ -551,6 +551,36 @@ const GROUP_SCHEMAS = {
     .partial(),
   voice: z
     .object({
+      defaultProvider: z.enum(['telnyx', 'signals', 'twilio']),
+      // 'default' clears a country's rule (settings are merged, not replaced).
+      countryProviders: z.partialRecord(
+        z.string().regex(/^[A-Z]{2}$/),
+        z.enum(['telnyx', 'signals', 'twilio', 'default']),
+      ),
+      telnyx: z
+        .object({
+          apiBase: httpsBase,
+          accountId: z.union([z.string().uuid('The account ID is a UUID'), z.literal('')]),
+          publicKey: z.union([
+            z
+              .string()
+              .trim()
+              .regex(/^[A-Za-z0-9+/]{43}=$/, 'Paste the base64 public key from the Telnyx portal'),
+            z.literal(''),
+          ]),
+        })
+        .partial(),
+      signals: z
+        .object({
+          apiBase: httpsBase,
+          apiVersion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          accountSid: z.union([
+            z.string().regex(/^AC[0-9a-f]{32}$/, 'Starts with AC followed by 32 characters'),
+            z.literal(''),
+          ]),
+          projectId: z.union([z.string().regex(/^prj_[0-9a-f-]{36}$/), z.literal('')]),
+        })
+        .partial(),
       twilio: z
         .object({
           accountSid: z.union([z.string().regex(/^AC[0-9a-f]{32}$/i), z.literal('')]),
@@ -754,6 +784,28 @@ const GROUP_SCHEMAS = {
     })
     .partial(),
 };
+
+/** Voice providers: which are set up, and a live check of one. */
+adminRouter.get('/voice/providers', requirePlatform('admin.settings.read'), async (req, res) => {
+  const { providerStatus } = await import('../../adapters/voice/index.js');
+  res.json({ providers: await providerStatus(), demoMode: env.DEMO_MODE });
+});
+adminRouter.post(
+  '/voice/providers/:provider/test',
+  requirePlatform('admin.settings.write'),
+  validate({ params: z.object({ provider: z.enum(['telnyx', 'signals', 'twilio']) }) }),
+  async (req, res) => {
+    const { configuredDriver } = await import('../../adapters/voice/index.js');
+    const driver = await configuredDriver(req.valid.params.provider);
+    if (!driver) throw new AppError('NOT_CONFIGURED', 'Add this provider’s keys first.', 422);
+    try {
+      await driver.testConnection();
+    } catch (err) {
+      throw new AppError('PROVIDER_ERROR', `The provider said: ${err.message}`, 422);
+    }
+    res.json({ ok: true });
+  },
+);
 
 adminRouter.get('/settings', requirePlatform('admin.settings.read'), async (req, res) => {
   const out = {};

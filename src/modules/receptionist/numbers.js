@@ -1,7 +1,10 @@
 /**
- * Phone numbers: search and buy (Twilio via the platform account, with the
- * admin's markup), connect them to the receptionist (voice) and to SMS, set
- * up forwarding from a business's existing number, release.
+ * Phone lines for the AI receptionist (D-063, D-067). Numbers come from the
+ * platform's own provider accounts (Telnyx by default, Signals for Nigeria,
+ * Twilio) and are included in the business's plan: businesses never see a
+ * price or a provider. One call connects a line: pick the first free number in
+ * their country, wire it to the receptionist, show how to forward their
+ * existing number.
  */
 import crypto from 'node:crypto';
 import { db } from '../../db/knex.js';
@@ -9,8 +12,11 @@ import { env } from '../../config/env.js';
 import { encrypt } from '../../lib/crypto.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
-import { formatMoney } from '../../lib/money.js';
+import { logger } from '../../lib/logger.js';
 import { normalizePhone } from '../../lib/phone.js';
+import { assertWithinLimit } from '../../lib/planLimits.js';
+import { enqueue } from '../../jobs/queue.js';
+import { registerJob } from '../../jobs/registry.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
 import { voiceDriver } from '../../adapters/voice/index.js';
 
@@ -20,33 +26,34 @@ export const voiceUrls = (n) => ({
   statusCallback: `${base()}/voice/number-status/${n.public_id}`,
 });
 
-export async function priceFor(type) {
+const notAvailable = () =>
+  new AppError(
+    'VOICE_NOT_CONFIGURED',
+    'Phone lines aren’t available on this platform yet. Please contact support.',
+    422,
+  );
+
+/** Provider cost of a number (what the platform pays; never shown to businesses). */
+async function costFor(type, found) {
+  if (found?.cost?.monthly)
+    return { cost: Math.round(found.cost.monthly * 100), currency: found.cost.currency ?? 'USD' };
   const p = (await getSetting('voice')).pricing;
-  const cost = p.numberCost[type] ?? p.numberCost.local;
-  return {
-    cost,
-    price: Math.ceil((cost * (100 + p.markupPercent)) / 100 / 5) * 5,
-    currency: p.currency,
-  };
+  return { cost: p.numberCost[type] ?? p.numberCost.local, currency: p.currency };
 }
 
-export async function searchNumbers(query) {
-  const driver = await voiceDriver();
-  if (!driver)
-    throw new AppError(
-      'VOICE_NOT_CONFIGURED',
-      'Phone numbers aren’t available on this platform yet.',
-      422,
-    );
-  const results = await driver.searchNumbers(query);
-  const { price, currency } = await priceFor(query.type ?? 'local');
+export async function searchNumbers({
+  country = 'US',
+  type = 'local',
+  areaCode,
+  contains,
+  limit = 8,
+}) {
+  const driver = await voiceDriver(null, { country });
+  if (!driver) throw notAvailable();
+  const results = await driver.searchNumbers({ country, type, areaCode, contains, limit });
   return {
     demo: Boolean(driver.isMock),
-    numbers: results.map((n) => ({
-      ...n,
-      monthlyPrice: price,
-      priceLabel: `${formatMoney(price, currency)}/mo`,
-    })),
+    numbers: results.map(({ cost: _cost, block: _block, ...n }) => n),
   };
 }
 
@@ -57,36 +64,42 @@ export function serializeNumber(n) {
     type: n.type,
     country: n.country,
     locality: n.locality,
-    provider: n.provider,
     isDemo: n.provider === 'demo',
     capabilities: typeof n.capabilities === 'string' ? JSON.parse(n.capabilities) : n.capabilities,
-    monthlyPrice: Number(n.monthly_price),
-    priceLabel: `${formatMoney(n.monthly_price, n.currency)}/mo`,
     forwardedFrom: n.forwarded_from,
     status: n.status,
+    setup:
+      (typeof n.provider_meta === 'string' ? JSON.parse(n.provider_meta) : n.provider_meta)
+        ?.routed === false
+        ? 'activating'
+        : 'ready',
     createdAt: n.created_at,
   };
 }
 
-/** Buy a number and wire it up: a voice channel for the receptionist and an SMS channel for text-backs. */
+/**
+ * Take a number and wire it up: a Phone channel for the receptionist, and an
+ * SMS channel on the same number where the provider can text from it (Twilio).
+ */
 export async function buyNumber(
   ws,
   { e164, type = 'local', country = 'US', locality = null },
-  { botId = null } = {},
+  { botId = null, found = null } = {},
 ) {
-  const driver = await voiceDriver();
-  if (!driver)
-    throw new AppError(
-      'VOICE_NOT_CONFIGURED',
-      'Phone numbers aren’t available on this platform yet.',
-      422,
-    );
+  const active = await db('phone_numbers')
+    .where({ workspace_id: ws.id })
+    .whereNot({ status: 'released' })
+    .count({ n: '*' })
+    .first();
+  await assertWithinLimit(ws, 'phone_numbers', Number(active.n));
+  const driver = await voiceDriver(null, { country });
+  if (!driver) throw notAvailable();
   const number = normalizePhone(e164, country) ?? e164;
   if (
     await db('phone_numbers').where({ e164: number }).whereNot({ status: 'released' }).first('id')
   )
     throw new AppError('NUMBER_TAKEN', 'That number is already in use.', 409);
-  const { price, cost, currency } = await priceFor(type);
+  const { cost, currency } = await costFor(type, found);
   const publicId = newPublicId();
   const row = {
     public_id: publicId,
@@ -96,33 +109,41 @@ export async function buyNumber(
     type,
     country,
     locality,
-    capabilities: JSON.stringify({ voice: true, sms: true }),
-    monthly_price: price,
+    capabilities: JSON.stringify({
+      voice: true,
+      sms: driver.provider === 'twilio' || Boolean(driver.isMock),
+    }),
+    monthly_price: 0, // included in the plan
     cost_price: cost,
     currency,
   };
-  const urls = voiceUrls(row);
-  let sid;
+  let bought;
   try {
-    ({ sid } = await driver.buyNumber(number, { ...urls, smsUrl: null }));
+    bought = await driver.buyNumber(number, {
+      ...voiceUrls(row),
+      smsUrl: null,
+      name: `${ws.name} · ${number}`,
+    });
   } catch (err) {
+    logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');
     throw new AppError(
       'NUMBER_PURCHASE_FAILED',
-      `We couldn’t get that number: ${err.message}`,
+      `We couldn’t set up that number: ${err.message}`,
       422,
     );
   }
-  // Channels: voice for calls, SMS on the same number for text-backs and speed-to-lead.
+  const textable = driver.provider === 'twilio' || driver.isMock;
   const cfg = await getSetting('voice');
-  const smsCreds = driver.isMock
-    ? null
-    : encrypt(
-        JSON.stringify({
-          accountSid: cfg.twilio.accountSid,
-          authToken: await getSecret('voice.twilio.authToken'),
-          from: number,
-        }),
-      );
+  const smsCreds =
+    driver.provider === 'twilio'
+      ? encrypt(
+          JSON.stringify({
+            accountSid: cfg.twilio.accountSid,
+            authToken: await getSecret('voice.twilio.authToken'),
+            from: number,
+          }),
+        )
+      : null;
   const voiceCh = newPublicId();
   const smsCh = newPublicId();
   await db('channels').insert([
@@ -130,7 +151,7 @@ export async function buyNumber(
       public_id: voiceCh,
       workspace_id: ws.id,
       type: 'voice',
-      provider: driver.isMock ? 'demo' : 'twilio',
+      provider: driver.isMock ? 'demo' : driver.provider,
       name: `Phone ${number}`,
       bot_id: botId,
       external_id: `voice:${number}`,
@@ -138,40 +159,99 @@ export async function buyNumber(
       status: 'active',
       config: JSON.stringify({}),
     },
-    {
-      public_id: smsCh,
-      workspace_id: ws.id,
-      type: 'sms',
-      provider: driver.isMock ? 'demo' : 'twilio',
-      name: `SMS ${number}`,
-      bot_id: botId,
-      credentials_enc: smsCreds,
-      external_id: `twilio:${number}`,
-      address: number,
-      status: 'active',
-      webhook_secret: crypto.randomBytes(24).toString('base64url'),
-      config: JSON.stringify({ platformNumber: true }),
-    },
+    ...(textable
+      ? [
+          {
+            public_id: smsCh,
+            workspace_id: ws.id,
+            type: 'sms',
+            provider: driver.isMock ? 'demo' : 'twilio',
+            name: `SMS ${number}`,
+            bot_id: botId,
+            credentials_enc: smsCreds,
+            external_id: `twilio:${number}`,
+            address: number,
+            status: 'active',
+            webhook_secret: crypto.randomBytes(24).toString('base64url'),
+            config: JSON.stringify({ platformNumber: true }),
+          },
+        ]
+      : []),
   ]);
-  const [vc, sc] = await Promise.all([
-    db('channels').where({ public_id: voiceCh }).first('id'),
-    db('channels').where({ public_id: smsCh }).first('id'),
-  ]);
+  const vc = await db('channels').where({ public_id: voiceCh }).first('id');
+  const sc = textable ? await db('channels').where({ public_id: smsCh }).first('id') : null;
   await db('phone_numbers').insert({
     ...row,
-    provider_sid: sid,
+    provider_sid: bought.sid,
+    provider_meta: JSON.stringify(bought.meta ?? {}),
     voice_channel_id: vc.id,
-    sms_channel_id: sc.id,
+    sms_channel_id: sc?.id ?? null,
   });
-  // Inbound SMS on this number goes to the normal Twilio SMS webhook for the new SMS channel.
-  if (!driver.isMock)
-    await driver.updateNumber(sid, { ...urls, smsUrl: `${base()}/webhooks/twilio/${smsCh}` });
+  // Twilio: inbound SMS on this number goes to the normal Twilio SMS webhook for the new SMS channel.
+  if (driver.provider === 'twilio')
+    await driver.updateNumber(bought.sid, {
+      ...voiceUrls(row),
+      smsUrl: `${base()}/webhooks/twilio/${smsCh}`,
+    });
+  // Signals: the number is routed once the purchase settles.
+  if (bought.meta?.routed === false)
+    await enqueue(
+      'voice.route',
+      { publicId },
+      { workspaceId: ws.id, delayMs: 20_000, maxAttempts: 10 },
+    );
   return db('phone_numbers').where({ public_id: publicId }).first();
 }
 
+/** One click: the first free number in the business's country (near an area code if given). */
+export async function connectLine(
+  ws,
+  { country = null, areaCode = null, type = 'local' } = {},
+  { botId = null } = {},
+) {
+  const c = country ?? ws.country ?? (await getSetting('voice')).defaultCountry;
+  const driver = await voiceDriver(null, { country: c });
+  if (!driver) throw notAvailable();
+  let found = await driver.searchNumbers({ country: c, type, areaCode, limit: 5 });
+  if (!found.length && areaCode) found = await driver.searchNumbers({ country: c, type, limit: 5 });
+  if (!found.length)
+    throw new AppError(
+      'NO_NUMBERS',
+      'No numbers are free in that area right now. Try another area code, or leave it empty.',
+      409,
+    );
+  let lastErr;
+  for (const n of found.slice(0, 3)) {
+    try {
+      return await buyNumber(
+        ws,
+        { e164: n.e164, type, country: c, locality: n.locality },
+        { botId, found: n },
+      );
+    } catch (err) {
+      if (err.code === 'PLAN_LIMIT' || err.code === 'VOICE_NOT_CONFIGURED') throw err;
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
+registerJob('voice.route', async ({ publicId }) => {
+  const n = await db('phone_numbers').where({ public_id: publicId, status: 'active' }).first();
+  if (!n) return;
+  const driver = await voiceDriver(n.provider);
+  if (!driver?.routeNumber) return;
+  if (!(await driver.routeNumber(n))) throw new Error('Number not active yet');
+  const meta =
+    typeof n.provider_meta === 'string' ? JSON.parse(n.provider_meta) : (n.provider_meta ?? {});
+  await db('phone_numbers')
+    .where({ id: n.id })
+    .update({ provider_meta: JSON.stringify({ ...meta, routed: true }) });
+});
+
 export async function releaseNumber(n) {
-  const driver = await voiceDriver();
-  if (driver && n.provider_sid && n.provider !== 'demo') await driver.releaseNumber(n.provider_sid);
+  const driver = await voiceDriver(n.provider);
+  if (driver && n.provider_sid && n.provider !== 'demo') await driver.releaseNumber(n);
   await db('phone_numbers')
     .where({ id: n.id })
     .update({ status: 'released', released_at: new Date() });

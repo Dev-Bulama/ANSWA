@@ -213,12 +213,72 @@ describe('voice-gateway bridge', () => {
     const transcript =
       typeof done.transcript === 'string' ? JSON.parse(done.transcript) : done.transcript;
     expect(transcript.map((t) => t.role)).toEqual(expect.arrayContaining(['ai', 'caller']));
-    expect(done.outcome).toBe('transferred');
+    // The booking made earlier in the call wins over the later transfer.
+    expect(done.outcome).toBe('booked');
+    expect(done.transferred_to).toBe('+2348030000001');
     expect(done.booking_id).toBeTruthy();
     expect(
       await db('usage_events').where({ workspace_id: ws.id, kind: 'voice' }).first(),
     ).toBeTruthy();
   }, 20_000);
+
+  it('speaks Telnyx’s stream format (stream_id, parameters on the URL)', async () => {
+    const owner = await makeUser({ name: 'Telnyx Stream' });
+    const ws = await db('workspaces').where({ id: owner.ws.id }).first();
+    const call = await startCall(ws, {
+      number: null,
+      from: '+13125550111',
+      to: '+13125550142',
+      sid: 'v3:stream-1',
+      engine: 'realtime',
+    });
+    const before = model.length;
+    const qs = new URLSearchParams({ callId: call.public_id, token: streamToken(call.public_id) });
+    const tx = new WebSocket(`ws://127.0.0.1:${appPort}/voice/stream?${qs}`);
+    const got = [];
+    tx.on('message', (d) => got.push(JSON.parse(String(d))));
+    await new Promise((r) => tx.on('open', r));
+    tx.send(JSON.stringify({ event: 'connected', version: '1.0.0' }));
+    tx.send(
+      JSON.stringify({
+        event: 'start',
+        sequence_number: '1',
+        start: {
+          call_control_id: 'v3:stream-1',
+          from: '+13125550111',
+          to: '+13125550142',
+          media_format: { encoding: 'PCMU', sample_rate: 8000, channels: 1 },
+        },
+        stream_id: '32DE0DEA-53CB-4B21-89A4-9E1819C043BC',
+      }),
+    );
+    await until(() => model.slice(before).find((m) => m.type === 'session.update'));
+    await until(() => got.find((m) => m.event === 'media'));
+    expect(got.find((m) => m.event === 'media')).toEqual({
+      event: 'media',
+      stream_id: '32DE0DEA-53CB-4B21-89A4-9E1819C043BC',
+      media: { payload: 'AAAA' },
+    });
+    tx.send(
+      JSON.stringify({
+        event: 'media',
+        sequence_number: '2',
+        media: { track: 'inbound', chunk: '1', timestamp: '20', payload: 'f/9/' },
+        stream_id: '32DE0DEA-53CB-4B21-89A4-9E1819C043BC',
+      }),
+    );
+    await until(() =>
+      model.slice(before).find((m) => m.type === 'input_audio_buffer.append' && m.audio === 'f/9/'),
+    );
+    modelSocket.send(JSON.stringify({ type: 'input_audio_buffer.speech_started' }));
+    await until(() => got.find((m) => m.event === 'clear'));
+    expect(got.find((m) => m.event === 'clear')).toEqual({
+      event: 'clear',
+      stream_id: '32DE0DEA-53CB-4B21-89A4-9E1819C043BC',
+    });
+    tx.send(JSON.stringify({ event: 'stop', stream_id: '32DE0DEA-53CB-4B21-89A4-9E1819C043BC' }));
+    await new Promise((r) => tx.on('close', r));
+  });
 
   it('rejects streams with a bad token', async () => {
     const twilio = new WebSocket(`ws://127.0.0.1:${appPort}/voice/stream`);

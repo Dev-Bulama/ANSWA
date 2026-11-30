@@ -12,7 +12,7 @@ import { botConfig } from '../ai/guardrails.js';
 import { respond } from '../ai/chat.service.js';
 import { recordUsage } from '../ai/metering.js';
 import { voiceDriver } from '../../adapters/voice/index.js';
-import { appendTranscript, patchCall, finishCall } from './calls.js';
+import { appendTranscript, patchCall, finishCall, markTransferred } from './calls.js';
 import { receptionistSettings, isOpen } from './settings.js';
 import { greeting, receptionistBot } from './ivr.js';
 import { realtimeKey } from './gateway.js';
@@ -183,6 +183,21 @@ export async function sessionConfig(call) {
 }
 
 /** Actions from the gateway: transcript lines, tool calls, end of call. */
+const DIALECT = { telnyx: 'texml', signals: 'oneml', twilio: 'twiml', demo: 'twiml' };
+/** The call's number, its provider driver and markup builder. */
+async function callTools(call, ws) {
+  const number = call.phone_number_id
+    ? await db('phone_numbers').where({ id: call.phone_number_id }).first()
+    : null;
+  const driver = await voiceDriver(number?.provider ?? null);
+  const M = T.markup(
+    DIALECT[number?.provider] ?? 'twiml',
+    (await getSetting('voice')).ivr,
+    receptionistSettings(ws).language,
+  );
+  return { number, driver, M };
+}
+
 export async function sessionAction(call, action, body) {
   const ws = await db('workspaces').where({ id: call.workspace_id }).first();
   if (action === 'transcript') {
@@ -219,23 +234,15 @@ export async function sessionAction(call, action, body) {
   if (action === 'fallback') {
     // The realtime model isn't reachable: continue the same call on the speech IVR.
     const fresh = await db('calls').where({ id: call.id }).first();
-    const driver = await voiceDriver();
+    const { driver, M } = await callTools(fresh, ws);
     if (!fresh.provider_sid || !driver || fresh.ended_at) return { ok: false };
-    const s = receptionistSettings(ws);
     const action = `${env.APP_URL.replace(/\/$/, '')}/voice/ivr/${fresh.public_id}`;
     const g = greeting(ws);
     await patchCall(fresh, { engine: 'ivr' });
     await appendTranscript(fresh, 'ai', g);
     await driver.updateCall(
       fresh.provider_sid,
-      T.response(
-        T.gather(T.say(g, { language: s.language }), {
-          action,
-          language: s.language,
-          speechModel: 'phone_call',
-        }),
-        T.redirect(action),
-      ),
+      T.response(M.gather(g, action), M.redirect(action)),
     );
     return { ok: true };
   }
@@ -301,9 +308,8 @@ export async function runTool(ws, call, name, args) {
     case 'transfer_call': {
       if (!s.transfer.enabled || !s.transfer.number)
         return { ok: false, message: 'Transfers aren’t available. Take a message.' };
-      await patchCall(call, { outcome: 'transferred', transferred_to: s.transfer.number });
-      const driver = await voiceDriver();
-      const number = await db('phone_numbers').where({ id: call.phone_number_id }).first('e164');
+      await markTransferred(call, s.transfer.number);
+      const { driver, number } = await callTools(call, ws);
       if (call.provider_sid && driver)
         // Let the model finish its sentence before the call moves.
         setTimeout(() => {
@@ -327,7 +333,7 @@ export async function runTool(ws, call, name, args) {
     case 'capture_lead':
       return captureLead(ws, call, args);
     case 'end_call': {
-      const driver = await voiceDriver();
+      const { driver } = await callTools(call, ws);
       if (call.provider_sid && driver)
         setTimeout(() => {
           driver.updateCall(call.provider_sid, T.response(T.hangup())).catch(() => {});

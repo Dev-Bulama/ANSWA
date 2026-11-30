@@ -35,8 +35,11 @@ export function createBridge({
   }
 
   /** Handle one Twilio media-stream WebSocket. */
-  return function handle(twilio) {
+  return function handle(twilio, req = null) {
+    // Twilio and Signals send `streamSid`; Telnyx sends `stream_id`.
     let streamSid = null;
+    let telnyx = false;
+    const query = req?.url ? Object.fromEntries(new URL(req.url, 'http://x').searchParams) : {};
     let callId = null;
     let token = null;
     let upstream = null;
@@ -73,8 +76,13 @@ export function createBridge({
     }
 
     async function start(msg) {
-      streamSid = msg.start?.streamSid ?? msg.streamSid;
-      const p = msg.start?.customParameters ?? {};
+      telnyx = Boolean(msg.stream_id) && !msg.streamSid;
+      streamSid = msg.start?.streamSid ?? msg.streamSid ?? msg.stream_id;
+      // Parameters: <Parameter> values (start message), else the stream URL's query string.
+      const p = {
+        ...query,
+        ...(msg.start?.customParameters ?? msg.start?.custom_parameters ?? {}),
+      };
       callId = p.callId;
       token = p.token;
       if (!callId || !token) return twilio.close();
@@ -147,11 +155,17 @@ export function createBridge({
       switch (ev.type) {
         case 'response.output_audio.delta':
         case 'response.audio.delta':
-          toTwilio({ event: 'media', streamSid, media: { payload: ev.delta } });
+          toTwilio(
+            telnyx
+              ? { event: 'media', stream_id: streamSid, media: { payload: ev.delta } }
+              : { event: 'media', streamSid, media: { payload: ev.delta } },
+          );
           break;
         case 'input_audio_buffer.speech_started':
           // Barge-in: stop playing what the model was saying.
-          toTwilio({ event: 'clear', streamSid });
+          toTwilio(
+            telnyx ? { event: 'clear', stream_id: streamSid } : { event: 'clear', streamSid },
+          );
           break;
         case 'conversation.item.input_audio_transcription.completed':
           if (ev.transcript?.trim())
@@ -211,7 +225,7 @@ export function attachVoiceGateway(server, { path = '/voice/stream', ...opts }) 
   const handle = createBridge(opts);
   server.on('upgrade', (req, socket, head) => {
     if (new URL(req.url, 'http://x').pathname !== path) return;
-    wss.handleUpgrade(req, socket, head, (ws) => handle(ws));
+    wss.handleUpgrade(req, socket, head, (ws) => handle(ws, req));
   });
   wss.on('connection', noop);
   return wss;

@@ -1,12 +1,18 @@
 /**
- * Voice provider adapter (phone numbers + calls). Twilio with the platform's
- * account (numbers are bought for businesses and billed with the admin's
- * markup, D-063), and a demo driver that hands out fictional +1 555 numbers.
+ * Voice providers (phone numbers + calls), all on the platform's own accounts
+ * (D-063, D-067): Telnyx (default, global), Signals (Nigerian numbers), Twilio,
+ * and a demo driver with fictional numbers. Each number keeps its provider;
+ * new numbers use Admin → Voice: per-country choice, else the default.
  */
 import crypto from 'node:crypto';
 import { providerFetch, providerFetchBinary, formBody } from '../http.js';
 import { getSetting, getSecret } from '../../modules/platform/settings.service.js';
 import { env } from '../../config/env.js';
+import { verifyTwilioSignature } from '../channels/twilio.js';
+import { telnyxVoiceDriver } from './telnyx.js';
+import { signalsVoiceDriver } from './signals.js';
+
+export { telnyxVoiceDriver, signalsVoiceDriver };
 
 let override = null;
 export function setVoiceDriverFactory(fn) {
@@ -21,7 +27,16 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
   const form = { authorization: auth, 'content-type': 'application/x-www-form-urlencoded' };
   return {
     provider: 'twilio',
+    dialect: 'twiml',
+    canRecordLiveCalls: true,
     authToken,
+    async testConnection() {
+      await providerFetch(`${base}.json`, { headers: { authorization: auth } });
+      return { ok: true };
+    },
+    verifyWebhook({ url, params, headers }) {
+      return verifyTwilioSignature(authToken, url, params ?? {}, headers['x-twilio-signature']);
+    },
     async searchNumbers({ country = 'US', type = 'local', areaCode, contains, limit = 12 }) {
       const q = new URLSearchParams({ VoiceEnabled: 'true', PageSize: String(limit) });
       if (areaCode) q.set('AreaCode', String(areaCode));
@@ -55,7 +70,7 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
           SmsMethod: 'POST',
         }),
       });
-      return { sid: json?.sid };
+      return { sid: json?.sid, meta: {} };
     },
     async updateNumber(sid, { voiceUrl, statusCallback, smsUrl }) {
       await providerFetch(`${base}/IncomingPhoneNumbers/${sid}.json`, {
@@ -64,7 +79,8 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
         body: formBody({ VoiceUrl: voiceUrl, StatusCallback: statusCallback, SmsUrl: smsUrl }),
       });
     },
-    async releaseNumber(sid) {
+    async releaseNumber(row) {
+      const sid = row.provider_sid;
       await providerFetch(`${base}/IncomingPhoneNumbers/${sid}.json`, {
         method: 'DELETE',
         headers: { authorization: auth },
@@ -111,10 +127,11 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
       });
     },
     async fetchRecording(url) {
-      return providerFetchBinary(`${url}.mp3`, {
+      const file = await providerFetchBinary(`${url}.mp3`, {
         headers: { authorization: auth },
         maxBytes: 40 * 1024 * 1024,
       });
+      return { ...file, mime: 'audio/mpeg' };
     },
   };
 }
@@ -123,8 +140,16 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
 export function mockVoiceDriver() {
   return {
     provider: 'demo',
+    dialect: 'twiml',
     isMock: true,
+    canRecordLiveCalls: false,
     authToken: '',
+    async testConnection() {
+      return { ok: true, demo: true };
+    },
+    verifyWebhook() {
+      return env.DEMO_MODE !== 'off';
+    },
     async searchNumbers({ country = 'US', type = 'local', areaCode, limit = 8 }) {
       const out = [];
       for (let i = 0; i < limit; i++) {
@@ -145,7 +170,10 @@ export function mockVoiceDriver() {
       return out;
     },
     async buyNumber() {
-      return { sid: `PNdemo${crypto.randomBytes(12).toString('hex')}` };
+      return { sid: `PNdemo${crypto.randomBytes(12).toString('hex')}`, meta: {} };
+    },
+    async startRecording() {
+      return false;
     },
     async updateNumber() {},
     async releaseNumber() {},
@@ -159,13 +187,66 @@ export function mockVoiceDriver() {
   };
 }
 
-/** The platform's voice driver: Twilio when configured, otherwise demo (unless Demo Mode is off). */
-export async function voiceDriver() {
-  if (override) return override();
+export const VOICE_PROVIDERS = ['telnyx', 'signals', 'twilio'];
+
+/** Build a provider's driver from Admin → Voice, or null when it isn't set up. */
+export async function configuredDriver(provider) {
   const cfg = await getSetting('voice');
-  const authToken = await getSecret('voice.twilio.authToken');
-  if (cfg.twilio.accountSid && authToken && env.DEMO_MODE !== 'on')
-    return twilioVoiceDriver({ ...cfg.twilio, authToken });
+  if (provider === 'twilio') {
+    const authToken = await getSecret('voice.twilio.authToken');
+    return cfg.twilio.accountSid && authToken
+      ? twilioVoiceDriver({ ...cfg.twilio, authToken })
+      : null;
+  }
+  if (provider === 'telnyx') {
+    const apiKey = await getSecret('voice.telnyx.apiKey');
+    return apiKey ? telnyxVoiceDriver({ ...cfg.telnyx, apiKey }) : null;
+  }
+  if (provider === 'signals') {
+    const [apiKey, authToken] = await Promise.all([
+      getSecret('voice.signals.apiKey'),
+      getSecret('voice.signals.authToken'),
+    ]);
+    return apiKey && authToken && cfg.signals.accountSid
+      ? signalsVoiceDriver({ ...cfg.signals, apiKey, authToken })
+      : null;
+  }
+  return null;
+}
+
+/**
+ * The driver for a provider (an existing number's) or, without one, for new
+ * numbers in `country`: the admin's country choice, else the default, else any
+ * configured provider. Demo Mode (or nothing configured) uses the demo driver.
+ */
+export async function voiceDriver(provider = null, { country = null } = {}) {
+  if (override) return override(provider, { country });
+  if (provider === 'demo') return env.DEMO_MODE === 'off' ? null : mockVoiceDriver();
+  if (env.DEMO_MODE !== 'on') {
+    if (provider) {
+      const d = await configuredDriver(provider);
+      if (d) return d;
+    } else {
+      const cfg = await getSetting('voice');
+      const rule = cfg.countryProviders?.[country];
+      const order = [
+        rule !== 'default' ? rule : null,
+        cfg.defaultProvider,
+        ...VOICE_PROVIDERS,
+      ].filter(Boolean);
+      for (const p of [...new Set(order)]) {
+        const d = await configuredDriver(p);
+        if (d && (!d.countries || !country || d.countries.includes(country))) return d;
+      }
+    }
+  }
   if (env.DEMO_MODE === 'off') return null;
   return mockVoiceDriver();
+}
+
+/** Status of each provider for the admin page (never returns secrets). */
+export async function providerStatus() {
+  const out = {};
+  for (const p of VOICE_PROVIDERS) out[p] = { configured: Boolean(await configuredDriver(p)) };
+  return out;
 }

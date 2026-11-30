@@ -6,7 +6,7 @@
  */
 import { db } from '../../db/knex.js';
 import { respond } from '../ai/chat.service.js';
-import { appendTranscript, patchCall } from './calls.js';
+import { appendTranscript, markTransferred, patchCall } from './calls.js';
 import { receptionistSettings, fill } from './settings.js';
 import { speakable } from './twiml.js';
 import {
@@ -90,7 +90,7 @@ export async function ivrTurn(ws, call, text) {
   const transferTo = shouldTransfer(s, call, text);
   if (transferTo) {
     state.stage = 'done';
-    await patchCall(call, { outcome: 'transferred', transferred_to: transferTo });
+    await markTransferred(call, transferTo);
     return out('Of course. Let me connect you with someone now, please hold.', 'transfer', {
       transferTo,
     });
@@ -195,8 +195,14 @@ export async function ivrTurn(ws, call, text) {
     r = { answer: null, handoff: { reason: 'ai_unavailable' } };
   }
   if (r.handoff || !r.answer) {
+    // Misheard or unclear: ask once more before handing over (unless they asked for a person).
+    if (r.handoff?.reason !== 'asked' && !state.rephrased) {
+      state.rephrased = true;
+      return out('Sorry, I didn’t quite get that. Could you say it another way?');
+    }
+    state.rephrased = false;
     if (s.transfer.enabled && s.transfer.number) {
-      await patchCall(call, { outcome: 'transferred', transferred_to: s.transfer.number });
+      await markTransferred(call, s.transfer.number);
       return out('Let me get someone who can help with that. Please hold.', 'transfer', {
         transferTo: s.transfer.number,
       });

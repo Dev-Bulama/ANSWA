@@ -50,9 +50,14 @@
     "caption": "Test call: the post-call summary the owner receives (desktop)"
   },
   {
-    "file": "receptionist-numbers-search-desktop.png",
+    "file": "receptionist-line-connect-desktop.png",
     "area": "receptionist",
-    "caption": "Get a number: search by country, type and area code, with monthly prices (desktop)"
+    "caption": "Get your AI phone line: one click, included in the plan (desktop)"
+  },
+  {
+    "file": "receptionist-line-pick-desktop.png",
+    "area": "receptionist",
+    "caption": "Optional: pick a specific number (no prices shown) (desktop)"
   },
   {
     "file": "receptionist-lead-source-new-desktop.png",

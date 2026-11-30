@@ -26,6 +26,53 @@ export const stream = (url, params = {}) =>
     .map(([k, v]) => `<Parameter name="${esc(k)}" value="${esc(v)}"/>`)
     .join('')}</Stream></Connect>`;
 
+/**
+ * Provider-aware markup (D-067). TwiML (Twilio), TeXML (Telnyx) and OneML
+ * (Signals) share the verbs; they differ in speech attributes, voices and the
+ * stream's bidirectional settings.
+ * @param {'twiml'|'texml'|'oneml'} dialect
+ */
+export function markup(dialect = 'twiml', ivr = {}, language = 'en-US') {
+  const voices = ivr.voices ?? {};
+  const v =
+    dialect === 'oneml'
+      ? // Signals: Google voices; the built-in aliases speak en / en-US only.
+        { voice: ivr.signalsVoice ?? 'woman', language: /^en/i.test(language) ? 'en-US' : language }
+      : { voice: voices[language] ?? voices[language.split('-')[0]] ?? voices.en, language };
+  const speech = (action) =>
+    dialect === 'texml'
+      ? { input: 'speech', action, language, timeout: 6 }
+      : dialect === 'oneml'
+        ? { input: 'speech', action, method: 'POST', language: v.language, speechTimeout: 'auto' }
+        : {
+            input: 'speech',
+            action,
+            method: 'POST',
+            language,
+            speechTimeout: 'auto',
+            speechModel: ivr.speechModel ?? 'phone_call',
+            enhanced: 'true',
+          };
+  return {
+    say: (text) => say(text, v),
+    gather: (prompt, action) => `<Gather${attrs(speech(action))}>${say(prompt, v)}</Gather>`,
+    record: (a) =>
+      `<Record${attrs({ method: 'POST', playBeep: 'true', ...a, ...(dialect === 'oneml' ? { trim: undefined } : {}) })}/>`,
+    dial,
+    redirect,
+    hangup,
+    /** Two-way media to the voice gateway; call id + token ride on the URL (all providers) and as parameters. */
+    stream(url, params = {}) {
+      const u = `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(params)}`;
+      const extra =
+        dialect === 'texml' ? { bidirectionalMode: 'rtp', bidirectionalCodec: 'PCMU' } : {};
+      return `<Connect><Stream${attrs({ url: u, ...extra })}>${Object.entries(params)
+        .map(([k, val]) => `<Parameter name="${esc(k)}" value="${esc(val)}"/>`)
+        .join('')}</Stream></Connect>`;
+    },
+  };
+}
+
 /** Clean an AI answer for speech: no citations, markdown, links or emoji clutter. */
 export function speakable(text, max = 600) {
   return String(text ?? '')

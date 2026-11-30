@@ -174,6 +174,35 @@ export function registerReceptionistRoutes(r) {
       });
     },
   );
+  // One click: the first free number in the business's country, wired to the receptionist.
+  r.post(
+    '/receptionist/numbers/connect',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        country: z
+          .string()
+          .regex(/^[A-Z]{2}$/)
+          .optional(),
+        areaCode: z
+          .string()
+          .regex(/^\d{2,5}$/)
+          .nullish(),
+        type: z.enum(['local', 'toll_free', 'mobile']).default('local'),
+      }),
+    }),
+    async (req, res) => {
+      const s = receptionistSettings(req.ctx.workspace);
+      const row = await numbers.connectLine(req.ctx.workspace, req.valid.body, { botId: s.botId });
+      await audit(req, 'receptionist.number.connect', {
+        targetType: 'phone_number',
+        targetId: row.public_id,
+        meta: { e164: row.e164 },
+      });
+      res.status(201).json({ number: numbers.serializeNumber(row) });
+    },
+  );
   r.patch(
     '/receptionist/numbers/:numberId',
     requirePermission('channels.manage'),

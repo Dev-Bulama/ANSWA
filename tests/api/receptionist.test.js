@@ -5,7 +5,7 @@ import { makeUser, loginAs, drainJobs, getApp, db } from '../helpers/index.js';
 import { setProviderFetch } from '../../src/adapters/http.js';
 import { setSecret } from '../../src/modules/platform/settings.service.js';
 import { setVoiceDriverFactory, mockVoiceDriver } from '../../src/adapters/voice/index.js';
-import { twilioSignature } from '../../src/adapters/channels/twilio.js';
+import { twilioSignature, verifyTwilioSignature } from '../../src/adapters/channels/twilio.js';
 import { processLead } from '../../src/modules/receptionist/leads.js';
 import { quietUntil, recipientTimezone } from '../../src/modules/receptionist/compliance.js';
 import { heuristicAnalysis } from '../../src/modules/receptionist/calls.js';
@@ -40,6 +40,9 @@ const twilioish = () => ({
   provider: 'twilio',
   authToken: TOKEN,
   isMock: false,
+  canRecordLiveCalls: true,
+  verifyWebhook: ({ url, params, headers }) =>
+    verifyTwilioSignature(TOKEN, url, params, headers['x-twilio-signature']),
 });
 
 function signed(pub, path, params) {
@@ -96,22 +99,27 @@ describe('AI receptionist', () => {
   });
 
   let number;
-  it('searches and buys a demo number with voice + SMS channels', async () => {
+  it('connects a phone line in one click (no prices, plan limit applies)', async () => {
     const s = await a.get(W('/receptionist/numbers/search?country=US&areaCode=214'));
     expect(s.status).toBe(200);
     expect(s.body.demo).toBe(true);
     expect(s.body.numbers[0].e164).toMatch(/^\+1214555/);
-    expect(s.body.numbers[0].priceLabel).toMatch(/\/mo$/);
-    const b = await a
-      .post(W('/receptionist/numbers'))
-      .send({ e164: s.body.numbers[0].e164, type: 'local', country: 'US' });
+    expect(s.body.numbers[0]).not.toHaveProperty('cost');
+    const b = await a.post(W('/receptionist/numbers/connect')).send({ areaCode: '214' });
     expect(b.status).toBe(201);
     number = b.body.number;
+    expect(number.e164).toMatch(/^\+1214555/);
+    expect(number).not.toHaveProperty('priceLabel');
     const row = await db('phone_numbers').where({ public_id: number.id }).first();
+    expect(Number(row.monthly_price)).toBe(0);
     expect(row.voice_channel_id).toBeTruthy();
     const sms = await db('channels').where({ id: row.sms_channel_id }).first();
     expect(sms.type).toBe('sms');
     expect(sms.status).toBe('active');
+    // The growth plan includes 1 phone line.
+    const second = await a.post(W('/receptionist/numbers/connect')).send({});
+    expect(second.status).toBe(402);
+    expect(second.body.error.code).toBe('PLAN_LIMIT');
   });
 
   it('books an appointment over the simulator and texts the confirmation', async () => {

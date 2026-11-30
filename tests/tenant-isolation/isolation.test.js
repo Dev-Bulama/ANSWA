@@ -148,6 +148,7 @@ const BODIES = {
   'PATCH /receptionist/compliance': { quietHours: { enabled: false } },
   'POST /receptionist/numbers': { e164: '+12145550999', type: 'local', country: 'US' },
   'PATCH /receptionist/numbers/:numberId': { forwardedFrom: '+15555550101' },
+  'POST /receptionist/numbers/connect': { country: 'US' },
   'POST /receptionist/simulator': { from: '+15555550102' },
   'POST /receptionist/simulator/:callId': { text: 'pwned' },
   'POST /receptionist/lead-sources': { type: 'form', name: 'Pwned' },

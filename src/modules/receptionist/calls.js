@@ -62,6 +62,15 @@ export async function appendTranscript(call, role, text) {
     .update({ transcript: JSON.stringify(t.slice(-400)) });
 }
 
+/** Mark a transfer without hiding a booking made earlier in the call (booked outranks transferred). */
+export async function markTransferred(call, to) {
+  const fresh = await db('calls').where({ id: call.id }).first('outcome');
+  return patchCall(call, {
+    transferred_to: to,
+    ...(fresh?.outcome === 'booked' ? {} : { outcome: 'transferred' }),
+  });
+}
+
 export async function patchCall(call, patch) {
   const row = { ...patch };
   for (const k of ['state', 'captured', 'transcript'])
@@ -110,14 +119,30 @@ export async function finishCall(call, { durationS = null, providerStatus = 'com
   return call;
 }
 
+/**
+ * Which SMS channel texts this caller: the number's own SMS line (Twilio and
+ * demo numbers), else the business's SMS channel (e.g. Termii in Nigeria), since
+ * Telnyx and Signals lines here are voice-only.
+ */
+export async function textChannel(workspaceId, number) {
+  if (number?.sms_channel_id) {
+    const own = await db('channels').where({ id: number.sms_channel_id, status: 'active' }).first();
+    if (own) return own;
+  }
+  return db('channels')
+    .where({ workspace_id: workspaceId, type: 'sms', status: 'active' })
+    .orderBy('id')
+    .first();
+}
+
 /** The SMS conversation with this caller on the number's SMS channel (created on demand). */
 export async function smsConversation(ws, call) {
   const number = call.phone_number_id
     ? await db('phone_numbers').where({ id: call.phone_number_id }).first()
     : null;
-  if (!number?.sms_channel_id || !call.contact_id) return null;
-  const channel = await db('channels').where({ id: number.sms_channel_id }).first();
-  if (!channel || channel.status !== 'active') return null;
+  if (!call.contact_id) return null;
+  const channel = await textChannel(call.workspace_id, number);
+  if (!channel) return null;
   const caller = call.direction === 'inbound' ? call.from_number : call.to_number;
   await db.raw(
     'INSERT IGNORE INTO contact_channels (workspace_id, contact_id, type, address) VALUES (?,?,?,?)',
@@ -376,10 +401,8 @@ export async function alertOwner(ws, call) {
   });
   if (s.alerts.sms && call.phone_number_id) {
     const number = await db('phone_numbers').where({ id: call.phone_number_id }).first();
-    const ch = number?.sms_channel_id
-      ? await db('channels').where({ id: number.sms_channel_id }).first()
-      : null;
-    if (ch && ch.status === 'active') {
+    const ch = await textChannel(ws.id, number);
+    if (ch) {
       try {
         const driver = await channelDriver(ch);
         await driver.send({
@@ -396,21 +419,31 @@ export async function alertOwner(ws, call) {
 
 registerJob('calls.analyze', async ({ callId }) => analyzeCall(callId));
 
+/** The voice driver of the number this call came in on (or went out from). */
+export async function driverForCall(call) {
+  const number = call.phone_number_id
+    ? await db('phone_numbers').where({ id: call.phone_number_id }).first()
+    : null;
+  return number ? voiceDriver(number.provider) : null;
+}
+
 /** Download a provider recording into our storage. */
 registerJob('calls.recording', async ({ callId, url, sid, seconds, transcribe = false }) => {
   const call = await db('calls').where({ id: callId }).first();
   if (!call || call.recording_file_id) return;
-  const driver = await voiceDriver();
+  const driver = await driverForCall(call);
   if (!driver) return;
   const file = await driver.fetchRecording(url);
+  const mime = file.mime ?? 'audio/mpeg';
+  const ext = mime === 'audio/wav' ? 'wav' : 'mp3';
   const stored = await storeUpload({
     buffer: file.buffer,
-    filename: `call-${call.public_id}.mp3`,
-    allowed: ['audio/mpeg'],
+    filename: `call-${call.public_id}.${ext}`,
+    allowed: ['audio/mpeg', 'audio/wav', 'audio/vnd.wave', 'audio/x-wav'],
     maxBytes: 40 * 1024 * 1024,
     workspaceId: call.workspace_id,
     purpose: 'call:recording',
-    forceMime: 'audio/mpeg',
+    forceMime: mime,
   });
   const row = await db('files').where({ public_id: stored.id }).first('id');
   await patchCall(call, {
@@ -425,8 +458,8 @@ registerJob('calls.recording', async ({ callId, url, sid, seconds, transcribe = 
   try {
     const { text } = await stt.driver.transcribe(file.buffer, {
       model: stt.model,
-      mime: 'audio/mpeg',
-      filename: 'voicemail.mp3',
+      mime,
+      filename: `voicemail.${ext}`,
     });
     if (text?.trim()) await appendTranscript(call, 'caller', `(voicemail) ${text.trim()}`);
     const ai = await getSetting('ai');
@@ -450,8 +483,8 @@ registerJob('calls.recording', async ({ callId, url, sid, seconds, transcribe = 
 registerJob('calls.record', async ({ callId }) => {
   const call = await db('calls').where({ id: callId }).first();
   if (!call?.provider_sid) return;
-  const driver = await voiceDriver();
-  if (!driver?.startRecording) return;
+  const driver = await driverForCall(call);
+  if (!driver?.canRecordLiveCalls) return;
   await driver.startRecording(
     call.provider_sid,
     `${(await import('../../config/env.js')).env.APP_URL.replace(/\/$/, '')}/voice/recording/${call.public_id}`,

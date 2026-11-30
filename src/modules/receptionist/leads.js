@@ -362,7 +362,7 @@ async function callLead(ws, contact, phone, sub) {
     .where({ workspace_id: ws.id, status: 'active' })
     .orderBy('id')
     .first();
-  const driver = await voiceDriver();
+  const driver = number ? await voiceDriver(number.provider) : null;
   if (!number || !driver) return false;
   const call = await startCall(ws, {
     number,
@@ -379,6 +379,7 @@ async function callLead(ws, contact, phone, sub) {
     url,
     statusCallback: `${base()}/voice/number-status/${number.public_id}`,
     timeout: 25,
+    number,
   });
   await db('calls')
     .where({ id: call.id })

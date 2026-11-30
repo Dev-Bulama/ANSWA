@@ -32,6 +32,8 @@ export async function providerFetch(
   if (!res.ok) {
     const msg =
       json?.message ||
+      json?.errors?.[0]?.detail ||
+      json?.errors?.[0]?.title ||
       json?.error?.message ||
       json?.Message ||
       text.slice(0, 300) ||

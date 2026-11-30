@@ -20,3 +20,4 @@ import '../modules/commerce/jobs.js';
 import '../modules/bookings/service.js';
 import '../modules/receptionist/calls.js';
 import '../modules/receptionist/leads.js';
+import '../modules/receptionist/numbers.js';
