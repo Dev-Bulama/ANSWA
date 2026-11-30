@@ -23,6 +23,7 @@ import { authRouter } from './modules/auth/routes.js';
 import { workspacesRouter, tenantRouter } from './modules/workspaces/routes.js';
 import { publicRouter } from './modules/platform/public.routes.js';
 import { adminRouter } from './modules/admin/routes.js';
+import { widgetRouter } from './modules/widget/routes.js';
 import { marketingRouter } from './modules/marketing/routes.js';
 import { getSetting } from './modules/platform/settings.service.js';
 import { icon } from './views/icons.js';
@@ -111,6 +112,14 @@ export function createApp({ worker = null } = {}) {
           res.set('Cache-Control', 'public, max-age=31536000, immutable');
       },
     }),
+  );
+
+  // ---- Public widget API: cross-origin, token auth, no cookies/CSRF (D-033) ----
+  app.use(
+    '/api/widget',
+    helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }),
+    widgetRouter,
+    notFoundHandler,
   );
 
   // ---- API ----

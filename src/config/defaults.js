@@ -86,6 +86,8 @@ export const SETTING_DEFAULTS = {
         embeddingModel: 'text-embedding-3-small',
         embeddingDims: 512,
         moderationModel: 'omni-moderation-latest',
+        // Speech to text for widget voice notes (whisper-1 / gpt-4o-*-transcribe retire on 2027-02-26).
+        transcribeModel: 'gpt-transcribe',
       },
       voyage: {
         baseUrl: 'https://api.voyageai.com/v1',
@@ -133,6 +135,8 @@ export const SETTING_DEFAULTS = {
         verify: true,
       },
     ],
+    // Speech to text, USD per audio minute (verify against the provider's price list).
+    sttUsdPerMinute: 0.006,
     embeddingPrices: { 'text-embedding-3-small': 0.02, 'voyage-3.5': 0.06 },
     retrieval: { topK: 6, candidates: 200, fullScanMaxChunks: 3000, confidenceThreshold: 0.3 },
     moderation: { useProvider: true, extraBlockedWords: [] },
@@ -149,6 +153,9 @@ export const SETTING_DEFAULTS = {
     heroSubtitle:
       'Answers every chat, WhatsApp and phone call, captures every lead, books jobs and takes payments.',
     announcement: '',
+    // Bot answering the homepage live demo (public id); empty hides the demo.
+    demoBotId: '',
+    trialEnabled: true,
   },
 };
 

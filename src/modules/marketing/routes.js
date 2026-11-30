@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { FEATURES, INDUSTRIES, INTEGRATIONS, LEGAL_SLUGS } from './content.js';
 import { contactSchema, saveContactMessage } from '../platform/public.routes.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
+import { registerWidgetPages } from './widget-pages.js';
 
 export const marketingRouter = Router();
 
@@ -65,7 +66,21 @@ async function publicPlans() {
 marketingRouter.get('/', async (req, res) => {
   const plans = await publicPlans();
   const { currency } = detectCurrency(req);
-  res.render('pages/home', { ...(await base(req, { path: '/' })), plans, currency, formatMoney });
+  const marketing = await getSetting('marketing');
+  const demoBot = marketing.demoBotId
+    ? await db('bots')
+        .where({ public_id: marketing.demoBotId })
+        .whereNull('deleted_at')
+        .first('public_id')
+    : null;
+  res.render('pages/home', {
+    ...(await base(req, { path: '/' })),
+    plans,
+    currency,
+    formatMoney,
+    demoBotKey: demoBot?.public_id ?? null,
+    tryError: typeof req.query.try_error === 'string' ? req.query.try_error.slice(0, 200) : null,
+  });
 });
 
 marketingRouter.get('/features', async (req, res) => {
@@ -164,6 +179,8 @@ marketingRouter.post(
     res.redirect(303, '/contact?sent=1');
   },
 );
+
+registerWidgetPages(marketingRouter, base);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {
   if (!LEGAL_SLUGS.includes(req.params.slug)) return next();

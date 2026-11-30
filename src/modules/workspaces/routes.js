@@ -12,6 +12,8 @@ import * as notifications from '../notifications/service.js';
 import { overview } from './overview.js';
 import { registerBotRoutes } from '../bots/routes.js';
 import { registerAiRoutes } from '../ai/routes.js';
+import { registerWidgetRoutes } from '../widget/admin.routes.js';
+import { registerOnboardingRoutes } from '../onboarding/routes.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const role = z.enum(['admin', 'agent', 'viewer']);
@@ -231,6 +233,8 @@ tenantRouter.post(
 
 registerBotRoutes(tenantRouter);
 registerAiRoutes(tenantRouter);
+registerWidgetRoutes(tenantRouter);
+registerOnboardingRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
 export const TENANT_ROUTES = tenantRouter.stack

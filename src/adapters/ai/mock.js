@@ -142,6 +142,11 @@ export function mockDriver() {
       };
     },
 
+    /** Demo Mode can't hear audio: return a fixed phrase so the flow can be tried end to end. */
+    async transcribe() {
+      return { text: 'What are your opening hours?' };
+    },
+
     async moderate(text) {
       return localAbuseCheck(text);
     },

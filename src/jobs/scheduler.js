@@ -13,6 +13,7 @@ export const TASKS = {
   'system.prune': { every: 60, job: 'system.prune' },
   'system.heartbeat': { every: 1, job: 'system.heartbeat' },
   'kb.resync': { every: 30, job: 'kb.resync' },
+  'trial.cleanup': { every: 60, job: 'trial.cleanup' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

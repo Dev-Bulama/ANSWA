@@ -70,6 +70,40 @@
   </div>
 </section>
 
+<section id="try" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
+  <div class="text-center">
+    <h2 class="text-3xl font-bold tracking-tight text-slate-900">See it work in 30 seconds</h2>
+    <p class="mx-auto mt-3 max-w-2xl text-lg text-slate-600">Chat with a real assistant, or let us build one from your own website. No sign-up needed.</p>
+  </div>
+  <div class="mt-12 grid gap-6 md:grid-cols-2">
+    <div class="flex flex-col rounded-2xl border border-slate-200 p-6 shadow-sm sm:p-8">
+      <span class="grid h-11 w-11 place-items-center rounded-xl bg-brand/10 text-brand"><%- icon('chat') %></span>
+      <h3 class="mt-4 text-xl font-semibold text-slate-900">Chat with a live demo</h3>
+      <p class="mt-2 text-slate-600">Meet the assistant for Iya Bisi’s Kitchen, a Lagos restaurant. Ask about the menu, delivery to your area or opening hours, in English or Pidgin.</p>
+      <div class="mt-auto pt-6">
+        <% if (demoBotKey) { %>
+        <button type="button" data-open-chat class="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3 font-semibold text-white hover:opacity-90">Start the demo chat <%- icon('arrow', 'h-4 w-4') %></button>
+        <% } else { %>
+        <p class="text-sm text-slate-500">The live demo is offline right now.</p>
+        <% } %>
+      </div>
+    </div>
+    <div class="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:p-8">
+      <span class="grid h-11 w-11 place-items-center rounded-xl bg-accent/15 text-accent"><%- icon('globe') %></span>
+      <h3 class="mt-4 text-xl font-semibold text-slate-900">Try it on your website</h3>
+      <p class="mt-2 text-slate-600">Enter your website address. We’ll read a few pages and show you your own AI assistant answering questions about your business.</p>
+      <form method="post" action="/try" class="mt-auto pt-6" novalidate>
+        <label for="try-url" class="block text-sm font-medium text-slate-700">Your website</label>
+        <div class="mt-1 flex flex-col gap-2 sm:flex-row">
+          <input id="try-url" name="url" type="text" inputmode="url" autocomplete="url" placeholder="yourbusiness.com" required class="min-w-0 flex-1 rounded-xl border <%= tryError ? 'border-red-400' : 'border-slate-300' %> bg-white px-3 py-2.5 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" <%= tryError ? 'aria-invalid=true aria-describedby=try-err' : '' %>>
+          <button class="rounded-xl bg-slate-900 px-5 py-2.5 font-semibold text-white hover:bg-slate-800">Build my assistant</button>
+        </div>
+        <% if (tryError) { %><p id="try-err" class="mt-2 text-sm text-red-600"><%= tryError %></p><% } %>
+      </form>
+    </div>
+  </div>
+</section>
+
 <section class="mx-auto max-w-6xl px-4 py-20">
   <h2 class="text-center text-3xl font-bold tracking-tight text-slate-900">Built for businesses like yours</h2>
   <div class="mt-10 flex flex-wrap justify-center gap-3">
@@ -98,4 +132,7 @@
   <p class="mt-3 text-slate-600">Set up your AI front desk in minutes. Free to start.</p>
   <a href="/app/register" class="mt-8 inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3 font-semibold text-white shadow-sm hover:opacity-90">Create my AI assistant <%- icon('arrow', 'h-4 w-4') %></a>
 </section>
+<% if (demoBotKey) { %>
+<script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= demoBotKey %>" data-mode="demo" nonce="<%= cspNonce %>" async></script>
+<% } %>
 <%- include('../partials/footer') %>

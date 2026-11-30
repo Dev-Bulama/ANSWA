@@ -5,7 +5,7 @@
  */
 import { safeFetch } from '../../lib/ssrf.js';
 
-export const CRAWLER_UA = 'Mozilla/5.0 (compatible; AnswaBot/1.0; +knowledge-base crawler)';
+export const CRAWLER_UA = 'Mozilla/5.0 (compatible; KnowledgeBot/1.0; +knowledge-base crawler)';
 
 let fetcher = (url, opts = {}) =>
   safeFetch(url, {

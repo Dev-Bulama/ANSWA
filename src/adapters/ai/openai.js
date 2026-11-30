@@ -68,6 +68,32 @@ export function openaiDriver({
       return { text, usage, stopReason, servedModel };
     },
 
+    /** Speech to text (POST /audio/transcriptions, multipart). Used for widget voice notes. */
+    async transcribe(audio, { model, mime = 'audio/webm', filename = 'voice.webm', signal } = {}) {
+      const form = new FormData();
+      form.append('file', new Blob([audio], { type: mime }), filename);
+      form.append('model', model);
+      form.append('response_format', 'json');
+      const timeout = AbortSignal.timeout(60_000);
+      const res = await getProviderFetch()(`${base}/audio/transcriptions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${apiKey}` },
+        body: form,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        let msg = text.slice(0, 300);
+        try {
+          msg = JSON.parse(text).error?.message ?? msg;
+        } catch {
+          /* keep raw */
+        }
+        throw Object.assign(new Error(`OpenAI ${res.status}: ${msg}`), { status: res.status });
+      }
+      return { text: (JSON.parse(text).text ?? '').trim() };
+    },
+
     async embed(texts, { model, dims }) {
       const { json } = await providerFetch(`${base}/embeddings`, {
         method: 'POST',

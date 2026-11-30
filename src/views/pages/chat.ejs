@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title><%= title %></title>
+  <meta name="description" content="<%= description %>">
+  <link rel="canonical" href="<%= canonical %>">
+  <meta property="og:title" content="<%= title %>">
+  <meta property="og:description" content="<%= description %>">
+  <meta property="og:url" content="<%= canonical %>">
+  <meta name="theme-color" content="<%= color %>">
+  <link rel="icon" href="<%= branding.faviconUrl || '/favicon.svg' %>">
+  <style nonce="<%= cspNonce %>">html,body{margin:0;height:100%;background:#f8fafc;font-family:system-ui,sans-serif}#chat{height:100%}noscript p{padding:24px;text-align:center}</style>
+</head>
+<body>
+  <main id="chat" aria-label="<%= title %>"></main>
+  <noscript><p>Please turn on JavaScript to chat with <%= business %>.</p></noscript>
+  <script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= botKey %>" data-mode="fullpage" data-mount="#chat" nonce="<%= cspNonce %>" async></script>
+</body>
+</html>

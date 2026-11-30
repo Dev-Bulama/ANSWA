@@ -146,3 +146,23 @@ export async function embeddingModeLabel(workspace, bot) {
     ? { mode: e.provider, label: e.label, model: e.model }
     : { mode: 'fulltext', label: 'Keyword search only (no embeddings key)', model: null };
 }
+
+/**
+ * Which key transcribes widget voice notes: the workspace's own OpenAI key, the
+ * platform OpenAI key (when the global key is on), Demo Mode, or null.
+ */
+export async function resolveTranscription(workspace) {
+  const ai = await getSetting('ai');
+  const model = ai.providers.openai?.transcribeModel;
+  if (env.DEMO_MODE !== 'on') {
+    const own = await workspaceKey(workspace.id, 'openai');
+    if (own) return { driver: buildDriver('openai', own, ai), model, keySource: 'own' };
+  }
+  const key = env.DEMO_MODE === 'on' ? '' : await platformKey('openai');
+  if (key) {
+    const status = await globalKeyStatus(workspace);
+    if (status.allowed) return { driver: buildDriver('openai', key, ai), model, keySource: 'global' };
+  }
+  if (demoAllowed(Boolean(key))) return { driver: buildDriver('mock', null, ai), model: 'mock', keySource: 'mock' };
+  return null;
+}

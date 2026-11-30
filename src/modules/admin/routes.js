@@ -559,6 +559,7 @@ const GROUP_SCHEMAS = {
               embeddingModel: z.string().max(120),
               embeddingDims: z.number().int().min(64).max(4096),
               moderationModel: z.string().max(120),
+              transcribeModel: z.string().max(120),
             })
             .partial(),
           voyage: z
@@ -583,6 +584,7 @@ const GROUP_SCHEMAS = {
         )
         .min(1)
         .max(60),
+      sttUsdPerMinute: z.number().min(0).max(10),
       embeddingPrices: z.record(z.string().max(120), z.number().min(0).max(1000)),
       retrieval: z
         .object({
@@ -606,6 +608,8 @@ const GROUP_SCHEMAS = {
       heroTitle: z.string().max(120),
       heroSubtitle: z.string().max(300),
       announcement: z.string().max(200),
+      demoBotId: z.union([z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/), z.literal('')]),
+      trialEnabled: z.boolean(),
     })
     .partial(),
 };

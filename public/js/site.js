@@ -20,3 +20,12 @@
     banner.classList.add('hidden');
   });
 })();
+
+// Homepage live demo: buttons with data-open-chat open the demo assistant.
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest && e.target.closest('[data-open-chat]');
+  if (btn && window.ChatWidget) {
+    e.preventDefault();
+    window.ChatWidget.open();
+  }
+});

@@ -51,6 +51,22 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'title', 'body'],
   },
   {
+    key: 'chat_transcript',
+    name: 'Chat transcript (to visitor)',
+    subject: 'Your conversation with {{business}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Your chat with {{business}}</h1><p style="color:#6b7280">Here is a copy of your conversation.</p><div style="border-top:1px solid #e5e7eb;padding-top:12px">{{{transcript}}}</div>',
+    variables: ['business', 'transcript', 'brand'],
+  },
+  {
+    key: 'widget_install',
+    name: 'Widget install instructions (to developer)',
+    subject: '{{sender}} asked you to add a chat assistant to {{business}}’s website',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Add the chat assistant to {{business}}’s website</h1><p>{{sender}} would like the {{business}} AI chat assistant on their website. Paste this snippet just before the closing <code>&lt;/body&gt;</code> tag on every page:</p>{{{snippet}}}<p style="white-space:pre-wrap">{{note}}</p><p>On WordPress, Shopify, Wix, Squarespace, Webflow or Google Tag Manager, use the site’s “custom code” or “footer scripts” setting and paste the same snippet. The chat button appears in the bottom corner once the page reloads.</p>{{{button}}}',
+    variables: ['sender', 'business', 'snippet', 'note', 'buttonUrl', 'brand'],
+  },
+  {
     key: 'contact_form',
     name: 'Contact form (to support)',
     subject: 'New contact message from {{name}}',
