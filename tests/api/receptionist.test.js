@@ -72,9 +72,7 @@ describe('AI receptionist', () => {
     await a
       .put(W('/bookings-settings'))
       .send({ hours: ALL_WEEK, slotStep: 60, minNoticeHours: 1, cancelUntilHours: 12 });
-    service = (
-      await a.post(W('/services')).send({ name: 'AC Tune-up', durationMin: 60, price: 8900 })
-    ).body.service;
+    await a.post(W('/services')).send({ name: 'AC Tune-up', durationMin: 60, price: 8900 });
     await a.patch(W('/receptionist/compliance')).send({ quietHours: { enabled: false } });
   });
 
