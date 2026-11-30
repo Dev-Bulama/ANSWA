@@ -11,3 +11,5 @@ import '../modules/crm/activity.js';
 import '../modules/notifications/service.js';
 import '../modules/integrations/webhooks.js';
 import '../modules/integrations/sheets.js';
+import '../modules/messaging/outbound.js';
+import '../modules/messaging/inbound.js';

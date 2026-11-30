@@ -29,6 +29,7 @@ import { getSetting } from './modules/platform/settings.service.js';
 import { icon } from './views/icons.js';
 import './jobs/handlers.js';
 
+import { webhooksRouter } from './modules/messaging/webhooks.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPA_INDEX = path.join(root, 'public/app/index.html');
 
@@ -140,6 +141,8 @@ export function createApp({ worker = null } = {}) {
   api.use(notFoundHandler);
   app.use('/api', api);
 
+  // Provider webhooks: raw bodies for signature checks, no session/CSRF.
+  app.use('/webhooks', appHelmet, webhooksRouter, notFoundHandler);
   app.use('/internal', appHelmet, internalRouter(worker));
   app.use('/files', appHelmet, filesRouter);
 

@@ -451,7 +451,86 @@ const optionalUrl = z.union([
   z.string().regex(/^\/files\/public\/[\w/.-]+$/),
   z.literal(''),
 ]);
+const httpsBase = z.url({ protocol: /^https$/ }).max(200);
+const rate = z.number().min(0).max(5);
 const GROUP_SCHEMAS = {
+  messaging: z
+    .object({
+      providers: z
+        .object({
+          whatsapp: z
+            .object({
+              meta: z.boolean(),
+              dialog360: z.boolean(),
+              twilio: z.boolean(),
+              manual: z.boolean(),
+            })
+            .partial(),
+          sms: z
+            .object({ twilio: z.boolean(), termii: z.boolean(), africastalking: z.boolean() })
+            .partial(),
+          telegram: z.boolean(),
+          messenger: z.boolean(),
+          instagram: z.boolean(),
+        })
+        .partial(),
+      meta: z
+        .object({
+          appId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
+          configId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
+          graphBase: httpsBase,
+          graphVersion: z.string().regex(/^v\d{1,3}\.\d$/, 'Like v26.0'),
+          sdkVersion: z.string().regex(/^v\d{1,3}\.\d$/, 'Like v26.0'),
+          coexistence: z.boolean(),
+        })
+        .partial(),
+      dialog360: z
+        .object({
+          partnerId: z.string().trim().max(64),
+          baseUrl: httpsBase,
+          hubBase: httpsBase,
+          partnerApiBase: httpsBase,
+        })
+        .partial(),
+      twilio: z
+        .object({
+          apiBase: httpsBase,
+          messagingBase: httpsBase,
+          isvAccountSid: z.union([z.string().regex(/^AC[0-9a-f]{32}$/), z.literal('')]),
+        })
+        .partial(),
+      termii: z.object({ baseUrl: httpsBase, channel: z.enum(['generic', 'dnd']) }).partial(),
+      africastalking: z.object({ baseUrl: httpsBase }).partial(),
+      telegram: z.object({ apiBase: httpsBase }).partial(),
+      feeRates: z
+        .object({
+          updatedAt: z.string().max(20),
+          currencyNote: z.string().max(300),
+          countries: z.record(
+            z.string().regex(/^[A-Z]{2}$/),
+            z.object({ marketing: rate, utility: rate, authentication: rate }),
+          ),
+        })
+        .partial(),
+      keywords: z
+        .object({
+          stop: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(20),
+          start: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(20),
+          help: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(20),
+          stopReply: z.string().max(320),
+          startReply: z.string().max(320),
+          helpReply: z.string().max(320),
+        })
+        .partial(),
+    })
+    .partial(),
+  integrations: z
+    .object({
+      google: z
+        .object({ tokenUrl: httpsBase, sheetsBaseUrl: httpsBase, sheetsScope: z.url().max(200) })
+        .partial(),
+    })
+    .partial(),
   branding: z
     .object({
       name: z.string().trim().min(1).max(60),
@@ -626,6 +705,8 @@ adminRouter.put(
   validate({ params: z.object({ group: z.enum(GROUPS) }) }),
   async (req, res) => {
     const { group } = req.valid.params;
+    if (!GROUP_SCHEMAS[group])
+      throw new AppError('READ_ONLY', 'These settings are managed automatically', 422);
     const parsed = GROUP_SCHEMAS[group].safeParse(req.body ?? {});
     if (!parsed.success) {
       const fields = Object.fromEntries(

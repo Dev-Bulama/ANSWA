@@ -86,3 +86,33 @@ export async function* sseData(res) {
     }
   }
 }
+
+/** Download binary content (media) from a provider; returns { buffer, mime }. */
+export async function providerFetchBinary(
+  url,
+  { headers = {}, timeoutMs = 30_000, maxBytes = 16 * 1024 * 1024 } = {},
+) {
+  const res = await globalFetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) {
+    const err = new Error(`${res.status} media download failed`);
+    err.status = res.status;
+    throw err;
+  }
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > maxBytes)
+    throw Object.assign(new Error('Media too large'), { permanent: true });
+  return {
+    buffer,
+    mime: (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0],
+  };
+}
+
+/** application/x-www-form-urlencoded body from an object (arrays repeat the key). */
+export function formBody(obj) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(obj)) {
+    if (v == null) continue;
+    for (const x of Array.isArray(v) ? v : [v]) p.append(k, String(x));
+  }
+  return p.toString();
+}

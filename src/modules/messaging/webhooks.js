@@ -1,0 +1,246 @@
+/**
+ * Inbound provider webhooks (mounted at /webhooks, outside session/CSRF).
+ * Every endpoint authenticates the sender (HMAC signature, per-channel secret
+ * header or secret path segment), stores each event once and answers fast;
+ * the `messaging.inbound` job does the real work.
+ */
+import crypto from 'node:crypto';
+import express from 'express';
+import { db } from '../../db/knex.js';
+import { env } from '../../config/env.js';
+import { logger } from '../../lib/logger.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { getSecret } from '../platform/settings.service.js';
+import { channelCredentials } from '../../adapters/channels/index.js';
+import {
+  verifyMetaSignature,
+  parseWhatsAppWebhook,
+  parseMessengerWebhook,
+} from '../../adapters/channels/meta.js';
+import { verifyTwilioSignature, parseTwilioWebhook } from '../../adapters/channels/twilio.js';
+import {
+  parseTermiiWebhook,
+  parseAfricasTalkingWebhook,
+} from '../../adapters/channels/sms-africa.js';
+import { parseTelegramUpdate } from '../../adapters/channels/telegram.js';
+import { recordInbound } from './inbound.js';
+
+export const webhooksRouter = express.Router();
+const raw = express.raw({ type: '*/*', limit: '2mb' });
+const form = express.urlencoded({ extended: false, limit: '1mb' });
+const jsonBody = express.json({ limit: '2mb' });
+webhooksRouter.use(rateLimit({ name: 'webhooks', limit: 600, windowSec: 60 }));
+
+const same = (a, b) => {
+  const x = Buffer.from(String(a ?? ''));
+  const y = Buffer.from(String(b ?? ''));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+
+const channelByPublicId = (id) =>
+  db('channels')
+    .where({ public_id: String(id) })
+    .whereNot({ status: 'disconnected' })
+    .first();
+
+async function store(provider, channel, events) {
+  let n = 0;
+  for (const ev of events) if (await recordInbound(provider, channel.id, ev)) n++;
+  return n;
+}
+
+const handle = (fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    logger.error({ err, path: req.path }, 'webhook failed');
+    if (!res.headersSent) res.status(500).json({ ok: false });
+  }
+};
+
+/* ---------------- Meta (platform app: WhatsApp Embedded Signup, Messenger, Instagram) ---------------- */
+
+function verifyChallenge(token) {
+  return (req, res) => {
+    if (
+      req.query['hub.mode'] === 'subscribe' &&
+      token &&
+      same(req.query['hub.verify_token'], token)
+    ) {
+      return res.type('text/plain').send(String(req.query['hub.challenge'] ?? ''));
+    }
+    res.sendStatus(403);
+  };
+}
+
+webhooksRouter.get(
+  '/meta',
+  handle(async (req, res) =>
+    verifyChallenge(await getSecret('messaging.meta.webhookVerifyToken'))(req, res),
+  ),
+);
+
+webhooksRouter.post(
+  '/meta',
+  raw,
+  handle(async (req, res) => {
+    const secret = await getSecret('messaging.meta.appSecret');
+    if (!verifyMetaSignature(req.body, req.get('x-hub-signature-256'), secret))
+      return res.sendStatus(401);
+    const body = JSON.parse(req.body.toString('utf8') || '{}');
+    const parsed =
+      body.object === 'whatsapp_business_account'
+        ? { type: 'whatsapp', events: parseWhatsAppWebhook(body) }
+        : body.object === 'page'
+          ? { type: 'messenger', events: parseMessengerWebhook(body) }
+          : body.object === 'instagram'
+            ? { type: 'instagram', events: parseMessengerWebhook(body) }
+            : { type: null, events: [] };
+    // One webhook serves every tenant: route each event by phone number / page id.
+    for (const ev of parsed.events) {
+      let channel = ev.address
+        ? await db('channels')
+            .where({ type: parsed.type, provider: 'meta', external_id: String(ev.address) })
+            .whereNot({ status: 'disconnected' })
+            .first()
+        : null;
+      if (!channel && ev.kind === 'status') {
+        const m = await db('messages')
+          .where({ external_id: ev.externalId })
+          .first('conversation_id');
+        const conv = m
+          ? await db('conversations').where({ id: m.conversation_id }).first('channel_id')
+          : null;
+        channel = conv ? await db('channels').where({ id: conv.channel_id }).first() : null;
+      }
+      if (channel) await recordInbound('meta', channel.id, ev);
+    }
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- WhatsApp with your own Meta app (manual setup) ---------------- */
+
+webhooksRouter.get(
+  '/whatsapp/:channel',
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (!channel || channel.provider !== 'manual') return res.sendStatus(404);
+    verifyChallenge(channelCredentials(channel).verifyToken)(req, res);
+  }),
+);
+
+webhooksRouter.post(
+  '/whatsapp/:channel',
+  raw,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (!channel || channel.provider !== 'manual') return res.sendStatus(404);
+    if (
+      !verifyMetaSignature(
+        req.body,
+        req.get('x-hub-signature-256'),
+        channelCredentials(channel).appSecret,
+      )
+    )
+      return res.sendStatus(401);
+    await store(
+      'meta',
+      channel,
+      parseWhatsAppWebhook(JSON.parse(req.body.toString('utf8') || '{}')),
+    );
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- 360dialog (secret in the URL we register with them) ---------------- */
+
+webhooksRouter.post(
+  '/360dialog/:channel/:secret',
+  jsonBody,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (
+      !channel ||
+      channel.provider !== 'dialog360' ||
+      !same(req.params.secret, channel.webhook_secret)
+    )
+      return res.sendStatus(404);
+    await store('dialog360', channel, parseWhatsAppWebhook(req.body));
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- Twilio (SMS + WhatsApp): X-Twilio-Signature over the public URL ---------------- */
+
+webhooksRouter.post(
+  '/twilio/:channel',
+  form,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (!channel || channel.provider !== 'twilio') return res.sendStatus(404);
+    const url = `${env.APP_URL.replace(/\/$/, '')}${req.originalUrl}`;
+    if (
+      !verifyTwilioSignature(
+        channelCredentials(channel).authToken,
+        url,
+        req.body ?? {},
+        req.get('x-twilio-signature'),
+      )
+    )
+      return res.sendStatus(401);
+    await store('twilio', channel, parseTwilioWebhook(req.body ?? {}));
+    res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+  }),
+);
+
+/* ---------------- Termii and Africa's Talking (no request signing: secret path segment) ---------------- */
+
+webhooksRouter.post(
+  '/termii/:channel/:secret',
+  jsonBody,
+  form,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (
+      !channel ||
+      channel.provider !== 'termii' ||
+      !same(req.params.secret, channel.webhook_secret)
+    )
+      return res.sendStatus(404);
+    await store('termii', channel, parseTermiiWebhook(req.body ?? {}));
+    res.sendStatus(200);
+  }),
+);
+
+webhooksRouter.post(
+  '/africastalking/:channel/:secret',
+  form,
+  jsonBody,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (
+      !channel ||
+      channel.provider !== 'africastalking' ||
+      !same(req.params.secret, channel.webhook_secret)
+    )
+      return res.sendStatus(404);
+    await store('africastalking', channel, parseAfricasTalkingWebhook(req.body ?? {}));
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- Telegram: X-Telegram-Bot-Api-Secret-Token ---------------- */
+
+webhooksRouter.post(
+  '/telegram/:channel',
+  jsonBody,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (!channel || channel.type !== 'telegram') return res.sendStatus(404);
+    if (!same(req.get('x-telegram-bot-api-secret-token'), channel.webhook_secret))
+      return res.sendStatus(401);
+    await store('telegram', channel, parseTelegramUpdate(req.body ?? {}));
+    res.sendStatus(200);
+  }),
+);

@@ -15,6 +15,7 @@ import { emitToWorkspace } from '../../realtime/io.js';
 import { notify, notifyWorkspace } from '../notifications/service.js';
 import { autoAssign, inboxRules, matchesKeyword } from '../inbox/assign.js';
 import { normalizePhone } from '../../lib/phone.js';
+import { queueOutbound } from '../messaging/outbound.js';
 import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
@@ -344,6 +345,8 @@ export async function addMessage(
       contactId: conv.contact_id,
     });
   const row = await repo.table('messages').where({ id }).first();
+  // Anything said to the customer on a messaging channel is queued for delivery there.
+  if (direction === 'out' && !['note', 'event'].includes(type)) await queueOutbound(conv, row);
   const files = fileIds.length
     ? await db('files')
         .whereIn('id', fileIds)
@@ -433,23 +436,29 @@ export async function visitorMessage({
   fileIds = [],
   onEvent = () => {},
   signal,
+  channel = 'widget',
+  inbound: stored = null,
 }) {
   const body = String(text ?? '')
     .trim()
     .slice(0, 2000);
-  if (!body && !fileIds.length) throw new AppError('EMPTY_MESSAGE', 'Type a message first', 422);
+  if (!body && !fileIds.length && !stored) throw new AppError('EMPTY_MESSAGE', 'Type a message first', 422);
   const priorRows = await scoped(db, Number(workspace.id))
     .table('messages')
     .where({ conversation_id: conv.id })
     .orderBy('id', 'desc')
     .limit(12);
-  const inbound = await addMessage(conv, {
-    direction: 'in',
-    sender: 'contact',
-    type: fileIds.length ? 'file' : 'text',
-    body: body || null,
-    fileIds,
-  });
+  // Messaging channels store the inbound message (with media) before calling us.
+  if (stored) priorRows.shift();
+  const inbound =
+    stored ??
+    (await addMessage(conv, {
+      direction: 'in',
+      sender: 'contact',
+      type: fileIds.length ? 'file' : 'text',
+      body: body || null,
+      fileIds,
+    }));
   onEvent({ type: 'ack', message: inbound.message });
   await db('contacts').where({ id: conv.contact_id }).update({ last_seen_at: now() });
 
@@ -484,7 +493,7 @@ export async function visitorMessage({
       bot,
       message: body,
       history: historyFrom(priorRows.slice().reverse()),
-      channel: 'widget',
+      channel,
       onEvent: (e) => {
         if (e.type === 'delta' || e.type === 'reset') onEvent(e);
       },
@@ -509,12 +518,19 @@ export async function visitorMessage({
     .map((n) => result.sources[n - 1])
     .filter((s) => s?.url)
     .map((s) => ({ title: s.title, url: s.url }));
+  // On messaging channels the first reply offers the bot's quick replies as buttons.
+  const firstReply = !priorRows.some((m) => m.sender === 'bot');
+  const buttons =
+    channel !== 'widget' && firstReply && w.quickReplies.length
+      ? w.quickReplies.map((q, i) => ({ id: `qr_${i}`, title: q }))
+      : null;
   const { message } = await addMessage(conv, {
     direction: 'out',
     sender: 'bot',
     body: result.answer,
     citations: cited.length ? cited : null,
     confidence: result.confidence,
+    payload: buttons ? { buttons } : null,
   });
   let handoffReason = result.handoff;
   if (handoffReason === 'sentiment' && !rules.handoffOnNegativeSentiment) handoffReason = null;

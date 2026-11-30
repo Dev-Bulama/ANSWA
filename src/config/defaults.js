@@ -148,6 +148,69 @@ export const SETTING_DEFAULTS = {
       'If the answer is not in <kb>, do not guess: reply starting with [[NO_ANSWER]] followed by a short, friendly message that you are not sure and that a team member can help.\n' +
       'Keep replies short, warm and clear. Reply in the language the customer writes in{{languageRule}}.',
   },
+  /**
+   * Messaging channels (Admin → Messaging). API versions and base URLs are data:
+   * check each provider's changelog before upgrading (`verify` marks values to
+   * confirm against current docs before going live).
+   */
+  messaging: {
+    providers: {
+      whatsapp: { meta: true, dialog360: true, twilio: true, manual: true },
+      sms: { twilio: true, termii: true, africastalking: true },
+      telegram: true,
+      messenger: false,
+      instagram: false,
+    },
+    meta: {
+      appId: '',
+      configId: '',
+      graphBase: 'https://graph.facebook.com',
+      graphVersion: 'v26.0',
+      sdkVersion: 'v26.0',
+      coexistence: false,
+      verify: true,
+    },
+    dialog360: {
+      partnerId: '',
+      baseUrl: 'https://waba-v2.360dialog.io',
+      hubBase: 'https://hub.360dialog.com',
+      partnerApiBase: 'https://hub.360dialog.io/api/v2',
+      verify: true,
+    },
+    twilio: {
+      apiBase: 'https://api.twilio.com/2010-04-01',
+      messagingBase: 'https://messaging.twilio.com/v1',
+      isvAccountSid: '',
+    },
+    termii: { baseUrl: 'https://api.ng.termii.com', channel: 'generic', verify: true },
+    africastalking: { baseUrl: 'https://api.africastalking.com/version1', verify: true },
+    telegram: { apiBase: 'https://api.telegram.org' },
+    /** WhatsApp per-message fees (USD) by recipient country and category: sample values, update from Meta's rate card. */
+    feeRates: {
+      updatedAt: '2026-11',
+      currencyNote:
+        'USD per delivered template message; service conversations inside the 24-hour window are free.',
+      countries: {
+        NG: { marketing: 0.0516, utility: 0.0067, authentication: 0.0067 },
+        US: { marketing: 0.025, utility: 0.004, authentication: 0.0135 },
+        GH: { marketing: 0.0225, utility: 0.0046, authentication: 0.0046 },
+        KE: { marketing: 0.0225, utility: 0.0046, authentication: 0.0046 },
+        ZA: { marketing: 0.0379, utility: 0.0076, authentication: 0.0076 },
+        GB: { marketing: 0.0529, utility: 0.022, authentication: 0.0358 },
+      },
+      verify: true,
+    },
+    keywords: {
+      stop: ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'OPTOUT'],
+      start: ['START', 'UNSTOP', 'YES', 'OPTIN'],
+      help: ['HELP', 'INFO'],
+      stopReply:
+        'You’ve been unsubscribed from {{business}} and won’t get more messages. Reply START to subscribe again.',
+      startReply: 'You’re subscribed to {{business}} again. Reply STOP to unsubscribe.',
+      helpReply:
+        '{{business}}: reply here and we’ll help. Msg & data rates may apply. Reply STOP to unsubscribe.',
+    },
+  },
   // Browser push: the VAPID key pair is generated on first use (private key encrypted).
   push: { vapidPublicKey: '' },
   integrations: {
@@ -181,6 +244,11 @@ export const SECRET_KEYS = [
   'ai.anthropic.apiKey',
   'ai.voyage.apiKey',
   'push.vapidPrivateKey',
+  'messaging.meta.appSecret',
+  'messaging.meta.systemUserToken',
+  'messaging.meta.webhookVerifyToken',
+  'messaging.dialog360.partnerApiKey',
+  'messaging.twilio.isvAuthToken',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

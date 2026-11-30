@@ -1,0 +1,33 @@
+/**
+ * Demo channel driver: sending records the message and simulates delivery and
+ * read receipts. Used for "demo numbers" (Demo Mode) and in tests.
+ */
+import crypto from 'node:crypto';
+
+export const mockOutbox = [];
+
+export function mockChannelDriver(kind) {
+  return {
+    kind,
+    isMock: true,
+    async send(msg) {
+      const externalId = `demo_${crypto.randomBytes(8).toString('hex')}`;
+      mockOutbox.push({ kind, externalId, ...msg });
+      if (mockOutbox.length > 500) mockOutbox.shift();
+      return { externalId, simulateStatuses: true };
+    },
+    async markRead() {},
+    async fetchMedia() {
+      throw Object.assign(new Error('Demo channels have no media server'), { permanent: true });
+    },
+    async createTemplate() {
+      return { externalId: `demo_tpl_${crypto.randomBytes(4).toString('hex')}`, status: 'pending' };
+    },
+    async templateStatuses() {
+      return null; // demo templates are approved by a background job
+    },
+    async check() {
+      return { address: null, name: 'Demo' };
+    },
+  };
+}

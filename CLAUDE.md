@@ -98,7 +98,7 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 
 - Inbox: `src/modules/inbox/` (`service.js` lists/detail/`agentMessage`/`updateConversation`/typing,
   `assign.js` routing rules + round robin, `copilot.js`, `jobs.js` wake/auto-close, `routes.js` incl. saved
-  replies). Outbound delivery per channel goes through `deliverOutbound()`.
+  replies). Outbound delivery per channel goes through `queueOutbound()` (`src/modules/messaging/outbound.js`).
 - CRM: `src/modules/crm/` (`contacts.js` filters/dedupe/merge/consent/GDPR, `activity.js` timeline listeners,
   `scoring.js`, `pipeline.js`, `tasks.js` reminders, `csv.js`, `routes.js`). Contact filters (`applyFilters`)
   are shared by lists, segments and exports (and campaigns later).

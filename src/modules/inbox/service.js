@@ -1,7 +1,7 @@
 /**
  * Unified inbox: conversation lists, the conversation view, agent replies and
  * internal notes, assignment, snooze, close/reopen, bot pause and typing.
- * Channel-specific delivery goes through deliverOutbound() (web chat is read by
+ * Channel-specific delivery goes through queueOutbound() in messaging/outbound.js (web chat is read by
  * the widget's poll; other channels plug in from Phase 5).
  */
 import { db } from '../../db/knex.js';
@@ -11,6 +11,7 @@ import { emitToWorkspace } from '../../realtime/io.js';
 import { signedUrl } from '../../adapters/storage/index.js';
 import { notify } from '../notifications/service.js';
 import { addMessage, publicMessage } from '../widget/service.js';
+import { assertCanSend } from '../messaging/outbound.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 export const STATUSES = ['open', 'pending', 'snoozed', 'closed'];
@@ -269,19 +270,6 @@ export async function conversationDetail(repo, conv) {
   };
 }
 
-/** Send a message from an agent to the customer, on the conversation's channel. */
-export async function deliverOutbound(conv, row) {
-  const channel = await db('channels').where({ id: conv.channel_id }).first('type', 'status');
-  if (channel.type === 'web') return; // the widget picks it up on its next poll
-  // Phase 5 wires WhatsApp/SMS/Telegram adapters here; until then mark it so the agent knows.
-  await db('messages')
-    .where({ id: row.id })
-    .update({
-      status: 'failed',
-      error: `${channel.type} sending arrives with the ${channel.type} channel connection`,
-    });
-}
-
 const MENTION = /@\[([^\]]{1,80})\]\(([0-9A-HJKMNP-TV-Z]{26})\)/g;
 
 export async function agentMessage(
@@ -292,6 +280,8 @@ export async function agentMessage(
   const text = String(body ?? '').trim();
   if (!text && !fileIds.length) throw new AppError('EMPTY_MESSAGE', 'Type a message first', 422);
   const user = ctx.user;
+  // Opted-out customers and closed WhatsApp windows can't receive free-form replies.
+  if (!note) await assertCanSend(conv);
   let mentions = [];
   if (note) {
     const ids = [...new Set([...text.matchAll(MENTION)].map((m) => m[2]))];
@@ -337,7 +327,6 @@ export async function agentMessage(
     if (!conv.assigned_user_id) patch.assigned_user_id = user.id;
     if (conv.status === 'pending' || conv.status === 'snoozed') patch.status = 'open';
     await ctx.repo.table('conversations').where({ id: conv.id }).update(patch);
-    await deliverOutbound(conv, row);
     await db('contacts').where({ id: conv.contact_id }).update({ last_contacted_at: new Date() });
     if (cannedId)
       await ctx.repo.table('canned_responses').where({ public_id: cannedId }).increment('uses', 1);
