@@ -8,6 +8,19 @@ export interface Msg {
   files: { id: string; name: string; mime: string; size: number; url: string }[];
   agentName: string | null;
   at: string;
+  buttons?: { id: string; title: string }[] | null;
+  cards?:
+    | {
+        id: string;
+        name: string;
+        price: string;
+        image: string | null;
+        inStock: boolean;
+        buttonId: string;
+        buttonTitle: string;
+      }[]
+    | null;
+  link?: { url: string; label: string } | null;
 }
 
 export class ApiError extends Error {
@@ -71,11 +84,12 @@ export class Api {
     files: string[],
     on: (event: string, data: any) => void,
     signal?: AbortSignal,
+    buttonId?: string,
   ) {
     const res = await fetch(this.url('/messages'), {
       method: 'POST',
       headers: this.headers({ 'content-type': 'application/json' }),
-      body: JSON.stringify({ text, files }),
+      body: JSON.stringify(buttonId ? { text, files, buttonId } : { text, files }),
       credentials: 'omit',
       signal,
     });

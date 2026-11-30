@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top', { homeHref: '/book/' + slug }) %>
+<main class="wrap" style="max-width:640px">
+  <h1><%= booking.service %></h1>
+  <p><span class="tag <%= booking.status === 'confirmed' ? 'ok' : booking.status === 'pending_deposit' ? 'warn' : booking.status === 'cancelled' || booking.status === 'no_show' ? 'bad' : '' %>"><%= booking.statusLabel %></span></p>
+  <% if (justPaid && booking.status === 'confirmed') { %><div class="notice ok" role="status">Deposit received. You’re all booked!</div><% } %>
+  <% if (error) { %><div class="notice bad" role="alert"><%= error %></div><% } %>
+  <section class="card">
+    <p style="font-size:18px;margin:0 0 6px"><b><%= booking.when %></b></p>
+    <p class="muted small" style="margin:0 0 12px"><%= booking.duration %> minutes · <%= booking.timezone %><%= booking.staff ? ' · with ' + booking.staff : '' %></p>
+    <% if (booking.location) { %><p>📍 <%= booking.location %></p><% } %>
+    <% if (booking.deposit) { %><p class="small">Deposit: <%= booking.deposit %> · <%= booking.depositStatus === 'paid' ? 'paid' : booking.depositStatus === 'unpaid' ? 'not paid yet' : booking.depositStatus %></p><% } %>
+    <% if (booking.status === 'cancelled' && booking.cancelReason) { %><p class="muted"><%= booking.cancelReason %></p><% } %>
+    <% if (booking.status === 'pending_deposit' && booking.payUrl) { %>
+      <div class="notice info">Pay the deposit<%= booking.holdUntil ? ' by ' + booking.holdUntil : '' %> to confirm. Unpaid bookings are released automatically.</div>
+      <a class="btn block" href="<%= booking.payUrl %>">Pay <%= booking.deposit %> deposit</a>
+    <% } %>
+    <% if (booking.status === 'confirmed') { %><a class="btn ghost sm" href="/b/<%= booking.token %>.ics">Add to calendar</a><% } %>
+    <% if (booking.status === 'cancelled') { %><a class="btn sm" href="/book/<%= slug %>">Book again</a><% } %>
+  </section>
+  <% if (canReschedule) { %>
+  <section class="card" style="margin-top:16px" id="move">
+    <h2>Change the time</h2>
+    <div class="days" id="days" role="toolbar" aria-label="Days"></div>
+    <div class="slots" id="slots" aria-live="polite" style="margin-top:10px"></div>
+    <div class="notice bad hidden" id="moveErr" role="alert"></div>
+    <button class="btn block hidden" id="moveBtn" style="margin-top:12px">Move my booking</button>
+  </section>
+  <% } %>
+  <% if (canChange) { %>
+  <form method="post" action="/b/<%= booking.token %>/cancel" style="margin-top:16px" id="cancelForm">
+    <button class="btn danger block">Cancel booking</button>
+  </form>
+  <% } else if (booking.status === 'confirmed') { %>
+  <p class="muted small" style="margin-top:16px">Changes are possible up to <%= cancelUntilHours %> hours before. <% if (chatUrl) { %><a href="<%= chatUrl %>">Message us</a> if you need help.<% } %></p>
+  <% } %>
+</main>
+<footer class="foot"><%= business %></footer>
+<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug, token: booking.token, service: booking.serviceId, today: today }).replace(/</g, '\\u003c') %></script>
+<script src="/js/booking.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

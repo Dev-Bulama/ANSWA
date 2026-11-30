@@ -318,6 +318,7 @@ export async function processEvent(eventRow) {
     channel: channel.type,
     inbound,
     fileIds,
+    buttonId: ev.buttonId ?? null,
   });
 }
 

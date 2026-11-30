@@ -233,7 +233,14 @@ async function imageRefs(workspaceId, images) {
 
 /** Create or update a product (and replace its variants). Returns the public product. */
 export async function saveProduct(repo, workspace, input, existing = null) {
-  const data = productSchema.parse(input);
+  const parsed = productSchema.safeParse(input);
+  if (!parsed.success)
+    throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+      details: {
+        fields: Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.'), i.message])),
+      },
+    });
+  const data = parsed.data;
   const row = {
     name: data.name,
     description: data.description ?? null,

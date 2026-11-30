@@ -34,6 +34,19 @@ const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
 const ChannelDetail = lazy(() => import('@/pages/app/channels/ChannelDetail'));
 const Dialog360Callback = lazy(() => import('@/pages/app/channels/Dialog360Callback'));
+const Orders = lazy(() => import('@/pages/app/commerce/Orders'));
+const OrderDetail = lazy(() => import('@/pages/app/commerce/OrderDetail'));
+const Products = lazy(() => import('@/pages/app/commerce/Products'));
+const ProductEditor = lazy(() => import('@/pages/app/commerce/ProductEditor'));
+const Coupons = lazy(() => import('@/pages/app/commerce/Coupons'));
+const CommerceSettings = lazy(() => import('@/pages/app/commerce/CommerceSettings'));
+const PaymentSettings = lazy(() => import('@/pages/app/settings/PaymentSettings'));
+const Bookings = lazy(() => import('@/pages/app/bookings/Bookings'));
+const BookingDetail = lazy(() => import('@/pages/app/bookings/BookingDetail'));
+const BookingServices = lazy(() => import('@/pages/app/bookings/Services'));
+const BookingTeam = lazy(() => import('@/pages/app/bookings/Team'));
+const BookingSettings = lazy(() => import('@/pages/app/bookings/BookingSettings'));
+
 const Onboarding = lazy(() => import('@/pages/app/onboarding/Onboarding'));
 const Inbox = lazy(() => import('@/pages/app/inbox/Inbox'));
 const Contacts = lazy(() => import('@/pages/app/crm/Contacts'));
@@ -219,6 +232,7 @@ export default function App() {
             <Route path="inbox" element={lazyPage(<InboxSettings />)} />
             <Route path="crm" element={lazyPage(<CrmSettings />)} />
             <Route path="notifications" element={lazyPage(<NotificationSettings />)} />
+            <Route path="payments" element={lazyPage(<PaymentSettings />)} />
           </Route>
           <Route path="bots" element={<BotsList />} />
           <Route path="bots/:botId" element={<BotLayout />}>
@@ -238,6 +252,17 @@ export default function App() {
           <Route path="integrations" element={lazyPage(<Integrations />)} />
           <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
           <Route path="channels/m/:channelId" element={lazyPage(<ChannelDetail />)} />
+          <Route path="orders" element={lazyPage(<Orders />)} />
+          <Route path="orders/products" element={lazyPage(<Products />)} />
+          <Route path="orders/products/:productId" element={lazyPage(<ProductEditor />)} />
+          <Route path="orders/coupons" element={lazyPage(<Coupons />)} />
+          <Route path="orders/settings" element={lazyPage(<CommerceSettings />)} />
+          <Route path="orders/:orderId" element={lazyPage(<OrderDetail />)} />
+          <Route path="bookings" element={lazyPage(<Bookings />)} />
+          <Route path="bookings/services" element={lazyPage(<BookingServices />)} />
+          <Route path="bookings/team" element={lazyPage(<BookingTeam />)} />
+          <Route path="bookings/settings" element={lazyPage(<BookingSettings />)} />
+          <Route path="bookings/:bookingId" element={lazyPage(<BookingDetail />)} />
           <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />

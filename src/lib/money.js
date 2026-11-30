@@ -27,6 +27,7 @@ export function formatMoney(minor, currency = 'NGN') {
 export function parseMoney(v) {
   if (v == null || v === '') return null;
   if (typeof v === 'number') return Math.round(v * 100);
+  if (!/\d/.test(String(v))) return null;
   const s = String(v)
     .replace(/[^\d.,-]/g, '')
     .replace(/,(?=\d{3}(\D|$))/g, '')

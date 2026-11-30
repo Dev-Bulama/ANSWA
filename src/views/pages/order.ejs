@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top') %>
+<main class="wrap" style="max-width:720px">
+  <h1>Order #<%= order.number %></h1>
+  <p><span class="tag <%= order.status === 'cancelled' || order.status === 'refunded' ? 'bad' : order.status === 'pending_payment' ? 'warn' : 'ok' %>"><%= order.statusLabel %></span>
+    <% if (order.paymentStatus === 'pay_on_delivery') { %> <span class="tag">Pay on delivery</span><% } %></p>
+  <% if (justPaid && order.paymentStatus === 'paid') { %><div class="notice ok" role="status">Payment received. Thank you! We’ve sent the details to you.</div><% } %>
+  <% if (justPaid && order.paymentStatus !== 'paid') { %><div class="notice info" role="status">We’re confirming your payment. This page updates in a moment.</div><% } %>
+  <% if (order.status !== 'cancelled' && order.status !== 'refunded' && order.status !== 'pending_payment') { %>
+  <div class="steps" aria-label="Order progress"><% steps.forEach(function(s, i){ %><div class="<%= i <= reached ? 'on' : '' %>"><%= s.label %></div><% }) %></div>
+  <% } %>
+  <% if (canPay) { %>
+  <form method="post" action="/o/<%= token %>/pay" class="card" style="margin:16px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1;min-width:200px"><b>Waiting for payment</b><div class="muted small">Pay <%= order.totalLabel %> securely to confirm your order.</div></div>
+    <button class="btn">Pay <%= order.totalLabel %></button>
+  </form>
+  <% } %>
+  <section class="card" style="margin-top:16px">
+    <h2>Items</h2>
+    <% order.items.forEach(function(i){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div><% }) %>
+    <div style="margin-top:8px">
+      <div class="sum"><span>Subtotal</span><span><%= order.subtotalLabel %></span></div>
+      <% if (order.discount) { %><div class="sum"><span>Discount<%= order.couponCode ? ' (' + order.couponCode + ')' : '' %></span><span>−<%= order.discountLabel %></span></div><% } %>
+      <% if (order.fulfilment === 'delivery') { %><div class="sum"><span>Delivery</span><span><%= order.deliveryLabel %></span></div><% } %>
+    </div>
+    <div class="sum total"><span>Total</span><span><%= order.totalLabel %></span></div>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2><%= order.fulfilment === 'pickup' ? 'Pickup' : order.fulfilment === 'delivery' ? 'Delivery' : 'Details' %></h2>
+    <% if (order.fulfilment === 'pickup') { %><p><%= pickup.address || 'We’ll message you with pickup details.' %></p><% } %>
+    <% if (order.fulfilment === 'delivery') { %><p><%= order.address %><% if (order.zone) { %><br><span class="muted small"><%= order.zone.name %><%= order.zone.eta ? ' · ' + order.zone.eta : '' %></span><% } %></p><% } %>
+    <p class="muted small">For <%= order.customer.name || 'you' %> · placed <%= new Date(order.createdAt).toUTCString().slice(5, 22) %> UTC</p>
+    <a class="btn ghost sm" href="/o/<%= token %>/receipt.pdf"><%= order.paymentStatus === 'paid' ? 'Download receipt' : 'Download invoice' %></a>
+    <% if (chatUrl) { %> <a class="btn ghost sm" href="<%= chatUrl %>">Questions? Chat with us</a><% } %>
+  </section>
+</main>
+<footer class="foot"><%= business %></footer>
+<% if (justPaid && order.paymentStatus !== 'paid') { %><script src="/js/reload.js?v=<%= assetVersion %>" defer></script><% } %>
+</body>
+</html>

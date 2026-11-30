@@ -134,14 +134,12 @@ export function registerBookingRoutes(r) {
         status: b.status,
       });
       await linkStaff(req.ctx.repo, req.ctx.workspace.id, rowId, b.staffIds);
-      res
-        .status(201)
-        .json({
-          service: svc.serializeService(
-            await req.ctx.repo.table('services').where({ id: rowId }).first(),
-            b.staffIds,
-          ),
-        });
+      res.status(201).json({
+        service: svc.serializeService(
+          await req.ctx.repo.table('services').where({ id: rowId }).first(),
+          b.staffIds,
+        ),
+      });
     },
   );
   r.put(
@@ -277,11 +275,9 @@ export function registerBookingRoutes(r) {
             })),
           );
       }
-      res
-        .status(201)
-        .json({
-          staff: svc.serializeStaff(await req.ctx.repo.table('staff').where({ id: rowId }).first()),
-        });
+      res.status(201).json({
+        staff: svc.serializeStaff(await req.ctx.repo.table('staff').where({ id: rowId }).first()),
+      });
     },
   );
   r.put(
@@ -429,17 +425,15 @@ export function registerBookingRoutes(r) {
         ends_at: new Date(b.endsAt),
         reason: b.reason ?? null,
       });
-      res
-        .status(201)
-        .json({
-          timeOff: {
-            id,
-            staffId: b.staffId ?? null,
-            startsAt: b.startsAt,
-            endsAt: b.endsAt,
-            reason: b.reason ?? null,
-          },
-        });
+      res.status(201).json({
+        timeOff: {
+          id,
+          staffId: b.staffId ?? null,
+          startsAt: b.startsAt,
+          endsAt: b.endsAt,
+          reason: b.reason ?? null,
+        },
+      });
     },
   );
   r.delete(
@@ -564,11 +558,9 @@ export function registerBookingRoutes(r) {
         userId: req.ctx.user.id,
         skipDeposit: !b.requireDeposit,
       });
-      res
-        .status(201)
-        .json({
-          booking: await svc.serializeBooking(booking, { tz: req.ctx.workspace.timezone || 'UTC' }),
-        });
+      res.status(201).json({
+        booking: await svc.serializeBooking(booking, { tz: req.ctx.workspace.timezone || 'UTC' }),
+      });
     },
   );
   r.post(

@@ -78,7 +78,7 @@ export const WORKSPACE_NAV = [
     label: 'Orders & Products',
     icon: ShoppingBag,
     path: 'orders',
-    phase: 6,
+
     flag: 'commerce',
     blurb:
       'Your catalogue, in-chat checkout and payment links with Paystack, Flutterwave and Stripe.',
@@ -88,7 +88,7 @@ export const WORKSPACE_NAV = [
     label: 'Bookings',
     icon: CalendarDays,
     path: 'bookings',
-    phase: 6,
+
     flag: 'bookings',
     blurb: 'Services, staff availability, Google Calendar sync, deposits and automatic reminders.',
   },
@@ -192,4 +192,5 @@ export const SETTINGS_NAV = [
   { key: 'inbox', label: 'Inbox & saved replies', path: 'settings/inbox' },
   { key: 'crm', label: 'Contacts & pipeline', path: 'settings/crm' },
   { key: 'notifications', label: 'Notifications', path: 'settings/notifications' },
+  { key: 'payments', label: 'Payments', path: 'settings/payments' },
 ];

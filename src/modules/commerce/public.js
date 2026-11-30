@@ -1,0 +1,594 @@
+/**
+ * Customer-facing pages (no login): hosted shop /s/:slug, checkout
+ * /s/:slug/checkout/:cart, order status /o/:token, demo payment
+ * /pay/demo/:reference, booking page /book/:slug and manage booking /b/:token.
+ * Small JSON endpoints under each page power its script (public/js/*.js).
+ */
+import express from 'express';
+import { z } from 'zod';
+import { db } from '../../db/knex.js';
+import { env } from '../../config/env.js';
+import { AppError, notFound } from '../../lib/errors.js';
+import { formatMoney } from '../../lib/money.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { getSetting } from '../platform/settings.service.js';
+import * as catalog from './catalog.js';
+import * as cartSvc from './cart.js';
+import * as orders from './orders.js';
+import { commerceSettings, bookingSettings } from './settings.js';
+import { paymentByReference, settlePayment, demoPaymentsAllowed } from '../payments/service.js';
+import { availability } from '../bookings/availability.js';
+import * as bookings from '../bookings/service.js';
+import { bookingIcs } from '../bookings/ics.js';
+import { formatTime, formatDay, formatWhen, todayIn, addDays } from '../bookings/time.js';
+
+const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
+const byIp = (name, limit, windowSec) =>
+  rateLimit({
+    name,
+    limit,
+    windowSec,
+    key: (req) => `${req.ip}:${req.params.slug ?? req.params.token ?? ''}`,
+  });
+const jsonBody = express.json({ limit: '50kb' });
+const form = express.urlencoded({ extended: false, limit: '10kb' });
+
+async function workspaceBySlug(slug) {
+  if (!/^[a-z0-9-]{2,80}$/.test(String(slug))) return null;
+  const ws = await db('workspaces').where({ slug }).whereNull('deleted_at').first();
+  if (!ws || ws.status === 'suspended' || parse(ws.settings).system) return null;
+  return ws;
+}
+
+async function brand(ws) {
+  const bot = await db('bots')
+    .where({ workspace_id: ws.id })
+    .whereNull('deleted_at')
+    .orderBy('id')
+    .first('widget', 'slug');
+  const color = parse(bot?.widget).color || '#4f46e5';
+  const branding = await getSetting('branding');
+  return {
+    color,
+    business: ws.name,
+    chatUrl: bot ? `/c/${bot.slug}` : null,
+    branding,
+    currency: ws.currency,
+  };
+}
+
+/** JSON error handler for the page APIs. */
+const api = (fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    const status = err instanceof AppError ? err.status : err.name === 'ZodError' ? 422 : 500;
+    if (status === 500) req.log?.error?.({ err }, 'store api failed');
+    res.status(status).json({
+      error: {
+        code: err.code ?? (err.name === 'ZodError' ? 'VALIDATION_FAILED' : 'INTERNAL'),
+        message:
+          status === 500
+            ? 'Something went wrong. Please try again.'
+            : err.name === 'ZodError'
+              ? (err.issues?.[0]?.message ?? 'Check your details')
+              : err.message,
+        details:
+          err.details ??
+          (err.name === 'ZodError'
+            ? { fields: Object.fromEntries(err.issues.map((i) => [i.path.join('.'), i.message])) }
+            : undefined),
+      },
+    });
+  }
+};
+
+const cartView = async (ws, cart, opts) => {
+  const t = await cartSvc.totals(ws, cart, opts);
+  return { token: cart.token, status: cart.status, ...t };
+};
+
+const checkoutSchema = z.object({
+  name: z.string().trim().min(2, 'Your name, please').max(160),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9 ()-]{7,20}$/, 'A phone number we can reach you on'),
+  email: z.union([z.email('Check the email address'), z.literal('')]).optional(),
+  fulfilment: z.enum(['delivery', 'pickup']).default('delivery'),
+  zoneId: z.string().max(26).nullish(),
+  address: z.string().trim().max(500).nullish(),
+  note: z.string().trim().max(1000).nullish(),
+  payOnDelivery: z.boolean().default(false),
+});
+
+export function registerStorePages(router) {
+  // ---------------- shop ----------------
+  router.get('/s/:slug', async (req, res, next) => {
+    const ws = await workspaceBySlug(req.params.slug);
+    if (!ws || !commerceSettings(ws).enabled || !commerceSettings(ws).shopEnabled) return next();
+    const rows = await db('products')
+      .where({ workspace_id: ws.id, status: 'active' })
+      .whereNull('deleted_at')
+      .orderBy('name')
+      .limit(300);
+    const products = await catalog.hydrate(rows);
+    const categories = [
+      ...new Map(
+        products.filter((p) => p.category).map((p) => [p.category.id, p.category]),
+      ).values(),
+    ];
+    res.render('pages/shop', {
+      ...(await brand(ws)),
+      title: `${ws.name}: shop`,
+      slug: ws.slug,
+      products,
+      categories,
+      canonical: `${env.APP_URL}/s/${ws.slug}`,
+    });
+  });
+
+  router.post(
+    '/s/:slug/api/cart',
+    byIp('shop-cart', 30, 600),
+    api(async (req, res) => {
+      const ws = await workspaceBySlug(req.params.slug);
+      if (!ws) throw notFound('Shop');
+      const cart = await cartSvc.createCart(ws.id, { channel: 'shop' });
+      res.status(201).json(await cartView(ws, cart));
+    }),
+  );
+
+  async function shopCart(req) {
+    const ws = await workspaceBySlug(req.params.slug);
+    if (!ws) throw notFound('Shop');
+    const cart = await cartSvc.cartByToken(req.params.token);
+    if (cart.workspace_id !== ws.id) throw notFound('Cart');
+    return { ws, cart };
+  }
+
+  router.get(
+    '/s/:slug/api/cart/:token',
+    byIp('shop-read', 240, 60),
+    api(async (req, res) => {
+      const { ws, cart } = await shopCart(req);
+      res.json(
+        await cartView(ws, cart, {
+          fulfilment: req.query.fulfilment === 'pickup' ? 'pickup' : 'delivery',
+          zoneId: req.query.zone || null,
+        }),
+      );
+    }),
+  );
+
+  router.post(
+    '/s/:slug/api/cart/:token/items',
+    byIp('shop-write', 120, 60),
+    jsonBody,
+    api(async (req, res) => {
+      const { ws, cart } = await shopCart(req);
+      const b = z
+        .object({
+          productId: z.string().max(26),
+          variantId: z.string().max(26).nullish(),
+          qty: z.number().int().min(0).max(999),
+          add: z.boolean().default(false),
+        })
+        .parse(req.body ?? {});
+      res.json(await cartView(ws, await cartSvc.setItem(cart, b)));
+    }),
+  );
+
+  router.post(
+    '/s/:slug/api/cart/:token/coupon',
+    byIp('shop-coupon', 20, 600),
+    jsonBody,
+    api(async (req, res) => {
+      const { ws, cart } = await shopCart(req);
+      const code = z.object({ code: z.string().trim().max(40) }).parse(req.body ?? {}).code;
+      res.json(await cartView(ws, await cartSvc.applyCoupon(cart, code || null)));
+    }),
+  );
+
+  router.post(
+    '/s/:slug/api/cart/:token/checkout',
+    byIp('shop-checkout', 10, 600),
+    jsonBody,
+    api(async (req, res) => {
+      const { ws, cart } = await shopCart(req);
+      const b = checkoutSchema.parse(req.body ?? {});
+      const order = await orders.placeOrder(
+        ws,
+        cart,
+        { ...b, email: b.email || null },
+        { channel: cart.channel === 'shop' ? 'shop' : (cart.channel ?? 'shop') },
+      );
+      if (order.payment_status !== 'unpaid' || Number(order.total) === 0)
+        return res.json({ redirect: orders.orderUrl(order) });
+      try {
+        const payment = await orders.orderPayment(ws, order);
+        res.json({ redirect: payment.checkout_url });
+      } catch (err) {
+        // No gateway: the order still stands; the business will send a payment link.
+        if (err.code === 'NO_PAYMENTS') return res.json({ redirect: orders.orderUrl(order) });
+        throw err;
+      }
+    }),
+  );
+
+  router.get('/s/:slug/checkout/:token', async (req, res, next) => {
+    const ws = await workspaceBySlug(req.params.slug);
+    if (!ws) return next();
+    const cart = await db('carts')
+      .where({ token: String(req.params.token), workspace_id: ws.id })
+      .first();
+    if (!cart) return next();
+    if (cart.status === 'ordered') {
+      const o = await db('orders').where({ cart_id: cart.id }).first();
+      if (o) return res.redirect(orders.orderUrl(o));
+    }
+    const s = commerceSettings(ws);
+    const zones = await db('delivery_zones')
+      .where({ workspace_id: ws.id, active: true })
+      .orderBy(['sort', 'name']);
+    const contact = cart.contact_id
+      ? await db('contacts').where({ id: cart.contact_id }).first('name', 'phone_e164', 'email')
+      : null;
+    res.render('pages/checkout', {
+      ...(await brand(ws)),
+      title: `Checkout · ${ws.name}`,
+      slug: ws.slug,
+      token: cart.token,
+      settings: s,
+      zones: zones.map((z_) => ({
+        id: z_.public_id,
+        name: z_.name,
+        fee: formatMoney(z_.fee, ws.currency),
+        eta: z_.eta,
+        freeOver: z_.free_over != null ? formatMoney(z_.free_over, ws.currency) : null,
+      })),
+      prefill: {
+        name: contact?.name ?? '',
+        phone: contact?.phone_e164 ?? '',
+        email: contact?.email ?? '',
+      },
+      demoPayments:
+        demoPaymentsAllowed() &&
+        !(await db('payment_accounts')
+          .where({ workspace_id: ws.id, status: 'active' })
+          .first('id')),
+    });
+  });
+
+  // ---------------- order status ----------------
+  async function orderByToken(token) {
+    const o = await db('orders')
+      .where({ token: String(token) })
+      .first();
+    if (!o) return null;
+    return { o, ws: await db('workspaces').where({ id: o.workspace_id }).first() };
+  }
+
+  router.get('/o/:token', async (req, res, next) => {
+    const found = await orderByToken(req.params.token);
+    if (!found) return next();
+    const { o, ws } = found;
+    const detail = await orders.orderDetail(o);
+    const steps =
+      o.fulfilment === 'pickup'
+        ? ['paid', 'processing', 'ready', 'completed']
+        : o.fulfilment === 'delivery'
+          ? ['paid', 'processing', 'out_for_delivery', 'completed']
+          : ['paid', 'completed'];
+    res.render('pages/order', {
+      ...(await brand(ws)),
+      title: `Order #${o.number} · ${ws.name}`,
+      order: detail,
+      steps: steps.map((s) => ({ key: s, label: orders.STATUS_LABEL[s] })),
+      reached: steps.indexOf(
+        o.status === 'pending_payment'
+          ? ''
+          : o.status === 'paid' && o.payment_status === 'paid'
+            ? 'paid'
+            : o.status,
+      ),
+      canPay:
+        o.payment_status === 'unpaid' &&
+        !['cancelled', 'refunded'].includes(o.status) &&
+        Number(o.total) > 0,
+      token: o.token,
+      pickup: commerceSettings(ws).pickup,
+      justPaid: req.query.paid === '1',
+    });
+  });
+
+  router.post('/o/:token/pay', byIp('order-pay', 10, 600), async (req, res, next) => {
+    const found = await orderByToken(req.params.token);
+    if (!found) return next();
+    try {
+      const p = await orders.orderPayment(found.ws, found.o);
+      res.redirect(303, p.checkout_url);
+    } catch (err) {
+      res.redirect(303, `${orders.orderUrl(found.o)}?error=${encodeURIComponent(err.message)}`);
+    }
+  });
+
+  router.get('/o/:token/receipt.pdf', byIp('order-pdf', 30, 600), async (req, res, next) => {
+    const found = await orderByToken(req.params.token);
+    if (!found) return next();
+    const pdf = await orders.receiptPdf(found.ws, found.o);
+    res
+      .set('content-type', 'application/pdf')
+      .set('content-disposition', `inline; filename="order-${found.o.number}.pdf"`)
+      .send(pdf);
+  });
+
+  // ---------------- demo payment gateway ----------------
+  async function demoPayment(reference) {
+    const p = await paymentByReference(reference).catch(() => null);
+    if (!p || p.provider !== 'demo') return null;
+    const ws = await db('workspaces').where({ id: p.workspace_id }).first();
+    let back;
+    let what;
+    if (p.order_id) {
+      const o = await db('orders').where({ id: p.order_id }).first();
+      back = orders.orderUrl(o);
+      what = `Order #${o.number}`;
+    } else {
+      const b = await db('bookings').where({ id: p.booking_id }).first();
+      const s = await db('services').where({ id: b.service_id }).first('name');
+      back = bookings.manageUrl(b);
+      what = `Deposit: ${s.name}`;
+    }
+    return { p, ws, back, what };
+  }
+
+  router.get('/pay/demo/:reference', async (req, res, next) => {
+    const d = await demoPayment(req.params.reference);
+    if (!d) return next();
+    res.render('pages/pay-demo', {
+      ...(await brand(d.ws)),
+      title: `Pay ${d.ws.name}`,
+      amount: formatMoney(d.p.amount, d.p.currency),
+      what: d.what,
+      reference: d.p.reference,
+      status: d.p.status,
+      back: d.back,
+    });
+  });
+
+  router.post('/pay/demo/:reference', byIp('demo-pay', 20, 600), form, async (req, res, next) => {
+    const d = await demoPayment(req.params.reference);
+    if (!d) return next();
+    if (d.p.status === 'pending') {
+      const ok = req.body?.action === 'pay';
+      await settlePayment(
+        d.p,
+        { status: ok ? 'succeeded' : 'failed', raw: { demo: true } },
+        { verified: true },
+      );
+    }
+    res.redirect(
+      303,
+      `${d.back}${d.back.includes('?') ? '&' : '?'}paid=${req.body?.action === 'pay' ? '1' : '0'}`,
+    );
+  });
+
+  // ---------------- booking page ----------------
+  router.get('/book/:slug', async (req, res, next) => {
+    const ws = await workspaceBySlug(req.params.slug);
+    if (!ws) return next();
+    const s = bookingSettings(ws);
+    if (!s.enabled || !s.pageEnabled) return next();
+    const services = await db('services')
+      .where({ workspace_id: ws.id, status: 'active' })
+      .orderBy(['sort', 'name']);
+    const staff = await db('staff').where({ workspace_id: ws.id, active: true }).orderBy('name');
+    const links = await db('service_staff').whereIn(
+      'service_id',
+      services.map((x) => x.id).concat(0),
+    );
+    res.render('pages/book', {
+      ...(await brand(ws)),
+      title: `Book with ${ws.name}`,
+      slug: ws.slug,
+      intro: s.intro,
+      timezone: ws.timezone || 'UTC',
+      services: services.map((x) => ({
+        ...bookings.serializeService(x),
+        staff: staff
+          .filter((m) => links.some((l) => l.service_id === x.id && l.staff_id === m.id))
+          .map((m) => ({ id: m.public_id, name: m.name })),
+      })),
+      preselect: { service: String(req.query.service ?? ''), date: String(req.query.date ?? '') },
+      today: todayIn(ws.timezone || 'UTC'),
+    });
+  });
+
+  router.get(
+    '/book/:slug/api/slots',
+    byIp('book-slots', 240, 60),
+    api(async (req, res) => {
+      const ws = await workspaceBySlug(req.params.slug);
+      if (!ws) throw notFound('Business');
+      const q = z
+        .object({
+          service: z.string().max(26),
+          from: z.iso.date().optional(),
+          staff: z.string().max(26).optional(),
+          exclude: z.string().max(48).optional(),
+        })
+        .parse(req.query);
+      const service = await db('services')
+        .where({ workspace_id: ws.id, public_id: q.service })
+        .whereNot('status', 'archived')
+        .first();
+      if (!service) throw notFound('Service');
+      const staff = q.staff
+        ? await db('staff').where({ workspace_id: ws.id, public_id: q.staff }).first()
+        : null;
+      const exclude = q.exclude
+        ? await db('bookings').where({ token: q.exclude, workspace_id: ws.id }).first('id')
+        : null;
+      const tz = ws.timezone || 'UTC';
+      const from = q.from && q.from >= todayIn(tz) ? q.from : todayIn(tz);
+      const days = await availability(ws, service, {
+        from,
+        days: 7,
+        staffId: staff?.id ?? null,
+        excludeBookingId: exclude?.id ?? null,
+      });
+      res.json({
+        timezone: tz,
+        from,
+        next: addDays(from, 7),
+        days: days.map((d) => ({
+          date: d.date,
+          label: formatDay(d.date),
+          slots: d.slots.map((x) => ({
+            start: x.start.toISOString(),
+            label: formatTime(x.start, tz),
+          })),
+        })),
+      });
+    }),
+  );
+
+  router.post(
+    '/book/:slug/api/book',
+    byIp('book-create', 10, 600),
+    jsonBody,
+    api(async (req, res) => {
+      const ws = await workspaceBySlug(req.params.slug);
+      if (!ws) throw notFound('Business');
+      const b = z
+        .object({
+          serviceId: z.string().max(26),
+          staffId: z.string().max(26).nullish(),
+          start: z.iso.datetime(),
+          name: z.string().trim().min(2, 'Your name, please').max(160),
+          phone: z
+            .string()
+            .trim()
+            .regex(/^\+?[0-9 ()-]{7,20}$/, 'A phone number we can reach you on'),
+          email: z.union([z.email('Check the email address'), z.literal('')]).optional(),
+          notes: z.string().trim().max(1000).nullish(),
+        })
+        .parse(req.body ?? {});
+      const service = await db('services')
+        .where({ workspace_id: ws.id, public_id: b.serviceId, status: 'active' })
+        .first();
+      if (!service) throw notFound('Service');
+      const staff = b.staffId
+        ? await db('staff').where({ workspace_id: ws.id, public_id: b.staffId }).first()
+        : null;
+      const { booking, payment } = await bookings.createBooking(ws, {
+        service,
+        staffId: staff?.id ?? null,
+        start: new Date(b.start),
+        customer: { name: b.name, phone: b.phone, email: b.email || null },
+        notes: b.notes,
+        channel: 'page',
+      });
+      res.status(201).json({ redirect: payment?.checkout_url ?? bookings.manageUrl(booking) });
+    }),
+  );
+
+  // ---------------- manage booking ----------------
+  async function bookingByToken(token) {
+    const b = await db('bookings')
+      .where({ token: String(token).replace(/\.ics$/, '') })
+      .first();
+    if (!b) return null;
+    const ws = await db('workspaces').where({ id: b.workspace_id }).first();
+    const service = await db('services').where({ id: b.service_id }).first();
+    const staff = b.staff_id ? await db('staff').where({ id: b.staff_id }).first() : null;
+    return { b, ws, service, staff };
+  }
+
+  router.get('/b/:token', async (req, res, next) => {
+    const found = await bookingByToken(req.params.token);
+    if (!found) return next();
+    if (String(req.params.token).endsWith('.ics')) {
+      res
+        .set('content-type', 'text/calendar; charset=utf-8')
+        .set('content-disposition', `attachment; filename="booking.ics"`);
+      return res.send(
+        bookingIcs({
+          booking: found.b,
+          service: found.service,
+          business: found.ws.name,
+          staffName: found.staff?.name,
+          manageUrl: bookings.manageUrl(found.b),
+          host: new URL(env.APP_URL).host,
+        }),
+      );
+    }
+    const { b, ws, service, staff } = found;
+    const s = bookingSettings(ws);
+    const tz = ws.timezone || 'UTC';
+    const upcoming =
+      ['confirmed', 'pending_deposit'].includes(b.status) && new Date(b.starts_at) > new Date();
+    const lateLimit = new Date(b.starts_at).getTime() - Date.now() < s.cancelUntilHours * 3600_000;
+    const pending =
+      b.status === 'pending_deposit'
+        ? await db('payments')
+            .where({ booking_id: b.id, status: 'pending' })
+            .orderBy('id', 'desc')
+            .first()
+        : null;
+    res.render('pages/booking', {
+      ...(await brand(ws)),
+      title: `${service.name} · ${ws.name}`,
+      booking: {
+        token: b.token,
+        status: b.status,
+        statusLabel: bookings.STATUS_LABEL[b.status],
+        when: formatWhen(new Date(b.starts_at), tz, 'en-GB'),
+        timezone: tz,
+        service: service.name,
+        serviceId: service.public_id,
+        duration: service.duration_min,
+        location: service.location,
+        staff: staff?.name ?? null,
+        name: b.customer_name,
+        deposit: Number(b.deposit) ? formatMoney(b.deposit, b.currency) : null,
+        depositStatus: b.deposit_status,
+        payUrl: pending?.checkout_url ?? null,
+        holdUntil: b.hold_expires_at ? formatTime(new Date(b.hold_expires_at), tz) : null,
+        cancelReason: b.cancel_reason,
+      },
+      slug: ws.slug,
+      canChange: upcoming && !lateLimit,
+      canReschedule: upcoming && !lateLimit && s.allowReschedule && b.status === 'confirmed',
+      cancelUntilHours: s.cancelUntilHours,
+      justPaid: req.query.paid === '1',
+      error: req.query.error ? String(req.query.error).slice(0, 200) : null,
+      today: todayIn(tz),
+    });
+  });
+
+  router.post('/b/:token/cancel', byIp('book-cancel', 10, 600), form, async (req, res, next) => {
+    const found = await bookingByToken(req.params.token);
+    if (!found) return next();
+    try {
+      await bookings.cancelBooking(found.ws, found.b, { by: 'customer' });
+      res.redirect(303, bookings.manageUrl(found.b));
+    } catch (err) {
+      res.redirect(303, `${bookings.manageUrl(found.b)}?error=${encodeURIComponent(err.message)}`);
+    }
+  });
+
+  router.post(
+    '/b/:token/reschedule',
+    byIp('book-move', 10, 600),
+    jsonBody,
+    api(async (req, res) => {
+      const found = await bookingByToken(req.params.token);
+      if (!found) throw notFound('Booking');
+      const { start } = z.object({ start: z.iso.datetime() }).parse(req.body ?? {});
+      await bookings.rescheduleBooking(found.ws, found.b, new Date(start), { by: 'customer' });
+      res.json({ redirect: bookings.manageUrl(found.b) });
+    }),
+  );
+}

@@ -1,0 +1,421 @@
+/**
+ * Selling and booking inside the conversation, on every channel.
+ * Deterministic actions run before the AI: button taps (shop:*, book:*),
+ * numbered replies on channels without buttons, "where is my order?",
+ * booking and cart intents. Shopping questions still get an AI answer, with
+ * matching product cards attached (D-060).
+ */
+import { db } from '../../db/knex.js';
+import { env } from '../../config/env.js';
+import { AppError } from '../../lib/errors.js';
+import { formatMoney } from '../../lib/money.js';
+import * as catalog from './catalog.js';
+import * as cartSvc from './cart.js';
+import { recentOrdersForContact, orderUrl, STATUS_LABEL } from './orders.js';
+import { commerceSettings, bookingSettings } from './settings.js';
+import { nextSlots } from '../bookings/availability.js';
+import { cancelBooking, createBooking, manageUrl } from '../bookings/service.js';
+import { formatWhen } from '../bookings/time.js';
+
+const base = () => env.APP_URL.replace(/\/$/, '');
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
+const short = (s, n = 20) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+const RE = {
+  wismo:
+    /\b(where('?s| is)? my (order|package|delivery)|track(ing)? (my )?order|order status|status of my order|has my order)\b/i,
+  orderNo: /#\s?(\d{4,7})\b/,
+  book: /\b(book|booking|appointment|reserve|reservation|schedule|slot|available times?|availability)\b/i,
+  cancelBooking:
+    /\b(cancel|can'?t make|cannot make)\b.*\b(booking|appointment|reservation|visit)\b/i,
+  moveBooking: /\b(reschedule|move|change)\b.*\b(booking|appointment|reservation|time)\b/i,
+  cart: /\b(my cart|view cart|show (my )?cart|what('?s| is) in my cart)\b/i,
+  checkout:
+    /\b(check ?out|pay now|place (my |the )?order|complete (my )?order|i('?m| am) ready to pay)\b/i,
+  shopping:
+    /\b(price|prices|how much|cost|do you (have|sell)|you sell|buy|order|menu|catalog(ue)?|in stock|available|shop|products?|deliver)\b/i,
+};
+
+/** Build a reply. Channels without buttons get numbered options instead. */
+function reply(channel, body, { buttons = [], cards = [], link = null } = {}) {
+  const noButtons = channel === 'sms';
+  let text = body;
+  const btns = buttons.slice(0, 10);
+  if (cards.length && channel !== 'widget')
+    text += `\n\n${cards.map((c, i) => `${i + 1}. ${c.name}: ${c.price}${c.inStock ? '' : ' (sold out)'}`).join('\n')}`;
+  if (btns.length && (noButtons || btns.length > 3))
+    text += `\n\n${btns.map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}`;
+  if (link && channel !== 'widget') text += `\n${link.url}`;
+  return {
+    body: text,
+    payload: {
+      buttons: noButtons ? null : btns.length > 3 && channel !== 'widget' ? null : btns,
+      cards: channel === 'widget' ? cards : null,
+      link,
+      options: btns,
+    },
+  };
+}
+
+function card(p) {
+  const multi = p.variants.length > 0;
+  return {
+    id: p.id,
+    name: p.name,
+    price: multi
+      ? `from ${formatMoney(Math.min(...p.variants.map((v) => v.price)), p.currency)}`
+      : p.priceLabel,
+    image: p.images[0] ?? null,
+    inStock: p.inStock,
+    buttonId: p.inStock ? `shop:add:${p.id}` : `shop:notify:${p.id}`,
+    buttonTitle: p.inStock ? (multi ? 'Choose options' : 'Add to cart') : 'Notify me',
+  };
+}
+
+/** On channels without buttons, "2" means the 2nd option of our last message. */
+async function numberedChoice(conv, text) {
+  const m = /^\s*(\d{1,2})\s*$/.exec(text ?? '');
+  if (!m) return null;
+  const last = await db('messages')
+    .where({ conversation_id: conv.id, direction: 'out' })
+    .whereIn('sender', ['bot', 'system'])
+    .orderBy('id', 'desc')
+    .first('payload');
+  const opts = json(last?.payload)?.options ?? [];
+  return opts[Number(m[1]) - 1]?.id ?? null;
+}
+
+async function cartReply(ws, conv, channel, lead) {
+  const cart = await cartSvc.cartForConversation(conv, channel);
+  const t = await cartSvc.totals(ws, cart);
+  if (!t.lines.length)
+    return reply(
+      channel,
+      `${lead ? `${lead}\n\n` : ''}Your cart is empty. Tell me what you’re looking for!`,
+    );
+  return reply(channel, `${lead ? `${lead}\n\n` : ''}${cartSvc.cartSummaryText(t)}`, {
+    buttons: [
+      { id: 'shop:checkout', title: 'Checkout' },
+      { id: 'shop:clear', title: 'Empty cart' },
+    ],
+  });
+}
+
+async function serviceButtons(ws, channel, lead = 'What would you like to book?') {
+  const services = await db('services')
+    .where({ workspace_id: ws.id, status: 'active' })
+    .orderBy(['sort', 'name'])
+    .limit(10);
+  if (!services.length) return null;
+  if (services.length === 1) return slotButtons(ws, services[0], channel);
+  return reply(channel, lead, {
+    buttons: services.map((s) => ({
+      id: `book:svc:${s.public_id}`,
+      title: short(s.name, channel === 'widget' ? 40 : 20),
+    })),
+    link: { url: `${base()}/book/${ws.slug}`, label: 'See all times' },
+  });
+}
+
+async function slotButtons(ws, service, channel, lead = null) {
+  const tz = ws.timezone || 'UTC';
+  const slots = await nextSlots(ws, service, 3);
+  const page = `${base()}/book/${ws.slug}?service=${service.slug}`;
+  if (!slots.length)
+    return reply(
+      channel,
+      `${lead ? `${lead}\n\n` : ''}${service.name} is fully booked for the next two weeks. Want me to add you to the waitlist?`,
+      {
+        buttons: [{ id: `book:wait:${service.public_id}`, title: 'Join waitlist' }],
+        link: { url: page, label: 'See the calendar' },
+      },
+    );
+  const price = Number(service.price)
+    ? ` (${formatMoney(service.price, service.currency)}${Number(service.deposit) ? `, ${formatMoney(service.deposit, service.currency)} deposit` : ''})`
+    : '';
+  return reply(
+    channel,
+    `${lead ? `${lead}\n\n` : ''}${service.name}${price}: here are the next free times. Tap one to book it.`,
+    {
+      buttons: slots.map((s) => ({
+        id: `book:slot:${service.public_id}:${Math.round(s.start.getTime() / 60000)}`,
+        title: short(formatWhen(s.start, tz), 20),
+      })),
+      link: { url: page, label: 'More times' },
+    },
+  );
+}
+
+/**
+ * Run a deterministic action if the message asks for one.
+ * @returns {Promise<null | {body: string, payload: object}>}
+ */
+export async function chatAction({ workspace: ws, conv, text, buttonId = null, channel }) {
+  const commerceOn = commerceSettings(ws).enabled;
+  const bookingsOn = bookingSettings(ws).enabled;
+  const id = buttonId ?? (channel !== 'widget' ? await numberedChoice(conv, text) : null);
+  const contact = conv.contact_id
+    ? await db('contacts').where({ id: conv.contact_id }).first()
+    : null;
+
+  if (id?.startsWith('shop:') && commerceOn) {
+    const [, action, productId, variantId] = id.split(':');
+    if (action === 'add' || action === 'notify') {
+      const p = await db('products')
+        .where({ workspace_id: ws.id, public_id: productId })
+        .whereNull('deleted_at')
+        .first();
+      if (!p || p.status !== 'active')
+        return reply(channel, 'Sorry, that product isn’t available any more.');
+      const full = (await catalog.hydrate([p]))[0];
+      if (action === 'notify') {
+        if (contact)
+          await db.raw(
+            'INSERT IGNORE INTO restock_requests (workspace_id, product_id, contact_id, conversation_id) VALUES (?,?,?,?)',
+            [ws.id, p.id, contact.id, conv.id],
+          );
+        return reply(channel, `Done! I’ll message you here as soon as ${p.name} is back in stock.`);
+      }
+      if (full.variants.length && !variantId) {
+        const avail = full.variants.filter((v) => v.inStock);
+        if (!avail.length)
+          return reply(channel, `${p.name} is sold out right now.`, {
+            buttons: [{ id: `shop:notify:${p.public_id}`, title: 'Notify me' }],
+          });
+        return reply(
+          channel,
+          `Which ${full.options[0]?.name?.toLowerCase() ?? 'option'} would you like for ${p.name}?`,
+          {
+            buttons: avail.map((v) => ({
+              id: `shop:add:${p.public_id}:${v.id}`,
+              title: short(`${v.name} · ${v.priceLabel}`, channel === 'widget' ? 40 : 20),
+            })),
+          },
+        );
+      }
+      try {
+        const cart = await cartSvc.setItem(await cartSvc.cartForConversation(conv, channel), {
+          productId,
+          variantId: variantId ?? null,
+          qty: 1,
+          add: true,
+        });
+        const t = await cartSvc.totals(ws, cart);
+        const v = variantId ? full.variants.find((x) => x.id === variantId) : null;
+        return reply(
+          channel,
+          `Added ${p.name}${v ? ` (${v.name})` : ''} to your cart ✅\nCart: ${t.count} item${t.count === 1 ? '' : 's'}, ${t.labels.subtotal}`,
+          {
+            buttons: [
+              { id: 'shop:checkout', title: 'Checkout' },
+              { id: 'shop:cart', title: 'View cart' },
+            ],
+          },
+        );
+      } catch (err) {
+        if (err.code === 'OUT_OF_STOCK')
+          return reply(channel, `${err.message} Want me to tell you when it’s back?`, {
+            buttons: [{ id: `shop:notify:${p.public_id}`, title: 'Notify me' }],
+          });
+        if (err instanceof AppError) return reply(channel, err.message);
+        throw err;
+      }
+    }
+    if (action === 'cart') return cartReply(ws, conv, channel);
+    if (action === 'clear') {
+      const cart = await cartSvc.cartForConversation(conv, channel);
+      await db('carts')
+        .where({ id: cart.id })
+        .update({ items: JSON.stringify([]) });
+      return reply(channel, 'Your cart is empty now.');
+    }
+    if (action === 'checkout') {
+      const cart = await cartSvc.cartForConversation(conv, channel);
+      const t = await cartSvc.totals(ws, cart);
+      if (!t.lines.length)
+        return reply(channel, 'Your cart is empty. Tell me what you’d like and I’ll add it.');
+      const url = `${base()}/s/${ws.slug}/checkout/${cart.token}`;
+      return reply(
+        channel,
+        `${cartSvc.cartSummaryText(t)}\n\nChoose delivery or pickup and pay securely here:`,
+        { link: { url, label: 'Checkout & pay' } },
+      );
+    }
+  }
+
+  if (id?.startsWith('book:') && bookingsOn) {
+    const [, action, a, b] = id.split(':');
+    if (action === 'svc') {
+      const service = await db('services')
+        .where({ workspace_id: ws.id, public_id: a, status: 'active' })
+        .first();
+      return service
+        ? slotButtons(ws, service, channel)
+        : reply(channel, 'That service isn’t available any more.');
+    }
+    if (action === 'slot') {
+      const service = await db('services').where({ workspace_id: ws.id, public_id: a }).first();
+      if (!service) return reply(channel, 'That service isn’t available any more.');
+      try {
+        const { booking, payment } = await createBooking(ws, {
+          service,
+          start: new Date(Number(b) * 60000),
+          conversation: conv,
+          channel,
+          customer: {
+            name: contact?.name ?? null,
+            phone: contact?.phone_e164 ?? null,
+            email: contact?.email ?? null,
+          },
+          chat: false,
+        });
+        const when = formatWhen(new Date(booking.starts_at), ws.timezone || 'UTC');
+        if (payment)
+          return reply(
+            channel,
+            `Great, ${service.name} on ${when} is held for you. Pay the ${formatMoney(booking.deposit, booking.currency)} deposit to confirm it:`,
+            {
+              link: { url: payment.checkout_url, label: 'Pay deposit' },
+            },
+          );
+        return reply(
+          channel,
+          `You’re booked ✅ ${service.name} on ${when}.${service.location ? `\n📍 ${service.location}` : ''}\nWe’ll remind you before. Need to change it?`,
+          {
+            link: { url: manageUrl(booking), label: 'Manage booking' },
+          },
+        );
+      } catch (err) {
+        if (err.code === 'SLOT_TAKEN')
+          return slotButtons(ws, service, channel, 'Sorry, that time was just taken.');
+        if (err instanceof AppError) return reply(channel, err.message);
+        throw err;
+      }
+    }
+    if (action === 'wait') {
+      const service = await db('services').where({ workspace_id: ws.id, public_id: a }).first();
+      if (service && contact) {
+        const { joinWaitlist } = await import('../bookings/service.js');
+        const { todayIn } = await import('../bookings/time.js');
+        await joinWaitlist(ws, service, {
+          contactId: contact.id,
+          conversationId: conv.id,
+          date: todayIn(ws.timezone || 'UTC'),
+        });
+      }
+      return reply(channel, 'You’re on the waitlist. I’ll message you here if a slot opens up.');
+    }
+    if (action === 'cancel') {
+      const bk = await db('bookings')
+        .where({ workspace_id: ws.id, public_id: a, contact_id: contact?.id ?? 0 })
+        .first();
+      if (!bk) return reply(channel, 'I couldn’t find that booking.');
+      try {
+        await cancelBooking(ws, bk, { by: 'customer', chat: false });
+        return reply(channel, 'Your booking is cancelled. Want to pick another time?', {
+          buttons: [
+            {
+              id: `book:svc:${(await db('services').where({ id: bk.service_id }).first('public_id')).public_id}`,
+              title: 'Book again',
+            },
+          ],
+        });
+      } catch (err) {
+        if (err instanceof AppError) return reply(channel, err.message);
+        throw err;
+      }
+    }
+    if (action === 'keep')
+      return reply(channel, 'No problem, your booking stays as it is. See you then!');
+  }
+
+  const t = String(text ?? '');
+  if (!t.trim()) return null;
+
+  // Where is my order?
+  if (commerceOn && (RE.wismo.test(t) || (RE.orderNo.test(t) && /order/i.test(t)))) {
+    const orders = await recentOrdersForContact(ws.id, contact?.id, 3);
+    const num = RE.orderNo.exec(t)?.[1];
+    const list = num ? orders.filter((o) => String(o.number) === num) : orders;
+    if (!list.length)
+      return reply(
+        channel,
+        num
+          ? `I can’t find order #${num} for this chat. If you ordered with another phone number or email, a team member can look it up for you.`
+          : 'I can’t find an order from this chat yet. If you ordered with another phone number or email, tell me the order number and a team member will check.',
+      );
+    return reply(
+      channel,
+      list
+        .map(
+          (o) =>
+            `Order #${o.number}: ${STATUS_LABEL[o.status]}${o.status === 'pending_payment' ? ' (not paid yet)' : ''} · ${formatMoney(o.total, o.currency)}`,
+        )
+        .join('\n'),
+      { link: { url: orderUrl(list[0]), label: `Track order #${list[0].number}` } },
+    );
+  }
+
+  if (bookingsOn && contact && (RE.cancelBooking.test(t) || RE.moveBooking.test(t))) {
+    const upcoming = await db('bookings')
+      .where({ workspace_id: ws.id, contact_id: contact.id })
+      .whereIn('status', ['confirmed', 'pending_deposit'])
+      .where('starts_at', '>', new Date())
+      .orderBy('starts_at')
+      .first();
+    if (upcoming) {
+      const service = await db('services').where({ id: upcoming.service_id }).first();
+      const when = formatWhen(new Date(upcoming.starts_at), ws.timezone || 'UTC');
+      if (RE.cancelBooking.test(t))
+        return reply(channel, `Cancel ${service.name} on ${when}?`, {
+          buttons: [
+            { id: `book:cancel:${upcoming.public_id}`, title: 'Yes, cancel it' },
+            { id: `book:keep:${upcoming.public_id}`, title: 'Keep it' },
+          ],
+        });
+      return reply(
+        channel,
+        `You can pick a new time for ${service.name} (currently ${when}) here:`,
+        { link: { url: manageUrl(upcoming), label: 'Reschedule' } },
+      );
+    }
+  }
+
+  if (bookingsOn && RE.book.test(t) && !RE.shopping.test(t.replace(RE.book, ''))) {
+    const r = await serviceButtons(ws, channel);
+    if (r) return r;
+  }
+
+  if (commerceOn && RE.cart.test(t)) return cartReply(ws, conv, channel);
+  if (commerceOn && RE.checkout.test(t)) {
+    const cart = await db('carts').where({ conversation_id: conv.id, status: 'open' }).first();
+    if (cart && (json(cart.items) ?? []).length)
+      return chatAction({ workspace: ws, conv, text: '', buttonId: 'shop:checkout', channel });
+  }
+  return null;
+}
+
+/** Product cards to attach to an AI answer for shopping questions (and remember the interest). */
+export async function productCardsFor(ws, conv, text, channel) {
+  if (!commerceSettings(ws).enabled || !RE.shopping.test(String(text ?? ''))) return null;
+  const products = await catalog.searchProducts(ws.id, text, channel === 'widget' ? 4 : 3);
+  if (!products.length) return null;
+  for (const p of products) {
+    const row = await db('products').where({ public_id: p.id }).first('id');
+    await db.raw(
+      'INSERT IGNORE INTO product_inquiries (workspace_id, conversation_id, product_id) VALUES (?,?,?)',
+      [ws.id, conv.id, row.id],
+    );
+  }
+  const cards = products.map(card);
+  if (channel === 'widget') return { cards, buttons: null, options: null };
+  const buttons = cards.slice(0, 3).map((c) => ({
+    id: c.buttonId,
+    title: short(`${c.inStock ? 'Add' : 'Notify'} ${c.name}`, 20),
+  }));
+  return {
+    text: `\n\n${cards.map((c, i) => `${i + 1}. ${c.name}: ${c.price}${c.inStock ? '' : ' (sold out)'}`).join('\n')}${channel === 'sms' ? `\n\n${buttons.map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}` : ''}`,
+    buttons: channel === 'sms' ? null : buttons,
+    options: buttons,
+  };
+}

@@ -58,6 +58,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .qr button{padding:7px 12px;border-radius:16px;border:1px solid var(--c);color:var(--c);font-size:13px;background:var(--bg)}
 .root.dark .qr button{color:var(--fg)}
 .qr button:hover{background:var(--c);color:var(--ct)}
+.qr.in{padding:0;margin:-2px 0 4px}
+.lnk{display:inline-block;margin-top:8px;padding:7px 12px;border-radius:10px;background:var(--c);color:var(--ct)!important;text-decoration:none!important;font-weight:600;font-size:13px}
+.mw{display:flex;flex-direction:column;gap:6px;align-self:stretch;max-width:100%}
+.mw>.m{align-self:flex-start}
+.cards{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x mandatory}
+.card{flex:0 0 140px;scroll-snap-align:start;display:flex;flex-direction:column;gap:3px;padding:8px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);font-size:12.5px}
+.card img{width:100%;height:90px;object-fit:cover;border-radius:8px;background:var(--bub)}
+.card b{font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card span{opacity:.75}
+.card button{margin-top:auto;padding:6px 8px;border-radius:8px;border:0;background:var(--c);color:var(--ct);font-size:12px;font-weight:600;cursor:pointer}
 .acts{display:flex;gap:6px;padding:0 14px 8px;flex-wrap:wrap}
 .acts a{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:6px 10px;border-radius:16px;background:var(--bub);color:var(--fg);text-decoration:none}
 .acts svg{width:15px;height:15px}

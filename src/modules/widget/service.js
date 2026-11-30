@@ -16,6 +16,7 @@ import { notify, notifyWorkspace } from '../notifications/service.js';
 import { autoAssign, inboxRules, matchesKeyword } from '../inbox/assign.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { queueOutbound } from '../messaging/outbound.js';
+import { chatAction, productCardsFor } from '../commerce/chat.js';
 import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
@@ -250,6 +251,9 @@ export function publicMessage(m, files = []) {
       url: signedUrl(f.storage_key, 3600),
     })),
     agentName: payload.agentName ?? null,
+    buttons: payload.buttons ?? null,
+    cards: payload.cards ?? null,
+    link: payload.link ?? null,
     at: m.created_at,
   };
 }
@@ -438,6 +442,7 @@ export async function visitorMessage({
   signal,
   channel = 'widget',
   inbound: stored = null,
+  buttonId = null,
 }) {
   const body = String(text ?? '')
     .trim()
@@ -483,6 +488,20 @@ export async function visitorMessage({
     return { queued: true };
   }
 
+  // Shop, orders and bookings: button taps and clear intents are handled without the AI.
+  const action = await chatAction({ workspace, conv, text: body, buttonId, channel });
+  if (action) {
+    const { message } = await addMessage(conv, {
+      direction: 'out',
+      sender: 'bot',
+      body: action.body,
+      payload: action.payload,
+    });
+    onEvent({ type: 'reset' });
+    onEvent({ type: 'done', message, handoff: null });
+    return { message, handoff: null };
+  }
+
   const rules = await inboxRules(workspace.id);
   const keyword = matchesKeyword(body, rules.handoffKeywords);
   if (keyword) await handoff(conv, 'keyword');
@@ -525,13 +544,20 @@ export async function visitorMessage({
     channel !== 'widget' && firstReply && w.quickReplies.length
       ? w.quickReplies.map((q, i) => ({ id: `qr_${i}`, title: q }))
       : null;
+  // Shopping questions get matching product cards (widget) or a numbered list with buttons.
+  const products = await productCardsFor(workspace, conv, body, channel);
+  const payload = products
+    ? { cards: products.cards ?? null, buttons: products.buttons, options: products.options }
+    : buttons
+      ? { buttons, options: buttons }
+      : null;
   const { message } = await addMessage(conv, {
     direction: 'out',
     sender: 'bot',
-    body: result.answer,
+    body: products?.text ? `${result.answer}${products.text}` : result.answer,
     citations: cited.length ? cited : null,
     confidence: result.confidence,
-    payload: buttons ? { buttons } : null,
+    payload,
   });
   let handoffReason = result.handoff;
   if (handoffReason === 'sentiment' && !rules.handoffOnNegativeSentiment) handoffReason = null;

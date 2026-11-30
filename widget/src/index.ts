@@ -430,7 +430,9 @@ class Widget {
     );
   }
 
-  bubble(m: Pick<Msg, 'from' | 'text' | 'citations' | 'files'>) {
+  bubble(
+    m: Pick<Msg, 'from' | 'text' | 'citations' | 'files'> & Partial<Pick<Msg, 'cards' | 'link'>>,
+  ) {
     const el = h('div', { class: `m ${m.from}` });
     el.innerHTML = m.from === 'visitor' ? md(m.text).replace(/<a /g, '<a ') : md(m.text);
     for (const f of m.files ?? []) {
@@ -461,7 +463,45 @@ class Widget {
         ),
       );
     }
-    return el;
+    if (m.link)
+      el.append(
+        h('a', { class: 'lnk', href: m.link.url, target: '_blank', rel: 'noopener' }, m.link.label),
+      );
+    if (!m.cards?.length) return el;
+    const wrap = h('div', { class: 'mw' }, el);
+    wrap.append(
+      h(
+        'div',
+        { class: 'cards', role: 'list' },
+        ...m.cards.map((c) =>
+          h(
+            'div',
+            { class: 'card', role: 'listitem' },
+            c.image ? h('img', { src: c.image, alt: '', loading: 'lazy' }) : null,
+            h('b', {}, c.name),
+            h('span', {}, c.price),
+            h(
+              'button',
+              {
+                onclick: () =>
+                  this.press(
+                    c.buttonId,
+                    c.buttonTitle === 'Notify me' ? `Notify me about ${c.name}` : `Add ${c.name}`,
+                  ),
+              },
+              c.buttonTitle,
+            ),
+          ),
+        ),
+      ),
+    );
+    return wrap;
+  }
+
+  /** Tap on a chat button or product card: send its title, with the action id. */
+  press(id: string, title: string) {
+    if (this.busy) return;
+    this.send(title, id);
   }
 
   renderMessages() {
@@ -477,6 +517,17 @@ class Widget {
       lastFrom = m.from;
       kids.push(this.bubble(m));
     }
+    const last = this.msgs[this.msgs.length - 1];
+    if (!this.busy && last?.buttons?.length && last.from !== 'visitor')
+      kids.push(
+        h(
+          'div',
+          { class: 'qr in' },
+          ...last.buttons.map((b) =>
+            h('button', { onclick: () => this.press(b.id, b.title) }, b.title),
+          ),
+        ),
+      );
     if (this.busy) {
       this.live = this.liveText
         ? (this.bubble({
@@ -616,7 +667,7 @@ class Widget {
     this.send(text);
   }
 
-  async send(text: string) {
+  async send(text: string, buttonId?: string) {
     if (this.busy) return;
     this.recording?.stop();
     const files = this.pending;
@@ -670,6 +721,8 @@ class Widget {
             throw new ApiError(data.message, data.code, 500);
           }
         },
+        undefined,
+        buttonId,
       );
       this.busy = false;
       this.render();

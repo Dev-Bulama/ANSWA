@@ -204,11 +204,15 @@ widgetRouter.post(
     body: z.object({
       text: z.string().max(2000).default(''),
       files: z.array(z.string().regex(ULID)).max(5).default([]),
+      buttonId: z
+        .string()
+        .regex(/^(shop|book):[\w:-]{1,200}$/)
+        .optional(),
     }),
   }),
   async (req, res) => {
     const { bot, workspace } = req.widget;
-    const { text, files } = req.valid.body;
+    const { text, files, buttonId } = req.valid.body;
     let fileIds = [];
     if (files.length) {
       const rows = await db('files')
@@ -243,6 +247,7 @@ widgetRouter.post(
         conv: req.conv,
         text,
         fileIds,
+        buttonId,
         signal: abort.signal,
         onEvent: (e) => send(e.type, e),
       });

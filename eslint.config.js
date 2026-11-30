@@ -29,6 +29,11 @@ export default [
     },
   },
   {
+    // Tiny scripts for the hosted shop / checkout / booking pages (no bundler).
+    files: ['public/js/**/*.js'],
+    languageOptions: { ecmaVersion: 2020, sourceType: 'script', globals: { ...globals.browser } },
+  },
+  {
     files: ['client/**/*.{js,jsx}'],
     plugins: { 'react-hooks': reactHooks },
     languageOptions: {

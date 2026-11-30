@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top', { homeHref: '/s/' + slug }) %>
+<main class="wrap">
+  <h1>Checkout</h1>
+  <p class="muted">Check your order, choose delivery or pickup, then pay.</p>
+  <div class="two">
+    <form class="card" id="form" novalidate>
+      <h2>Your details</h2>
+      <div class="field"><label for="name">Full name</label><input id="name" name="name" autocomplete="name" value="<%= prefill.name %>" required><div class="err" data-err="name"></div></div>
+      <div class="field"><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel" value="<%= prefill.phone %>" required><div class="err" data-err="phone"></div></div>
+      <div class="field"><label for="email">Email <span class="muted small">(for your receipt)</span></label><input id="email" name="email" type="email" autocomplete="email" value="<%= prefill.email %>"><div class="err" data-err="email"></div></div>
+      <div id="fulfil">
+        <h2>Delivery or pickup</h2>
+        <div class="choice field" role="radiogroup">
+          <% if (settings.delivery) { %><label><input type="radio" name="fulfilment" value="delivery" checked> Delivery</label><% } %>
+          <% if (settings.pickup.enabled) { %><label><input type="radio" name="fulfilment" value="pickup" <%= settings.delivery ? '' : 'checked' %>> Pickup</label><% } %>
+        </div>
+        <div id="deliveryFields" class="<%= settings.delivery ? '' : 'hidden' %>">
+          <% if (zones.length) { %>
+          <div class="field"><label for="zone">Delivery area</label>
+            <select id="zone" name="zoneId"><option value="">Choose your area…</option>
+              <% zones.forEach(function(z){ %><option value="<%= z.id %>"><%= z.name %> · <%= z.fee %><%= z.eta ? ' · ' + z.eta : '' %><%= z.freeOver ? ' (free over ' + z.freeOver + ')' : '' %></option><% }) %>
+            </select><div class="err" data-err="zoneId"></div></div>
+          <% } %>
+          <div class="field"><label for="address">Delivery address</label><textarea id="address" name="address" autocomplete="street-address" placeholder="House number, street, area, landmark"></textarea><div class="err" data-err="address"></div></div>
+        </div>
+        <div id="pickupInfo" class="notice info <%= settings.delivery ? 'hidden' : '' %>">Pickup<%= settings.pickup.address ? ' at ' + settings.pickup.address : '' %>. <%= settings.pickup.note %></div>
+      </div>
+      <div class="field"><label for="note">Note <span class="muted small">(optional)</span></label><textarea id="note" name="note" placeholder="Anything we should know?"></textarea></div>
+      <% if (settings.payOnDelivery) { %><label class="small" style="display:flex;gap:8px;font-weight:500"><input type="checkbox" id="pod" style="width:auto;min-height:0"> Pay on delivery / at pickup instead</label><% } %>
+    </form>
+    <aside class="card" aria-live="polite">
+      <h2>Your order</h2>
+      <div id="lines"><p class="muted">Loading…</p></div>
+      <div class="field" style="display:flex;gap:8px;margin-top:10px"><input id="coupon" placeholder="Discount code" aria-label="Discount code"><button class="btn ghost sm" id="applyCoupon" type="button">Apply</button></div>
+      <div class="err" id="couponErr"></div>
+      <div id="sums"></div>
+      <div class="notice bad hidden" id="formErr" role="alert"></div>
+      <button class="btn block" id="pay" type="button" style="margin-top:12px">Pay now</button>
+      <p class="muted small" style="text-align:center;margin:10px 0 0"><%= demoPayments ? 'Demo checkout: no real money is taken.' : 'You’ll pay on a secure payment page.' %></p>
+    </aside>
+  </div>
+</main>
+<footer class="foot">Secure checkout powered by <%= branding.name %></footer>
+<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug, token: token }).replace(/</g, '\\u003c') %></script>
+<script src="/js/checkout.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

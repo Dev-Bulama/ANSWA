@@ -93,10 +93,11 @@ export async function availability(
             bookings.some(
               (b) =>
                 (b.staff_id == null || s.id == null || b.staff_id === s.id) &&
+                // Each booking keeps its own buffer after it; ours must fit before the next one.
                 overlaps(
-                  t - buf,
+                  t,
                   t1 + buf,
-                  +new Date(b.starts_at) - b.buffer_min * 60_000,
+                  +new Date(b.starts_at),
                   +new Date(b.ends_at) + b.buffer_min * 60_000,
                 ),
             ) ||

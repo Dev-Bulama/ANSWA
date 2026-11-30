@@ -1,0 +1,1 @@
+import{Yt as e}from"./index-4n9oD2iP.js";var t={name:`chevron-down`,size:24,node:[[`path`,{d:`m6 9 6 6 6-6`,key:`qrunsl`}]]};t.node;var n=e(t);export{n as t};

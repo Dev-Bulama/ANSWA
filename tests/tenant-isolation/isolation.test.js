@@ -36,6 +36,15 @@ const FILLERS = {
   channelId: (b) => b.channelId,
   templateId: (b) => b.templateId,
   regId: (b) => b.regId,
+  productId: (b) => b.productId,
+  categoryId: (b) => b.categoryId,
+  couponId: (b) => b.couponId,
+  zoneId: (b) => b.zoneId,
+  orderId: (b) => b.orderId,
+  serviceId: (b) => b.serviceId,
+  staffId: (b) => b.staffId,
+  timeOffId: (b) => b.timeOffId,
+  bookingId: (b) => b.bookingId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -112,6 +121,25 @@ const BODIES = {
   },
   'POST /sms-registrations': { kind: 'toll_free' },
   'PATCH /sms-registrations/:regId': { kind: 'toll_free', data: { businessName: 'Pwned' } },
+  'POST /products': { name: 'Pwned', price: 1 },
+  'PUT /products/:productId': { name: 'Pwned', price: 1 },
+  'POST /products/:productId/stock': { stock: 999 },
+  'POST /product-categories': { name: 'Pwned' },
+  'PATCH /product-categories/:categoryId': { name: 'Pwned' },
+  'POST /coupons': { code: 'PWNED', type: 'percent', value: 99 },
+  'PATCH /coupons/:couponId': { active: false },
+  'POST /delivery-zones': { name: 'Pwned', fee: 0 },
+  'PATCH /delivery-zones/:zoneId': { fee: 0 },
+  'PUT /commerce/settings': { enabled: false },
+  'POST /orders/:orderId/status': { status: 'cancelled' },
+  'POST /services': { name: 'Pwned', durationMin: 30 },
+  'PUT /services/:serviceId': { name: 'Pwned', durationMin: 30 },
+  'POST /staff': { name: 'Pwned' },
+  'PUT /staff/:staffId': { name: 'Pwned' },
+  'POST /staff/:staffId/calendar': { provider: 'demo' },
+  'POST /time-off': { startsAt: '2030-01-01T00:00:00.000Z', endsAt: '2030-01-02T00:00:00.000Z' },
+  'POST /bookings/:bookingId/action': { action: 'cancel' },
+  'PUT /bookings-settings': { enabled: false },
   'PUT /notification-prefs': { prefs: { handoff: { email: false } } },
   'PATCH /onboarding': { step: 'done', business: { name: 'Pwned' }, brand: { color: '#000000' } },
 };
@@ -151,6 +179,27 @@ async function snapshot(wsId) {
       .orderBy('id')
       .select('name', 'status', 'components'),
     db('sms_registrations').where({ workspace_id: wsId }).orderBy('id').select('status', 'data'),
+    db('products')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'price', 'stock', 'status', 'deleted_at'),
+    db('product_variants').where({ workspace_id: wsId }).orderBy('id').select('name', 'stock'),
+    db('product_categories').where({ workspace_id: wsId }).orderBy('id').select('name'),
+    db('coupons').where({ workspace_id: wsId }).orderBy('id').select('code', 'active', 'value'),
+    db('delivery_zones').where({ workspace_id: wsId }).orderBy('id').select('name', 'fee'),
+    db('orders')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('status', 'payment_status', 'total'),
+    db('services')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'status', 'duration_min'),
+    db('staff').where({ workspace_id: wsId }).orderBy('id').select('name', 'active', 'hours'),
+    db('time_off').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('bookings').where({ workspace_id: wsId }).orderBy('id').select('status', 'starts_at'),
+    db('calendar_connections').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('payment_accounts').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('inbound_events')
       .join('channels', 'channels.id', 'inbound_events.channel_id')
       .where('channels.workspace_id', wsId)
@@ -390,6 +439,95 @@ describe('tenant isolation', () => {
       components: JSON.stringify({ body: 'B template body', buttons: [] }),
       examples: '[]',
     });
+    b.categoryId = newPublicId();
+    const [catRow] = await db('product_categories').insert({
+      public_id: b.categoryId,
+      workspace_id: b.ws.id,
+      name: 'B cat',
+    });
+    b.productId = newPublicId();
+    const [prodRow] = await db('products').insert({
+      public_id: b.productId,
+      workspace_id: b.ws.id,
+      category_id: catRow,
+      name: 'B product',
+      slug: 'b-product',
+      price: 1000,
+      currency: 'NGN',
+      track_stock: true,
+      stock: 5,
+    });
+    b.couponId = newPublicId();
+    await db('coupons').insert({
+      public_id: b.couponId,
+      workspace_id: b.ws.id,
+      code: 'BCODE',
+      type: 'percent',
+      value: 10,
+    });
+    b.zoneId = newPublicId();
+    await db('delivery_zones').insert({
+      public_id: b.zoneId,
+      workspace_id: b.ws.id,
+      name: 'B zone',
+      fee: 500,
+    });
+    b.orderId = newPublicId();
+    const [orderRow] = await db('orders').insert({
+      public_id: b.orderId,
+      workspace_id: b.ws.id,
+      number: 1001,
+      token: 'b-order-token',
+      status: 'pending_payment',
+      total: 1000,
+      subtotal: 1000,
+      currency: 'NGN',
+      customer_name: 'B buyer',
+    });
+    await db('order_items').insert({
+      workspace_id: b.ws.id,
+      order_id: orderRow,
+      product_id: prodRow,
+      name: 'B product',
+      unit_price: 1000,
+      qty: 1,
+      total: 1000,
+    });
+    b.staffId = newPublicId();
+    const [staffRow] = await db('staff').insert({
+      public_id: b.staffId,
+      workspace_id: b.ws.id,
+      name: 'B staff',
+    });
+    b.serviceId = newPublicId();
+    const [svcRow] = await db('services').insert({
+      public_id: b.serviceId,
+      workspace_id: b.ws.id,
+      name: 'B service',
+      slug: 'b-service',
+      duration_min: 30,
+      currency: 'NGN',
+    });
+    b.timeOffId = newPublicId();
+    await db('time_off').insert({
+      public_id: b.timeOffId,
+      workspace_id: b.ws.id,
+      staff_id: staffRow,
+      starts_at: new Date('2030-01-01'),
+      ends_at: new Date('2030-01-02'),
+    });
+    b.bookingId = newPublicId();
+    await db('bookings').insert({
+      public_id: b.bookingId,
+      workspace_id: b.ws.id,
+      token: 'b-booking-token',
+      service_id: svcRow,
+      staff_id: staffRow,
+      starts_at: new Date('2030-01-05T10:00:00Z'),
+      ends_at: new Date('2030-01-05T10:30:00Z'),
+      status: 'confirmed',
+      currency: 'NGN',
+    });
     b.regId = newPublicId();
     await db('sms_registrations').insert({
       public_id: b.regId,
@@ -401,7 +539,7 @@ describe('tenant isolation', () => {
   });
 
   it('the manifest covers every tenant route with fillable params', () => {
-    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(140);
+    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(190);
     for (const [, path] of TENANT_ROUTES) {
       for (const param of path.match(/:(\w+)/g) ?? []) {
         expect(FILLERS, `no filler for ${param} in ${path}`).toHaveProperty(param.slice(1));
@@ -464,6 +602,23 @@ describe('tenant isolation', () => {
       ['post', `/templates/${b.templateId}/submit`],
       ['delete', `/templates/${b.templateId}`],
       ['post', `/sms-registrations/${b.regId}/submit`],
+      ['get', `/products/${b.productId}`],
+      ['put', `/products/${b.productId}`, { name: 'Pwned', price: 1 }],
+      ['post', `/products/${b.productId}/stock`, { stock: 0 }],
+      ['delete', `/products/${b.productId}`],
+      ['patch', `/coupons/${b.couponId}`, { active: false }],
+      ['delete', `/delivery-zones/${b.zoneId}`],
+      ['get', `/orders/${b.orderId}`],
+      ['post', `/orders/${b.orderId}/status`, { status: 'cancelled' }],
+      ['get', `/orders/${b.orderId}/receipt.pdf`],
+      ['post', `/orders/${b.orderId}/payment-link`],
+      ['put', `/services/${b.serviceId}`, { name: 'Pwned', durationMin: 30 }],
+      ['get', `/services/${b.serviceId}/availability`],
+      ['put', `/staff/${b.staffId}`, { name: 'Pwned' }],
+      ['post', `/staff/${b.staffId}/calendar`, { provider: 'demo' }],
+      ['delete', `/time-off/${b.timeOffId}`],
+      ['get', `/bookings/${b.bookingId}`],
+      ['post', `/bookings/${b.bookingId}/action`, { action: 'cancel' }],
     ]) {
       const r = await agentA[method](`${base}${path}`).send(body ?? {});
       expect(r.status, `${method} ${path}`).toBe(404);
@@ -600,5 +755,50 @@ describe('tenant isolation: cross-references inside A', () => {
           .send({ templateId: yTpl.id })
       ).status,
     ).toBe(404);
+    // B's product in A's order, B's staff on A's service, B's service in A's booking.
+    const yProd = (
+      await ay.post(`/api/w/${y.ws.public_id}/products`).send({ name: 'Y item', price: 100 })
+    ).body.product;
+    expect(
+      (
+        await ax
+          .post(`${base}/orders`)
+          .send({ items: [{ productId: yProd.id, qty: 1 }], customer: { name: 'X' } })
+      ).status,
+    ).toBe(422);
+    const yStaff = (await ay.post(`/api/w/${y.ws.public_id}/staff`).send({ name: 'Y staff' })).body
+      .staff;
+    expect(
+      (
+        await ax
+          .post(`${base}/services`)
+          .send({ name: 'X svc', durationMin: 30, staffIds: [yStaff.id] })
+      ).status,
+    ).toBe(422);
+    const ySvc = (
+      await ay.post(`/api/w/${y.ws.public_id}/services`).send({ name: 'Y svc', durationMin: 30 })
+    ).body.service;
+    expect(
+      (
+        await ax.post(`${base}/bookings`).send({
+          serviceId: ySvc.id,
+          start: new Date(Date.now() + 86400_000).toISOString(),
+          customer: { name: 'X' },
+        })
+      ).status,
+    ).toBe(404);
+    // Public pages are scoped by slug: X's shop can't add Y's product to a cart.
+    const pub2 = (await import('supertest')).default(
+      await (await import('../helpers/index.js')).getApp(),
+    );
+    const cart = (await pub2.post(`/s/${x.ws.slug}/api/cart`)).body;
+    expect(
+      (
+        await pub2
+          .post(`/s/${x.ws.slug}/api/cart/${cart.token}/items`)
+          .send({ productId: yProd.id, qty: 1 })
+      ).status,
+    ).toBe(422);
+    expect((await pub2.get(`/s/${y.ws.slug}/api/cart/${cart.token}`)).status).toBe(404);
   });
 });

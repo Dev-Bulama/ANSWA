@@ -129,7 +129,7 @@ async function serviceAndStaff(b) {
 }
 
 /** Customer-facing messages for booking events (chat + email). */
-async function tellCustomer(ws, b, kind, extra = {}) {
+async function tellCustomer(ws, b, kind, extra = {}, { chat = true } = {}) {
   const { service, staff } = await serviceAndStaff(b);
   const tz = ws.timezone || 'UTC';
   const when = formatWhen(new Date(b.starts_at), tz);
@@ -149,7 +149,7 @@ async function tellCustomer(ws, b, kind, extra = {}) {
   }[kind];
   return messageCustomer({
     workspace: ws,
-    conversationId: b.conversation_id,
+    conversationId: chat ? b.conversation_id : null,
     text: texts[kind],
     email: emailTpl ? b.customer_email : null,
     template: emailTpl,
@@ -186,6 +186,7 @@ export async function createBooking(
     notes = null,
     userId = null,
     skipDeposit = false,
+    chat = true,
   },
 ) {
   if (service.status === 'archived')
@@ -260,8 +261,8 @@ export async function createBooking(
       description: `Deposit: ${service.name} · ${ws.name}`,
       returnUrl: manageUrl(booking),
     });
-    await tellCustomer(ws, booking, 'pending_deposit', { payUrl: payment.checkout_url });
-  } else await onConfirmed(ws, booking);
+    if (chat) await tellCustomer(ws, booking, 'pending_deposit', { payUrl: payment.checkout_url });
+  } else await onConfirmed(ws, booking, { chat });
   emit('booking.created', {
     workspaceId: ws.id,
     bookingId: booking.id,
@@ -271,9 +272,9 @@ export async function createBooking(
   return { booking, payment };
 }
 
-async function onConfirmed(ws, booking) {
+async function onConfirmed(ws, booking, { chat = true } = {}) {
   const { service, staff } = await serviceAndStaff(booking);
-  await tellCustomer(ws, booking, 'confirmed');
+  await tellCustomer(ws, booking, 'confirmed', {}, { chat });
   await notifyWorkspace(ws.id, ['owner', 'admin', 'agent'], {
     type: 'booking_new',
     title: `New booking: ${service.name}`,
@@ -307,7 +308,11 @@ registerPaymentHandler('booking_deposit', async (payment) => {
 });
 
 /** Cancel (by the customer or the team). */
-export async function cancelBooking(ws, b, { by = 'business', reason = null, notify = true } = {}) {
+export async function cancelBooking(
+  ws,
+  b,
+  { by = 'business', reason = null, notify = true, chat = true } = {},
+) {
   if (['cancelled', 'completed', 'no_show'].includes(b.status))
     throw new AppError('BAD_STATUS', 'This booking can’t be cancelled any more.', 409);
   if (by === 'customer') {
@@ -333,9 +338,13 @@ export async function cancelBooking(ws, b, { by = 'business', reason = null, not
     });
   const fresh = await db('bookings').where({ id: b.id }).first();
   if (notify)
-    await tellCustomer(ws, fresh, 'cancelled', {
-      reason: by === 'business' && reason ? reason : '',
-    });
+    await tellCustomer(
+      ws,
+      fresh,
+      'cancelled',
+      { reason: by === 'business' && reason ? reason : '' },
+      { chat },
+    );
   if (by === 'customer') {
     const { service } = await serviceAndStaff(fresh);
     await notifyWorkspace(ws.id, ['owner', 'admin', 'agent'], {
@@ -352,7 +361,12 @@ export async function cancelBooking(ws, b, { by = 'business', reason = null, not
 }
 
 /** Move a booking to a new start time (same service). */
-export async function rescheduleBooking(ws, b, start, { by = 'business', staffId } = {}) {
+export async function rescheduleBooking(
+  ws,
+  b,
+  start,
+  { by = 'business', staffId, chat = true } = {},
+) {
   if (!['confirmed', 'pending_deposit'].includes(b.status))
     throw new AppError('BAD_STATUS', 'Only upcoming bookings can be moved.', 409);
   const s = bookingSettings(ws);
@@ -386,7 +400,7 @@ export async function rescheduleBooking(ws, b, start, { by = 'business', staffId
       reminded_2_at: null,
     });
   const fresh = await db('bookings').where({ id: b.id }).first();
-  await tellCustomer(ws, fresh, 'rescheduled');
+  await tellCustomer(ws, fresh, 'rescheduled', {}, { chat });
   if (by === 'customer')
     await notifyWorkspace(ws.id, ['owner', 'admin', 'agent'], {
       type: 'booking_cancelled',

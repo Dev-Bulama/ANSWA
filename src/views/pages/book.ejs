@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head') %></head>
+<body>
+<%- include('../partials/store-top', { homeHref: '/book/' + slug }) %>
+<main class="wrap" style="max-width:760px">
+  <h1>Book with <%= business %></h1>
+  <p class="muted"><%= intro || 'Pick a service and a time that suits you. You’ll get a confirmation and a reminder.' %></p>
+  <% if (!services.length) { %><div class="card muted">Online booking isn’t open yet. Please message us to book.</div><% } %>
+  <section id="step1" class="<%= services.length ? '' : 'hidden' %>">
+    <h2>1. Choose a service</h2>
+    <% services.forEach(function(s){ %>
+    <button type="button" class="svc" data-service="<%= s.id %>" data-slug="<%= s.slug %>" aria-pressed="false">
+      <div><b><%= s.name %></b><div class="muted small"><%= s.durationMin %> min<%= s.location ? ' · ' + s.location : '' %><%= s.description ? ' · ' + s.description : '' %></div></div>
+      <div style="text-align:right;flex:none"><b><%= s.priceLabel %></b><% if (s.depositLabel) { %><div class="muted small"><%= s.depositLabel %> deposit</div><% } %></div>
+    </button>
+    <% }) %>
+  </section>
+  <section id="step2" class="hidden" style="margin-top:20px">
+    <h2>2. Pick a time <span class="muted small" style="font-weight:400">(times in <%= timezone %>)</span></h2>
+    <div class="field hidden" id="staffWrap"><label for="staff">With</label><select id="staff"><option value="">Anyone available</option></select></div>
+    <div class="days" id="days" role="toolbar" aria-label="Days"></div>
+    <div style="display:flex;justify-content:space-between;margin:8px 0"><button class="btn ghost sm" id="prev" type="button">← Earlier</button><button class="btn ghost sm" id="next" type="button">Later →</button></div>
+    <div class="slots" id="slots" aria-live="polite"></div>
+  </section>
+  <form id="step3" class="card hidden" style="margin-top:20px" novalidate>
+    <h2>3. Your details</h2>
+    <p id="summary" class="notice info"></p>
+    <div class="field"><label for="name">Full name</label><input id="name" autocomplete="name" required><div class="err" data-err="name"></div></div>
+    <div class="field"><label for="phone">Phone number</label><input id="phone" type="tel" autocomplete="tel" required><div class="err" data-err="phone"></div></div>
+    <div class="field"><label for="email">Email <span class="muted small">(for the confirmation)</span></label><input id="email" type="email" autocomplete="email"><div class="err" data-err="email"></div></div>
+    <div class="field"><label for="notes">Anything we should know? <span class="muted small">(optional)</span></label><textarea id="notes"></textarea></div>
+    <div class="notice bad hidden" id="formErr" role="alert"></div>
+    <button class="btn block" id="confirm">Confirm booking</button>
+  </form>
+</main>
+<footer class="foot">Bookings powered by <%= branding.name %></footer>
+<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug, services: services, preselect: preselect, today: today }).replace(/</g, '\\u003c') %></script>
+<script src="/js/book.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>
