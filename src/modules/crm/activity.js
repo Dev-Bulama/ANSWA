@@ -62,12 +62,19 @@ const REASON = {
   keyword: 'Mentioned a keyword you handle yourself',
 };
 
-on('contact.created', ({ workspaceId, contactId, source }) =>
+const SOURCES = {
+  widget: 'website chat',
+  manual: 'the dashboard',
+  import: 'a CSV import',
+  api: 'the API',
+};
+on('contact.created', ({ workspaceId, contactId, source, userId }) =>
   logActivity({
     workspaceId,
     contactId,
+    userId,
     type: 'contact_created',
-    summary: `Contact created from ${source === 'widget' ? 'website chat' : (source ?? 'the dashboard')}`,
+    summary: `Contact created from ${SOURCES[source] ?? source ?? 'the dashboard'}`,
   }),
 );
 on('lead.captured', ({ workspaceId, contactId }) =>

@@ -490,11 +490,8 @@ export async function mergeContacts(workspaceId, keep, other, userId = null) {
       await trx(t)
         .where({ workspace_id: workspaceId, contact_id: other.id })
         .update({ contact_id: keep.id });
-    await trx.raw(
-      'INSERT IGNORE INTO contact_channels (workspace_id, contact_id, type, address, created_at, updated_at) SELECT workspace_id, ?, type, address, created_at, updated_at FROM contact_channels WHERE contact_id = ?',
-      [keep.id, other.id],
-    );
-    await trx('contact_channels').where({ contact_id: other.id }).delete();
+    // (type, address) is unique per workspace, so the other's channels simply move over.
+    await trx('contact_channels').where({ contact_id: other.id }).update({ contact_id: keep.id });
     await trx.raw(
       'INSERT IGNORE INTO contact_tags (workspace_id, contact_id, tag_id, created_at, updated_at) SELECT workspace_id, ?, tag_id, created_at, updated_at FROM contact_tags WHERE contact_id = ?',
       [keep.id, other.id],

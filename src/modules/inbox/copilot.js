@@ -111,9 +111,10 @@ export async function copilot(ctx, conv, { action, text, language = 'en', tone =
       url: it.url,
     }));
     system = `${buildSystemPrompt({ promptBase: ai.promptBase, workspace: ctx.workspace, bot: bot ?? { persona: '{}', guardrails: '{}' }, items: retrieval.items, canary: newCanary() })}\n\nYou are drafting a reply for a human team member (${ctx.user.name.split(' ')[0]}) to review and send. Write only the reply text, no citations. If the answer is unknown, draft a polite holding reply.`;
-    messages = history.length ? history : [{ role: 'user', content: lastAsk }];
-    if (messages[messages.length - 1].role !== 'user')
-      messages.push({ role: 'user', content: lastAsk });
+    // Answer the customer's latest message: drop anything after it.
+    const lastUser = history.map((m) => m.role).lastIndexOf('user');
+    messages =
+      lastUser >= 0 ? history.slice(0, lastUser + 1) : [{ role: 'user', content: lastAsk }];
   } else if (action === 'summarise') {
     if (demo)
       return finish(

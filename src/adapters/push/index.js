@@ -3,7 +3,7 @@
  * generated once and stored in platform settings (private key encrypted).
  * Tests swap the transport with setPushSender().
  */
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { env } from '../../config/env.js';
 import {
   getSetting,

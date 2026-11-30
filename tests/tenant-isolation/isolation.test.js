@@ -22,6 +22,17 @@ const FILLERS = {
   questionId: (b) => b.questionId,
   keyId: (b) => b.keyId,
   provider: () => 'openai',
+  conversationId: (b) => b.conversationId,
+  cannedId: (b) => b.cannedId,
+  contactId: (b) => b.contactId,
+  tagId: (b) => b.tagId,
+  fieldId: (b) => b.fieldId,
+  segmentId: (b) => b.segmentId,
+  pipelineId: (b) => b.pipelineId,
+  dealId: (b) => b.dealId,
+  taskId: (b) => b.taskId,
+  webhookId: (b) => b.webhookId,
+  deliveryId: (b) => b.deliveryId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -50,6 +61,40 @@ const BODIES = {
   'POST /bots/:botId/widget/check': { url: 'evil.example' },
   'POST /bots/:botId/widget/email': { email: 'attacker@evil.example' },
   'POST /onboarding/learn': { url: 'evil.example' },
+  'PATCH /inbox/conversations/:conversationId': { status: 'closed', botPaused: false },
+  'POST /inbox/conversations/:conversationId/messages': { body: 'pwned reply' },
+  'POST /inbox/conversations/:conversationId/copilot': { action: 'summarise' },
+  'PATCH /inbox/settings': { assignment: 'round_robin' },
+  'POST /canned-responses': { shortcut: 'pwn', title: 'x', body: 'y' },
+  'PATCH /canned-responses/:cannedId': { body: 'pwned' },
+  'POST /contacts': { name: 'Injected' },
+  'PATCH /contacts/:contactId': { name: 'Pwned', lifecycle: 'customer' },
+  'POST /contacts/:contactId/merge': { otherId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' },
+  'PUT /contacts/:contactId/tags': { tagIds: [] },
+  'POST /contacts/:contactId/notes': { body: 'pwned' },
+  'POST /contacts/:contactId/consents': { channel: 'sms', status: 'granted' },
+  'POST /contacts/import': { csv: 'name\nx', mapping: { name: 'name' } },
+  'POST /tags': { name: 'pwned' },
+  'PATCH /tags/:tagId': { name: 'pwned' },
+  'POST /contact-fields': { label: 'Pwned', type: 'text' },
+  'PATCH /contact-fields/:fieldId': { label: 'Pwned' },
+  'POST /segments': { name: 'Pwned', filters: {} },
+  'PATCH /segments/:segmentId': { name: 'Pwned' },
+  'PATCH /crm/settings': { scoring: { email: 50 } },
+  'POST /pipelines': { name: 'Pwned' },
+  'PATCH /pipelines/:pipelineId': { name: 'Pwned' },
+  'POST /deals': { title: 'Pwned', stageId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' },
+  'PATCH /deals/:dealId': { title: 'Pwned' },
+  'POST /tasks': { title: 'Pwned' },
+  'PATCH /tasks/:taskId': { completed: true },
+  'POST /webhooks': { url: 'https://evil.example/hook', events: ['lead.captured'] },
+  'PATCH /webhooks/:webhookId': { url: 'https://evil.example/hook2', enabled: false },
+  'PUT /integrations/google-sheets': {
+    demo: true,
+    spreadsheetId: 'pwnedsheet123',
+    events: ['lead.captured'],
+  },
+  'PUT /notification-prefs': { prefs: { handoff: { email: false } } },
   'PATCH /onboarding': { step: 'done', business: { name: 'Pwned' }, brand: { color: '#000000' } },
 };
 
@@ -79,6 +124,36 @@ async function snapshot(wsId) {
     db('kb_chunks').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('usage_events').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('channels').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('conversations')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('status', 'assigned_user_id', 'bot_paused', 'unread', 'priority'),
+    db('messages').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('contacts')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'lifecycle', 'deleted_at', 'lead_score'),
+    db('canned_responses').where({ workspace_id: wsId }).orderBy('id').select('body', 'uses'),
+    db('tags').where({ workspace_id: wsId }).orderBy('id').select('name'),
+    db('contact_tags').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('contact_fields').where({ workspace_id: wsId }).orderBy('id').select('label'),
+    db('segments').where({ workspace_id: wsId }).orderBy('id').select('name'),
+    db('consents').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('pipelines').where({ workspace_id: wsId }).orderBy('id').select('name'),
+    db('pipeline_stages').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('deals')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('title', 'deleted_at', 'stage_id'),
+    db('tasks').where({ workspace_id: wsId }).orderBy('id').select('title', 'completed_at'),
+    db('activities').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('webhooks')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('url', 'enabled', 'secret_enc'),
+    db('webhook_deliveries').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('integrations').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('notification_prefs').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('jobs').where({ workspace_id: wsId }).count({ n: '*' }).first(),
   ]);
   return JSON.stringify(parts);
@@ -155,11 +230,116 @@ describe('tenant isolation', () => {
       key_hint: 'sk-…bbbb',
       status: 'valid',
     });
+    // Phase 4: inbox + CRM resources in B.
+    const [chId] = await db('channels').insert({
+      public_id: newPublicId(),
+      workspace_id: b.ws.id,
+      type: 'web',
+      provider: 'widget',
+      name: 'B web',
+      bot_id: botRow,
+      external_id: b.botId,
+    });
+    b.contactId = newPublicId();
+    const [contactRow] = await db('contacts').insert({
+      public_id: b.contactId,
+      workspace_id: b.ws.id,
+      name: 'B contact',
+      email: 'b-contact@test.example',
+    });
+    b.conversationId = newPublicId();
+    const [convRow] = await db('conversations').insert({
+      public_id: b.conversationId,
+      workspace_id: b.ws.id,
+      channel_id: chId,
+      contact_id: contactRow,
+      bot_id: botRow,
+      status: 'open',
+      last_message_at: new Date(),
+    });
+    await db('messages').insert({
+      public_id: newPublicId(),
+      workspace_id: b.ws.id,
+      conversation_id: convRow,
+      direction: 'in',
+      sender: 'contact',
+      body: 'B secret message',
+    });
+    b.cannedId = newPublicId();
+    await db('canned_responses').insert({
+      public_id: b.cannedId,
+      workspace_id: b.ws.id,
+      shortcut: 'b',
+      title: 'B',
+      body: 'B canned',
+    });
+    b.tagId = newPublicId();
+    await db('tags').insert({ public_id: b.tagId, workspace_id: b.ws.id, name: 'B tag' });
+    b.fieldId = newPublicId();
+    await db('contact_fields').insert({
+      public_id: b.fieldId,
+      workspace_id: b.ws.id,
+      key: 'b_field',
+      label: 'B field',
+      type: 'text',
+    });
+    b.segmentId = newPublicId();
+    await db('segments').insert({
+      public_id: b.segmentId,
+      workspace_id: b.ws.id,
+      name: 'B seg',
+      filters: '{}',
+    });
+    b.pipelineId = newPublicId();
+    const [pipeRow] = await db('pipelines').insert({
+      public_id: b.pipelineId,
+      workspace_id: b.ws.id,
+      name: 'B pipe',
+    });
+    const [stageRow] = await db('pipeline_stages').insert({
+      public_id: newPublicId(),
+      workspace_id: b.ws.id,
+      pipeline_id: pipeRow,
+      name: 'B stage',
+    });
+    b.dealId = newPublicId();
+    await db('deals').insert({
+      public_id: b.dealId,
+      workspace_id: b.ws.id,
+      pipeline_id: pipeRow,
+      stage_id: stageRow,
+      contact_id: contactRow,
+      title: 'B deal',
+      currency: 'NGN',
+    });
+    b.taskId = newPublicId();
+    await db('tasks').insert({
+      public_id: b.taskId,
+      workspace_id: b.ws.id,
+      title: 'B task',
+      contact_id: contactRow,
+    });
+    b.webhookId = newPublicId();
+    const [hookRow] = await db('webhooks').insert({
+      public_id: b.webhookId,
+      workspace_id: b.ws.id,
+      url: 'https://b.example/hook',
+      events: '["lead.captured"]',
+      secret_enc: encrypt('whsec_b'),
+    });
+    b.deliveryId = newPublicId();
+    await db('webhook_deliveries').insert({
+      public_id: b.deliveryId,
+      workspace_id: b.ws.id,
+      webhook_id: hookRow,
+      event: 'lead.captured',
+      payload: '{"data":{}}',
+    });
     agentA = await loginAs(a);
   });
 
   it('the manifest covers every tenant route with fillable params', () => {
-    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(48);
+    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(118);
     for (const [, path] of TENANT_ROUTES) {
       for (const param of path.match(/:(\w+)/g) ?? []) {
         expect(FILLERS, `no filler for ${param} in ${path}`).toHaveProperty(param.slice(1));
@@ -196,6 +376,21 @@ describe('tenant isolation', () => {
       ['delete', `/ai/keys/${b.keyId}`],
       ['post', `/bots/${b.botId}/unanswered/${b.questionId}/answer`, { answer: 'Pwned answer' }],
       ['get', `/bots/${b.botId}/widget`],
+      ['get', `/inbox/conversations/${b.conversationId}`],
+      ['patch', `/inbox/conversations/${b.conversationId}`, { status: 'closed' }],
+      ['post', `/inbox/conversations/${b.conversationId}/messages`, { body: 'pwned' }],
+      ['get', `/contacts/${b.contactId}`],
+      ['patch', `/contacts/${b.contactId}`, { name: 'Pwned' }],
+      ['get', `/contacts/${b.contactId}/export`],
+      ['delete', `/contacts/${b.contactId}`],
+      ['put', `/contacts/${b.contactId}/tags`, { tagIds: [b.tagId] }],
+      ['get', `/deals/${b.dealId}`],
+      ['patch', `/deals/${b.dealId}`, { title: 'Pwned' }],
+      ['patch', `/tasks/${b.taskId}`, { completed: true }],
+      ['get', `/pipelines/${b.pipelineId}/board`],
+      ['patch', `/webhooks/${b.webhookId}`, { enabled: false }],
+      ['get', `/webhooks/${b.webhookId}/deliveries`],
+      ['patch', `/canned-responses/${b.cannedId}`, { body: 'Pwned' }],
       ['patch', `/bots/${b.botId}/widget`, { color: '#000000' }],
       ['get', `/bots/${b.botId}/widget/wordpress.zip`],
       ['post', `/bots/${b.botId}/widget/email`, { email: 'attacker@evil.example' }],
@@ -247,5 +442,48 @@ describe('tenant isolation', () => {
     expect(await repoA.findByPublicId('invitations', b.invitationId)).toBeUndefined();
     expect(await repoA.findByPublicId('bots', b.botId)).toBeUndefined();
     expect(() => scoped(db, 0)).toThrow();
+  });
+});
+
+describe('tenant isolation: cross-references inside A', () => {
+  it("A can't attach B's contact, tag, stage or conversation to A's own records", async () => {
+    const { makeUser: mk, loginAs: la } = await import('../helpers/index.js');
+    const x = await mk({ name: 'X' });
+    const y = await mk({ name: 'Y' });
+    const ax = await la(x);
+    const ay = await la(y);
+    const yContact = (await ay.post(`/api/w/${y.ws.public_id}/contacts`).send({ name: 'Y person' }))
+      .body.contact;
+    const yTag = (await ay.post(`/api/w/${y.ws.public_id}/tags`).send({ name: 'Y tag' })).body.tag;
+    const yStage = (await ay.get(`/api/w/${y.ws.public_id}/pipelines`)).body.pipelines[0].stages[0];
+    const xContact = (await ax.post(`/api/w/${x.ws.public_id}/contacts`).send({ name: 'X person' }))
+      .body.contact;
+    const base = `/api/w/${x.ws.public_id}`;
+    expect(
+      (await ax.put(`${base}/contacts/${xContact.id}/tags`).send({ tagIds: [yTag.id] })).status,
+    ).toBe(422);
+    expect(
+      (await ax.post(`${base}/contacts/${xContact.id}/merge`).send({ otherId: yContact.id }))
+        .status,
+    ).toBe(404);
+    expect((await ax.post(`${base}/deals`).send({ title: 'x', stageId: yStage.id })).status).toBe(
+      422,
+    );
+    const xStage = (await ax.get(`${base}/pipelines`)).body.pipelines[0].stages[0];
+    expect(
+      (
+        await ax
+          .post(`${base}/deals`)
+          .send({ title: 'x', stageId: xStage.id, contactId: yContact.id })
+      ).status,
+    ).toBe(422);
+    expect(
+      (await ax.post(`${base}/tasks`).send({ title: 'x', contactId: yContact.id })).status,
+    ).toBe(422);
+    expect((await ax.get(`${base}/contacts?tags=${yTag.id}`)).body.contacts).toEqual([]);
+    expect(
+      (await ax.patch(`${base}/contacts/${xContact.id}`).send({ ownerId: y.user.public_id }))
+        .status,
+    ).toBe(422);
   });
 });

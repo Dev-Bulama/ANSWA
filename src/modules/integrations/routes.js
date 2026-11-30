@@ -341,7 +341,7 @@ export function registerIntegrationRoutes(r) {
     '/notification-prefs',
     validate({
       body: z.object({
-        prefs: z.record(z.string().max(64), z.record(z.enum(CHANNELS), z.boolean())),
+        prefs: z.record(z.string().max(64), z.partialRecord(z.enum(CHANNELS), z.boolean())),
       }),
     }),
     async (req, res) => {
