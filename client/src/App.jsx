@@ -46,6 +46,19 @@ const BookingDetail = lazy(() => import('@/pages/app/bookings/BookingDetail'));
 const BookingServices = lazy(() => import('@/pages/app/bookings/Services'));
 const BookingTeam = lazy(() => import('@/pages/app/bookings/Team'));
 const BookingSettings = lazy(() => import('@/pages/app/bookings/BookingSettings'));
+const Campaigns = lazy(() => import('@/pages/app/campaigns/Campaigns'));
+const CampaignEditor = lazy(() => import('@/pages/app/campaigns/CampaignEditor'));
+const CampaignDetail = lazy(() => import('@/pages/app/campaigns/CampaignDetail'));
+const Drips = lazy(() => import('@/pages/app/campaigns/Drips'));
+const Reviews = lazy(() => import('@/pages/app/reviews/Reviews'));
+const ReviewRequests = lazy(() => import('@/pages/app/reviews/ReviewRequests'));
+const ReviewSettings = lazy(() => import('@/pages/app/reviews/ReviewSettings'));
+const Studio = lazy(() => import('@/pages/app/content/Studio'));
+const CopyStudio = lazy(() => import('@/pages/app/content/Copy'));
+const ContentCalendar = lazy(() => import('@/pages/app/content/Calendar'));
+const Gallery = lazy(() => import('@/pages/app/content/Gallery'));
+const BrandKit = lazy(() => import('@/pages/app/content/BrandKit'));
+const BioBuilder = lazy(() => import('@/pages/app/content/Bio'));
 const Calls = lazy(() => import('@/pages/app/receptionist/Calls'));
 const CallDetail = lazy(() => import('@/pages/app/receptionist/CallDetail'));
 const TestCall = lazy(() => import('@/pages/app/receptionist/TestCall'));
@@ -278,6 +291,20 @@ export default function App() {
           <Route path="receptionist/leads" element={lazyPage(<Leads />)} />
           <Route path="receptionist/insights" element={lazyPage(<Insights />)} />
           <Route path="receptionist/settings" element={lazyPage(<ReceptionistSettings />)} />
+          <Route path="campaigns" element={lazyPage(<Campaigns />)} />
+          <Route path="campaigns/new" element={lazyPage(<CampaignEditor />)} />
+          <Route path="campaigns/drips" element={lazyPage(<Drips />)} />
+          <Route path="campaigns/:campaignId/edit" element={lazyPage(<CampaignEditor />)} />
+          <Route path="campaigns/:campaignId" element={lazyPage(<CampaignDetail />)} />
+          <Route path="reviews" element={lazyPage(<Reviews />)} />
+          <Route path="reviews/requests" element={lazyPage(<ReviewRequests />)} />
+          <Route path="reviews/settings" element={lazyPage(<ReviewSettings />)} />
+          <Route path="content" element={lazyPage(<Studio />)} />
+          <Route path="content/copy" element={lazyPage(<CopyStudio />)} />
+          <Route path="content/calendar" element={lazyPage(<ContentCalendar />)} />
+          <Route path="content/gallery" element={lazyPage(<Gallery />)} />
+          <Route path="content/brand" element={lazyPage(<BrandKit />)} />
+          <Route path="content/bio" element={lazyPage(<BioBuilder />)} />
           <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
