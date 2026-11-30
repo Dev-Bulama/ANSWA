@@ -285,7 +285,9 @@ describe('campaigns', () => {
     let e = await db('drip_enrollments').where({ contact_id: bayo.id }).first();
     expect(e).toMatchObject({ step: 1, status: 'active' });
     // Bayo replies → the sequence stops before step 2.
-    await a.post(W(`/channels/${sms.id}/simulate`)).send({ text: 'Thanks!', from: bayo.phone_e164 });
+    await a
+      .post(W(`/channels/${sms.id}/simulate`))
+      .send({ text: 'Thanks!', from: bayo.phone_e164 });
     await runJobs(2);
     e = await db('drip_enrollments').where({ contact_id: bayo.id }).first();
     expect(e).toMatchObject({ status: 'stopped', stop_reason: 'Replied' });

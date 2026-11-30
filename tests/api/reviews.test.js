@@ -42,16 +42,14 @@ describe('reviews', () => {
       (await a.put(W('/review-settings')).send({ links: { google: 'http://insecure.example' } }))
         .status,
     ).toBe(422);
-    const r = await a
-      .put(W('/review-settings'))
-      .send({
-        enabled: true,
-        delayHours: 0,
-        links: {
-          google: 'https://g.page/r/review-spa/review',
-          facebook: 'https://facebook.com/reviewspa/reviews',
-        },
-      });
+    const r = await a.put(W('/review-settings')).send({
+      enabled: true,
+      delayHours: 0,
+      links: {
+        google: 'https://g.page/r/review-spa/review',
+        facebook: 'https://facebook.com/reviewspa/reviews',
+      },
+    });
     expect(r.status).toBe(200);
     expect(r.body.settings).toMatchObject({ enabled: true, privateFeedback: true });
   });

@@ -45,20 +45,18 @@ describe('content studio', () => {
       (await a.post(W('/content/brand-kit/logo')).set('content-type', 'image/png').send(logo)).body
         .brandKit.logoUrl,
     ).toBeTruthy();
-    const r = await a
-      .post(W('/content/images'))
-      .send({
-        prompt: 'Plate of smoky jollof rice with plantain',
-        preset: 'social_post',
-        style: 'photo',
-        format: '4:5',
-        n: 2,
-        overlay: {
-          headline: 'Weekend Jollof Special',
-          sub: 'Order on WhatsApp',
-          position: 'bottom',
-        },
-      });
+    const r = await a.post(W('/content/images')).send({
+      prompt: 'Plate of smoky jollof rice with plantain',
+      preset: 'social_post',
+      style: 'photo',
+      format: '4:5',
+      n: 2,
+      overlay: {
+        headline: 'Weekend Jollof Special',
+        sub: 'Order on WhatsApp',
+        position: 'bottom',
+      },
+    });
     expect(r.status).toBe(201);
     expect(r.body.items).toHaveLength(2);
     expect(r.body.credits.used).toBe(2);
@@ -69,7 +67,9 @@ describe('content studio', () => {
     expect(r.body.items[0].overlay).toMatchObject({ headline: 'Weekend Jollof Special' });
     // The overlay is drawn on a copy: the base image is kept for re-editing the text for free.
     const base = await db('files')
-      .where({ id: (typeof it.overlay === 'string' ? JSON.parse(it.overlay) : it.overlay).baseFileId })
+      .where({
+        id: (typeof it.overlay === 'string' ? JSON.parse(it.overlay) : it.overlay).baseFileId,
+      })
       .first();
     expect(base).toBeTruthy();
     const re = await a
@@ -130,13 +130,11 @@ describe('content studio', () => {
         { status: 200 },
       );
     });
-    const r = await a
-      .post(W('/content/images'))
-      .send({
-        prompt: 'Ankara print dress on a mannequin',
-        preset: 'whatsapp_status',
-        format: '9:16',
-      });
+    const r = await a.post(W('/content/images')).send({
+      prompt: 'Ankara print dress on a mannequin',
+      preset: 'whatsapp_status',
+      format: '9:16',
+    });
     expect(r.status).toBe(201);
     const gen = calls.find((c) => c.url.endsWith('/images/generations'));
     expect(JSON.parse(gen.body)).toMatchObject({
@@ -188,15 +186,13 @@ describe('content studio', () => {
       status: 'draft',
     });
     const img = (await a.get(W('/content/items?kind=image'))).body.items[0];
-    const p = await a
-      .put(W(`/content/posts/${r.body.posts[0].id}`))
-      .send({
-        date: '2027-01-02',
-        platform: 'whatsapp_status',
-        caption: 'Hi',
-        imageId: img.id,
-        status: 'ready',
-      });
+    const p = await a.put(W(`/content/posts/${r.body.posts[0].id}`)).send({
+      date: '2027-01-02',
+      platform: 'whatsapp_status',
+      caption: 'Hi',
+      imageId: img.id,
+      status: 'ready',
+    });
     expect(p.body.post.image.url).toBeTruthy();
     const list = (await a.get(W('/content/posts?month=2027-01'))).body.posts;
     expect(list).toHaveLength(13);
@@ -208,16 +204,14 @@ describe('content studio', () => {
   });
 
   it('publishes a link-in-bio page with tracked links and a QR code', async () => {
-    const r = await a
-      .put(W('/content/bio'))
-      .send({
-        slug: 'studio-shop',
-        title: 'Studio Shop',
-        bio: 'Fresh drinks in Yaba',
-        theme: { color: '#16a34a', style: 'soft' },
-        actions: { chat: true, whatsapp: true },
-        links: [{ id: 'menu01', label: 'Our menu', url: 'https://example.com/menu' }],
-      });
+    const r = await a.put(W('/content/bio')).send({
+      slug: 'studio-shop',
+      title: 'Studio Shop',
+      bio: 'Fresh drinks in Yaba',
+      theme: { color: '#16a34a', style: 'soft' },
+      actions: { chat: true, whatsapp: true },
+      links: [{ id: 'menu01', label: 'Our menu', url: 'https://example.com/menu' }],
+    });
     expect(r.status).toBe(200);
     expect(r.body.page.url).toMatch(/\/l\/studio-shop$/);
     const other = await makeUser({ name: 'Other' });
