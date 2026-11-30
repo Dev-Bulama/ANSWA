@@ -103,15 +103,14 @@ export function registerOnboardingRoutes(r) {
         .where({ bot_id: bot.id, uri: profile.url })
         .whereNull('deleted_at')
         .first();
-      const source =
-        existing ??
-        (await kb.createSource(ctx, bot, {
+      if (!existing)
+        await kb.createSource(ctx, bot, {
           type: 'crawl',
           title: profile.host,
           uri: profile.url,
           resync: 'weekly',
           options: { maxPages: 20, depth: 2 },
-        }));
+        });
       const ws = await db('workspaces').where({ id: ctx.workspace.id }).first();
       const settings = parse(ws.settings);
       settings.profile = {

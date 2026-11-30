@@ -58,6 +58,7 @@ export async function overview(ctx) {
     },
   ];
   const result = {
+    setup: { step: onboarding.step ?? 'business', finished: done.has('wizard') },
     checklist,
     metrics: {
       revenue: { value: 0, currency: ctx.workspace.currency },

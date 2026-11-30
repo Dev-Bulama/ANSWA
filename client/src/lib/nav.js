@@ -51,7 +51,6 @@ export const WORKSPACE_NAV = [
     label: 'Channels',
     icon: Radio,
     path: 'channels',
-    phase: 3,
     flag: 'channels',
     blurb:
       'Put the chat widget on your website in one click, then connect WhatsApp, SMS and Telegram.',

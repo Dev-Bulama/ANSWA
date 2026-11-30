@@ -46,6 +46,14 @@ export default function Register() {
     {
       onSuccess: (data) => {
         qc.setQueryData(['me'], data);
+        // New businesses go straight into the setup wizard (prefilled from the homepage trial).
+        const ws = data.workspaces?.[0];
+        if (!inviteToken && ws) {
+          const website = params.get('website');
+          return navigate(
+            `/app/w/${ws.id}/onboarding${website ? `?website=${encodeURIComponent(website)}` : ''}`,
+          );
+        }
         afterLogin(data, navigate);
       },
     },

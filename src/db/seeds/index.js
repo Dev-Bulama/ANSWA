@@ -220,6 +220,8 @@ export async function runSeeds(
     await seedActivity(knex, { renderTemplate });
     const { seedAi } = await import('./ai.js');
     await seedAi(knex, { log });
+    const { seedWidget } = await import('./widget.js');
+    await seedWidget(knex, { log });
     await writeDemoAccounts(staff);
     log('');
     log('Demo accounts (details in docs/DEMO_ACCOUNTS.md):');

@@ -130,7 +130,7 @@ export function registerWidgetPages(router, base) {
     const marketing = await getSetting('marketing');
     const trialId = ULID.test(String(req.query.trial ?? '')) ? String(req.query.trial) : null;
     let site;
-    let botKey = null;
+    let botKey;
     let mode = req.query.preview ? 'preview' : 'demo';
     let banner = req.query.preview
       ? null

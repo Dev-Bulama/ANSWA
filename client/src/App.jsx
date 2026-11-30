@@ -29,6 +29,9 @@ import Team from '@/pages/app/settings/Team';
 import Profile from '@/pages/app/settings/Profile';
 import Security from '@/pages/app/settings/Security';
 const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
+const Channels = lazy(() => import('@/pages/app/channels/Channels'));
+const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
+const Onboarding = lazy(() => import('@/pages/app/onboarding/Onboarding'));
 import BotsList from '@/pages/app/bots/BotsList';
 import BotLayout from '@/pages/app/bots/BotLayout';
 import Knowledge from '@/pages/app/bots/Knowledge';
@@ -199,6 +202,9 @@ export default function App() {
             <Route path="unanswered" element={<Unanswered />} />
             <Route path="settings" element={<BotSettings />} />
           </Route>
+          <Route path="channels" element={lazyPage(<Channels />)} />
+          <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
+          <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
           ))}

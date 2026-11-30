@@ -1,6 +1,9 @@
 /** Tiny, safe markdown subset: escape first, then bold/italic/code/links/lists. */
 const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+  );
 
 /** Remove [1]-style citation markers the model adds for grounding. */
 export const stripCitations = (s: string) => s.replace(/\s?\[\d{1,2}\](?=[\s.,!?;:)]|$)/g, '');

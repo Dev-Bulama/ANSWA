@@ -38,7 +38,7 @@ export async function checkSite(bot, rawUrl) {
     .where((q) => q.where('host', host).orWhere('host', `www.${host}`))
     .first();
   let html = '';
-  let reachable = true;
+  let reachable;
   try {
     const res = await getFetcher()(url, { timeoutMs: 12_000 });
     html = res.status < 400 ? res.text() : '';

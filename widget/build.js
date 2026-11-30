@@ -24,7 +24,9 @@ await build({
 });
 const raw = fs.readFileSync(out);
 const gz = zlib.gzipSync(raw, { level: 9 }).length;
-console.log(`widget.js ${(raw.length / 1024).toFixed(1)} KB, ${(gz / 1024).toFixed(1)} KB gzipped (budget ${BUDGET / 1024} KB)`);
+console.warn(
+  `widget.js ${(raw.length / 1024).toFixed(1)} KB, ${(gz / 1024).toFixed(1)} KB gzipped (budget ${BUDGET / 1024} KB)`,
+);
 if (gz > BUDGET) {
   console.error('Widget is over its size budget.');
   process.exit(1);

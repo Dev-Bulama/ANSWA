@@ -37,22 +37,41 @@ export class Api {
     return h;
   }
 
-  async req<T = any>(method: string, path: string, body?: unknown, raw?: { data: Blob; type: string; headers?: Record<string, string> }): Promise<T> {
+  async req<T = any>(
+    method: string,
+    path: string,
+    body?: unknown,
+    raw?: { data: Blob; type: string; headers?: Record<string, string> },
+  ): Promise<T> {
     const res = await fetch(this.url(path), {
       method,
       headers: this.headers(
-        raw ? { 'content-type': raw.type, ...(raw.headers ?? {}) } : body !== undefined ? { 'content-type': 'application/json' } : {},
+        raw
+          ? { 'content-type': raw.type, ...(raw.headers ?? {}) }
+          : body !== undefined
+            ? { 'content-type': 'application/json' }
+            : {},
       ),
       body: raw ? raw.data : body !== undefined ? JSON.stringify(body) : undefined,
       credentials: 'omit',
     });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(json?.error?.message ?? 'Request failed', json?.error?.code ?? 'HTTP', res.status);
+    if (!res.ok)
+      throw new ApiError(
+        json?.error?.message ?? 'Request failed',
+        json?.error?.code ?? 'HTTP',
+        res.status,
+      );
     return json as T;
   }
 
   /** POST a message and read the SSE reply stream. */
-  async stream(text: string, files: string[], on: (event: string, data: any) => void, signal?: AbortSignal) {
+  async stream(
+    text: string,
+    files: string[],
+    on: (event: string, data: any) => void,
+    signal?: AbortSignal,
+  ) {
     const res = await fetch(this.url('/messages'), {
       method: 'POST',
       headers: this.headers({ 'content-type': 'application/json' }),
@@ -62,7 +81,11 @@ export class Api {
     });
     if (!res.ok || !res.body) {
       const json = await res.json().catch(() => ({}));
-      throw new ApiError(json?.error?.message ?? 'Request failed', json?.error?.code ?? 'HTTP', res.status);
+      throw new ApiError(
+        json?.error?.message ?? 'Request failed',
+        json?.error?.code ?? 'HTTP',
+        res.status,
+      );
     }
     const reader = res.body.getReader();
     const dec = new TextDecoder();

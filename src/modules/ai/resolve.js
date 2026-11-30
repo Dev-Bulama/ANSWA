@@ -161,8 +161,10 @@ export async function resolveTranscription(workspace) {
   const key = env.DEMO_MODE === 'on' ? '' : await platformKey('openai');
   if (key) {
     const status = await globalKeyStatus(workspace);
-    if (status.allowed) return { driver: buildDriver('openai', key, ai), model, keySource: 'global' };
+    if (status.allowed)
+      return { driver: buildDriver('openai', key, ai), model, keySource: 'global' };
   }
-  if (demoAllowed(Boolean(key))) return { driver: buildDriver('mock', null, ai), model: 'mock', keySource: 'mock' };
+  if (demoAllowed(Boolean(key)))
+    return { driver: buildDriver('mock', null, ai), model: 'mock', keySource: 'mock' };
   return null;
 }

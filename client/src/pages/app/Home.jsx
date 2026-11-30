@@ -54,6 +54,23 @@ export default function Home() {
         </p>
       </div>
 
+      {data?.setup && !data.setup.finished && ['owner', 'admin'].includes(workspace.role) && (
+        <Card className="flex flex-col gap-4 border-primary/30 bg-primary/5 p-5 sm:flex-row sm:items-center">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
+            <Sparkles className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">Finish setting up your AI assistant</p>
+            <p className="text-sm text-muted-foreground">
+              Five quick steps: your business, your website, your look, a preview and going live.
+            </p>
+          </div>
+          <Link to={wsPath(workspace, 'onboarding')} className={buttonVariants()}>
+            Continue setup
+          </Link>
+        </Card>
+      )}
+
       <Card className="overflow-hidden">
         <div className="grid gap-6 p-5 sm:grid-cols-[1fr_auto] sm:items-center">
           <div>

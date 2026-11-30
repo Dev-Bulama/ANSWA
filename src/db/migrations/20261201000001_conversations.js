@@ -13,7 +13,9 @@ export async function up(knex) {
     t.specificType('credentials_enc', 'VARBINARY(4096)').nullable();
     t.json('config').nullable();
     t.string('external_id', 191).nullable();
-    t.enum('status', ['active', 'pending', 'disconnected', 'error']).notNullable().defaultTo('active');
+    t.enum('status', ['active', 'pending', 'disconnected', 'error'])
+      .notNullable()
+      .defaultTo('active');
     dt(t, 'last_seen_at').nullable();
     t.unique(['workspace_id', 'type', 'external_id']);
   });
@@ -74,11 +76,15 @@ export async function up(knex) {
     t.enum('direction', ['in', 'out']).notNullable();
     t.enum('sender', ['contact', 'bot', 'agent', 'system']).notNullable();
     fk(t, 'sender_user_id', 'users', { nullable: true, onDelete: 'SET NULL' });
-    t.enum('type', ['text', 'image', 'file', 'audio', 'card', 'note', 'event']).notNullable().defaultTo('text');
+    t.enum('type', ['text', 'image', 'file', 'audio', 'card', 'note', 'event'])
+      .notNullable()
+      .defaultTo('text');
     t.text('body', 'mediumtext').nullable();
     t.json('payload').nullable();
     t.string('external_id', 191).nullable();
-    t.enum('status', ['queued', 'sent', 'delivered', 'read', 'failed']).notNullable().defaultTo('sent');
+    t.enum('status', ['queued', 'sent', 'delivered', 'read', 'failed'])
+      .notNullable()
+      .defaultTo('sent');
     t.float('ai_confidence').nullable();
     t.json('citations').nullable();
     t.index(['conversation_id', 'id']);
@@ -130,7 +136,17 @@ export async function up(knex) {
 }
 
 export async function down(knex) {
-  for (const t of ['trial_sessions', 'widget_installs', 'handoffs', 'message_attachments', 'messages', 'conversations', 'contact_channels', 'contacts', 'channels']) {
+  for (const t of [
+    'trial_sessions',
+    'widget_installs',
+    'handoffs',
+    'message_attachments',
+    'messages',
+    'conversations',
+    'contact_channels',
+    'contacts',
+    'channels',
+  ]) {
     await knex.schema.dropTableIfExists(t);
   }
 }
