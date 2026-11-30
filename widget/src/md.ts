@@ -6,7 +6,7 @@ const esc = (s: string) =>
   );
 
 /** Remove [1]-style citation markers the model adds for grounding. */
-export const stripCitations = (s: string) => s.replace(/\s?\[\d{1,2}\](?=[\s.,!?;:)]|$)/g, '');
+export const stripCitations = (s: string) => s.replace(/\s?(?:\[\d{1,2}\])+(?=[\s.,!?;:)]|$)/g, '');
 
 function inline(s: string): string {
   return s

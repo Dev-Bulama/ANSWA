@@ -21,6 +21,15 @@ export function normalizeSiteUrl(raw) {
     throw new AppError('VALIDATION_FAILED', 'Enter your website address', 422, {
       details: { fields: { url: 'Enter your website address' } },
     });
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && !/^https?:\/\//i.test(s))
+    throw new AppError(
+      'VALIDATION_FAILED',
+      'Use a web address starting with http:// or https://',
+      422,
+      {
+        details: { fields: { url: 'Use a web address like yourbusiness.com' } },
+      },
+    );
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
   const u = assertSafeUrl(s);
   u.hash = '';

@@ -65,9 +65,11 @@ export async function storeUpload({
       'image/gif': 'gif',
       'image/x-icon': 'ico',
       'image/svg+xml': 'svg',
+      'application/pdf': 'pdf',
     }[mime] ?? 'bin';
   const scope = workspaceId ? `w${workspaceId}` : 'platform';
-  const key = `${visibility === 'public' ? 'public/' : ''}${scope}/${purpose ?? 'misc'}/${randomToken(16)}.${ext}`;
+  const folder = String(purpose ?? 'misc').split(':')[0].replace(/[^a-z0-9_-]/gi, '-') || 'misc';
+  const key = `${visibility === 'public' ? 'public/' : ''}${scope}/${folder}/${randomToken(16)}.${ext}`;
   const storage = await resolveStorage();
   await storage.put(key, buffer, { contentType: mime });
   const publicId = newPublicId();

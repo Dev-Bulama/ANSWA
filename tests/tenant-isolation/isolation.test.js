@@ -46,18 +46,25 @@ const BODIES = {
   'POST /bots/:botId/unanswered/:questionId/answer': { answer: 'Pwned answer' },
   'PATCH /bots/:botId/unanswered/:questionId': { status: 'ignored' },
   'PUT /ai/keys/:provider': { key: 'sk-attackerattackerattacker' },
+  'PATCH /bots/:botId/widget': { color: '#000000', allowedDomains: ['evil.example'] },
+  'POST /bots/:botId/widget/check': { url: 'evil.example' },
+  'POST /bots/:botId/widget/email': { email: 'attacker@evil.example' },
+  'POST /onboarding/learn': { url: 'evil.example' },
+  'PATCH /onboarding': { step: 'done', business: { name: 'Pwned' }, brand: { color: '#000000' } },
 };
 
 async function snapshot(wsId) {
   const parts = await Promise.all([
-    db('workspaces').where({ id: wsId }).first('name', 'status', 'deleted_at'),
+    db('workspaces')
+      .where({ id: wsId })
+      .first('name', 'status', 'deleted_at', 'onboarding', 'settings', 'website_url'),
     db('workspace_members').where({ workspace_id: wsId }).orderBy('id').select('user_id', 'role'),
     db('invitations').where({ workspace_id: wsId }).orderBy('id').select('email', 'role'),
     db('notifications').where({ workspace_id: wsId }).orderBy('id').select('read_at'),
     db('bots')
       .where({ workspace_id: wsId })
       .orderBy('id')
-      .select('name', 'status', 'deleted_at', 'persona'),
+      .select('name', 'status', 'deleted_at', 'persona', 'widget'),
     db('kb_sources')
       .where({ workspace_id: wsId })
       .orderBy('id')
@@ -71,6 +78,8 @@ async function snapshot(wsId) {
     db('ai_feedback').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('kb_chunks').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('usage_events').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('channels').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('jobs').where({ workspace_id: wsId }).count({ n: '*' }).first(),
   ]);
   return JSON.stringify(parts);
 }
@@ -186,6 +195,10 @@ describe('tenant isolation', () => {
       ['patch', `/bots/${b.botId}/qa/${b.qaId}`, { answer: 'Pwned' }],
       ['delete', `/ai/keys/${b.keyId}`],
       ['post', `/bots/${b.botId}/unanswered/${b.questionId}/answer`, { answer: 'Pwned answer' }],
+      ['get', `/bots/${b.botId}/widget`],
+      ['patch', `/bots/${b.botId}/widget`, { color: '#000000' }],
+      ['get', `/bots/${b.botId}/widget/wordpress.zip`],
+      ['post', `/bots/${b.botId}/widget/email`, { email: 'attacker@evil.example' }],
     ]) {
       const r = await agentA[method](`${base}${path}`).send(body ?? {});
       expect(r.status, `${method} ${path}`).toBe(404);
