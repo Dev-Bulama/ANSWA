@@ -112,6 +112,25 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `pages/app/integrations/Integrations.jsx`, settings `InboxSettings`, `CrmSettings`, `NotificationSettings`.
 - Tests can swap transports: `setWebhookFetcher`, `setPushSender`, `setProviderFetch` (Sheets uses providerFetch).
 
+## Where things live (Phase 5)
+
+- Channel adapters: `src/adapters/channels/{meta,dialog360,twilio,sms-africa,telegram,mock}.js`, built by
+  `channelDriver(channel)` in `index.js` (tests swap with `setChannelDriverFactory`; HTTP via `setProviderFetch`).
+  Each exports a webhook parser that returns normalised events (see the header of `meta.js`).
+- Inbound: `src/modules/messaging/webhooks.js` (mounted at `/webhooks`, raw bodies, signature checks) →
+  `recordInbound()` (idempotent `inbound_events`) → job `messaging.inbound` (`inbound.js`: contact,
+  conversation, window, media, STOP/START/HELP, then `visitorMessage({ channel, inbound })` for the AI reply).
+- Outbound: `addMessage()` queues every customer-facing message on non-web channels (`queueOutbound`, job
+  `messaging.send`). Check `assertCanSend(conv, { template })` before agent sends. Statuses: `updateStatus()`.
+- Channel API: `messaging/routes.js` (`registerMessagingRoutes`), `channels.service.js` (connect, Embedded
+  Signup, test, disconnect, simulator, click-to-chat, fees), `templates.js`, `sms-registration.js`.
+- Settings group `messaging` (providers, Meta, gateways, fee rates, keywords); secrets `messaging.*`.
+  Admin page `pages/admin/Messaging.jsx` (+ `GET /api/admin/messaging/checklist`).
+- SPA: `pages/app/channels/{ConnectDialog,ChannelDetail,Templates,SmsRegistration,providers}.jsx`; inbox
+  `TemplatePicker.jsx`; ticks/window/opt-out banners in `Thread.jsx`.
+- Demo channels: provider `demo`. The simulator posts a real inbound event; receipts come from
+  `messaging.simulate`, template reviews from `messaging.template.review`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -128,3 +147,8 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - `initials()`/string helpers must accept null: contacts can have only a phone number.
 - Job retries reset to status `pending` with a future `run_at`; tests that need retries now must move `run_at`.
 - In Playwright, prefer `getByRole(..., { exact: true })` or anchored regexes; dialogs have accessible names too.
+- `scoped(db, ws).table()` doesn't support aliases (`'messages as m'` builds broken SQL). Use full table names.
+- In zod 4 an object `.default({})` skips the inner defaults: use `.prefault({})` when nested fields have defaults.
+- `<fieldset>` has `min-width: min-content`: give grid fieldsets `min-w-0` or phones scroll sideways.
+- Flex rows with `truncate` text need `min-w-0` on the text and `shrink-0` on the trailing controls.
+- Scripts that seed or E2E-mutate data before screenshots leave traces: `seed:fresh` before the final capture.

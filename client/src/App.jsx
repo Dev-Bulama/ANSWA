@@ -32,6 +32,7 @@ import Security from '@/pages/app/settings/Security';
 const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
 const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
+const ChannelDetail = lazy(() => import('@/pages/app/channels/ChannelDetail'));
 const Onboarding = lazy(() => import('@/pages/app/onboarding/Onboarding'));
 const Inbox = lazy(() => import('@/pages/app/inbox/Inbox'));
 const Contacts = lazy(() => import('@/pages/app/crm/Contacts'));
@@ -60,6 +61,7 @@ const AdminUsers = lazy(() => import('@/pages/admin/Users'));
 const AdminWorkspaces = lazy(() => import('@/pages/admin/Workspaces'));
 const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
 const AdminAi = lazy(() => import('@/pages/admin/Ai'));
+const AdminMessaging = lazy(() => import('@/pages/admin/Messaging'));
 const lazyMisc = (name) =>
   lazy(() => import('@/pages/admin/Misc').then((m) => ({ default: m[name] })));
 const AdminPlans = lazyMisc('AdminPlans');
@@ -233,6 +235,7 @@ export default function App() {
           <Route path="tasks" element={lazyPage(<Tasks />)} />
           <Route path="integrations" element={lazyPage(<Integrations />)} />
           <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
+          <Route path="channels/m/:channelId" element={lazyPage(<ChannelDetail />)} />
           <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
@@ -245,6 +248,7 @@ export default function App() {
           <Route path="plans" element={lazyPage(<AdminPlans />)} />
           <Route path="settings" element={lazyPage(<AdminSettings />)} />
           <Route path="ai" element={lazyPage(<AdminAi />)} />
+          <Route path="messaging" element={lazyPage(<AdminMessaging />)} />
           <Route path="flags" element={lazyPage(<AdminFlags />)} />
           <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />
           <Route path="jobs" element={lazyPage(<AdminJobs />)} />

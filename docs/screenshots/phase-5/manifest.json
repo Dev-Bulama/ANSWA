@@ -1,0 +1,202 @@
+[
+  {
+    "file": "channels-list-desktop.png",
+    "area": "channels",
+    "caption": "Channels: website chat plus live WhatsApp, SMS and Telegram (demo numbers) (desktop)"
+  },
+  {
+    "file": "channels-whatsapp-overview-desktop.png",
+    "area": "channels",
+    "caption": "WhatsApp channel: stats, assistant, connection test, tips (desktop)"
+  },
+  {
+    "file": "channels-templates-desktop.png",
+    "area": "channels",
+    "caption": "Templates in every review state, with a WhatsApp fee estimator (desktop)"
+  },
+  {
+    "file": "channels-list-desktop-dark.png",
+    "area": "channels",
+    "caption": "Channels: website chat plus live WhatsApp, SMS and Telegram (demo numbers) · dark mode (desktop-dark)"
+  },
+  {
+    "file": "channels-whatsapp-overview-desktop-dark.png",
+    "area": "channels",
+    "caption": "WhatsApp channel: stats, assistant, connection test, tips · dark mode (desktop-dark)"
+  },
+  {
+    "file": "channels-templates-desktop-dark.png",
+    "area": "channels",
+    "caption": "Templates in every review state, with a WhatsApp fee estimator · dark mode (desktop-dark)"
+  },
+  {
+    "file": "channels-list-mobile.png",
+    "area": "channels",
+    "caption": "Channels: website chat plus live WhatsApp, SMS and Telegram (demo numbers) (mobile)"
+  },
+  {
+    "file": "channels-whatsapp-overview-mobile.png",
+    "area": "channels",
+    "caption": "WhatsApp channel: stats, assistant, connection test, tips (mobile)"
+  },
+  {
+    "file": "channels-templates-mobile.png",
+    "area": "channels",
+    "caption": "Templates in every review state, with a WhatsApp fee estimator (mobile)"
+  },
+  {
+    "file": "connect-pick-channel-desktop.png",
+    "area": "connect",
+    "caption": "Add a channel: pick WhatsApp, SMS or Telegram (desktop)"
+  },
+  {
+    "file": "connect-whatsapp-providers-desktop.png",
+    "area": "connect",
+    "caption": "WhatsApp providers: Embedded Signup (when configured), 360dialog, Twilio, own Meta app, or a demo number (desktop)"
+  },
+  {
+    "file": "connect-whatsapp-twilio-desktop.png",
+    "area": "connect",
+    "caption": "Twilio WhatsApp: paste credentials (encrypted, checked with the provider) (desktop)"
+  },
+  {
+    "file": "connect-pick-channel-mobile.png",
+    "area": "connect",
+    "caption": "Add a channel: pick WhatsApp, SMS or Telegram (mobile)"
+  },
+  {
+    "file": "connect-whatsapp-providers-mobile.png",
+    "area": "connect",
+    "caption": "WhatsApp providers: Embedded Signup (when configured), 360dialog, Twilio, own Meta app, or a demo number (mobile)"
+  },
+  {
+    "file": "connect-sms-termii-desktop.png",
+    "area": "connect",
+    "caption": "SMS with Termii: API key and approved sender ID (desktop)"
+  },
+  {
+    "file": "connect-sms-providers-desktop.png",
+    "area": "connect",
+    "caption": "SMS providers: Termii, Africa’s Talking, Twilio (desktop)"
+  },
+  {
+    "file": "connect-telegram-error-desktop.png",
+    "area": "connect",
+    "caption": "Telegram: paste a BotFather token (validated before anything is saved) (desktop)"
+  },
+  {
+    "file": "channels-click-to-whatsapp-desktop.png",
+    "area": "channels",
+    "caption": "Click-to-WhatsApp link with a pre-filled message and a downloadable QR code (desktop)"
+  },
+  {
+    "file": "channels-simulator-desktop.png",
+    "area": "channels",
+    "caption": "Demo simulator: message the assistant as a customer through the real pipeline (desktop)"
+  },
+  {
+    "file": "channels-template-editor-desktop.png",
+    "area": "channels",
+    "caption": "Template editor: category guidance, variables with examples, quick replies and a live preview (desktop)"
+  },
+  {
+    "file": "channels-click-to-whatsapp-mobile.png",
+    "area": "channels",
+    "caption": "Click-to-WhatsApp link with a pre-filled message and a downloadable QR code (mobile)"
+  },
+  {
+    "file": "channels-simulator-mobile.png",
+    "area": "channels",
+    "caption": "Demo simulator: message the assistant as a customer through the real pipeline (mobile)"
+  },
+  {
+    "file": "channels-us-registration-desktop.png",
+    "area": "channels",
+    "caption": "US SMS registration (A2P 10DLC / toll-free): business, use case, samples and opt-in, with missing fields flagged (desktop)"
+  },
+  {
+    "file": "channels-us-registration-mobile.png",
+    "area": "channels",
+    "caption": "US SMS registration (A2P 10DLC / toll-free): business, use case, samples and opt-in, with missing fields flagged (mobile)"
+  },
+  {
+    "file": "inbox-whatsapp-receipts-desktop.png",
+    "area": "inbox",
+    "caption": "WhatsApp conversation: delivery/read ticks and the 24-hour window timer (desktop)"
+  },
+  {
+    "file": "inbox-window-closed-desktop.png",
+    "area": "inbox",
+    "caption": "Window closed: free-form replies are blocked until a template is sent (desktop)"
+  },
+  {
+    "file": "inbox-template-picker-desktop.png",
+    "area": "inbox",
+    "caption": "Template picker: approved templates, variables and a WhatsApp-style preview (desktop)"
+  },
+  {
+    "file": "inbox-whatsapp-receipts-desktop-dark.png",
+    "area": "inbox",
+    "caption": "WhatsApp conversation: delivery/read ticks and the 24-hour window timer · dark mode (desktop-dark)"
+  },
+  {
+    "file": "inbox-window-closed-desktop-dark.png",
+    "area": "inbox",
+    "caption": "Window closed: free-form replies are blocked until a template is sent · dark mode (desktop-dark)"
+  },
+  {
+    "file": "inbox-whatsapp-receipts-mobile.png",
+    "area": "inbox",
+    "caption": "WhatsApp conversation: delivery/read ticks and the 24-hour window timer (mobile)"
+  },
+  {
+    "file": "inbox-window-closed-mobile.png",
+    "area": "inbox",
+    "caption": "Window closed: free-form replies are blocked until a template is sent (mobile)"
+  },
+  {
+    "file": "inbox-template-picker-mobile.png",
+    "area": "inbox",
+    "caption": "Template picker: approved templates, variables and a WhatsApp-style preview (mobile)"
+  },
+  {
+    "file": "inbox-opted-out-desktop.png",
+    "area": "inbox",
+    "caption": "SMS customer replied STOP: confirmation sent, replies blocked, consent recorded (desktop)"
+  },
+  {
+    "file": "admin-messaging-meta-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Messaging: Meta app, secrets and the Tech Provider setup checklist (desktop)"
+  },
+  {
+    "file": "admin-messaging-providers-desktop.png",
+    "area": "admin",
+    "caption": "Which providers workspaces may connect (desktop)"
+  },
+  {
+    "file": "admin-messaging-gateways-desktop.png",
+    "area": "admin",
+    "caption": "360dialog, Twilio (incl. ISV for 10DLC), Termii, Africa’s Talking, Telegram base URLs (desktop)"
+  },
+  {
+    "file": "admin-messaging-fees-desktop.png",
+    "area": "admin",
+    "caption": "WhatsApp fee rate card used by the estimator (desktop)"
+  },
+  {
+    "file": "admin-messaging-keywords-desktop.png",
+    "area": "admin",
+    "caption": "STOP / START / HELP keywords and replies (desktop)"
+  },
+  {
+    "file": "admin-messaging-meta-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin → Messaging: Meta app, secrets and the Tech Provider setup checklist · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-messaging-meta-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Messaging: Meta app, secrets and the Tech Provider setup checklist (mobile)"
+  }
+]

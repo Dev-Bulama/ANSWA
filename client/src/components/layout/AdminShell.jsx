@@ -20,6 +20,7 @@ import {
   Sun,
   Users,
   X,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ export const ADMIN_NAV = [
   { to: '/app/admin/workspaces', label: 'Workspaces', icon: Building2 },
   { to: '/app/admin/plans', label: 'Plans', icon: Package },
   { to: '/app/admin/ai', label: 'AI', icon: Bot },
+  { to: '/app/admin/messaging', label: 'Messaging', icon: MessageCircle },
   { to: '/app/admin/settings', label: 'Settings', icon: Settings },
   { to: '/app/admin/flags', label: 'Feature flags', icon: Flag },
   { to: '/app/admin/email-templates', label: 'Email templates', icon: Mail },

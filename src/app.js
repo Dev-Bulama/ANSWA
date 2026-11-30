@@ -76,6 +76,27 @@ const appHelmet = helmet({
   crossOriginEmbedderPolicy: false,
 });
 
+/**
+ * The SPA document additionally allows Meta's JavaScript SDK for WhatsApp
+ * Embedded Signup (script + login popup frames). The API keeps the strict policy.
+ */
+const spaHelmet = helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      ...baseDirectives,
+      'script-src': ["'self'", 'https://connect.facebook.net'],
+      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      'frame-src': ["'self'", 'https://www.facebook.com', 'https://web.facebook.com'],
+      'connect-src': ["'self'", 'https://graph.facebook.com', 'https://www.facebook.com'],
+      'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  // FB.login() opens a popup that must be able to message us back.
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+});
+
 /** Block the workspace API during maintenance (admins, auth and public routes still work). */
 function maintenanceGate() {
   return async (req, res, next) => {
@@ -184,7 +205,7 @@ export function createApp({ worker = null } = {}) {
   });
 
   // ---- SPA (dashboard + admin) ----
-  app.get(['/app', '/app/*rest'], appHelmet, (req, res) => {
+  app.get(['/app', '/app/*rest'], spaHelmet, (req, res) => {
     if (!fs.existsSync(SPA_INDEX)) {
       return res
         .status(503)

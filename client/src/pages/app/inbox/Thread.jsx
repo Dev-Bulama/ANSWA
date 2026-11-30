@@ -24,6 +24,10 @@ import {
   Wand2,
   X,
   ListChecks,
+  Mic,
+  Ban,
+  FileCheck2,
+  AlertTriangle,
 } from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
@@ -41,11 +45,26 @@ import {
   withMentions,
 } from './common';
 import ContactPanel from './ContactPanel';
+import TemplatePicker from './TemplatePicker';
 
 const day = (d) => new Date(d).toDateString();
 const time = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-function Message({ m, seen }) {
+const TICKS = {
+  queued: { icon: Clock, label: 'Sending' },
+  sent: { icon: Check, label: 'Sent' },
+  delivered: { icon: CheckCheck, label: 'Delivered' },
+  read: { icon: CheckCheck, label: 'Read', className: 'text-sky-500' },
+};
+
+function hoursLeft(until) {
+  const ms = new Date(until).getTime() - Date.now();
+  if (ms <= 0) return null;
+  const h = Math.floor(ms / 3600_000);
+  return h >= 1 ? `${h} h` : `${Math.max(1, Math.round(ms / 60_000))} min`;
+}
+
+function Message({ m, seen, ticks }) {
   if (m.type === 'event')
     return <p className="my-2 text-center text-xs text-muted-foreground">{m.text}</p>;
   if (m.type === 'note')
@@ -72,9 +91,47 @@ function Message({ m, seen }) {
           isSystem && 'border border-dashed border-border bg-transparent text-muted-foreground',
         )}
       >
+        {(m.meta?.template || m.meta?.transcribed) && (
+          <p className="mb-1 flex items-center gap-1 text-[11px] font-medium opacity-75">
+            {m.meta.template ? (
+              <>
+                <FileCheck2 className="size-3" aria-hidden /> Template · {m.meta.template}
+              </>
+            ) : (
+              <>
+                <Mic className="size-3" aria-hidden /> Voice note · transcribed
+              </>
+            )}
+          </p>
+        )}
         {m.text && <p className="whitespace-pre-wrap break-words">{stripCitations(m.text)}</p>}
+        {m.meta?.mediaUnavailable && (
+          <p className="text-xs italic opacity-75">A file was sent but couldn’t be downloaded.</p>
+        )}
+        {m.meta?.buttons?.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {m.meta.buttons.map((b) => (
+              <span
+                key={b.id}
+                className="rounded-full border border-current/20 px-2 py-0.5 text-[11px]"
+              >
+                {b.title}
+              </span>
+            ))}
+          </div>
+        )}
         {m.files?.map((f) =>
-          f.mime.startsWith('image/') ? (
+          f.mime.startsWith('audio/') ? (
+            <audio
+              key={f.id}
+              controls
+              preload="none"
+              src={f.url}
+              className="mt-1 h-10 w-60 max-w-full"
+            >
+              <a href={f.url}>Download voice note</a>
+            </audio>
+          ) : f.mime.startsWith('image/') ? (
             <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="mt-1 block">
               <img src={f.url} alt={f.name} className="max-h-56 rounded-lg" />
             </a>
@@ -116,6 +173,18 @@ function Message({ m, seen }) {
         {m.from === 'agent' && `${m.author?.name ?? m.agentName ?? 'Team'} · `}
         {time(m.at)}
         {m.status === 'failed' && <span className="text-danger"> · Not sent: {m.error}</span>}
+        {ticks &&
+          mine &&
+          !isSystem &&
+          TICKS[m.status] &&
+          (() => {
+            const T = TICKS[m.status];
+            return (
+              <span className={cn('inline-flex items-center', T.className)} title={T.label}>
+                <T.icon className="size-3.5" aria-label={T.label} />
+              </span>
+            );
+          })()}
         {seen && (
           <span className="inline-flex items-center gap-0.5 text-primary">
             · <CheckCheck className="size-3" aria-hidden /> Seen
@@ -143,7 +212,7 @@ function snoozeOptions() {
   ];
 }
 
-function Composer({ conv, members, canned, onSent, mode, setMode, textRef }) {
+function Composer({ conv, channel, members, canned, onSent, mode, setMode, textRef }) {
   const { workspace } = useWorkspace();
   const [text, setText] = useState('');
   const [files, setFiles] = useState([]);
@@ -152,6 +221,12 @@ function Composer({ conv, members, canned, onSent, mode, setMode, textRef }) {
   const [busy, setBusy] = useState(null);
   const [summary, setSummary] = useState(null);
   const [mentioned, setMentioned] = useState([]);
+  const [picker, setPicker] = useState(false);
+  const isWa = channel?.type === 'whatsapp';
+  const windowLeft = isWa && channel.windowExpiresAt ? hoursLeft(channel.windowExpiresAt) : null;
+  const windowClosed = isWa && !windowLeft;
+  const blocked =
+    mode === 'reply' && (channel?.optedOut || windowClosed || channel?.status === 'disconnected');
   const lastTyping = useRef(0);
   const fileRef = useRef(null);
   const base = `/w/${workspace.id}/inbox/conversations/${conv.id}`;
@@ -222,6 +297,7 @@ function Composer({ conv, members, canned, onSent, mode, setMode, textRef }) {
       setMentioned([]);
       onSent();
     } catch (err) {
+      if (err.code === 'WINDOW_CLOSED') setPicker(true);
       toast.error(err.message);
     } finally {
       setSending(false);
@@ -395,6 +471,58 @@ function Composer({ conv, members, canned, onSent, mode, setMode, textRef }) {
             ))}
           </div>
         )}
+        {mode === 'reply' && channel?.optedOut && (
+          <p
+            role="status"
+            className="mb-2 flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger"
+          >
+            <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            This customer replied STOP and opted out of{' '}
+            {CHANNELS[channel.type]?.label ?? 'this channel'}. You can’t message them here unless
+            they reply START.
+          </p>
+        )}
+        {mode === 'reply' && channel?.status === 'disconnected' && (
+          <p
+            role="status"
+            className="mb-2 flex items-start gap-2 rounded-lg bg-warning/12 px-3 py-2 text-xs"
+          >
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> This channel is
+            disconnected. Reconnect it in Channels to reply.
+          </p>
+        )}
+        {mode === 'reply' && isWa && !channel.optedOut && (
+          <div
+            role="status"
+            className={cn(
+              'mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-xs',
+              windowClosed ? 'bg-warning/12' : 'bg-muted text-muted-foreground',
+            )}
+          >
+            <Clock className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              {windowClosed
+                ? 'The 24-hour window has closed. Send an approved template to restart the conversation.'
+                : `Free-form replies allowed for ${windowLeft} more (WhatsApp 24-hour window).`}
+            </span>
+            <Button
+              size="sm"
+              variant={windowClosed ? 'default' : 'outline'}
+              onClick={() => setPicker(true)}
+            >
+              <FileCheck2 className="size-4" /> Template
+            </Button>
+          </div>
+        )}
+        {isWa && (
+          <TemplatePicker
+            open={picker}
+            onClose={() => setPicker(false)}
+            conv={conv}
+            channel={channel}
+            onSent={onSent}
+          />
+        )}
         {files.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {files.map((f) => (
@@ -426,6 +554,7 @@ function Composer({ conv, members, canned, onSent, mode, setMode, textRef }) {
             ref={textRef}
             rows={2}
             value={text}
+            disabled={blocked}
             aria-label={mode === 'note' ? 'Internal note' : 'Reply'}
             placeholder={
               mode === 'note'
@@ -470,7 +599,7 @@ function Composer({ conv, members, canned, onSent, mode, setMode, textRef }) {
           <Button
             onClick={send}
             loading={sending}
-            disabled={!text.trim() && !files.length}
+            disabled={blocked || (!text.trim() && !files.length)}
             aria-label={mode === 'note' ? 'Add note' : 'Send'}
             className={mode === 'note' ? 'bg-amber-500 hover:bg-amber-500/90' : ''}
           >
@@ -788,7 +917,11 @@ export default function Thread({ conversationId, backHref }) {
                   <span className="h-px flex-1 bg-border" />
                 </div>
               )}
-              <Message m={m} seen={i === seenIdx} />
+              <Message
+                m={m}
+                seen={i === seenIdx}
+                ticks={q.data.channel && q.data.channel.type !== 'web'}
+              />
             </Fragment>
           ))}
           {conv.visitorTyping && (
@@ -801,6 +934,7 @@ export default function Thread({ conversationId, backHref }) {
         {canReply ? (
           <Composer
             conv={conv}
+            channel={q.data.channel}
             members={members.data?.members ?? []}
             canned={canned.data?.responses ?? []}
             onSent={refresh}

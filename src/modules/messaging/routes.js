@@ -103,10 +103,14 @@ export function registerMessagingRoutes(r) {
     async (req, res) => {
       const parsed = connectSchema.safeParse(req.body);
       const extra = common.safeParse(req.body);
-      if (!parsed.success || !extra.success)
-        throw new AppError('VALIDATION', 'Check the highlighted fields', 422, {
-          details: (parsed.error ?? extra.error).issues,
+      if (!parsed.success || !extra.success) {
+        const fields = {};
+        for (const issue of (parsed.error ?? extra.error).issues)
+          fields[issue.path.join('.') || 'body'] ??= issue.message;
+        throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+          details: { fields },
         });
+      }
       const bot = extra.data.botId ? await getBot(req.ctx.repo, extra.data.botId) : null;
       const ch = await svc.connectChannel(req.ctx.workspace, {
         ...parsed.data,
@@ -177,11 +181,11 @@ export function registerMessagingRoutes(r) {
           .count({ n: '*' })
           .groupBy('status'),
         req.ctx.repo
-          .table('messages as m')
-          .join('conversations as c', 'c.id', 'm.conversation_id')
-          .where('c.channel_id', ch.id)
-          .where('m.status', 'failed')
-          .where('m.created_at', '>=', new Date(Date.now() - 7 * 86400_000))
+          .table('messages')
+          .join('conversations', 'conversations.id', 'messages.conversation_id')
+          .where('conversations.channel_id', ch.id)
+          .where('messages.status', 'failed')
+          .where('messages.created_at', '>=', new Date(Date.now() - 7 * 86400_000))
           .count({ n: '*' })
           .first(),
       ]);

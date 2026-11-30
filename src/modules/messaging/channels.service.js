@@ -153,7 +153,7 @@ export async function connectChannel(
     workspace_id: ws.id,
     type,
     provider,
-    name: name || defaultName(type, provider),
+    name: name || defaultName(type),
     bot_id: botId ?? null,
     credentials_enc: provider === 'demo' ? null : encrypt(JSON.stringify(creds)),
     external_id: externalId,
@@ -168,8 +168,7 @@ export async function connectChannel(
     try {
       const info = await (await channelDriver(draft)).check();
       if (info?.address) row.address = info.address;
-      if (info?.name && !name)
-        row.name = `${defaultName(type, provider)} · ${info.name}`.slice(0, 160);
+      if (info?.name && !name) row.name = `${defaultName(type)} · ${info.name}`.slice(0, 160);
     } catch (err) {
       throw new AppError(
         'CHANNEL_CHECK_FAILED',
@@ -198,7 +197,7 @@ export async function connectChannel(
   return db('channels').where({ id: ch.id }).first();
 }
 
-function defaultName(type, provider) {
+function defaultName(type) {
   const t = {
     whatsapp: 'WhatsApp',
     sms: 'SMS',
@@ -206,7 +205,7 @@ function defaultName(type, provider) {
     messenger: 'Messenger',
     instagram: 'Instagram',
   }[type];
-  return provider === 'demo' ? `${t} (demo)` : t;
+  return t;
 }
 
 async function registerWebhook(ch) {

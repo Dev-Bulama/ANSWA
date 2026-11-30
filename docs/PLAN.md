@@ -72,14 +72,14 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 5: WhatsApp + SMS + Telegram
 
-- [ ] Meta Cloud API adapter + Embedded Signup (+ Coexistence + history sync) + admin Meta setup checklist
-- [ ] 360dialog Partner onboarding, Twilio WhatsApp, manual mode
-- [ ] Webhook signature verification + idempotent processing for all channels
-- [ ] Template manager (create, submit, status, variable preview); 24h window logic in inbox
-- [ ] Media in/out (voice notes transcribed), interactive buttons/lists, catalogue messages
-- [ ] Click-to-WhatsApp link + QR; opt-in/out; Meta fee estimator (admin-editable rates)
-- [ ] SMS: Twilio, Termii, Africa's Talking; STOP/HELP; 10DLC wizard; toll-free verification
-- [ ] Telegram bot; Messenger/Instagram adapters _(CS)_
+- [x] Meta Cloud API adapter + Embedded Signup (+ Coexistence toggle) + admin Meta setup checklist _(history sync: later)_
+- [x] 360dialog (API key; partner-hub callback later), Twilio WhatsApp, manual mode
+- [x] Webhook signature verification + idempotent processing for all channels
+- [x] Template manager (create, submit, status, variable preview); 24h window logic in inbox
+- [x] Media in/out (voice notes transcribed), interactive buttons _(lists + catalogue messages → Phase 6)_
+- [x] Click-to-WhatsApp link + QR; opt-in/out; Meta fee estimator (admin-editable rates)
+- [x] SMS: Twilio, Termii, Africa's Talking; STOP/HELP; 10DLC wizard; toll-free verification
+- [x] Telegram bot; Messenger/Instagram adapters _(CS, off by default)_
 
 ## Phase 6: Commerce + Bookings + Payments
 

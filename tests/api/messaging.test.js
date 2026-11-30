@@ -115,6 +115,17 @@ describe('messaging channels', () => {
     expect(sent).toMatchObject({ kind: 'whatsapp', to: '+2348030000001' });
     expect(sent.text).not.toMatch(/\[\d\]/);
 
+    // Channel detail: stats and webhook info.
+    const detailCh = await a.get(W(`/channels/${id}`));
+    expect(detailCh.status).toBe(200);
+    expect(detailCh.body.channel).toMatchObject({
+      id,
+      isDemo: true,
+      conversations30d: 1,
+      failed7d: 0,
+    });
+    expect(detailCh.body.channel.bot).toMatchObject({ id: botId });
+
     // The inbox shows the channel state.
     const detail = await a.get(W(`/inbox/conversations/${conv.public_id}`));
     expect(detail.body.channel).toMatchObject({

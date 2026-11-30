@@ -223,3 +223,58 @@ pages, cache-first for fingerprinted assets) and handles push and notification c
 optionally fill blanks on existing contacts, and create tags from a tags column. Exports neutralise
 spreadsheet formula injection by prefixing cells that start with `= + - @` (plain phone numbers and
 negative numbers are left alone).
+
+**D-049: One normalised event shape for every channel; idempotency at the door.** Each adapter turns its
+webhook into `{kind: message|status, externalId, from, text, media, buttonId…}`. The webhook stores it
+in `inbound_events` with a unique (provider, provider id) key, using `id:status` for receipts, and
+returns 200 immediately. Processing happens in a job, so provider retries, duplicates and slow AI calls
+can't double-reply or time out the webhook. Status events only move a message forward (failed always
+wins).
+
+**D-050: Webhook authentication per provider.**
+
+- Meta: HMAC-SHA256 of the raw body with the app secret, either the platform's (Embedded Signup) or the
+  customer's own app.
+- Twilio: HMAC-SHA1 over `APP_URL + path` plus sorted form params.
+- Telegram: our random secret token header, set via `setWebhook`.
+- 360dialog, Termii and Africa's Talking don't sign requests, so the URL carries a 32-byte per-channel
+  secret.
+
+Every comparison is constant-time. Raw bodies are kept only on `/webhooks`. The platform Meta webhook
+routes events by phone-number ID or page ID to the owning channel.
+
+**D-051: Everything said to the customer goes out through one queue.** `addMessage()` queues outbound
+delivery for any non-web channel, so AI replies, agent replies, system messages (STOP confirmations,
+offline notices) and templates share retries and receipts. The inbox checks `assertCanSend()` first to
+give clear errors: opted out, window closed (with a `template` CTA), disconnected, no address. An
+opted-out address still receives its STOP confirmation (`payload.optOutConfirmation`).
+
+**D-052: WhatsApp 24-hour window.** It's stored on the conversation (`window_expires_at` = last inbound
+
+- 24 h). Free-form agent replies are refused after it closes; approved templates are allowed. The AI
+  only replies to a fresh inbound message, so it is always inside the window.
+
+**D-053: Fee estimator uses an admin-maintained rate card.** Meta's per-message prices change and vary
+by country and category. The defaults are sample values, flagged `verify: true`, for NG, US, GH, KE, ZA
+and GB. Admins edit them in Admin → Messaging. The estimate is labelled with the rate card's date.
+
+**D-054: US SMS registration: collect and validate in-product, submit where an API is straightforward.**
+The wizard enforces what carriers reject on (EIN, https website, two samples including opt-out wording,
+opt-in description). Toll-free verification is submitted through Twilio's Messaging API with the
+business's own Twilio credentials. A2P 10DLC brand and campaign registration needs Trust Hub customer
+profiles under an ISV account, so it is queued for the platform team (ISV SID and token live in admin
+settings). Demo channels are decided by a job so the states can be shown.
+
+**D-055: Embedded Signup on the dashboard only.** The Facebook JS SDK is allowed by a separate CSP on the
+SPA document (`connect.facebook.net` script, Facebook frames, `same-origin-allow-popups` COOP). The API
+and marketing pages keep their strict policies. The server exchanges the code with the app secret,
+subscribes the app to the WABA and registers the number (skipped when Coexistence is on). App ID,
+configuration ID, Graph and SDK versions are settings. Meta's developer docs were unreachable from the
+build environment, so the flow follows Meta's published Embedded Signup steps (FB.login with
+`config_id`, `response_type: code`, the `WA_EMBEDDED_SIGNUP` session-info message). Verify with a real
+app before launch.
+
+**D-056: Demo channels exercise the real pipeline.** A "demo number" is a normal channel row with
+provider `demo`. The simulator writes a real inbound event, so contact matching, windows, keywords, AI
+replies, queueing and (simulated) receipts all run the production code. Only the network send is mocked.
+Templates on demo channels are reviewed by a job.

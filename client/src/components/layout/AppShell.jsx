@@ -366,8 +366,10 @@ export function AppShell() {
             >
               <MenuIcon />
             </Button>
-            <span className="truncate text-sm font-semibold lg:hidden">{workspace.name}</span>
-            <div className="ml-auto flex items-center gap-1.5">
+            <span className="min-w-0 truncate text-sm font-semibold lg:hidden">
+              {workspace.name}
+            </span>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <DemoBadge />
               <NotificationsBell />
               <UserMenu />

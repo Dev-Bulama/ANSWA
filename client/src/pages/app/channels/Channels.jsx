@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -11,6 +12,10 @@ import {
   Mail,
   ExternalLink,
   QrCode,
+  Plus,
+  ChevronRight,
+  FlaskConical,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
@@ -19,6 +24,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { CopyButton } from './common';
+import ConnectDialog from './ConnectDialog';
+import { STATUS_BADGE, TYPES } from './providers';
 
 const ICONS = {
   whatsapp: MessageCircle,
@@ -32,17 +39,27 @@ const ICONS = {
 
 export default function Channels() {
   const { workspace } = useWorkspace();
+  const canManage = ['owner', 'admin'].includes(workspace.role);
+  const [connect, setConnect] = useState({ open: false, type: null });
   const q = useQuery({
     queryKey: ['channels', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/channels`),
   });
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   const web = q.data?.channels.filter((c) => c.type === 'web' && c.bot) ?? [];
+  const messaging = q.data?.channels.filter((c) => TYPES[c.type]) ?? [];
   return (
     <div>
       <PageHeader
         title="Channels"
-        description="Where customers can reach your AI assistant. Start with your website, then add WhatsApp, SMS and phone."
+        description="Where customers can reach your AI assistant. Start with your website, then add WhatsApp, SMS and more."
+        actions={
+          canManage && (
+            <Button onClick={() => setConnect({ open: true, type: null })}>
+              <Plus className="size-4" /> Add a channel
+            </Button>
+          )
+        }
       />
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
         Website chat
@@ -123,27 +140,115 @@ export default function Channels() {
       )}
 
       <h2 className="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        More channels
+        Messaging
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {(q.data?.upcoming ?? []).map((u) => {
-          const Icon = ICONS[u.type] ?? MessageSquare;
-          return (
-            <Card key={u.type} className="flex items-center gap-3 p-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
-                <Icon className="size-5" aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{u.name}</p>
-                <p className="text-xs text-muted-foreground">Coming soon</p>
-              </div>
-              <Button size="sm" variant="secondary" disabled>
-                Connect
-              </Button>
-            </Card>
-          );
-        })}
-      </div>
+      {q.isLoading ? (
+        <Skeleton className="h-24 rounded-xl" />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {messaging.map((c) => {
+            const Icon = ICONS[c.type] ?? MessageSquare;
+            const [variant, label] = STATUS_BADGE[c.status] ?? STATUS_BADGE.active;
+            return (
+              <Link
+                key={c.id}
+                to={wsPath(workspace, `channels/m/${c.id}`)}
+                className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-medium">{c.name}</span>
+                    {c.isDemo && (
+                      <Badge variant="secondary" className="px-1.5">
+                        <FlaskConical className="size-3" aria-hidden /> Demo
+                      </Badge>
+                    )}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {c.address ?? '—'}
+                  </span>
+                  {c.lastError ? (
+                    <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-danger">
+                      <AlertTriangle className="size-3 shrink-0" aria-hidden /> {c.lastError}
+                    </span>
+                  ) : (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {c.conversations30d} chat{c.conversations30d === 1 ? '' : 's'} in 30 days
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-2">
+                  <Badge variant={variant}>{label}</Badge>
+                  <ChevronRight
+                    className="size-4 text-muted-foreground group-hover:text-foreground"
+                    aria-hidden
+                  />
+                </span>
+              </Link>
+            );
+          })}
+          {Object.entries(TYPES)
+            .filter(
+              ([t]) =>
+                !['messenger', 'instagram'].includes(t) && !messaging.some((c) => c.type === t),
+            )
+            .map(([t, info]) => {
+              const Icon = ICONS[t];
+              return (
+                <Card key={t} className="flex items-center gap-3 p-4">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{info.label}</p>
+                    <p className="line-clamp-2 text-xs text-muted-foreground">{info.blurb}</p>
+                  </div>
+                  {canManage && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setConnect({ open: true, type: t })}
+                    >
+                      Connect
+                    </Button>
+                  )}
+                </Card>
+              );
+            })}
+        </div>
+      )}
+
+      {(q.data?.upcoming ?? []).length > 0 && (
+        <>
+          <h2 className="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Coming soon
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {q.data.upcoming.map((u) => {
+              const Icon = ICONS[u.type] ?? MessageSquare;
+              return (
+                <Card key={u.type} className="flex items-center gap-3 p-4 opacity-80">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{u.name}</p>
+                    <p className="text-xs text-muted-foreground">Coming soon</p>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <ConnectDialog
+        open={connect.open}
+        initialType={connect.type}
+        onClose={() => setConnect({ open: false, type: null })}
+      />
     </div>
   );
 }
