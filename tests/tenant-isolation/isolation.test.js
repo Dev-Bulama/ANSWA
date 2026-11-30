@@ -49,6 +49,12 @@ const FILLERS = {
   callId: (b) => b.callId,
   leadId: (b) => b.leadId,
   entryId: (b) => b.entryId,
+  campaignId: (b) => b.campaignId,
+  action: () => 'pause',
+  dripId: (b) => b.dripId,
+  reviewId: (b) => b.reviewId,
+  itemId: (b) => b.itemId,
+  postId: (b) => b.postId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -154,6 +160,41 @@ const BODIES = {
   'POST /receptionist/lead-sources': { type: 'form', name: 'Pwned' },
   'PATCH /receptionist/lead-sources/:sourceId': { active: false },
   'POST /receptionist/dnc': { values: ['+15555550103'] },
+  'POST /campaigns': {
+    name: 'Pwned',
+    channelType: 'email',
+    variants: [{ key: 'A', subject: 'x', body: 'x' }],
+  },
+  'PUT /campaigns/:campaignId': {
+    name: 'Pwned',
+    channelType: 'email',
+    variants: [{ key: 'A', subject: 'x', body: 'x' }],
+  },
+  'POST /drips': {
+    name: 'Pwned',
+    trigger: 'contact_created',
+    channelType: 'email',
+    steps: [{ delayMinutes: 0, subject: 'x', body: 'x' }],
+  },
+  'PUT /drips/:dripId': {
+    name: 'Pwned',
+    trigger: 'contact_created',
+    channelType: 'email',
+    active: true,
+    steps: [{ delayMinutes: 0, subject: 'x', body: 'x' }],
+  },
+  'POST /reviews': { source: 'google', rating: 1, body: 'Pwned' },
+  'PATCH /reviews/:reviewId': { replyDraft: 'Pwned', replied: true },
+  'PUT /review-settings': { enabled: false, message: 'Pwned {{link}} pwned' },
+  'POST /content/images': { prompt: 'pwned image' },
+  'POST /content/copy': { kind: 'caption', topic: 'pwned topic' },
+  'PATCH /content/items/:itemId': { favourite: true, body: 'Pwned' },
+  'PUT /content/images/:itemId/overlay': { overlay: { headline: 'Pwned' } },
+  'PUT /content/brand-kit': { tone: 'bold', tagline: 'Pwned' },
+  'POST /content/posts': { date: '2030-01-01', platform: 'instagram', caption: 'Pwned' },
+  'PUT /content/posts/:postId': { date: '2030-01-01', platform: 'instagram', caption: 'Pwned' },
+  'POST /content/posts/generate-month': { month: '2030-01' },
+  'PUT /content/bio': { slug: 'pwned-bio', title: 'Pwned' },
   'PUT /notification-prefs': { prefs: { handoff: { email: false } } },
   'PATCH /onboarding': { step: 'done', business: { name: 'Pwned' }, brand: { color: '#000000' } },
 };
@@ -264,6 +305,25 @@ async function snapshot(wsId) {
       .select('name', 'active', 'token'),
     db('lead_submissions').where({ workspace_id: wsId }).orderBy('id').select('status'),
     db('dnc_entries').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('campaigns')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'status', 'audience'),
+    db('campaign_variants').where({ workspace_id: wsId }).orderBy('id').select('body'),
+    db('campaign_recipients').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('drip_sequences').where({ workspace_id: wsId }).orderBy('id').select('name', 'active'),
+    db('drip_steps').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('reviews')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('body', 'reply_draft', 'replied_at'),
+    db('review_requests').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('content_items')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('body', 'favourite', 'file_id'),
+    db('content_posts').where({ workspace_id: wsId }).orderBy('id').select('caption', 'date'),
+    db('bio_pages').where({ workspace_id: wsId }).orderBy('id').select('slug', 'title'),
   ]);
   return JSON.stringify(parts);
 }
@@ -605,6 +665,59 @@ describe('tenant isolation', () => {
       value: '+15555550192',
       kind: 'phone',
     });
+    const [campRow] = await db('campaigns').insert({
+      public_id: (b.campaignId = newPublicId()),
+      workspace_id: b.ws.id,
+      name: 'B campaign',
+      channel_type: 'email',
+      status: 'sending',
+      audience: JSON.stringify({}),
+    });
+    await db('campaign_variants').insert({
+      workspace_id: b.ws.id,
+      campaign_id: campRow,
+      key: 'A',
+      subject: 'B',
+      body: 'B body',
+    });
+    const [dripRow] = await db('drip_sequences').insert({
+      public_id: (b.dripId = newPublicId()),
+      workspace_id: b.ws.id,
+      name: 'B drip',
+      trigger: 'contact_created',
+      channel_type: 'email',
+      active: false,
+    });
+    await db('drip_steps').insert({
+      workspace_id: b.ws.id,
+      sequence_id: dripRow,
+      position: 0,
+      delay_minutes: 0,
+      subject: 'B',
+      body: 'B',
+    });
+    await db('reviews').insert({
+      public_id: (b.reviewId = newPublicId()),
+      workspace_id: b.ws.id,
+      source: 'google',
+      rating: 5,
+      body: 'B review',
+      posted_at: new Date(),
+    });
+    await db('content_items').insert({
+      public_id: (b.itemId = newPublicId()),
+      workspace_id: b.ws.id,
+      kind: 'copy',
+      prompt: 'B',
+      body: 'B copy',
+    });
+    await db('content_posts').insert({
+      public_id: (b.postId = newPublicId()),
+      workspace_id: b.ws.id,
+      date: '2030-02-01',
+      platform: 'instagram',
+      caption: 'B post',
+    });
     agentA = await loginAs(a);
   });
 
@@ -700,6 +813,31 @@ describe('tenant isolation', () => {
       ['post', `/receptionist/lead-sources/${b.leadSourceId}/test`],
       ['post', `/receptionist/leads/${b.leadId}/retry`],
       ['delete', `/receptionist/dnc/${b.entryId}`],
+      ['get', `/campaigns/${b.campaignId}`],
+      ['post', `/campaigns/${b.campaignId}/send`],
+      ['post', `/campaigns/${b.campaignId}/pause`],
+      ['post', `/campaigns/${b.campaignId}/duplicate`],
+      ['get', `/campaigns/${b.campaignId}/recipients`],
+      ['delete', `/campaigns/${b.campaignId}`],
+      [
+        'put',
+        `/drips/${b.dripId}`,
+        {
+          name: 'x',
+          trigger: 'contact_created',
+          channelType: 'email',
+          steps: [{ delayMinutes: 0, subject: 'x', body: 'x' }],
+        },
+      ],
+      ['delete', `/drips/${b.dripId}`],
+      ['post', `/reviews/${b.reviewId}/draft`],
+      ['patch', `/reviews/${b.reviewId}`, { replied: true }],
+      ['delete', `/reviews/${b.reviewId}`],
+      ['patch', `/content/items/${b.itemId}`, { favourite: true }],
+      ['delete', `/content/items/${b.itemId}`],
+      ['post', `/content/images/${b.itemId}/variations`],
+      ['put', `/content/posts/${b.postId}`, { date: '2030-01-01', platform: 'instagram' }],
+      ['delete', `/content/posts/${b.postId}`],
     ]) {
       const r = await agentA[method](`${base}${path}`).send(body ?? {});
       expect(r.status, `${method} ${path}`).toBe(404);

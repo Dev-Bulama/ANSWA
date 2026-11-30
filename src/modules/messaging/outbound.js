@@ -12,6 +12,7 @@ import { enqueue, PermanentJobError } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { signedUrl } from '../../adapters/storage/index.js';
 import { emitToWorkspace } from '../../realtime/io.js';
+import { emit } from '../../lib/events.js';
 import { channelDriver } from '../../adapters/channels/index.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -107,6 +108,7 @@ export async function updateStatus(message, status, error = null) {
     });
   const conv = await db('conversations').where({ id: message.conversation_id }).first('public_id');
   if (conv) emitStatus(message, conv);
+  await emit('message.status', { messageId: message.id, status });
 }
 
 registerJob('messaging.send', async ({ messageId }, job) => {

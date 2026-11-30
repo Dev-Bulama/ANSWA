@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: false }) %></head>
+<body class="bio-body<%= page.theme.dark ? ' bio-dark' : '' %>">
+<main class="bio wrap">
+  <div class="bio-avatar" aria-hidden="true"><%= page.title.slice(0, 1).toUpperCase() %></div>
+  <h1><%= page.title %></h1>
+  <% if (page.bio) { %><p class="muted"><%= page.bio %></p><% } %>
+  <nav class="bio-links bio-<%= page.theme.style %>" aria-label="Links">
+    <% actions.forEach(function (a) { %><a class="bio-btn bio-main" href="<%= a.href %>"><%= a.label %></a><% }) %>
+    <% links.forEach(function (l) { %><a class="bio-btn" href="<%= l.href %>" rel="noopener"><%= l.label %></a><% }) %>
+  </nav>
+</main>
+<footer class="foot"><%= business %></footer>
+</body>
+</html>

@@ -304,6 +304,38 @@ export const SETTING_DEFAULTS = {
     /** Minutes a booking slot is held while the deposit is paid. */
     depositHoldMinutes: 30,
   },
+  /** Broadcasts and drips (D-068). Rates are estimates for the cost preview: check the providers' price lists. */
+  campaigns: {
+    // USD per SMS segment by country (160 GSM-7 / 70 Unicode characters per segment).
+    smsRates: {
+      NG: 0.0045,
+      US: 0.0083,
+      CA: 0.0083,
+      GB: 0.04,
+      GH: 0.03,
+      KE: 0.012,
+      ZA: 0.018,
+      default: 0.05,
+    },
+    maxThrottlePerMinute: 600,
+    // Contacts per send batch (one job run).
+    batchSize: 50,
+    verify: true,
+  },
+  /** AI Content Studio (D-070). Image model, sizes and prices are data: check the provider's docs. */
+  content: {
+    imageProvider: 'openai',
+    imageModel: 'gpt-image-1',
+    imageQuality: 'medium',
+    // Provider sizes by output format; we crop to the exact aspect ratio afterwards.
+    sizes: { '1:1': '1024x1024', '4:5': '1024x1536', '9:16': '1024x1536', '16:9': '1536x1024' },
+    imageUsdEach: 0.042,
+    creditsPerImage: 1,
+    // Workspaces without their own OpenAI key may use the platform key for images (counts against credits).
+    allowGlobalImages: true,
+    blockedTerms: [],
+    verify: true,
+  },
   marketing: {
     heroTitle: 'Your 24/7 AI front desk',
     heroSubtitle:

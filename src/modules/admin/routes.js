@@ -549,6 +549,23 @@ const GROUP_SCHEMAS = {
         .partial(),
     })
     .partial(),
+  campaigns: z
+    .object({
+      smsRates: z.partialRecord(z.string().regex(/^([A-Z]{2}|default)$/), z.number().min(0).max(5)),
+      maxThrottlePerMinute: z.number().int().min(1).max(10000),
+      batchSize: z.number().int().min(1).max(500),
+    })
+    .partial(),
+  content: z
+    .object({
+      imageModel: z.string().trim().min(1).max(80),
+      imageQuality: z.enum(['low', 'medium', 'high', 'auto']),
+      imageUsdEach: z.number().min(0).max(5),
+      creditsPerImage: z.number().int().min(1).max(20),
+      allowGlobalImages: z.boolean(),
+      blockedTerms: z.array(z.string().trim().min(2).max(60)).max(200),
+    })
+    .partial(),
   voice: z
     .object({
       defaultProvider: z.enum(['telnyx', 'signals', 'twilio']),

@@ -562,8 +562,13 @@ export async function duplicateGroups(repo) {
 
 export async function setContactTags(repo, contact, tagIds) {
   const tags = tagIds.length
-    ? await repo.table('tags').whereIn('public_id', tagIds).select('id')
+    ? await repo.table('tags').whereIn('public_id', tagIds).select('id', 'public_id')
     : [];
+  const before = new Set(
+    (await repo.table('contact_tags').where({ contact_id: contact.id }).pluck('tag_id')).map(
+      Number,
+    ),
+  );
   if (tags.length !== tagIds.length)
     throw new AppError('VALIDATION_FAILED', 'Unknown tag', 422, {
       details: { fields: { tagIds: 'Unknown tag' } },
@@ -574,6 +579,13 @@ export async function setContactTags(repo, contact, tagIds) {
       'contact_tags',
       tags.map((t) => ({ contact_id: contact.id, tag_id: t.id })),
     );
+  for (const t of tags)
+    if (!before.has(Number(t.id)))
+      emit('contact.tagged', {
+        workspaceId: repo.workspaceId,
+        contactId: contact.id,
+        tagId: t.public_id,
+      });
 }
 
 export async function recordConsent(

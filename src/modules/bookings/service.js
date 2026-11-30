@@ -434,7 +434,7 @@ export async function setBookingOutcome(ws, b, status) {
         created_at: new Date(),
       })
       .catch(() => {});
-  emit(`booking.${status}`, { workspaceId: ws.id, bookingId: b.id });
+  emit(`booking.${status}`, { workspaceId: ws.id, bookingId: b.id, contactId: b.contact_id });
   return db('bookings').where({ id: b.id }).first();
 }
 

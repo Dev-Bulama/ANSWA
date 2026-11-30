@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<main class="u11 wrap">
+  <div class="card">
+    <% if (done) { %>
+      <h1 class="u13">You’re unsubscribed</h1>
+      <p class="muted">You won’t get marketing messages from <%= business %> on this channel any more. You may still get messages about your own orders and bookings.</p>
+    <% } else { %>
+      <h1 class="u13">Unsubscribe</h1>
+      <p class="muted">Stop marketing messages from <%= business %>?</p>
+      <form method="post" action="/u/<%= token %>">
+        <button class="btn block u4">Unsubscribe</button>
+      </form>
+    <% } %>
+  </div>
+</main>
+</body>
+</html>

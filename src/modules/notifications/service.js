@@ -26,6 +26,12 @@ export const EVENTS = [
     label: 'A booking is cancelled or rescheduled',
     defaults: ['in_app', 'email'],
   },
+  { key: 'campaign_sent', label: 'A campaign finishes sending', defaults: ['in_app', 'email'] },
+  {
+    key: 'review_new',
+    label: 'A customer leaves feedback or a review',
+    defaults: ['in_app', 'push'],
+  },
   {
     key: 'call_summary',
     label: 'A call to your AI receptionist ends (summary)',

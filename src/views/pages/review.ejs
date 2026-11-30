@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top', {}) %>
+<main class="u19 wrap">
+  <h1>How did we do?</h1>
+  <p class="muted">Thank you for choosing <%= business %>. A short review helps other customers find us.</p>
+  <% if (sites.length) { %>
+  <section class="card u9">
+    <h2>Leave a public review</h2>
+    <div class="rv-sites">
+      <% sites.forEach(function (s) { %>
+        <a class="btn block" href="/review/<%= token %>/go/<%= s.site %>" rel="noopener">Review us on <%= s.label %></a>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+  <% if (privateFeedback) { %>
+  <section class="card u9">
+    <% if (sent) { %>
+      <h2>Thanks for your feedback!</h2>
+      <p class="muted">We read every message. <%= sites.length ? 'If you’d like, you can also share a public review above.' : '' %></p>
+    <% } else { %>
+      <h2>Or send feedback to the team</h2>
+      <p class="muted small">This goes privately to <%= business %>.</p>
+      <% if (error) { %><div class="notice bad" role="alert"><%= error %></div><% } %>
+      <form method="post" action="/review/<%= token %>">
+        <fieldset class="rv-stars">
+          <legend class="small">Your rating</legend>
+          <% [5,4,3,2,1].forEach(function (n) { %>
+            <input type="radio" id="r<%= n %>" name="rating" value="<%= n %>"><label for="r<%= n %>" title="<%= n %> star<%= n > 1 ? 's' : '' %>">★<span class="sr"><%= n %> star<%= n > 1 ? 's' : '' %></span></label>
+          <% }) %>
+        </fieldset>
+        <div class="field"><label for="comment">Anything to tell us? <span class="muted small">(optional)</span></label><textarea id="comment" name="comment" rows="3"></textarea></div>
+        <button class="btn ghost block">Send feedback</button>
+      </form>
+    <% } %>
+  </section>
+  <% } %>
+</main>
+<footer class="foot"><%= business %></footer>
+</body>
+</html>
