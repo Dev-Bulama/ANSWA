@@ -1,10 +1,60 @@
 import { db } from '../../db/knex.js';
 import { newPublicId } from '../../lib/ids.js';
 import { emitToUser } from '../../realtime/io.js';
+import { env } from '../../config/env.js';
 
 /**
- * Create an in-app notification and push it over Socket.IO. Email/SMS/push
- * delivery per notification_prefs is added in Phase 4.
+ * Notification events users can tune (Settings → Notifications). Channels:
+ * in-app (always available), email and browser push. Unknown types fall back
+ * to in-app only.
+ */
+export const EVENTS = [
+  { key: 'handoff', label: 'A customer needs a person', defaults: ['in_app', 'email', 'push'] },
+  { key: 'assigned', label: 'A conversation is assigned to you', defaults: ['in_app', 'push'] },
+  { key: 'mention', label: 'A teammate @mentions you', defaults: ['in_app', 'email', 'push'] },
+  { key: 'new_lead', label: 'A new lead shares their details', defaults: ['in_app'] },
+  { key: 'task_reminder', label: 'Task reminders', defaults: ['in_app', 'email', 'push'] },
+  { key: 'snooze_ended', label: 'A snoozed conversation comes back', defaults: ['in_app'] },
+  { key: 'deal_won', label: 'A deal is won', defaults: ['in_app'] },
+  { key: 'webhook_disabled', label: 'A webhook keeps failing', defaults: ['in_app', 'email'] },
+  { key: 'kb.faqs', label: 'New AI FAQ suggestions for your assistant', defaults: ['in_app'] },
+];
+export const CHANNELS = ['in_app', 'email', 'push'];
+
+/** Effective prefs for a user in a workspace: stored overrides on top of defaults. */
+export async function prefsFor(userId, workspaceId) {
+  const rows = await db('notification_prefs')
+    .where({ user_id: userId })
+    .where((q) =>
+      workspaceId ? q.where('workspace_id', workspaceId) : q.whereNull('workspace_id'),
+    );
+  const out = {};
+  for (const e of EVENTS) {
+    out[e.key] = {};
+    for (const ch of CHANNELS) {
+      const r = rows.find((x) => x.event === e.key && x.channel === ch);
+      out[e.key][ch] = r ? Boolean(r.enabled) : e.defaults.includes(ch);
+    }
+  }
+  return out;
+}
+
+export async function setPrefs(userId, workspaceId, prefs) {
+  for (const [event, chans] of Object.entries(prefs)) {
+    if (!EVENTS.some((e) => e.key === event)) continue;
+    for (const [channel, enabled] of Object.entries(chans)) {
+      if (!CHANNELS.includes(channel)) continue;
+      await db.raw(
+        'INSERT INTO notification_prefs (user_id, workspace_id, event, channel, enabled) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)',
+        [userId, workspaceId, event, channel, Boolean(enabled)],
+      );
+    }
+  }
+}
+
+/**
+ * Notify one user: in-app row + Socket.IO, then email/push per their prefs.
+ * Email is de-duplicated per user/type/link for 10 minutes.
  */
 export async function notify({
   userId,
@@ -15,18 +65,45 @@ export async function notify({
   link = null,
   data = null,
 }) {
+  const known = EVENTS.find((e) => e.key === type);
+  const prefs = known
+    ? (await prefsFor(userId, workspaceId))[type]
+    : { in_app: true, email: false, push: false };
   const row = {
     public_id: newPublicId(),
     user_id: userId,
     workspace_id: workspaceId,
     type,
-    title,
+    title: String(title).slice(0, 255),
     body,
     link,
     data: data ? JSON.stringify(data) : null,
   };
-  await db('notifications').insert(row);
-  emitToUser(userId, 'notification', toPublic({ ...row, created_at: new Date(), read_at: null }));
+  if (prefs.in_app) {
+    await db('notifications').insert(row);
+    emitToUser(userId, 'notification', toPublic({ ...row, created_at: new Date(), read_at: null }));
+  }
+  if (prefs.email || prefs.push) {
+    const { enqueue } = await import('../../jobs/queue.js');
+    const bucket = Math.floor(Date.now() / 600_000);
+    if (prefs.email)
+      await enqueue(
+        'notify.email',
+        { userId, title: row.title, body, link },
+        {
+          queue: 'email',
+          workspaceId,
+          uniqueKey: `nmail:${userId}:${type}:${link ?? ''}:${bucket}`.slice(0, 191),
+          maxAttempts: 3,
+        },
+      );
+    if (prefs.push)
+      await enqueue(
+        'notify.push',
+        { userId, title: row.title, body, link, tag: `${type}:${link ?? ''}` },
+        { workspaceId, maxAttempts: 2 },
+      );
+  }
   return row.public_id;
 }
 
@@ -90,3 +167,31 @@ export async function notifyStaff({ type, title, body, link }) {
   for (const u of staff)
     await sendTemplate('admin_alert', u.email, { name: u.name, title, body: body ?? '' });
 }
+
+// ---- delivery jobs ----
+const { registerJob } = await import('../../jobs/registry.js');
+registerJob('notify.email', async ({ userId, title, body, link }) => {
+  const u = await db('users').where({ id: userId }).whereNull('deleted_at').first('email', 'name');
+  if (!u) return;
+  const { sendTemplate } = await import('../mail/mailer.js');
+  await sendTemplate('notification', u.email, {
+    name: u.name.split(' ')[0],
+    title,
+    body: body ?? '',
+    buttonUrl: link ? `${env.APP_URL}${link}` : `${env.APP_URL}/app`,
+    buttonLabel: 'Open',
+  });
+});
+registerJob('notify.push', async ({ userId, title, body, link, tag }) => {
+  const { sendPush } = await import('../../adapters/push/index.js');
+  const subs = await db('push_subscriptions').where({ user_id: userId });
+  for (const s of subs) {
+    const r = await sendPush(
+      { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+      { title, body: body ?? '', url: link ?? '/app', tag },
+    );
+    if (r.gone) await db('push_subscriptions').where({ id: s.id }).delete();
+    else if (r.ok)
+      await db('push_subscriptions').where({ id: s.id }).update({ last_used_at: new Date() });
+  }
+});

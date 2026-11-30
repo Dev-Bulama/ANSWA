@@ -43,6 +43,7 @@ const en = {
   sources: 'Sources',
   agentJoined: 'A team member will reply here',
   newMessage: 'New message',
+  typing: 'is typing…',
 };
 
 const fr: Partial<Strings> = {

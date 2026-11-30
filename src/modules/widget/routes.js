@@ -20,6 +20,8 @@ import { VISITOR_ID } from './token.js';
 import { botConfig } from '../ai/guardrails.js';
 import { scoped } from '../../lib/tenantRepo.js';
 import * as svc from './service.js';
+import { isTyping, setTyping } from '../inbox/service.js';
+import { emitToWorkspace } from '../../realtime/io.js';
 import { isTrialWorkspace, assertTrialAllowance } from '../onboarding/trial.js';
 
 export const widgetRouter = express.Router({ mergeParams: true });
@@ -169,12 +171,25 @@ widgetRouter.get(
   '/:key/messages',
   needConversation,
   byIp('widget-poll', 120, 60),
-  validate({ query: z.object({ after: z.string().regex(ULID).optional() }) }),
+  validate({
+    query: z.object({ after: z.string().regex(ULID).optional(), seen: z.enum(['1']).optional() }),
+  }),
   async (req, res) => {
+    // seen=1: the visitor has the chat open, so everything so far is read (read receipts).
+    if (req.valid.query.seen) {
+      await db('conversations')
+        .where({ id: req.conv.id })
+        .update({ contact_last_read_at: new Date() });
+      emitToWorkspace(req.conv.workspace_id, 'conversation.read', {
+        conversationId: req.conv.public_id,
+      });
+    }
     const conv = await db('conversations').where({ id: req.conv.id }).first();
+    const agent = isTyping(conv.public_id, 'agent');
     res.json({
       messages: await svc.listMessages(conv, { after: req.valid.query.after }),
       botPaused: Boolean(conv.bot_paused),
+      agentTyping: agent ? agent.name : null,
     });
   },
 );
@@ -312,6 +327,20 @@ widgetRouter.post(
       latencyMs: Date.now() - t0,
     });
     res.json({ text });
+  },
+);
+
+widgetRouter.post(
+  '/:key/typing',
+  needConversation,
+  byIp('widget-typing', 30, 60),
+  async (req, res) => {
+    setTyping(req.conv.public_id, 'visitor');
+    emitToWorkspace(req.conv.workspace_id, 'conversation.typing', {
+      conversationId: req.conv.public_id,
+      who: 'visitor',
+    });
+    res.json({ ok: true });
   },
 );
 

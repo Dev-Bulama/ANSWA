@@ -7,6 +7,13 @@ import { queryClient } from '@/lib/query';
 import App from './App';
 import './index.css';
 
+// Installable app + offline shell + browser push (production builds only).
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+  });
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

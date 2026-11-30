@@ -14,6 +14,9 @@ export const TASKS = {
   'system.heartbeat': { every: 1, job: 'system.heartbeat' },
   'kb.resync': { every: 30, job: 'kb.resync' },
   'trial.cleanup': { every: 60, job: 'trial.cleanup' },
+  'inbox.wake': { every: 1, job: 'inbox.wake' },
+  'inbox.autoclose': { every: 15, job: 'inbox.autoclose' },
+  'crm.reminders': { every: 1, job: 'crm.reminders' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

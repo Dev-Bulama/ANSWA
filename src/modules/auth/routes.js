@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
@@ -423,5 +424,56 @@ authRouter.post(
   async (req, res) => {
     const workspaceId = await acceptInvitation(req.ctx.user, req.valid.body.token);
     res.json({ ok: true, workspaceId });
+  },
+);
+
+// ---- browser push subscriptions (per user, any device) ----
+authRouter.get('/push/public-key', requireAuth(), async (req, res) => {
+  const { vapidKeys } = await import('../../adapters/push/index.js');
+  res.json({ publicKey: (await vapidKeys()).publicKey });
+});
+authRouter.post(
+  '/push/subscriptions',
+  requireAuth(),
+  rateLimit({
+    name: 'push-sub',
+    limit: 20,
+    windowSec: 3600,
+    key: (req) => String(req.ctx.user.id),
+  }),
+  validate({
+    body: z.object({
+      endpoint: z.url({ protocol: /^https$/ }).max(1000),
+      keys: z.object({ p256dh: z.string().min(20).max(255), auth: z.string().min(8).max(255) }),
+    }),
+  }),
+  async (req, res) => {
+    const { sha256 } = await import('../../lib/crypto.js');
+    const b = req.valid.body;
+    await db.raw(
+      `INSERT INTO push_subscriptions (user_id, endpoint, endpoint_hash, p256dh, auth, user_agent)
+       VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), p256dh = VALUES(p256dh), auth = VALUES(auth)`,
+      [
+        req.ctx.user.id,
+        b.endpoint,
+        sha256(b.endpoint),
+        b.keys.p256dh,
+        b.keys.auth,
+        String(req.get('user-agent') ?? '').slice(0, 255),
+      ],
+    );
+    res.status(201).json({ ok: true });
+  },
+);
+authRouter.delete(
+  '/push/subscriptions',
+  requireAuth(),
+  validate({ body: z.object({ endpoint: z.string().max(1000) }) }),
+  async (req, res) => {
+    const { sha256 } = await import('../../lib/crypto.js');
+    await db('push_subscriptions')
+      .where({ user_id: req.ctx.user.id, endpoint_hash: sha256(req.valid.body.endpoint) })
+      .delete();
+    res.json({ ok: true });
   },
 );

@@ -111,6 +111,8 @@ class Widget {
   sheet: HTMLElement | null = null;
   draft = '';
   sendAfter = false;
+  agentTyping: string | null = null;
+  lastTypingPing = 0;
 
   constructor(
     private base: string,
@@ -273,6 +275,7 @@ class Widget {
       oninput: () => {
         this.draft = this.input.value;
         this.autosize();
+        this.typingPing();
       },
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -485,10 +488,19 @@ class Widget {
         : h('div', { class: 'm bot typing', 'aria-label': '…' }, h('i'), h('i'), h('i'));
       kids.push(this.live);
     }
-    if (this.botPaused && !this.busy && this.msgs.length)
+    if (this.agentTyping && !this.busy)
+      kids.push(h('div', { class: 'who' }, `${this.agentTyping} ${this.t.typing}`), h('div', { class: 'm agent typing', 'aria-label': `${this.agentTyping} ${this.t.typing}` }, h('i'), h('i'), h('i')));
+    if (this.botPaused && !this.busy && this.msgs.length && !this.agentTyping)
       kids.push(h('div', { class: 'who c' }, t.agentJoined));
     this.bodyEl.replaceChildren(...kids);
     this.bodyEl.scrollTop = this.bodyEl.scrollHeight;
+  }
+
+  /** Tell the team the visitor is typing (at most every 4 s). */
+  typingPing() {
+    if (!this.api.token || Date.now() - this.lastTypingPing < 4000) return;
+    this.lastTypingPing = Date.now();
+    this.api.req('POST', '/typing', {}).catch(() => {});
   }
 
   autosize() {
@@ -554,7 +566,12 @@ class Widget {
     if (!this.api.token || this.busy) return this.schedulePoll();
     try {
       const last = this.msgs[this.msgs.length - 1]?.id;
-      const res = await this.api.req('GET', `/messages${last ? `?after=${last}` : ''}`);
+      const seen = this.isOpen && !document.hidden ? 'seen=1' : '';
+      const qs = [last ? `after=${last}` : '', seen].filter(Boolean).join('&');
+      const res = await this.api.req('GET', `/messages${qs ? `?${qs}` : ''}`);
+      const typingChanged = (res.agentTyping ?? null) !== this.agentTyping;
+      this.agentTyping = res.agentTyping ?? null;
+      if (typingChanged && this.isOpen && !res.messages.length) this.renderMessages();
       const fresh = (res.messages as Msg[]).filter((m) => !this.msgs.some((x) => x.id === m.id));
       this.botPaused = res.botPaused;
       if (fresh.length) {

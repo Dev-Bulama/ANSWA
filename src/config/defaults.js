@@ -148,6 +148,15 @@ export const SETTING_DEFAULTS = {
       'If the answer is not in <kb>, do not guess: reply starting with [[NO_ANSWER]] followed by a short, friendly message that you are not sure and that a team member can help.\n' +
       'Keep replies short, warm and clear. Reply in the language the customer writes in{{languageRule}}.',
   },
+  // Browser push: the VAPID key pair is generated on first use (private key encrypted).
+  push: { vapidPublicKey: '' },
+  integrations: {
+    google: {
+      tokenUrl: 'https://oauth2.googleapis.com/token',
+      sheetsBaseUrl: 'https://sheets.googleapis.com/v4',
+      sheetsScope: 'https://www.googleapis.com/auth/spreadsheets',
+    },
+  },
   marketing: {
     heroTitle: 'Your 24/7 AI front desk',
     heroSubtitle:
@@ -171,6 +180,7 @@ export const SECRET_KEYS = [
   'ai.openai.apiKey',
   'ai.anthropic.apiKey',
   'ai.voyage.apiKey',
+  'push.vapidPrivateKey',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

@@ -143,6 +143,43 @@ export function createApp({ worker = null } = {}) {
   app.use('/internal', appHelmet, internalRouter(worker));
   app.use('/files', appHelmet, filesRouter);
 
+  // ---- PWA manifest (brand from platform settings, never hardcoded) ----
+  app.get('/app/manifest.webmanifest', async (req, res, next) => {
+    try {
+      const b = await getSetting('branding');
+      const name = b.name || new URL(env.APP_URL).hostname;
+      res.type('application/manifest+json').set('Cache-Control', 'no-cache');
+      res.send(
+        JSON.stringify({
+          name,
+          short_name: name.slice(0, 12),
+          description: b.tagline || 'Your AI front desk',
+          start_url: '/app',
+          scope: '/app/',
+          display: 'standalone',
+          background_color: '#ffffff',
+          theme_color: b.primaryColor || '#4f46e5',
+          icons: [
+            { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            {
+              src: '/icons/icon-512-maskable.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            { name: 'Inbox', url: '/app?go=inbox' },
+            { name: 'Contacts', url: '/app?go=contacts' },
+          ],
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // ---- SPA (dashboard + admin) ----
   app.get(['/app', '/app/*rest'], appHelmet, (req, res) => {
     if (!fs.existsSync(SPA_INDEX)) {

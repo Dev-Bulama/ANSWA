@@ -111,7 +111,15 @@ function GuestOnly() {
 function AppIndex() {
   const { data } = useMe();
   const first = data.workspaces?.[0];
-  if (first) return <Navigate to={`/app/w/${first.id}`} replace />;
+  // Home-screen shortcuts (PWA manifest) open /app?go=inbox etc.
+  const go = new URLSearchParams(window.location.search).get('go');
+  if (first)
+    return (
+      <Navigate
+        to={`/app/w/${first.id}${go && ['inbox', 'contacts'].includes(go) ? `/${go}` : ''}`}
+        replace
+      />
+    );
   if (data.user.platformRole) return <Navigate to="/app/admin" replace />;
   return <Navigate to="/app/new-workspace" replace />;
 }

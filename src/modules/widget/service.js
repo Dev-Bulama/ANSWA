@@ -12,7 +12,10 @@ import { escapeHtml } from '../mail/render.js';
 import { sendTemplate } from '../mail/mailer.js';
 import { signedUrl } from '../../adapters/storage/index.js';
 import { emitToWorkspace } from '../../realtime/io.js';
-import { notifyWorkspace } from '../notifications/service.js';
+import { notify, notifyWorkspace } from '../notifications/service.js';
+import { autoAssign, inboxRules, matchesKeyword } from '../inbox/assign.js';
+import { normalizePhone } from '../../lib/phone.js';
+import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
 import { widgetConfig, isOpen } from './config.js';
@@ -107,7 +110,7 @@ export async function publicConfig({ bot, workspace, brand, plan }) {
   };
 }
 
-async function findOrCreateContact(repo, visitorId, profile) {
+async function findOrCreateContact(repo, visitorId) {
   const link = await repo
     .table('contact_channels')
     .where({ type: 'web', address: visitorId })
@@ -118,10 +121,8 @@ async function findOrCreateContact(repo, visitorId, profile) {
   }
   const [id] = await repo.insert('contacts', {
     public_id: newPublicId(),
-    name: profile.name || null,
-    email: profile.email || null,
-    phone_e164: profile.phone || null,
-    lifecycle: profile.email || profile.phone ? 'lead' : 'visitor',
+    // Details from the pre-chat form are applied by updateProfile (normalised, de-duplicated).
+    lifecycle: 'visitor',
     source: 'widget',
     last_seen_at: now(),
   });
@@ -134,11 +135,30 @@ async function findOrCreateContact(repo, visitorId, profile) {
 }
 
 /** Update the contact from the pre-chat form (only fills in what's given). */
+/**
+ * Update the contact from the pre-chat form (only fills in what's given). If
+ * the email or phone belongs to someone we already know (another channel, an
+ * earlier visit), this visitor is merged into that contact.
+ */
 export async function updateProfile(repo, contact, profile) {
+  const ws = await db('workspaces').where({ id: repo.workspaceId }).first('country');
   const patch = {};
   if (profile.name) patch.name = profile.name;
-  if (profile.email) patch.email = profile.email;
-  if (profile.phone) patch.phone_e164 = profile.phone;
+  if (profile.email) patch.email = profile.email.toLowerCase();
+  if (profile.phone) patch.phone_e164 = normalizePhone(profile.phone, ws?.country) ?? null;
+  const dupe =
+    patch.email || patch.phone_e164
+      ? await findDuplicate(repo, { email: patch.email, phone: patch.phone_e164 }, contact.id)
+      : null;
+  if (dupe) {
+    const merged = await mergeContacts(repo.workspaceId, dupe, contact);
+    const keepPatch = { last_seen_at: now() };
+    if (patch.name && !merged.name) keepPatch.name = patch.name;
+    if (patch.email && !merged.email) keepPatch.email = patch.email;
+    if (patch.phone_e164 && !merged.phone_e164) keepPatch.phone_e164 = patch.phone_e164;
+    await repo.table('contacts').where({ id: dupe.id }).update(keepPatch);
+    return dupe.id;
+  }
   if (patch.email || patch.phone_e164)
     patch.lifecycle = db.raw("IF(lifecycle = 'customer', 'customer', 'lead')");
   patch.last_seen_at = now();
@@ -150,6 +170,7 @@ export async function updateProfile(repo, contact, profile) {
       source: 'widget',
     });
   }
+  return contact.id;
 }
 
 /**
@@ -170,7 +191,7 @@ export async function startSession({ bot, workspace, visitorId, token, profile =
   const vid = conv ? claims.visitor : visitorId;
   const contact = conv
     ? await repo.table('contacts').where({ id: conv.contact_id }).first()
-    : await findOrCreateContact(repo, vid, profile);
+    : await findOrCreateContact(repo, vid);
   if (!conv) {
     const channel = await ensureWebChannel(workspace, bot);
     const publicId = newPublicId();
@@ -184,10 +205,14 @@ export async function startSession({ bot, workspace, visitorId, token, profile =
     });
     conv = await repo.table('conversations').where({ public_id: publicId }).first();
   }
-  if (Object.values(profile).some(Boolean)) await updateProfile(repo, contact, profile);
+  let current = contact;
+  if (Object.values(profile).some(Boolean)) {
+    const id = await updateProfile(repo, contact, profile);
+    current = await repo.table('contacts').where({ id }).first();
+  }
   return {
     conversation: conv,
-    contact,
+    contact: current,
     token: signVisitorToken({ conversation: conv.public_id, bot: bot.public_id, visitor: vid }),
   };
 }
@@ -208,7 +233,7 @@ export async function conversationFromToken(bot, token) {
   return conv;
 }
 
-function publicMessage(m, files = []) {
+export function publicMessage(m, files = []) {
   const payload = json(m.payload) ?? {};
   return {
     id: m.public_id,
@@ -234,7 +259,7 @@ export async function listMessages(conv, { after = null, limit = 100 } = {}) {
   let q = repo
     .table('messages')
     .where({ conversation_id: conv.id })
-    .whereNot('type', 'note')
+    .whereNotIn('type', ['note', 'event'])
     .orderBy('id', 'asc')
     .limit(limit);
   if (after) {
@@ -312,6 +337,12 @@ export async function addMessage(
           }
         : {}),
     });
+  if (inbound)
+    emit('message.received', {
+      workspaceId: conv.workspace_id,
+      conversationId: conv.id,
+      contactId: conv.contact_id,
+    });
   const row = await repo.table('messages').where({ id }).first();
   const files = fileIds.length
     ? await db('files')
@@ -335,6 +366,7 @@ const HANDOFF_LABEL = {
   low_confidence: 'asked something the assistant couldn’t answer',
   ai_unavailable: 'couldn’t get an automatic reply',
   offline: 'left a message while you were closed',
+  keyword: 'mentioned something you asked to handle yourself',
 };
 
 /** Flag a conversation for a human. Pauses the bot when the visitor asked for a person. */
@@ -361,13 +393,17 @@ export async function handoff(conv, reason) {
     .first('name', 'email');
   const who = contact?.name || contact?.email || 'A website visitor';
   const ws = await db('workspaces').where({ id: conv.workspace_id }).first('public_id');
-  await notifyWorkspace(conv.workspace_id, ['owner', 'admin', 'agent'], {
+  const assignee = fresh.assigned_user_id ?? (await autoAssign(fresh));
+  const payload = {
     type: 'handoff',
     title: `${who} ${HANDOFF_LABEL[reason] ?? 'needs a person'}`,
     body: 'Open the conversation to reply.',
     link: `/app/w/${ws.public_id}/inbox/${conv.public_id}`,
     data: { conversationId: conv.public_id, reason },
-  });
+  };
+  // The assignee hears about it; with nobody assigned, everyone who can reply does.
+  if (assignee) await notify({ ...payload, userId: assignee, workspaceId: conv.workspace_id });
+  else await notifyWorkspace(conv.workspace_id, ['owner', 'admin', 'agent'], payload);
   emitToWorkspace(conv.workspace_id, 'conversation.updated', {
     conversationId: conv.public_id,
     handoffReason: reason,
@@ -437,6 +473,10 @@ export async function visitorMessage({
     return { queued: true };
   }
 
+  const rules = await inboxRules(workspace.id);
+  const keyword = matchesKeyword(body, rules.handoffKeywords);
+  if (keyword) await handoff(conv, 'keyword');
+
   let result;
   try {
     result = await respond({
@@ -477,6 +517,8 @@ export async function visitorMessage({
     confidence: result.confidence,
   });
   let handoffReason = result.handoff;
+  if (handoffReason === 'sentiment' && !rules.handoffOnNegativeSentiment) handoffReason = null;
+  if (handoffReason === 'low_confidence' && !rules.handoffOnLowConfidence) handoffReason = null;
   if (!open && handoffReason === 'low_confidence') handoffReason = 'offline';
   if (handoffReason) await handoff(conv, handoffReason);
   onEvent({ type: 'done', message, handoff: handoffReason });

@@ -67,6 +67,14 @@ export const DEFAULT_TEMPLATES = [
     variables: ['sender', 'business', 'snippet', 'note', 'buttonUrl', 'brand'],
   },
   {
+    key: 'notification',
+    name: 'Notification (to a team member)',
+    subject: '{{title}}',
+    body_html:
+      '<p>Hi {{name}},</p><h1 style="font-size:20px;margin:0 0 12px">{{title}}</h1><p style="white-space:pre-wrap">{{body}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">Change which emails you get in Settings → Notifications.</p>',
+    variables: ['name', 'title', 'body', 'buttonUrl', 'brand'],
+  },
+  {
     key: 'contact_form',
     name: 'Contact form (to support)',
     subject: 'New contact message from {{name}}',
