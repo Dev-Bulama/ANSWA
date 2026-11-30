@@ -1157,3 +1157,72 @@ adminRouter.post('/ai/resume', requirePlatform('admin.settings.write'), async (r
   const tripped = await checkDailyCap(true);
   res.json({ ok: true, stillOverCap: tripped });
 });
+
+// ---- Messaging: Meta / WhatsApp Tech Provider setup checklist ----
+adminRouter.get(
+  '/messaging/checklist',
+  requirePlatform('admin.settings.read'),
+  async (req, res) => {
+    const cfg = await getSetting('messaging');
+    const [appSecret, verifyToken, systemToken] = await Promise.all([
+      getSecret('messaging.meta.appSecret'),
+      getSecret('messaging.meta.webhookVerifyToken'),
+      getSecret('messaging.meta.systemUserToken'),
+    ]);
+    const base = env.APP_URL.replace(/\/$/, '');
+    const https = base.startsWith('https://');
+    const counts = await db('channels')
+      .whereNot({ status: 'disconnected' })
+      .whereIn('type', ['whatsapp', 'sms', 'telegram', 'messenger', 'instagram'])
+      .select('type', 'provider')
+      .count({ n: '*' })
+      .groupBy('type', 'provider');
+    const step = (key, label, done, help) => ({ key, label, done: Boolean(done), help });
+    res.json({
+      webhook: {
+        callbackUrl: `${base}/webhooks/meta`,
+        verifyTokenSet: Boolean(verifyToken),
+        https,
+      },
+      steps: [
+        step(
+          'app',
+          'Create a Meta app (type: Business) and add the WhatsApp product',
+          cfg.meta.appId,
+          'Paste the App ID below.',
+        ),
+        step(
+          'secret',
+          'Save the app secret',
+          appSecret,
+          'App settings → Basic → App secret. Used to verify webhook signatures and exchange signup codes.',
+        ),
+        step(
+          'webhook',
+          'Point the app’s webhook at your callback URL',
+          verifyToken && https,
+          `Callback URL ${base}/webhooks/meta with your verify token; subscribe to the "messages" field. Needs a public HTTPS address.`,
+        ),
+        step(
+          'config',
+          'Create an Embedded Signup configuration (Facebook Login for Business)',
+          cfg.meta.configId,
+          'Paste the Configuration ID below.',
+        ),
+        step(
+          'system',
+          'Optional: a system user token for platform-level calls',
+          systemToken,
+          'Business settings → System users.',
+        ),
+        step(
+          'review',
+          'Complete business verification and App Review (Tech Provider)',
+          false,
+          'Done in Meta Business Manager; we can’t check this from here.',
+        ),
+      ],
+      channels: counts.map((c) => ({ type: c.type, provider: c.provider, count: Number(c.n) })),
+    });
+  },
+);

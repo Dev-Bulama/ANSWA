@@ -118,3 +118,37 @@ export function twilioDriver(creds, cfg, kind) {
     auth,
   };
 }
+
+/** Toll-free verification request (Messaging v1). Field names per Twilio's Tollfree Verifications API. */
+export async function twilioTollfreeVerification(creds, cfg, d) {
+  const auth = `Basic ${Buffer.from(`${creds.accountSid}:${creds.authToken}`).toString('base64')}`;
+  const { json } = await providerFetch(
+    `${cfg.messagingBase.replace(/\/+$/, '')}/Tollfree/Verifications`,
+    {
+      method: 'POST',
+      headers: { authorization: auth, 'content-type': 'application/x-www-form-urlencoded' },
+      body: formBody({
+        TollfreePhoneNumberSid: d.phoneNumberSid,
+        BusinessName: d.businessName,
+        BusinessWebsite: d.website,
+        NotificationEmail: d.email,
+        UseCaseCategories: d.useCase,
+        UseCaseSummary: d.description,
+        ProductionMessageSample: d.sampleMessages?.[0],
+        OptInImageUrls: d.optInImageUrl,
+        OptInType: d.optInType ?? 'WEB_FORM',
+        MessageVolume: d.monthlyVolume,
+        BusinessStreetAddress: d.address?.street,
+        BusinessCity: d.address?.city,
+        BusinessStateProvinceRegion: d.address?.region,
+        BusinessPostalCode: d.address?.postalCode,
+        BusinessCountry: d.address?.country ?? 'US',
+        BusinessContactFirstName: d.contact?.firstName,
+        BusinessContactLastName: d.contact?.lastName,
+        BusinessContactEmail: d.contact?.email ?? d.email,
+        BusinessContactPhone: d.contact?.phone,
+      }),
+    },
+  );
+  return { id: json?.sid ?? null, status: String(json?.status ?? 'PENDING_REVIEW').toLowerCase() };
+}

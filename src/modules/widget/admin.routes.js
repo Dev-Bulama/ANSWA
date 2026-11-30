@@ -25,12 +25,7 @@ const P = z.object({ ws: ULID, botId: ULID });
 
 /** Channels that arrive in later phases (shown as "coming soon" cards). */
 const UPCOMING = [
-  { type: 'whatsapp', name: 'WhatsApp', phase: 5 },
-  { type: 'sms', name: 'SMS', phase: 5 },
   { type: 'voice', name: 'AI phone receptionist', phase: 6 },
-  { type: 'telegram', name: 'Telegram', phase: 5 },
-  { type: 'messenger', name: 'Facebook Messenger', phase: 5 },
-  { type: 'instagram', name: 'Instagram DMs', phase: 5 },
   { type: 'email', name: 'Email inbox', phase: 10 },
 ];
 
@@ -185,7 +180,7 @@ export function registerWidgetRoutes(r) {
     const bots = await req.ctx.repo.table('bots').whereNull('deleted_at').orderBy('created_at');
     for (const b of bots) await ensureWebChannel(req.ctx.workspace, b);
     const [channels, pings, convs] = await Promise.all([
-      req.ctx.repo.table('channels').orderBy('created_at'),
+      req.ctx.repo.table('channels').whereNot({ status: 'disconnected' }).orderBy('created_at'),
       req.ctx.repo
         .table('widget_installs')
         .select('bot_id')
@@ -209,6 +204,9 @@ export function registerWidgetRoutes(r) {
           provider: c.provider,
           name: c.name,
           status: c.status,
+          address: c.address ?? null,
+          lastError: c.last_error ?? null,
+          isDemo: c.provider === 'demo',
           bot: bot ? { id: bot.public_id, name: bot.name, slug: bot.slug } : null,
           installedOn: c.type === 'web' ? Number(ping?.n ?? 0) : null,
           lastSeenAt: c.type === 'web' ? (ping?.last ?? null) : c.last_seen_at,

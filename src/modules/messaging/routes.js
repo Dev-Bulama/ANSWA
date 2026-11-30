@@ -1,0 +1,510 @@
+/**
+ * Dashboard API for messaging channels (WhatsApp, SMS, Telegram, Messenger,
+ * Instagram), WhatsApp templates, US SMS registration and the fee estimator.
+ * Registered on the tenant router (/api/w/:ws/...).
+ */
+import { z } from 'zod';
+import { validate } from '../../middleware/validate.js';
+import { requirePermission } from '../../middleware/tenant.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { audit } from '../../lib/audit.js';
+import { AppError, notFound } from '../../lib/errors.js';
+import { getBot } from '../bots/service.js';
+import { getConversation } from '../inbox/service.js';
+import * as svc from './channels.service.js';
+import * as tpl from './templates.js';
+import * as reg from './sms-registration.js';
+
+const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const WS = z.object({ ws: ULID });
+const CH = z.object({ ws: ULID, channelId: ULID });
+const TP = z.object({ ws: ULID, templateId: ULID });
+const RG = z.object({ ws: ULID, regId: ULID });
+const CV = z.object({ ws: ULID, conversationId: ULID });
+
+const cred = z.string().trim().min(1).max(2000);
+const connectSchema = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('demo'), type: z.enum(svc.MESSAGING_TYPES) }),
+  z.object({
+    provider: z.literal('manual'),
+    type: z.literal('whatsapp'),
+    credentials: z.object({
+      accessToken: cred,
+      phoneNumberId: cred,
+      wabaId: cred,
+      appSecret: cred,
+    }),
+  }),
+  z.object({
+    provider: z.literal('dialog360'),
+    type: z.literal('whatsapp'),
+    credentials: z.object({ apiKey: cred }),
+    address: z.string().max(32).optional(),
+  }),
+  z.object({
+    provider: z.literal('twilio'),
+    type: z.enum(['whatsapp', 'sms']),
+    credentials: z.object({
+      accountSid: z.string().regex(/^AC[0-9a-f]{32}$/i, 'Account SIDs start with AC'),
+      authToken: cred,
+      from: z.string().trim().max(32).optional(),
+      messagingServiceSid: z.string().trim().max(64).optional(),
+    }),
+  }),
+  z.object({
+    provider: z.literal('termii'),
+    type: z.literal('sms'),
+    credentials: z.object({ apiKey: cred, senderId: z.string().trim().min(3).max(11) }),
+  }),
+  z.object({
+    provider: z.literal('africastalking'),
+    type: z.literal('sms'),
+    credentials: z.object({
+      username: cred,
+      apiKey: cred,
+      from: z.string().trim().max(32).optional(),
+    }),
+  }),
+  z.object({
+    provider: z.literal('telegram'),
+    type: z.literal('telegram'),
+    credentials: z.object({
+      botToken: z
+        .string()
+        .trim()
+        .regex(/^\d{5,}:[A-Za-z0-9_-]{30,}$/, 'That doesn’t look like a BotFather token'),
+    }),
+  }),
+  z.object({
+    provider: z.literal('meta'),
+    type: z.enum(['messenger', 'instagram']),
+    credentials: z.object({ pageToken: cred, pageId: cred }),
+  }),
+]);
+const common = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  botId: ULID.optional(),
+});
+
+export function registerMessagingRoutes(r) {
+  r.get('/messaging/options', requirePermission('bots.read'), async (req, res) => {
+    res.json(await svc.connectOptions());
+  });
+
+  r.post(
+    '/channels/connect',
+    requirePermission('channels.manage'),
+    rateLimit({
+      name: 'channel-connect',
+      limit: 20,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    async (req, res) => {
+      const parsed = connectSchema.safeParse(req.body);
+      const extra = common.safeParse(req.body);
+      if (!parsed.success || !extra.success)
+        throw new AppError('VALIDATION', 'Check the highlighted fields', 422, {
+          details: (parsed.error ?? extra.error).issues,
+        });
+      const bot = extra.data.botId ? await getBot(req.ctx.repo, extra.data.botId) : null;
+      const ch = await svc.connectChannel(req.ctx.workspace, {
+        ...parsed.data,
+        ...extra.data,
+        botId: bot?.id ?? null,
+      });
+      await audit(req, 'channel.connect', {
+        targetType: 'channel',
+        targetId: ch.public_id,
+        meta: { type: ch.type, provider: ch.provider },
+      });
+      res.status(201).json({ channel: svc.serializeChannel(ch) });
+    },
+  );
+
+  r.post(
+    '/channels/whatsapp/embedded-signup',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        code: z.string().min(4).max(2000),
+        wabaId: z.string().regex(/^\d{5,30}$/),
+        phoneNumberId: z.string().regex(/^\d{5,30}$/),
+        botId: ULID.optional(),
+        pin: z
+          .string()
+          .regex(/^\d{6}$/)
+          .optional(),
+      }),
+    }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const bot = b.botId ? await getBot(req.ctx.repo, b.botId) : null;
+      const ch = await svc.completeEmbeddedSignup(req.ctx.workspace, {
+        ...b,
+        botId: bot?.id ?? null,
+      });
+      await audit(req, 'channel.connect', {
+        targetType: 'channel',
+        targetId: ch.public_id,
+        meta: { type: 'whatsapp', provider: 'meta' },
+      });
+      res.status(201).json({ channel: svc.serializeChannel(ch) });
+    },
+  );
+
+  r.get(
+    '/channels/:channelId',
+    requirePermission('bots.read'),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      const [bot, convs, templates, failed] = await Promise.all([
+        ch.bot_id
+          ? req.ctx.repo.table('bots').where({ id: ch.bot_id }).first('public_id', 'name')
+          : null,
+        req.ctx.repo
+          .table('conversations')
+          .where({ channel_id: ch.id })
+          .where('created_at', '>=', new Date(Date.now() - 30 * 86400_000))
+          .count({ n: '*' })
+          .first(),
+        req.ctx.repo
+          .table('wa_templates')
+          .where({ channel_id: ch.id })
+          .select('status')
+          .count({ n: '*' })
+          .groupBy('status'),
+        req.ctx.repo
+          .table('messages as m')
+          .join('conversations as c', 'c.id', 'm.conversation_id')
+          .where('c.channel_id', ch.id)
+          .where('m.status', 'failed')
+          .where('m.created_at', '>=', new Date(Date.now() - 7 * 86400_000))
+          .count({ n: '*' })
+          .first(),
+      ]);
+      res.json({
+        channel: svc.serializeChannel(ch, {
+          bot: bot ? { id: bot.public_id, name: bot.name } : null,
+          conversations30d: Number(convs?.n ?? 0),
+          failed7d: Number(failed?.n ?? 0),
+          templates: Object.fromEntries(templates.map((t) => [t.status, Number(t.n)])),
+        }),
+      });
+    },
+  );
+
+  r.patch(
+    '/channels/:channelId',
+    requirePermission('channels.manage'),
+    validate({
+      params: CH,
+      body: z.object({
+        name: z.string().trim().min(1).max(160).optional(),
+        botId: ULID.nullable().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      const b = req.valid.body;
+      const patch = {};
+      if (b.name) patch.name = b.name;
+      if (b.botId !== undefined)
+        patch.bot_id = b.botId ? (await getBot(req.ctx.repo, b.botId)).id : null;
+      if (Object.keys(patch).length)
+        await req.ctx.repo.table('channels').where({ id: ch.id }).update(patch);
+      res.json({
+        channel: svc.serializeChannel(
+          await req.ctx.repo.table('channels').where({ id: ch.id }).first(),
+        ),
+      });
+    },
+  );
+
+  r.delete(
+    '/channels/:channelId',
+    requirePermission('channels.manage'),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      if (ch.status === 'disconnected') return res.status(204).end();
+      await svc.disconnectChannel(ch);
+      await audit(req, 'channel.disconnect', { targetType: 'channel', targetId: ch.public_id });
+      res.status(204).end();
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/test',
+    requirePermission('channels.manage'),
+    rateLimit({
+      name: 'channel-test',
+      limit: 10,
+      windowSec: 60,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      if (ch.status === 'disconnected')
+        throw new AppError('CHANNEL_DISCONNECTED', 'Reconnect this channel first.', 409);
+      res.json(await svc.testChannel(ch));
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/simulate',
+    requirePermission('channels.manage'),
+    rateLimit({
+      name: 'channel-sim',
+      limit: 30,
+      windowSec: 60,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({
+      params: CH,
+      body: z.object({
+        from: z.string().trim().max(32).optional(),
+        name: z.string().trim().max(80).optional(),
+        text: z.string().trim().min(1).max(1000),
+      }),
+    }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      await svc.simulateInbound(ch, req.valid.body);
+      res.status(202).json({ ok: true });
+    },
+  );
+
+  r.get(
+    '/channels/:channelId/click-to-chat',
+    requirePermission('bots.read'),
+    validate({ params: CH, query: z.object({ text: z.string().max(500).default('') }) }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      res.json(await svc.clickToChat(ch, req.valid.query.text));
+    },
+  );
+
+  r.get(
+    '/messaging/fees',
+    requirePermission('bots.read'),
+    validate({
+      params: WS,
+      query: z.object({
+        country: z.string().length(2).toUpperCase(),
+        category: z.enum(['MARKETING', 'UTILITY', 'AUTHENTICATION']),
+        count: z.coerce.number().int().min(1).max(10_000_000).default(1000),
+      }),
+    }),
+    async (req, res) => {
+      res.json(await svc.estimateFees(req.valid.query));
+    },
+  );
+
+  // ---------- WhatsApp templates ----------
+  r.get(
+    '/channels/:channelId/templates',
+    requirePermission('bots.read'),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      const rows = await req.ctx.repo
+        .table('wa_templates')
+        .where({ channel_id: ch.id })
+        .orderBy('updated_at', 'desc');
+      res.json({ templates: rows.map((t) => tpl.serializeTemplate(t, ch)) });
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/templates',
+    requirePermission('channels.manage'),
+    validate({
+      params: CH,
+      body: tpl.templateSchema.extend({ submit: z.boolean().default(false) }),
+    }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      let t = await tpl.saveTemplate(req.ctx.repo, ch, req.valid.body);
+      if (req.valid.body.submit) t = await tpl.submitTemplate(req.ctx.repo, ch, t);
+      res.status(201).json({ template: tpl.serializeTemplate(t, ch) });
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/templates/sync',
+    requirePermission('channels.manage'),
+    rateLimit({ name: 'tpl-sync', limit: 6, windowSec: 60, key: (req) => req.ctx.workspace.id }),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      try {
+        res.json({ updated: await tpl.syncTemplates(ch) });
+      } catch (err) {
+        throw new AppError('SYNC_FAILED', `Couldn’t fetch templates: ${err.message}`, 502);
+      }
+    },
+  );
+
+  const templateChannel = async (req, t) => {
+    const ch = await req.ctx.repo.table('channels').where({ id: t.channel_id }).first();
+    if (!ch) throw notFound('Template');
+    return ch;
+  };
+
+  r.patch(
+    '/templates/:templateId',
+    requirePermission('channels.manage'),
+    validate({ params: TP, body: tpl.templateSchema }),
+    async (req, res) => {
+      const t = await tpl.getTemplate(req.ctx.repo, req.valid.params.templateId);
+      const ch = await templateChannel(req, t);
+      res.json({
+        template: tpl.serializeTemplate(
+          await tpl.saveTemplate(req.ctx.repo, ch, req.valid.body, t),
+          ch,
+        ),
+      });
+    },
+  );
+
+  r.post(
+    '/templates/:templateId/submit',
+    requirePermission('channels.manage'),
+    validate({ params: TP }),
+    async (req, res) => {
+      const t = await tpl.getTemplate(req.ctx.repo, req.valid.params.templateId);
+      const ch = await templateChannel(req, t);
+      res.json({
+        template: tpl.serializeTemplate(await tpl.submitTemplate(req.ctx.repo, ch, t), ch),
+      });
+    },
+  );
+
+  r.delete(
+    '/templates/:templateId',
+    requirePermission('channels.manage'),
+    validate({ params: TP }),
+    async (req, res) => {
+      const t = await tpl.getTemplate(req.ctx.repo, req.valid.params.templateId);
+      await req.ctx.repo.table('wa_templates').where({ id: t.id }).delete();
+      res.status(204).end();
+    },
+  );
+
+  // Approved templates usable in a conversation (for the inbox picker).
+  r.get(
+    '/inbox/conversations/:conversationId/templates',
+    requirePermission('inbox.read'),
+    validate({ params: CV }),
+    async (req, res) => {
+      const conv = await getConversation(req.ctx.repo, req.valid.params.conversationId);
+      const ch = await req.ctx.repo.table('channels').where({ id: conv.channel_id }).first();
+      if (ch?.type !== 'whatsapp') return res.json({ templates: [], windowExpiresAt: null });
+      const rows = await req.ctx.repo
+        .table('wa_templates')
+        .where({ channel_id: ch.id, status: 'approved' })
+        .orderBy('name');
+      res.json({
+        templates: rows.map((t) => tpl.serializeTemplate(t, ch)),
+        windowExpiresAt: conv.window_expires_at,
+      });
+    },
+  );
+
+  r.post(
+    '/inbox/conversations/:conversationId/template',
+    requirePermission('inbox.reply'),
+    validate({
+      params: CV,
+      body: z.object({
+        templateId: ULID,
+        variables: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
+      }),
+    }),
+    async (req, res) => {
+      const conv = await getConversation(req.ctx.repo, req.valid.params.conversationId);
+      const t = await tpl.getTemplate(req.ctx.repo, req.valid.body.templateId);
+      if (t.channel_id !== conv.channel_id)
+        throw new AppError('WRONG_CHANNEL', 'That template belongs to another number.', 422);
+      const { message } = await tpl.sendTemplate(
+        conv,
+        t,
+        req.valid.body.variables,
+        req.ctx.user.id,
+      );
+      res.status(201).json({ message });
+    },
+  );
+
+  // ---------- US SMS registration (A2P 10DLC / toll-free) ----------
+  r.get('/sms-registrations', requirePermission('bots.read'), async (req, res) => {
+    const rows = await req.ctx.repo.table('sms_registrations').orderBy('created_at', 'desc');
+    const chans = await req.ctx.repo
+      .table('channels')
+      .where({ type: 'sms' })
+      .select('id', 'public_id');
+    res.json({
+      registrations: rows.map((x) =>
+        reg.serializeRegistration(
+          x,
+          chans.find((c) => c.id === x.channel_id),
+        ),
+      ),
+      useCases: reg.USE_CASES,
+    });
+  });
+
+  r.post(
+    '/sms-registrations',
+    requirePermission('channels.manage'),
+    validate({ params: WS, body: reg.registrationSchema }),
+    async (req, res) => {
+      const row = await reg.saveRegistration(req.ctx.repo, req.valid.body);
+      res.status(201).json({
+        registration: reg.serializeRegistration(
+          row,
+          req.valid.body.channelId ? { public_id: req.valid.body.channelId } : null,
+        ),
+      });
+    },
+  );
+
+  r.patch(
+    '/sms-registrations/:regId',
+    requirePermission('channels.manage'),
+    validate({ params: RG, body: reg.registrationSchema }),
+    async (req, res) => {
+      const r0 = await reg.getRegistration(req.ctx.repo, req.valid.params.regId);
+      const row = await reg.saveRegistration(req.ctx.repo, req.valid.body, r0);
+      res.json({
+        registration: reg.serializeRegistration(
+          row,
+          req.valid.body.channelId ? { public_id: req.valid.body.channelId } : null,
+        ),
+      });
+    },
+  );
+
+  r.post(
+    '/sms-registrations/:regId/submit',
+    requirePermission('channels.manage'),
+    validate({ params: RG }),
+    async (req, res) => {
+      const r0 = await reg.getRegistration(req.ctx.repo, req.valid.params.regId);
+      const row = await reg.submitRegistration(req.ctx.repo, r0);
+      await audit(req, 'sms_registration.submit', {
+        targetType: 'sms_registration',
+        targetId: row.public_id,
+        meta: { kind: row.kind },
+      });
+      const ch = row.channel_id
+        ? await req.ctx.repo.table('channels').where({ id: row.channel_id }).first('public_id')
+        : null;
+      res.json({ registration: reg.serializeRegistration(row, ch) });
+    },
+  );
+}

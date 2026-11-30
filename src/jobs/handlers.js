@@ -13,3 +13,5 @@ import '../modules/integrations/webhooks.js';
 import '../modules/integrations/sheets.js';
 import '../modules/messaging/outbound.js';
 import '../modules/messaging/inbound.js';
+import '../modules/messaging/templates.js';
+import '../modules/messaging/sms-registration.js';

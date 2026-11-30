@@ -442,7 +442,8 @@ export async function visitorMessage({
   const body = String(text ?? '')
     .trim()
     .slice(0, 2000);
-  if (!body && !fileIds.length && !stored) throw new AppError('EMPTY_MESSAGE', 'Type a message first', 422);
+  if (!body && !fileIds.length && !stored)
+    throw new AppError('EMPTY_MESSAGE', 'Type a message first', 422);
   const priorRows = await scoped(db, Number(workspace.id))
     .table('messages')
     .where({ conversation_id: conv.id })

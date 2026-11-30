@@ -213,12 +213,10 @@ export function waPayload(msg) {
         type: 'button',
         body: { text: msg.text.slice(0, 1024) },
         action: {
-          buttons: msg.buttons
-            .slice(0, 3)
-            .map((b) => ({
-              type: 'reply',
-              reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) },
-            })),
+          buttons: msg.buttons.slice(0, 3).map((b) => ({
+            type: 'reply',
+            reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) },
+          })),
         },
       },
     };
@@ -272,6 +270,36 @@ export function metaMessengerDriver(creds, cfg, kind) {
     },
     async fetchMedia(ref) {
       return providerFetchBinary(ref);
+    },
+  };
+}
+
+/**
+ * WhatsApp Embedded Signup (Tech Provider flow): exchange the code from the
+ * FB.login() popup for a business token, subscribe our app to the customer's
+ * WABA webhooks and register the phone number for Cloud API messaging.
+ */
+export function metaSignup(cfg, { appId, appSecret }) {
+  const base = `${cfg.graphBase.replace(/\/+$/, '')}/${cfg.graphVersion}`;
+  return {
+    async exchangeCode(code) {
+      const q = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
+      const { json } = await providerFetch(`${base}/oauth/access_token?${q}`);
+      if (!json?.access_token) throw new Error('Meta did not return an access token');
+      return json.access_token;
+    },
+    async subscribeApp(wabaId, token) {
+      await providerFetch(`${base}/${wabaId}/subscribed_apps`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+      });
+    },
+    async registerPhone(phoneNumberId, token, pin) {
+      await providerFetch(`${base}/${phoneNumberId}/register`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
+      });
     },
   };
 }

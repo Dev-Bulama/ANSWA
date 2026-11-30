@@ -17,6 +17,7 @@ export const TASKS = {
   'inbox.wake': { every: 1, job: 'inbox.wake' },
   'inbox.autoclose': { every: 15, job: 'inbox.autoclose' },
   'crm.reminders': { every: 1, job: 'crm.reminders' },
+  'messaging.templates': { every: 15, job: 'messaging.template.sync' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

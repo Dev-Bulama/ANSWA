@@ -17,6 +17,7 @@ import { registerOnboardingRoutes } from '../onboarding/routes.js';
 import { registerInboxRoutes } from '../inbox/routes.js';
 import { registerCrmRoutes } from '../crm/routes.js';
 import { registerIntegrationRoutes } from '../integrations/routes.js';
+import { registerMessagingRoutes } from '../messaging/routes.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const role = z.enum(['admin', 'agent', 'viewer']);
@@ -241,6 +242,7 @@ registerOnboardingRoutes(tenantRouter);
 registerInboxRoutes(tenantRouter);
 registerCrmRoutes(tenantRouter);
 registerIntegrationRoutes(tenantRouter);
+registerMessagingRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
 export const TENANT_ROUTES = tenantRouter.stack

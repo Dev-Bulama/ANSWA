@@ -433,7 +433,7 @@ describe('widget settings, install tools and channels', () => {
     expect(r.status).toBe(200);
     const web = r.body.channels.find((c) => c.bot?.id === bot.id);
     expect(web).toMatchObject({ type: 'web', installedOn: 1 });
-    expect(r.body.upcoming.map((u) => u.type)).toContain('whatsapp');
+    expect(r.body.upcoming.map((u) => u.type)).toContain('voice');
   });
 
   it('viewers can read but not change the widget', async () => {

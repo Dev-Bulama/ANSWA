@@ -243,6 +243,13 @@ export async function conversationMessages(repo, conv, { limit = 200 } = {}) {
     status: m.status,
     error: m.error,
     mentions: json(m.mentions) ?? [],
+    meta: (({ template, transcribed, mediaUnavailable, buttons, optOutConfirmation }) => ({
+      template: template ? template.name : null,
+      transcribed: Boolean(transcribed),
+      mediaUnavailable: Boolean(mediaUnavailable),
+      buttons: buttons ?? [],
+      optOut: Boolean(optOutConfirmation),
+    }))(json(m.payload) ?? {}),
   }));
 }
 
@@ -258,7 +265,30 @@ export async function conversationDetail(repo, conv) {
       .limit(20),
   ]);
   const visitorTyping = isTyping(conv.public_id, 'visitor');
+  const channel = await repo.table('channels').where({ id: conv.channel_id }).first();
+  const link =
+    channel && channel.type !== 'web'
+      ? await repo
+          .table('contact_channels')
+          .where({ contact_id: conv.contact_id, type: channel.type })
+          .orderBy('id', 'desc')
+          .first('opted_out_at', 'address')
+      : null;
   return {
+    channel: channel
+      ? {
+          id: channel.public_id,
+          type: channel.type,
+          provider: channel.provider,
+          name: channel.name,
+          status: channel.status,
+          isDemo: channel.provider === 'demo',
+          address: link?.address ?? null,
+          optedOut: Boolean(link?.opted_out_at),
+          // WhatsApp only: free-form replies need an open 24-hour window.
+          windowExpiresAt: channel.type === 'whatsapp' ? (conv.window_expires_at ?? null) : null,
+        }
+      : null,
     conversation: publicConversation(row, {
       tags: tags.get(conv.id) ?? [],
       meta: json(row.meta) ?? {},

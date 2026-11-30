@@ -33,6 +33,9 @@ const FILLERS = {
   taskId: (b) => b.taskId,
   webhookId: (b) => b.webhookId,
   deliveryId: (b) => b.deliveryId,
+  channelId: (b) => b.channelId,
+  templateId: (b) => b.templateId,
+  regId: (b) => b.regId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -94,6 +97,21 @@ const BODIES = {
     spreadsheetId: 'pwnedsheet123',
     events: ['lead.captured'],
   },
+  'POST /channels/connect': { provider: 'demo', type: 'sms' },
+  'PATCH /channels/:channelId': { name: 'Pwned', botId: null },
+  'POST /channels/:channelId/simulate': { text: 'pwned inbound' },
+  'POST /channels/:channelId/templates': {
+    name: 'pwned_tpl',
+    category: 'UTILITY',
+    body: 'Hello from the attacker',
+    submit: true,
+  },
+  'PATCH /templates/:templateId': { name: 'b_tpl', category: 'UTILITY', body: 'Pwned body text' },
+  'POST /inbox/conversations/:conversationId/template': {
+    templateId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+  },
+  'POST /sms-registrations': { kind: 'toll_free' },
+  'PATCH /sms-registrations/:regId': { kind: 'toll_free', data: { businessName: 'Pwned' } },
   'PUT /notification-prefs': { prefs: { handoff: { email: false } } },
   'PATCH /onboarding': { step: 'done', business: { name: 'Pwned' }, brand: { color: '#000000' } },
 };
@@ -124,6 +142,20 @@ async function snapshot(wsId) {
     db('kb_chunks').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('usage_events').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('channels').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('channels')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'status', 'bot_id', 'webhook_secret'),
+    db('wa_templates')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'status', 'components'),
+    db('sms_registrations').where({ workspace_id: wsId }).orderBy('id').select('status', 'data'),
+    db('inbound_events')
+      .join('channels', 'channels.id', 'inbound_events.channel_id')
+      .where('channels.workspace_id', wsId)
+      .count({ n: '*' })
+      .first(),
     db('conversations')
       .where({ workspace_id: wsId })
       .orderBy('id')
@@ -335,11 +367,41 @@ describe('tenant isolation', () => {
       event: 'lead.captured',
       payload: '{"data":{}}',
     });
+    b.channelId = newPublicId();
+    const [chRow] = await db('channels').insert({
+      public_id: b.channelId,
+      workspace_id: b.ws.id,
+      type: 'whatsapp',
+      provider: 'demo',
+      name: 'B WhatsApp',
+      external_id: `demo_${b.channelId}`,
+      address: '+15550009999',
+      webhook_secret: 'b-secret',
+    });
+    b.templateId = newPublicId();
+    await db('wa_templates').insert({
+      public_id: b.templateId,
+      workspace_id: b.ws.id,
+      channel_id: chRow,
+      name: 'b_tpl',
+      language: 'en',
+      category: 'UTILITY',
+      status: 'draft',
+      components: JSON.stringify({ body: 'B template body', buttons: [] }),
+      examples: '[]',
+    });
+    b.regId = newPublicId();
+    await db('sms_registrations').insert({
+      public_id: b.regId,
+      workspace_id: b.ws.id,
+      kind: 'a2p_10dlc',
+      data: JSON.stringify({ businessName: 'B Co' }),
+    });
     agentA = await loginAs(a);
   });
 
   it('the manifest covers every tenant route with fillable params', () => {
-    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(118);
+    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(140);
     for (const [, path] of TENANT_ROUTES) {
       for (const param of path.match(/:(\w+)/g) ?? []) {
         expect(FILLERS, `no filler for ${param} in ${path}`).toHaveProperty(param.slice(1));
@@ -394,6 +456,14 @@ describe('tenant isolation', () => {
       ['patch', `/bots/${b.botId}/widget`, { color: '#000000' }],
       ['get', `/bots/${b.botId}/widget/wordpress.zip`],
       ['post', `/bots/${b.botId}/widget/email`, { email: 'attacker@evil.example' }],
+      ['get', `/channels/${b.channelId}`],
+      ['patch', `/channels/${b.channelId}`, { name: 'Pwned' }],
+      ['delete', `/channels/${b.channelId}`],
+      ['post', `/channels/${b.channelId}/simulate`, { text: 'pwned' }],
+      ['get', `/channels/${b.channelId}/templates`],
+      ['post', `/templates/${b.templateId}/submit`],
+      ['delete', `/templates/${b.templateId}`],
+      ['post', `/sms-registrations/${b.regId}/submit`],
     ]) {
       const r = await agentA[method](`${base}${path}`).send(body ?? {});
       expect(r.status, `${method} ${path}`).toBe(404);
@@ -485,5 +555,50 @@ describe('tenant isolation: cross-references inside A', () => {
       (await ax.patch(`${base}/contacts/${xContact.id}`).send({ ownerId: y.user.public_id }))
         .status,
     ).toBe(422);
+    // B's bot, template or SMS channel referenced from A's own requests.
+    const yBot = (await ay.post(`/api/w/${y.ws.public_id}/bots`).send({ name: 'Y bot' })).body.bot;
+    expect(
+      (
+        await ax
+          .post(`${base}/channels/connect`)
+          .send({ provider: 'demo', type: 'sms', botId: yBot.id })
+      ).status,
+    ).toBe(404);
+    const yCh = (
+      await ay
+        .post(`/api/w/${y.ws.public_id}/channels/connect`)
+        .send({ provider: 'demo', type: 'sms' })
+    ).body.channel;
+    expect(
+      (await ax.post(`${base}/sms-registrations`).send({ kind: 'toll_free', channelId: yCh.id }))
+        .status,
+    ).toBe(404);
+    const yWa = (
+      await ay
+        .post(`/api/w/${y.ws.public_id}/channels/connect`)
+        .send({ provider: 'demo', type: 'whatsapp' })
+    ).body.channel;
+    const yTpl = (
+      await ay
+        .post(`/api/w/${y.ws.public_id}/channels/${yWa.id}/templates`)
+        .send({ name: 'y_tpl', category: 'UTILITY', body: 'Hello from Y' })
+    ).body.template;
+    const xWa = (
+      await ax.post(`${base}/channels/connect`).send({ provider: 'demo', type: 'whatsapp' })
+    ).body.channel;
+    await ax
+      .post(`${base}/channels/${xWa.id}/simulate`)
+      .send({ from: '+2348039999999', text: 'hi' });
+    const { drainJobs: dj, db: d } = await import('../helpers/index.js');
+    await dj();
+    const xChRow = await d('channels').where({ public_id: xWa.id }).first();
+    const xConv = await d('conversations').where({ channel_id: xChRow.id }).first();
+    expect(
+      (
+        await ax
+          .post(`${base}/inbox/conversations/${xConv.public_id}/template`)
+          .send({ templateId: yTpl.id })
+      ).status,
+    ).toBe(404);
   });
 });
