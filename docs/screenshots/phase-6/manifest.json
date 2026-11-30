@@ -1,0 +1,227 @@
+[
+  {
+    "file": "orders-list-desktop.png",
+    "area": "orders",
+    "caption": "Orders: 30-day revenue, open orders, status tabs, search (desktop)"
+  },
+  {
+    "file": "orders-detail-desktop.png",
+    "area": "orders",
+    "caption": "Order: items and totals, next-step buttons, timeline, customer, delivery, payments (desktop)"
+  },
+  {
+    "file": "products-list-desktop.png",
+    "area": "products",
+    "caption": "Products with stock levels, options and sold-out badges (desktop)"
+  },
+  {
+    "file": "orders-list-desktop-dark.png",
+    "area": "orders",
+    "caption": "Orders: 30-day revenue, open orders, status tabs, search · dark mode (desktop-dark)"
+  },
+  {
+    "file": "orders-detail-desktop-dark.png",
+    "area": "orders",
+    "caption": "Order: items and totals, next-step buttons, timeline, customer, delivery, payments · dark mode (desktop-dark)"
+  },
+  {
+    "file": "products-list-desktop-dark.png",
+    "area": "products",
+    "caption": "Products with stock levels, options and sold-out badges · dark mode (desktop-dark)"
+  },
+  {
+    "file": "orders-list-mobile.png",
+    "area": "orders",
+    "caption": "Orders: 30-day revenue, open orders, status tabs, search (mobile)"
+  },
+  {
+    "file": "orders-detail-mobile.png",
+    "area": "orders",
+    "caption": "Order: items and totals, next-step buttons, timeline, customer, delivery, payments (mobile)"
+  },
+  {
+    "file": "products-list-mobile.png",
+    "area": "products",
+    "caption": "Products with stock levels, options and sold-out badges (mobile)"
+  },
+  {
+    "file": "products-editor-desktop.png",
+    "area": "products",
+    "caption": "Product editor: photos, price, size options with per-option stock, details, category (desktop)"
+  },
+  {
+    "file": "products-import-desktop.png",
+    "area": "products",
+    "caption": "Import from a website (Shopify, WooCommerce, schema.org) or a CSV, with a preview (desktop)"
+  },
+  {
+    "file": "products-discounts-desktop.png",
+    "area": "products",
+    "caption": "Discount codes with usage and on/off switches (desktop)"
+  },
+  {
+    "file": "orders-delivery-settings-desktop.png",
+    "area": "orders",
+    "caption": "Delivery areas and fees, pickup, pay on delivery, follow-ups, shop link (desktop)"
+  },
+  {
+    "file": "orders-payments-desktop.png",
+    "area": "orders",
+    "caption": "Payments: connect Paystack, Flutterwave or Stripe with your own key (demo payments until then) (desktop)"
+  },
+  {
+    "file": "orders-delivery-settings-mobile.png",
+    "area": "orders",
+    "caption": "Delivery areas and fees, pickup, pay on delivery, follow-ups, shop link (mobile)"
+  },
+  {
+    "file": "orders-payments-mobile.png",
+    "area": "orders",
+    "caption": "Payments: connect Paystack, Flutterwave or Stripe with your own key (demo payments until then) (mobile)"
+  },
+  {
+    "file": "orders-new-order-desktop.png",
+    "area": "orders",
+    "caption": "Take a phone or walk-in order: pick products, customer, pickup/delivery, send a payment link (desktop)"
+  },
+  {
+    "file": "bookings-calendar-desktop.png",
+    "area": "bookings",
+    "caption": "Bookings week view, colour-coded by team member (desktop)"
+  },
+  {
+    "file": "bookings-detail-desktop.png",
+    "area": "bookings",
+    "caption": "Booking: move, cancel (with a note to the customer), deposit, customer and conversation (desktop)"
+  },
+  {
+    "file": "bookings-team-desktop.png",
+    "area": "bookings",
+    "caption": "Team & hours: calendar connections, own working hours, days off and holidays (desktop)"
+  },
+  {
+    "file": "bookings-calendar-desktop-dark.png",
+    "area": "bookings",
+    "caption": "Bookings week view, colour-coded by team member · dark mode (desktop-dark)"
+  },
+  {
+    "file": "bookings-calendar-mobile.png",
+    "area": "bookings",
+    "caption": "Bookings week view, colour-coded by team member (mobile)"
+  },
+  {
+    "file": "bookings-detail-mobile.png",
+    "area": "bookings",
+    "caption": "Booking: move, cancel (with a note to the customer), deposit, customer and conversation (mobile)"
+  },
+  {
+    "file": "bookings-team-mobile.png",
+    "area": "bookings",
+    "caption": "Team & hours: calendar connections, own working hours, days off and holidays (mobile)"
+  },
+  {
+    "file": "bookings-services-desktop.png",
+    "area": "bookings",
+    "caption": "Services with duration, buffer, price, deposit and who does them (desktop)"
+  },
+  {
+    "file": "bookings-service-editor-desktop.png",
+    "area": "bookings",
+    "caption": "Service editor: deposit to confirm, buffer, team members (desktop)"
+  },
+  {
+    "file": "bookings-settings-desktop.png",
+    "area": "bookings",
+    "caption": "Business hours, booking rules, reminders and the booking page (desktop)"
+  },
+  {
+    "file": "bookings-new-booking-desktop.png",
+    "area": "bookings",
+    "caption": "Book for a customer: service, team member, live availability (desktop)"
+  },
+  {
+    "file": "shop-storefront-desktop.png",
+    "area": "shop",
+    "caption": "Hosted shop: categories, prices, options, sold-out items and the cart bar (desktop)"
+  },
+  {
+    "file": "shop-checkout-desktop.png",
+    "area": "shop",
+    "caption": "Checkout: quantities, discount code, delivery area fee or pickup, details (desktop)"
+  },
+  {
+    "file": "shop-order-status-desktop.png",
+    "area": "shop",
+    "caption": "Order status page with progress, receipt download and a link back to chat (desktop)"
+  },
+  {
+    "file": "shop-booking-page-desktop.png",
+    "area": "shop",
+    "caption": "Hosted booking page: service, day, time and details (desktop)"
+  },
+  {
+    "file": "shop-manage-booking-desktop.png",
+    "area": "shop",
+    "caption": "Manage booking: add to calendar, pick a new time, cancel (desktop)"
+  },
+  {
+    "file": "shop-storefront-mobile.png",
+    "area": "shop",
+    "caption": "Hosted shop: categories, prices, options, sold-out items and the cart bar (mobile)"
+  },
+  {
+    "file": "shop-checkout-mobile.png",
+    "area": "shop",
+    "caption": "Checkout: quantities, discount code, delivery area fee or pickup, details (mobile)"
+  },
+  {
+    "file": "shop-order-status-mobile.png",
+    "area": "shop",
+    "caption": "Order status page with progress, receipt download and a link back to chat (mobile)"
+  },
+  {
+    "file": "shop-booking-page-mobile.png",
+    "area": "shop",
+    "caption": "Hosted booking page: service, day, time and details (mobile)"
+  },
+  {
+    "file": "shop-manage-booking-mobile.png",
+    "area": "shop",
+    "caption": "Manage booking: add to calendar, pick a new time, cancel (mobile)"
+  },
+  {
+    "file": "shop-demo-payment-desktop.png",
+    "area": "shop",
+    "caption": "Demo gateway used until the business connects Paystack, Flutterwave or Stripe (desktop)"
+  },
+  {
+    "file": "chat-product-cards-desktop.png",
+    "area": "chat",
+    "caption": "Product cards in chat with Add to cart (desktop)"
+  },
+  {
+    "file": "chat-cart-checkout-desktop.png",
+    "area": "chat",
+    "caption": "Cart in chat, then a checkout & pay link (desktop)"
+  },
+  {
+    "file": "chat-booking-slots-desktop.png",
+    "area": "chat",
+    "caption": "Booking in chat: the next free times as buttons (desktop)"
+  },
+  {
+    "file": "chat-product-cards-mobile.png",
+    "area": "chat",
+    "caption": "Product cards in chat with Add to cart (mobile)"
+  },
+  {
+    "file": "chat-cart-checkout-mobile.png",
+    "area": "chat",
+    "caption": "Cart in chat, then a checkout & pay link (mobile)"
+  },
+  {
+    "file": "chat-booking-slots-mobile.png",
+    "area": "chat",
+    "caption": "Booking in chat: the next free times as buttons (mobile)"
+  }
+]

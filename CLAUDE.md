@@ -131,6 +131,25 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Demo channels: provider `demo`. The simulator posts a real inbound event; receipts come from
   `messaging.simulate`, template reviews from `messaging.template.review`.
 
+## Where things live (Phase 6)
+
+- Commerce: `src/modules/commerce/` (`catalog.js` products/variants/stock/search + KB text, `import.js` CSV and
+  website import, `cart.js` totals/coupons/zones, `orders.js` place/status/receipt PDF, `customers.js`
+  `resolveCustomer`/`messageCustomer`, `chat.js` deterministic chat actions + product cards, `jobs.js`
+  follow-ups/restock/KB sync, `settings.js` commerce + booking settings in `workspaces.settings`,
+  `public.js` hosted pages, `routes.js`).
+- Payments: adapters `src/adapters/payments/{paystack,flutterwave,stripe,mock}.js` (`paymentDriver(account)`,
+  tests swap with `setPaymentDriverFactory` or `setProviderFetch`); `src/modules/payments/service.js`
+  (`connectAccount`, `startPayment`, `settlePayment`, `registerPaymentHandler(purpose, fn)`), webhooks at
+  `/webhooks/payments/:provider/:account`.
+- Bookings: `src/modules/bookings/` (`time.js` tz helpers, `availability.js` slot engine, `service.js`
+  create/cancel/reschedule/reminders/holds/calendar sync, `ics.js`, `routes.js` + `/oauth/google/calendar`).
+  Calendar adapters in `src/adapters/calendar/` (`setCalendarDriverFactory`).
+- Public pages (EJS + `public/js/*.js`, no inline styles or scripts): `/s/:slug`, `/s/:slug/checkout/:token`,
+  `/o/:token`, `/pay/demo/:ref`, `/book/:slug`, `/b/:token` (`.ics`).
+- SPA: `pages/app/commerce/*`, `pages/app/bookings/*`, `pages/app/settings/PaymentSettings.jsx`,
+  `components/SectionTabs.jsx`. Widget renders `buttons` / `cards` / `link` from message payloads.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -152,3 +171,7 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - `<fieldset>` has `min-width: min-content`: give grid fieldsets `min-w-0` or phones scroll sideways.
 - Flex rows with `truncate` text need `min-w-0` on the text and `shrink-0` on the trailing controls.
 - Scripts that seed or E2E-mutate data before screenshots leave traces: `seed:fresh` before the final capture.
+- Customer-facing EJS pages run under the nonce CSP: no `style=""` attributes (also not in HTML built by
+  page scripts); use classes in `partials/store-head.ejs`.
+- Booking tests pick slots a few days out: cancellation windows (12–24 h) hide the Cancel button for
+  tomorrow's slots.

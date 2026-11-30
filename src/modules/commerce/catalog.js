@@ -300,7 +300,10 @@ export async function saveProduct(repo, workspace, input, existing = null) {
   const fresh = await repo.table('products').where({ id }).first();
   if (wasOut && !(await isOutOfStock(fresh)))
     emit('product.restocked', { workspaceId: workspace.id, productId: id });
-  if (!existing) emit('product.created', { workspaceId: workspace.id, productId: id });
+  emit(existing ? 'product.updated' : 'product.created', {
+    workspaceId: workspace.id,
+    productId: id,
+  });
   return (await hydrate([fresh]))[0];
 }
 

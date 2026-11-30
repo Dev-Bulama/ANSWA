@@ -7,6 +7,7 @@
  */
 import crypto from 'node:crypto';
 import { newPublicId, slugify } from '../../lib/ids.js';
+import { formatMoney } from '../../lib/money.js';
 import { zonedToUtc, addDays, todayIn, zonedParts } from '../../modules/bookings/time.js';
 
 const N = (naira) => naira * 100;
@@ -493,6 +494,23 @@ export async function seedCommerce(knex, { log = () => {} } = {}) {
         active: true,
       });
 
+    // The assistant's catalogue knowledge now comes from the real catalogue (D-061).
+    const { catalogKbText } = await import('../../modules/commerce/catalog.js');
+    const { addDocument } = await import('./ai.js');
+    const shopText = await catalogKbText(ws.id);
+    for (const src of await knex('kb_sources')
+      .where({ workspace_id: ws.id, type: 'catalog' })
+      .whereNull('deleted_at')) {
+      await knex('kb_chunks').where({ source_id: src.id }).delete();
+      await knex('kb_documents').where({ source_id: src.id }).delete();
+      const title = 'Products & prices (from your catalogue)';
+      await knex('kb_sources')
+        .where({ id: src.id })
+        .update({ title, options: JSON.stringify({ fromShop: true }) });
+      const bot = await knex('bots').where({ id: src.bot_id }).first();
+      await addDocument(knex, ws, bot, src, { title, text: shopText });
+    }
+
     // Customers to attach orders/bookings to (contacts from the CRM seed).
     const contacts = await knex('contacts')
       .where({ workspace_id: ws.id })
@@ -613,10 +631,11 @@ export async function seedCommerce(knex, { log = () => {} } = {}) {
           total: l.total,
           created_at: at,
         });
-      const ev = [['created', `${channel} · ${subtotal - discount + fee}`, 0]];
+      const gateway = cur === 'USD' ? 'stripe' : pick(['paystack', 'paystack', 'flutterwave']);
+      const ev = [['created', `${channel} · ${formatMoney(subtotal - discount + fee, cur)}`, 0]];
       if (paid && !pod)
         ev.push(
-          ['payment', `${cur === 'USD' ? 'stripe' : pick(['paystack', 'flutterwave'])} · paid`, 10],
+          ['payment', `${gateway} · ${formatMoney(subtotal - discount + fee, cur)}`, 10],
           ['status', 'Paid', 10],
         );
       if (['processing', 'ready', 'out_for_delivery', 'completed'].includes(status))
@@ -640,7 +659,7 @@ export async function seedCommerce(knex, { log = () => {} } = {}) {
         await knex('payments').insert({
           public_id: newPublicId(),
           workspace_id: ws.id,
-          provider: cur === 'USD' ? 'stripe' : 'paystack',
+          provider: gateway,
           reference: `ORD-${newPublicId()}`,
           purpose: 'order',
           order_id: oid,

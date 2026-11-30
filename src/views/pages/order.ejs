@@ -3,7 +3,7 @@
 <head><%- include('../partials/store-head', { noindex: true }) %></head>
 <body>
 <%- include('../partials/store-top') %>
-<main class="wrap" style="max-width:720px">
+<main class="u6 wrap">
   <h1>Order #<%= order.number %></h1>
   <p><span class="tag <%= order.status === 'cancelled' || order.status === 'refunded' ? 'bad' : order.status === 'pending_payment' ? 'warn' : 'ok' %>"><%= order.statusLabel %></span>
     <% if (order.paymentStatus === 'pay_on_delivery') { %> <span class="tag">Pay on delivery</span><% } %></p>
@@ -13,22 +13,22 @@
   <div class="steps" aria-label="Order progress"><% steps.forEach(function(s, i){ %><div class="<%= i <= reached ? 'on' : '' %>"><%= s.label %></div><% }) %></div>
   <% } %>
   <% if (canPay) { %>
-  <form method="post" action="/o/<%= token %>/pay" class="card" style="margin:16px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <div style="flex:1;min-width:200px"><b>Waiting for payment</b><div class="muted small">Pay <%= order.totalLabel %> securely to confirm your order.</div></div>
+  <form method="post" action="/o/<%= token %>/pay" class="u7 card">
+    <div class="u8"><b>Waiting for payment</b><div class="muted small">Pay <%= order.totalLabel %> securely to confirm your order.</div></div>
     <button class="btn">Pay <%= order.totalLabel %></button>
   </form>
   <% } %>
-  <section class="card" style="margin-top:16px">
+  <section class="u9 card">
     <h2>Items</h2>
     <% order.items.forEach(function(i){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div><% }) %>
-    <div style="margin-top:8px">
+    <div class="u10">
       <div class="sum"><span>Subtotal</span><span><%= order.subtotalLabel %></span></div>
       <% if (order.discount) { %><div class="sum"><span>Discount<%= order.couponCode ? ' (' + order.couponCode + ')' : '' %></span><span>−<%= order.discountLabel %></span></div><% } %>
       <% if (order.fulfilment === 'delivery') { %><div class="sum"><span>Delivery</span><span><%= order.deliveryLabel %></span></div><% } %>
     </div>
     <div class="sum total"><span>Total</span><span><%= order.totalLabel %></span></div>
   </section>
-  <section class="card" style="margin-top:16px">
+  <section class="u9 card">
     <h2><%= order.fulfilment === 'pickup' ? 'Pickup' : order.fulfilment === 'delivery' ? 'Delivery' : 'Details' %></h2>
     <% if (order.fulfilment === 'pickup') { %><p><%= pickup.address || 'We’ll message you with pickup details.' %></p><% } %>
     <% if (order.fulfilment === 'delivery') { %><p><%= order.address %><% if (order.zone) { %><br><span class="muted small"><%= order.zone.name %><%= order.zone.eta ? ' · ' + order.zone.eta : '' %></span><% } %></p><% } %>

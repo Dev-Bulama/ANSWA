@@ -58,7 +58,7 @@
           '" data-q="' +
           i +
           '" data-d="1">+</button></span>' +
-          '<span style="min-width:80px;text-align:right">' +
+          '<span class="amt">' +
           esc(l.totalLabel) +
           '</span></div>'
         );

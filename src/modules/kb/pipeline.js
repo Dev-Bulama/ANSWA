@@ -228,6 +228,17 @@ async function ingestOnce(source, runId) {
       return;
     }
     case 'catalog': {
+      // The workspace's own product catalogue, kept in sync (D-061).
+      if (options.fromShop) {
+        const { catalogKbText } = await import('../commerce/catalog.js');
+        const shopText = await catalogKbText(source.workspace_id);
+        await upsertDocument(source, {
+          title: source.title,
+          text: shopText || 'No products are listed yet.',
+          runId,
+        });
+        return;
+      }
       let rows = options.rows ?? [];
       if (source.file_id) {
         const { buf, file } = await loadFile(source);

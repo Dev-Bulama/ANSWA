@@ -2,18 +2,18 @@
 <html lang="en">
 <head><%- include('../partials/store-head', { noindex: true }) %></head>
 <body>
-<main class="wrap" style="max-width:440px;padding-top:40px">
+<main class="u11 wrap">
   <div class="card">
-    <p class="tag warn" style="margin:0 0 12px">Demo payment: no real money</p>
-    <h1 style="margin-top:0"><%= amount %></h1>
+    <p class="u12 tag warn">Demo payment: no real money</p>
+    <h1 class="u13"><%= amount %></h1>
     <p class="muted"><%= what %> · <%= business %></p>
     <% if (status !== 'pending') { %>
       <div class="notice <%= status === 'succeeded' ? 'ok' : 'bad' %>">This payment is already <%= status === 'succeeded' ? 'paid' : status %>.</div>
       <a class="btn block" href="<%= back %>">Continue</a>
     <% } else { %>
     <form method="post"><button class="btn block" name="action" value="pay">Pay <%= amount %></button>
-      <button class="btn ghost block" name="action" value="decline" style="margin-top:8px">Decline</button></form>
-    <p class="muted small" style="margin-top:12px">This stands in for Paystack, Flutterwave or Stripe until the business connects its account. Reference <%= reference %>.</p>
+      <button class="u10 btn ghost block" name="action" value="decline">Decline</button></form>
+    <p class="u4 muted small">This stands in for Paystack, Flutterwave or Stripe until the business connects its account. Reference <%= reference %>.</p>
     <% } %>
   </div>
 </main>

@@ -83,13 +83,13 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 6: Commerce + Bookings + Payments
 
-- [ ] Catalogue (variants, stock, images, NGN/USD, categories, CSV import, crawl import)
-- [ ] In-chat cart + checkout (widget, WhatsApp, SMS); coupons; delivery zones/pickup
-- [ ] Paystack, Flutterwave, Stripe payment links + verified webhooks (business's own keys)
-- [ ] Orders, status automation, "Where is my order?", notifications, invoice/receipt PDF
-- [ ] Abandoned-inquiry follow-ups; restock alerts
-- [ ] Services, staff, availability, holidays, booking via chat/channels, hosted booking page
-- [ ] Google Calendar 2-way sync; reminders 24h/2h; reschedule/cancel via chat; deposits; no-shows; waitlist; ICS
+- [x] Catalogue (variants, stock, images, NGN/USD, categories, CSV import, website/Shopify/WooCommerce import)
+- [x] In-chat cart + checkout (widget, WhatsApp, SMS, Telegram); coupons; delivery zones/pickup; hosted shop
+- [x] Paystack, Flutterwave, Stripe payment links + verified webhooks (business's own keys); demo gateway
+- [x] Orders, status automation, "Where is my order?", notifications, receipt/invoice PDF
+- [x] Abandoned-inquiry follow-ups; restock alerts
+- [x] Services, staff, availability, holidays, booking via chat/channels, hosted booking page
+- [x] Google Calendar 2-way sync; reminders 24h/2h; reschedule/cancel via chat or link; deposits; no-shows; waitlist; ICS
 
 ## Phase 7: AI Receptionist + lead capture
 

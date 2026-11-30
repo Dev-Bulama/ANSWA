@@ -300,3 +300,46 @@ with a live account.
 replies inside the 24-hour window on 1 October 2026 (press reports put it at about $0.0101). The rate
 card gains a `service` column (NG 0.0101; other countries 0) and the estimator gains a "Service replies"
 option. Verify against Meta's rate card.
+
+**D-059: Businesses get paid into their own gateway accounts.**
+
+- Paystack, Flutterwave and Stripe secret keys are stored per workspace (AES-GCM). The key is checked
+  live, and test/live mode is detected from it.
+- Payments are created per order or deposit with a unique reference.
+- Webhooks are verified per provider (Paystack HMAC-SHA512; Flutterwave `verif-hash` or an HMAC in
+  `flutterwave-signature`; Stripe `t`/`v1` HMAC with a 5-minute tolerance) and stored once in
+  `payment_events`.
+- A success is only trusted after re-verifying the transaction with the provider's API, matching amount
+  and currency.
+- Stripe's webhook endpoint is created automatically through the API.
+- Paystack and Flutterwave need an email, so a non-deliverable `@customers.invalid` placeholder is used
+  when the customer gave none.
+- A demo gateway page stands in until a provider is connected (Demo Mode). With Demo Mode off and no
+  gateway, orders are still placed and the business sends a payment link later.
+
+**D-060: Selling and booking in chat are deterministic actions around the AI.**
+
+- Button taps (`shop:*`, `book:*`), numbered replies on SMS and clear intents ("where is my order",
+  "cancel my appointment", "book", "checkout") are handled in code before the AI, so prices, stock, slots
+  and order states are never invented.
+- Shopping questions still get an AI answer, with product cards (widget) or a numbered list with up to 3
+  buttons (messaging) attached.
+- The checkout itself happens on a hosted page (delivery or pickup, address, payment). This works the same
+  on every channel and keeps card data off chat.
+
+**D-061: The catalogue feeds the knowledge base.** Each assistant gets one "Products & prices (from your
+catalogue)" source (`catalog` type with `fromShop: true`). It is regenerated (debounced) whenever products
+change, so answers and cards always agree.
+
+**D-062: Bookings rules.**
+
+- Wall-clock hours live in the workspace timezone; everything stored is UTC. Conversions use Intl and are
+  DST-safe.
+- Each booking keeps its service's buffer after it; a new slot must also leave its own buffer before the
+  next booking.
+- Unpaid deposit holds block the slot until `payments.depositHoldMinutes` (default 30), then are released
+  and the waitlist is told.
+- Customers can cancel or move until `cancelUntilHours` before. Reminders go out at 24 h and 2 h, once
+  each, and are skipped for bookings made within the hour.
+- Google Calendar: busy time (freeBusy) blocks availability; our booking events carry a private
+  `bookingId`; events moved or deleted in Google move or cancel the booking. Polling runs every 15 minutes.

@@ -38,7 +38,7 @@ function rng(seed) {
   };
 }
 
-async function addDocument(knex, ws, bot, source, { url = null, title, text }) {
+export async function addDocument(knex, ws, bot, source, { url = null, title, text }) {
   const [docId] = await knex('kb_documents').insert({
     workspace_id: ws.id,
     bot_id: bot.id,

@@ -177,6 +177,8 @@ export function registerCommerceRoutes(r) {
         .table('products')
         .where({ id: row.id })
         .update({ deleted_at: new Date(), status: 'archived' });
+      const { emit } = await import('../../lib/events.js');
+      emit('product.deleted', { workspaceId: req.ctx.workspace.id, productId: row.id });
       res.status(204).end();
     },
   );
@@ -543,7 +545,7 @@ export function registerCommerceRoutes(r) {
       revenue30d: revenue,
       revenueLabel: formatMoney(revenue, cur),
       paidOrders30d: n,
-      averageOrderLabel: formatMoney(n ? Math.round(revenue / n) : 0, cur),
+      averageOrderLabel: formatMoney(n ? Math.round(revenue / n / 100) * 100 : 0, cur),
       statusCounts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
       outOfStock: Number(outOfStock?.n ?? 0),
     });

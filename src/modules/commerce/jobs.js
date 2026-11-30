@@ -130,3 +130,73 @@ on('product.restocked', ({ productId }) =>
     { uniqueKey: `restock:${productId}:${Math.floor(Date.now() / 60000)}` },
   ),
 );
+
+/**
+ * Keep each assistant's "Products & prices" knowledge source in step with the
+ * catalogue, so answers quote today's prices and stock (D-061).
+ */
+export async function syncCatalogKnowledge(workspaceId) {
+  const bots = await db('bots').where({ workspace_id: workspaceId }).whereNull('deleted_at');
+  const hasProducts = await db('products')
+    .where({ workspace_id: workspaceId, status: 'active' })
+    .whereNull('deleted_at')
+    .first('id');
+  for (const bot of bots) {
+    let source = await db('kb_sources')
+      .where({ bot_id: bot.id, type: 'catalog' })
+      .whereRaw("JSON_EXTRACT(options, '$.fromShop') = true")
+      .first();
+    if (!source && !hasProducts) continue;
+    if (!source) {
+      const { newPublicId } = await import('../../lib/ids.js');
+      await db('kb_sources').insert({
+        public_id: newPublicId(),
+        workspace_id: workspaceId,
+        bot_id: bot.id,
+        type: 'catalog',
+        title: 'Products & prices (from your catalogue)',
+        options: JSON.stringify({ fromShop: true }),
+        status: 'queued',
+        resync: 'none',
+      });
+      source = await db('kb_sources')
+        .where({ bot_id: bot.id, type: 'catalog' })
+        .whereRaw("JSON_EXTRACT(options, '$.fromShop') = true")
+        .first();
+    }
+    await enqueue(
+      'kb.ingest',
+      { sourceId: source.id },
+      {
+        queue: 'crawl',
+        workspaceId,
+        maxAttempts: 3,
+        timeoutS: 600,
+        uniqueKey: `kbshop:${source.id}:${Math.floor(Date.now() / 30_000)}`,
+      },
+    );
+  }
+}
+
+registerJob('commerce.kb_sync', async ({ workspaceId }) => {
+  await syncCatalogKnowledge(workspaceId);
+});
+
+const debounceSync = ({ workspaceId }) =>
+  enqueue(
+    'commerce.kb_sync',
+    { workspaceId },
+    {
+      workspaceId,
+      delayMs: 20_000,
+      uniqueKey: `kbsync:${workspaceId}:${Math.floor(Date.now() / 60_000)}`,
+    },
+  );
+for (const ev of [
+  'product.created',
+  'product.updated',
+  'product.deleted',
+  'product.restocked',
+  'catalog.imported',
+])
+  on(ev, debounceSync);
