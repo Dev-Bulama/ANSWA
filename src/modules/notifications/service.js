@@ -18,6 +18,19 @@ export const EVENTS = [
   { key: 'deal_won', label: 'A deal is won', defaults: ['in_app'] },
   { key: 'webhook_disabled', label: 'A webhook keeps failing', defaults: ['in_app', 'email'] },
   { key: 'kb.faqs', label: 'New AI FAQ suggestions for your assistant', defaults: ['in_app'] },
+  { key: 'order_new', label: 'A new order is placed', defaults: ['in_app', 'email', 'push'] },
+  { key: 'order_paid', label: 'An order is paid', defaults: ['in_app', 'push'] },
+  { key: 'booking_new', label: 'A new booking is made', defaults: ['in_app', 'email', 'push'] },
+  {
+    key: 'booking_cancelled',
+    label: 'A booking is cancelled or rescheduled',
+    defaults: ['in_app', 'email'],
+  },
+  {
+    key: 'restock',
+    label: 'Customers are waiting for an out-of-stock product',
+    defaults: ['in_app'],
+  },
 ];
 export const CHANNELS = ['in_app', 'email', 'push'];
 

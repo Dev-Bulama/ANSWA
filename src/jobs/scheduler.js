@@ -18,6 +18,10 @@ export const TASKS = {
   'inbox.autoclose': { every: 15, job: 'inbox.autoclose' },
   'crm.reminders': { every: 1, job: 'crm.reminders' },
   'messaging.templates': { every: 15, job: 'messaging.template.sync' },
+  'commerce.followups': { every: 15, job: 'commerce.followups' },
+  'bookings.reminders': { every: 5, job: 'bookings.reminders' },
+  'bookings.holds': { every: 5, job: 'bookings.holds' },
+  'calendar.sync': { every: 15, job: 'calendar.sync' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

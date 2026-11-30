@@ -1,0 +1,310 @@
+/**
+ * Payments for orders and booking deposits through the business's own
+ * Paystack / Flutterwave / Stripe account, or the demo gateway (D-059).
+ * A payment is confirmed only after its webhook is verified AND (for real
+ * gateways) the transaction is re-checked with the provider's API.
+ */
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import { db } from '../../db/knex.js';
+import { env } from '../../config/env.js';
+import { encrypt } from '../../lib/crypto.js';
+import { AppError, notFound } from '../../lib/errors.js';
+import { newPublicId } from '../../lib/ids.js';
+import { logger } from '../../lib/logger.js';
+import { formatMoney } from '../../lib/money.js';
+import { getSetting } from '../platform/settings.service.js';
+import { paymentDriver, accountCredentials } from '../../adapters/payments/index.js';
+
+const base = () => env.APP_URL.replace(/\/$/, '');
+export const demoPaymentsAllowed = () => env.DEMO_MODE !== 'off';
+
+const handlers = new Map();
+/** Orders and bookings register what happens when their payment succeeds/fails. */
+export function registerPaymentHandler(purpose, fn) {
+  handlers.set(purpose, fn);
+}
+
+export const credentialSchemas = {
+  paystack: z.object({
+    secretKey: z
+      .string()
+      .trim()
+      .regex(/^sk_(test|live)_\w{10,}$/, 'Paystack secret keys start with sk_test_ or sk_live_'),
+  }),
+  flutterwave: z.object({
+    secretKey: z
+      .string()
+      .trim()
+      .regex(/^FLWSECK(_TEST)?-[\w-]{10,}$/, 'Flutterwave secret keys start with FLWSECK'),
+  }),
+  stripe: z.object({
+    secretKey: z
+      .string()
+      .trim()
+      .regex(/^(sk|rk)_(test|live)_\w{10,}$/, 'Stripe secret keys start with sk_test_ or sk_live_'),
+  }),
+};
+
+export function webhookUrl(account) {
+  return `${base()}/webhooks/payments/${account.provider}/${account.public_id}`;
+}
+
+export function serializeAccount(a) {
+  return {
+    id: a.public_id,
+    provider: a.provider,
+    status: a.status,
+    testMode: Boolean(a.test_mode),
+    isDefault: Boolean(a.is_default),
+    lastError: a.last_error,
+    webhook: {
+      url: a.provider === 'demo' ? null : webhookUrl(a),
+      // Flutterwave: the business pastes this as the "Secret hash".
+      secretHash: a.provider === 'flutterwave' ? a.webhook_secret : null,
+      automatic: a.provider === 'stripe' && Boolean(a.external_id),
+    },
+    createdAt: a.created_at,
+  };
+}
+
+/** Connect (or replace) a gateway: check the key, set up the webhook where possible. */
+export async function connectAccount(ws, provider, input) {
+  const cfg = await getSetting('payments');
+  if (!cfg.providers[provider])
+    throw new AppError('PROVIDER_DISABLED', 'That payment provider isn’t available.', 422);
+  const creds = credentialSchemas[provider].parse(input);
+  const existing = await db('payment_accounts').where({ workspace_id: ws.id, provider }).first();
+  const draft = {
+    provider,
+    credentials_enc: encrypt(JSON.stringify(creds)),
+    webhook_secret: existing?.webhook_secret ?? crypto.randomBytes(24).toString('base64url'),
+  };
+  let info;
+  try {
+    info = await (await paymentDriver(draft)).check();
+  } catch (err) {
+    throw new AppError(
+      'PAYMENT_CHECK_FAILED',
+      `The provider rejected this key: ${err.message}`,
+      422,
+    );
+  }
+  const publicId = existing?.public_id ?? newPublicId();
+  const row = {
+    ...draft,
+    test_mode: Boolean(info.testMode),
+    status: 'active',
+    last_error: null,
+    is_default:
+      existing?.is_default ??
+      !(await db('payment_accounts')
+        .where({ workspace_id: ws.id, is_default: true })
+        .whereNot({ provider })
+        .first('id')),
+  };
+  if (existing) await db('payment_accounts').where({ id: existing.id }).update(row);
+  else await db('payment_accounts').insert({ ...row, public_id: publicId, workspace_id: ws.id });
+  let account = await db('payment_accounts').where({ public_id: publicId }).first();
+  if (provider === 'stripe') {
+    try {
+      const d = await paymentDriver(account);
+      if (account.external_id) await d.deleteWebhook(account.external_id);
+      const hook = await d.setupWebhook(webhookUrl(account));
+      await db('payment_accounts')
+        .where({ id: account.id })
+        .update({
+          external_id: hook.id,
+          credentials_enc: encrypt(JSON.stringify({ ...creds, webhookSecret: hook.secret })),
+        });
+    } catch (err) {
+      await db('payment_accounts')
+        .where({ id: account.id })
+        .update({ last_error: `Couldn’t create the Stripe webhook: ${err.message}`.slice(0, 500) });
+    }
+    account = await db('payment_accounts').where({ id: account.id }).first();
+  }
+  return account;
+}
+
+export async function disconnectAccount(account) {
+  if (account.provider === 'stripe' && account.external_id) {
+    const d = await paymentDriver(account);
+    await d.deleteWebhook(account.external_id);
+  }
+  await db('payment_accounts').where({ id: account.id }).delete();
+  const next = await db('payment_accounts')
+    .where({ workspace_id: account.workspace_id, status: 'active' })
+    .first();
+  if (account.is_default && next)
+    await db('payment_accounts').where({ id: next.id }).update({ is_default: true });
+}
+
+/** The gateway a workspace charges with: its default account, any active one, or the demo gateway. */
+export async function chargingAccount(workspaceId) {
+  const a =
+    (await db('payment_accounts')
+      .where({ workspace_id: workspaceId, status: 'active', is_default: true })
+      .first()) ??
+    (await db('payment_accounts').where({ workspace_id: workspaceId, status: 'active' }).first());
+  if (a) return a;
+  if (demoPaymentsAllowed()) return { id: null, provider: 'demo', workspace_id: workspaceId };
+  return null;
+}
+
+/**
+ * Create a pending payment and a hosted checkout link.
+ * @param {{purpose:'order'|'booking_deposit', orderId?:number, bookingId?:number, amount:number,
+ *   currency:string, email?:string|null, phone?:string|null, name?:string|null,
+ *   description:string, returnUrl:string}} p
+ */
+export async function startPayment(ws, p) {
+  const account = await chargingAccount(ws.id);
+  if (!account)
+    throw new AppError(
+      'NO_PAYMENTS',
+      'Online payment isn’t set up yet. The business can connect Paystack, Flutterwave or Stripe in Settings → Payments.',
+      409,
+    );
+  const reference = `${p.purpose === 'order' ? 'ORD' : 'DEP'}-${newPublicId()}`;
+  const row = {
+    public_id: newPublicId(),
+    workspace_id: ws.id,
+    account_id: account.id,
+    provider: account.provider,
+    reference,
+    purpose: p.purpose,
+    order_id: p.orderId ?? null,
+    booking_id: p.bookingId ?? null,
+    amount: p.amount,
+    currency: p.currency,
+    status: 'pending',
+  };
+  await db('payments').insert(row);
+  const driver = await paymentDriver(account);
+  // Paystack and Flutterwave require an email; use a non-deliverable placeholder when we have none.
+  const email = p.email || `customer+${reference.toLowerCase()}@customers.invalid`;
+  let out;
+  try {
+    out = await driver.createCheckout({
+      reference,
+      amount: p.amount,
+      currency: p.currency,
+      email,
+      phone: p.phone,
+      name: p.name,
+      description: p.description,
+      businessName: ws.name,
+      returnUrl: p.returnUrl,
+      cancelUrl: p.returnUrl,
+      metadata: { reference, purpose: p.purpose, workspace: ws.public_id },
+    });
+  } catch (err) {
+    await db('payments')
+      .where({ reference })
+      .update({ status: 'failed', raw: JSON.stringify({ error: err.message }) });
+    if (account.id)
+      await db('payment_accounts')
+        .where({ id: account.id })
+        .update({ last_error: String(err.message).slice(0, 500) });
+    throw new AppError(
+      'PAYMENT_LINK_FAILED',
+      `We couldn’t create a payment link: ${err.message}`,
+      502,
+    );
+  }
+  await db('payments')
+    .where({ reference })
+    .update({ checkout_url: out.url, provider_ref: out.providerRef });
+  return db('payments').where({ reference }).first();
+}
+
+/**
+ * Apply a gateway's verdict to a payment (idempotent). For real gateways the
+ * transaction is verified again with the provider before money is trusted.
+ */
+export async function settlePayment(payment, ev, { verified = false } = {}) {
+  if (!payment || payment.status === 'succeeded') return payment;
+  let status = ev.status;
+  if (ev.providerRef && !payment.provider_ref) {
+    await db('payments').where({ id: payment.id }).update({ provider_ref: ev.providerRef });
+    payment = { ...payment, provider_ref: ev.providerRef };
+  }
+  if (status === 'succeeded' && !verified && payment.provider !== 'demo') {
+    const account = payment.account_id
+      ? await db('payment_accounts').where({ id: payment.account_id }).first()
+      : null;
+    const check = await (await paymentDriver(account)).verify(payment);
+    if (check.status !== 'succeeded') status = 'pending';
+    else if (
+      Number(check.amount) < Number(payment.amount) ||
+      String(check.currency).toUpperCase() !== payment.currency
+    ) {
+      logger.warn({ reference: payment.reference, check }, 'payment amount/currency mismatch');
+      status = 'failed';
+    }
+  }
+  if (status === 'pending') return payment;
+  await db('payments')
+    .where({ id: payment.id })
+    .update({
+      status,
+      paid_at: status === 'succeeded' ? new Date() : null,
+      raw: ev.raw ? JSON.stringify(ev.raw).slice(0, 60000) : payment.raw,
+    });
+  const fresh = await db('payments').where({ id: payment.id }).first();
+  const handler = handlers.get(payment.purpose);
+  if (handler) await handler(fresh);
+  return fresh;
+}
+
+/** Store a verified webhook event once, then settle each payment it mentions. */
+export async function handleWebhook(provider, account, body) {
+  const driver = await paymentDriver(account);
+  for (const ev of driver.parse(body)) {
+    const [ins] = await db.raw(
+      'INSERT IGNORE INTO payment_events (provider, event_id, account_id, payload) VALUES (?,?,?,?)',
+      [
+        provider,
+        String(ev.eventId).slice(0, 191),
+        account.id,
+        JSON.stringify(body).slice(0, 60000),
+      ],
+    );
+    if (!ins.affectedRows) continue;
+    const payment = await db('payments')
+      .where({ reference: ev.reference, workspace_id: account.workspace_id })
+      .first();
+    if (!payment) continue;
+    await settlePayment(payment, { ...ev, raw: body });
+    await db('payment_events')
+      .where({ provider, event_id: String(ev.eventId).slice(0, 191) })
+      .update({ processed_at: new Date() });
+  }
+}
+
+export async function paymentByReference(reference) {
+  const p = await db('payments')
+    .where({ reference: String(reference) })
+    .first();
+  if (!p) throw notFound('Payment');
+  return p;
+}
+
+export function serializePayment(p) {
+  return {
+    id: p.public_id,
+    reference: p.reference,
+    provider: p.provider,
+    purpose: p.purpose,
+    amount: Number(p.amount),
+    currency: p.currency,
+    amountLabel: formatMoney(p.amount, p.currency),
+    status: p.status,
+    checkoutUrl: p.status === 'pending' ? p.checkout_url : null,
+    paidAt: p.paid_at,
+    createdAt: p.created_at,
+  };
+}
+
+export { accountCredentials };

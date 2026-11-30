@@ -221,7 +221,22 @@ export const SETTING_DEFAULTS = {
       tokenUrl: 'https://oauth2.googleapis.com/token',
       sheetsBaseUrl: 'https://sheets.googleapis.com/v4',
       sheetsScope: 'https://www.googleapis.com/auth/spreadsheets',
+      // Google Calendar two-way sync for booking staff (OAuth web client).
+      clientId: '',
+      authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+      calendarBase: 'https://www.googleapis.com/calendar/v3',
+      calendarScope:
+        'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
     },
+  },
+  /** Payment gateways businesses connect with their own keys (D-059). */
+  payments: {
+    providers: { paystack: true, flutterwave: true, stripe: true },
+    paystack: { baseUrl: 'https://api.paystack.co' },
+    flutterwave: { baseUrl: 'https://api.flutterwave.com/v3', verify: true },
+    stripe: { baseUrl: 'https://api.stripe.com/v1' },
+    /** Minutes a booking slot is held while the deposit is paid. */
+    depositHoldMinutes: 30,
   },
   marketing: {
     heroTitle: 'Your 24/7 AI front desk',
@@ -252,6 +267,7 @@ export const SECRET_KEYS = [
   'messaging.meta.webhookVerifyToken',
   'messaging.dialog360.partnerApiKey',
   'messaging.twilio.isvAuthToken',
+  'integrations.google.clientSecret',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

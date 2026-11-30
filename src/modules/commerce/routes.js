@@ -1,0 +1,826 @@
+/**
+ * Dashboard API for commerce (tenant router, /api/w/:ws/…): products,
+ * categories, imports, coupons, delivery zones, settings, orders and
+ * payment gateways.
+ */
+import express from 'express';
+import { z } from 'zod';
+import { db } from '../../db/knex.js';
+import { validate } from '../../middleware/validate.js';
+import { requirePermission } from '../../middleware/tenant.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { audit } from '../../lib/audit.js';
+import { AppError, notFound } from '../../lib/errors.js';
+import { newPublicId } from '../../lib/ids.js';
+import { formatMoney } from '../../lib/money.js';
+import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
+import * as catalog from './catalog.js';
+import * as imp from './import.js';
+import * as cartSvc from './cart.js';
+import * as orders from './orders.js';
+import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
+import * as pay from '../payments/service.js';
+
+const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const WS = z.object({ ws: ULID });
+const PP = z.object({ ws: ULID, productId: ULID });
+const CAT = z.object({ ws: ULID, categoryId: ULID });
+const CP = z.object({ ws: ULID, couponId: ULID });
+const ZP = z.object({ ws: ULID, zoneId: ULID });
+const OP = z.object({ ws: ULID, orderId: ULID });
+const PROV = z.object({ ws: ULID, provider: z.enum(['paystack', 'flutterwave', 'stripe']) });
+const minor = z.number().int().min(0).max(1e13);
+
+const couponSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9_-]{3,40}$/, 'Letters, numbers, - and _ (3–40)'),
+  type: z.enum(['percent', 'fixed', 'free_delivery']),
+  value: z.number().int().min(0).max(1e13).default(0),
+  minOrder: minor.default(0),
+  maxUses: z.number().int().min(1).nullish(),
+  startsAt: z.iso.datetime().nullish(),
+  expiresAt: z.iso.datetime().nullish(),
+  active: z.boolean().default(true),
+});
+const zoneSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  fee: minor,
+  freeOver: minor.nullish(),
+  eta: z.string().trim().max(80).nullish(),
+  areas: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
+  active: z.boolean().default(true),
+});
+
+const serializeCoupon = (c, currency) => ({
+  id: c.public_id,
+  code: c.code,
+  type: c.type,
+  value: Number(c.value),
+  label:
+    c.type === 'percent'
+      ? `${c.value}% off`
+      : c.type === 'fixed'
+        ? `${formatMoney(c.value, currency)} off`
+        : 'Free delivery',
+  minOrder: Number(c.min_order),
+  maxUses: c.max_uses,
+  used: c.used,
+  startsAt: c.starts_at,
+  expiresAt: c.expires_at,
+  active: Boolean(c.active),
+});
+const serializeZone = (z_, currency) => ({
+  id: z_.public_id,
+  name: z_.name,
+  fee: Number(z_.fee),
+  feeLabel: formatMoney(z_.fee, currency),
+  freeOver: z_.free_over == null ? null : Number(z_.free_over),
+  eta: z_.eta,
+  areas: typeof z_.areas === 'string' ? JSON.parse(z_.areas) : (z_.areas ?? []),
+  active: Boolean(z_.active),
+});
+
+async function byPublic(repo, table, id, what) {
+  const row = await repo.table(table).where({ public_id: id }).first();
+  if (!row) throw notFound(what);
+  return row;
+}
+
+export function registerCommerceRoutes(r) {
+  // ---------------- products ----------------
+  r.get(
+    '/products',
+    requirePermission('workspace.read'),
+    validate({
+      params: WS,
+      query: z.object({
+        q: z.string().max(100).optional(),
+        category: ULID.optional(),
+        status: z.enum(['active', 'draft', 'archived']).optional(),
+        stock: z.enum(['out', 'low']).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      }),
+    }),
+    async (req, res) => {
+      const [list, categories] = await Promise.all([
+        catalog.listProducts(req.ctx.repo, req.valid.query),
+        req.ctx.repo.table('product_categories').orderBy(['sort', 'name']),
+      ]);
+      res.json({ ...list, categories: categories.map((c) => ({ id: c.public_id, name: c.name })) });
+    },
+  );
+
+  r.post(
+    '/products',
+    requirePermission('commerce.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      const product = await catalog.saveProduct(req.ctx.repo, req.ctx.workspace, req.body ?? {});
+      res.status(201).json({ product });
+    },
+  );
+
+  r.get(
+    '/products/:productId',
+    requirePermission('workspace.read'),
+    validate({ params: PP }),
+    async (req, res) => {
+      const product = await catalog.getProduct(req.ctx.repo, req.valid.params.productId);
+      const row = await catalog.getProductRow(req.ctx.repo, req.valid.params.productId);
+      const [sold, waiting] = await Promise.all([
+        req.ctx.repo
+          .table('order_items')
+          .where({ product_id: row.id })
+          .join('orders', 'orders.id', 'order_items.order_id')
+          .whereIn('orders.payment_status', ['paid', 'pay_on_delivery'])
+          .sum({ n: 'order_items.qty' })
+          .first(),
+        req.ctx.repo
+          .table('restock_requests')
+          .where({ product_id: row.id })
+          .whereNull('notified_at')
+          .count({ n: '*' })
+          .first(),
+      ]);
+      res.json({
+        product: {
+          ...product,
+          sold: Number(sold?.n ?? 0),
+          waitingForRestock: Number(waiting?.n ?? 0),
+        },
+      });
+    },
+  );
+
+  r.put(
+    '/products/:productId',
+    requirePermission('commerce.manage'),
+    validate({ params: PP }),
+    async (req, res) => {
+      const row = await catalog.getProductRow(req.ctx.repo, req.valid.params.productId);
+      res.json({
+        product: await catalog.saveProduct(req.ctx.repo, req.ctx.workspace, req.body ?? {}, row),
+      });
+    },
+  );
+
+  r.delete(
+    '/products/:productId',
+    requirePermission('commerce.manage'),
+    validate({ params: PP }),
+    async (req, res) => {
+      const row = await catalog.getProductRow(req.ctx.repo, req.valid.params.productId);
+      await req.ctx.repo
+        .table('products')
+        .where({ id: row.id })
+        .update({ deleted_at: new Date(), status: 'archived' });
+      res.status(204).end();
+    },
+  );
+
+  r.post(
+    '/products/:productId/stock',
+    requirePermission('commerce.manage'),
+    validate({
+      params: PP,
+      body: z.object({ variantId: ULID.nullish(), stock: z.number().int().min(0).max(1e7) }),
+    }),
+    async (req, res) => {
+      const row = await catalog.getProductRow(req.ctx.repo, req.valid.params.productId);
+      const wasOut = await catalog.isOutOfStock(row);
+      if (req.valid.body.variantId) {
+        const n = await req.ctx.repo
+          .table('product_variants')
+          .where({ product_id: row.id, public_id: req.valid.body.variantId })
+          .update({ stock: req.valid.body.stock });
+        if (!n) throw notFound('Option');
+      } else
+        await req.ctx.repo
+          .table('products')
+          .where({ id: row.id })
+          .update({ stock: req.valid.body.stock, track_stock: true });
+      const fresh = await req.ctx.repo.table('products').where({ id: row.id }).first();
+      if (wasOut && !(await catalog.isOutOfStock(fresh))) {
+        const { emit } = await import('../../lib/events.js');
+        await emit('product.restocked', { workspaceId: req.ctx.workspace.id, productId: row.id });
+      }
+      res.json({ product: await catalog.getProduct(req.ctx.repo, row.public_id) });
+    },
+  );
+
+  r.post(
+    '/products/images',
+    requirePermission('commerce.manage'),
+    express.raw({ type: () => true, limit: 5 * 1024 * 1024 }),
+    validate({ params: WS }),
+    async (req, res) => {
+      const file = await storeUpload({
+        buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        filename: String(req.get('x-filename') || 'product')
+          .replace(/[^\w.\- ]+/g, '_')
+          .slice(0, 120),
+        allowed: IMAGE_TYPES.filter((t) => t !== 'image/svg+xml' && t !== 'image/x-icon'),
+        maxBytes: 5 * 1024 * 1024,
+        workspaceId: req.ctx.workspace.id,
+        userId: req.ctx.user.id,
+        purpose: 'product',
+        visibility: 'public',
+      });
+      res.status(201).json({ file: { id: file.id, url: file.url } });
+    },
+  );
+
+  r.post(
+    '/products/import/csv',
+    requirePermission('commerce.manage'),
+    validate({
+      params: WS,
+      body: z.object({ csv: z.string().min(1).max(5_000_000), commit: z.boolean().default(false) }),
+    }),
+    async (req, res) => {
+      const parsed = imp.parseCatalogCsv(req.valid.body.csv);
+      if (!req.valid.body.commit)
+        return res.json({
+          preview: parsed.items.slice(0, 20),
+          count: parsed.items.length,
+          errors: parsed.errors,
+          columns: parsed.columns,
+        });
+      const result = await imp.saveImported(req.ctx.repo, req.ctx.workspace, parsed.items);
+      await audit(req, 'products.import', {
+        meta: { source: 'csv', ...result, errors: result.errors.length },
+      });
+      res.json({ ...result, errors: [...parsed.errors, ...result.errors] });
+    },
+  );
+
+  r.post(
+    '/products/import/url',
+    requirePermission('commerce.manage'),
+    rateLimit({
+      name: 'product-import',
+      limit: 10,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({
+      params: WS,
+      body: z.object({ url: z.url().max(1000), commit: z.boolean().default(false) }),
+    }),
+    async (req, res) => {
+      const found = await imp.discoverProducts(req.valid.body.url);
+      if (!found.items.length)
+        throw new AppError(
+          'NO_PRODUCTS_FOUND',
+          'We couldn’t find products on that page. Try your shop or a product page, or import a CSV instead.',
+          422,
+        );
+      if (!req.valid.body.commit)
+        return res.json({
+          source: found.source,
+          count: found.items.length,
+          preview: found.items.slice(0, 20),
+        });
+      const result = await imp.saveImported(req.ctx.repo, req.ctx.workspace, found.items);
+      await audit(req, 'products.import', {
+        meta: { source: found.source, created: result.created },
+      });
+      res.json({ source: found.source, ...result });
+    },
+  );
+
+  // ---------------- categories ----------------
+  r.get('/product-categories', requirePermission('workspace.read'), async (req, res) => {
+    const rows = await req.ctx.repo.table('product_categories').orderBy(['sort', 'name']);
+    res.json({ categories: rows.map((c) => ({ id: c.public_id, name: c.name })) });
+  });
+  r.post(
+    '/product-categories',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: z.object({ name: z.string().trim().min(1).max(120) }) }),
+    async (req, res) => {
+      const dupe = await req.ctx.repo
+        .table('product_categories')
+        .where({ name: req.valid.body.name })
+        .first();
+      if (dupe) throw new AppError('CATEGORY_EXISTS', 'That category already exists.', 409);
+      const id = newPublicId();
+      await req.ctx.repo.insert('product_categories', { public_id: id, name: req.valid.body.name });
+      res.status(201).json({ category: { id, name: req.valid.body.name } });
+    },
+  );
+  r.patch(
+    '/product-categories/:categoryId',
+    requirePermission('commerce.manage'),
+    validate({ params: CAT, body: z.object({ name: z.string().trim().min(1).max(120) }) }),
+    async (req, res) => {
+      const c = await byPublic(
+        req.ctx.repo,
+        'product_categories',
+        req.valid.params.categoryId,
+        'Category',
+      );
+      await req.ctx.repo
+        .table('product_categories')
+        .where({ id: c.id })
+        .update({ name: req.valid.body.name });
+      res.json({ category: { id: c.public_id, name: req.valid.body.name } });
+    },
+  );
+  r.delete(
+    '/product-categories/:categoryId',
+    requirePermission('commerce.manage'),
+    validate({ params: CAT }),
+    async (req, res) => {
+      const c = await byPublic(
+        req.ctx.repo,
+        'product_categories',
+        req.valid.params.categoryId,
+        'Category',
+      );
+      await req.ctx.repo.table('product_categories').where({ id: c.id }).delete();
+      res.status(204).end();
+    },
+  );
+
+  // ---------------- coupons ----------------
+  r.get('/coupons', requirePermission('workspace.read'), async (req, res) => {
+    const rows = await req.ctx.repo.table('coupons').orderBy('created_at', 'desc');
+    res.json({ coupons: rows.map((c) => serializeCoupon(c, req.ctx.workspace.currency)) });
+  });
+  r.post(
+    '/coupons',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: couponSchema }),
+    async (req, res) => {
+      const b = req.valid.body;
+      if (b.type === 'percent' && (b.value < 1 || b.value > 100))
+        throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+          details: { fields: { value: 'Between 1 and 100' } },
+        });
+      if (await req.ctx.repo.table('coupons').where({ code: b.code }).first('id'))
+        throw new AppError('COUPON_EXISTS', 'That code already exists.', 409);
+      const id = newPublicId();
+      await req.ctx.repo.insert('coupons', {
+        public_id: id,
+        code: b.code,
+        type: b.type,
+        value: b.value,
+        min_order: b.minOrder,
+        max_uses: b.maxUses ?? null,
+        starts_at: b.startsAt ? new Date(b.startsAt) : null,
+        expires_at: b.expiresAt ? new Date(b.expiresAt) : null,
+        active: b.active,
+      });
+      res.status(201).json({
+        coupon: serializeCoupon(
+          await req.ctx.repo.table('coupons').where({ public_id: id }).first(),
+          req.ctx.workspace.currency,
+        ),
+      });
+    },
+  );
+  r.patch(
+    '/coupons/:couponId',
+    requirePermission('commerce.manage'),
+    validate({
+      params: CP,
+      body: z.object({
+        active: z.boolean().optional(),
+        expiresAt: z.iso.datetime().nullish(),
+        maxUses: z.number().int().min(1).nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const c = await byPublic(req.ctx.repo, 'coupons', req.valid.params.couponId, 'Coupon');
+      const b = req.valid.body;
+      const patch = {};
+      if (b.active !== undefined) patch.active = b.active;
+      if (b.expiresAt !== undefined) patch.expires_at = b.expiresAt ? new Date(b.expiresAt) : null;
+      if (b.maxUses !== undefined) patch.max_uses = b.maxUses;
+      if (Object.keys(patch).length)
+        await req.ctx.repo.table('coupons').where({ id: c.id }).update(patch);
+      res.json({
+        coupon: serializeCoupon(
+          await req.ctx.repo.table('coupons').where({ id: c.id }).first(),
+          req.ctx.workspace.currency,
+        ),
+      });
+    },
+  );
+  r.delete(
+    '/coupons/:couponId',
+    requirePermission('commerce.manage'),
+    validate({ params: CP }),
+    async (req, res) => {
+      const c = await byPublic(req.ctx.repo, 'coupons', req.valid.params.couponId, 'Coupon');
+      await req.ctx.repo.table('coupons').where({ id: c.id }).delete();
+      res.status(204).end();
+    },
+  );
+
+  // ---------------- delivery zones + settings ----------------
+  r.get('/delivery-zones', requirePermission('workspace.read'), async (req, res) => {
+    const rows = await req.ctx.repo.table('delivery_zones').orderBy(['sort', 'name']);
+    res.json({ zones: rows.map((x) => serializeZone(x, req.ctx.workspace.currency)) });
+  });
+  r.post(
+    '/delivery-zones',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: zoneSchema }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const id = newPublicId();
+      await req.ctx.repo.insert('delivery_zones', {
+        public_id: id,
+        name: b.name,
+        fee: b.fee,
+        free_over: b.freeOver ?? null,
+        eta: b.eta ?? null,
+        areas: JSON.stringify(b.areas),
+        active: b.active,
+      });
+      res.status(201).json({
+        zone: serializeZone(
+          await req.ctx.repo.table('delivery_zones').where({ public_id: id }).first(),
+          req.ctx.workspace.currency,
+        ),
+      });
+    },
+  );
+  r.patch(
+    '/delivery-zones/:zoneId',
+    requirePermission('commerce.manage'),
+    validate({ params: ZP, body: zoneSchema.partial() }),
+    async (req, res) => {
+      const z_ = await byPublic(
+        req.ctx.repo,
+        'delivery_zones',
+        req.valid.params.zoneId,
+        'Delivery area',
+      );
+      const b = req.valid.body;
+      const patch = {};
+      for (const [k, col] of [
+        ['name', 'name'],
+        ['fee', 'fee'],
+        ['freeOver', 'free_over'],
+        ['eta', 'eta'],
+        ['active', 'active'],
+      ])
+        if (b[k] !== undefined) patch[col] = b[k];
+      if (b.areas) patch.areas = JSON.stringify(b.areas);
+      if (Object.keys(patch).length)
+        await req.ctx.repo.table('delivery_zones').where({ id: z_.id }).update(patch);
+      res.json({
+        zone: serializeZone(
+          await req.ctx.repo.table('delivery_zones').where({ id: z_.id }).first(),
+          req.ctx.workspace.currency,
+        ),
+      });
+    },
+  );
+  r.delete(
+    '/delivery-zones/:zoneId',
+    requirePermission('commerce.manage'),
+    validate({ params: ZP }),
+    async (req, res) => {
+      const z_ = await byPublic(
+        req.ctx.repo,
+        'delivery_zones',
+        req.valid.params.zoneId,
+        'Delivery area',
+      );
+      await req.ctx.repo.table('delivery_zones').where({ id: z_.id }).delete();
+      res.status(204).end();
+    },
+  );
+
+  r.get('/commerce/settings', requirePermission('workspace.read'), async (req, res) => {
+    res.json({
+      settings: commerceSettings(req.ctx.workspace),
+      shopUrl: `/s/${req.ctx.workspace.slug}`,
+      currency: req.ctx.workspace.currency,
+    });
+  });
+  r.put(
+    '/commerce/settings',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: commerceSettingsSchema }),
+    async (req, res) => {
+      res.json({ settings: await saveSettings(req.ctx.workspace, 'commerce', req.valid.body) });
+    },
+  );
+
+  r.get('/commerce/summary', requirePermission('workspace.read'), async (req, res) => {
+    const since = new Date(Date.now() - 30 * 86400_000);
+    const paid = await req.ctx.repo
+      .table('orders')
+      .where('created_at', '>=', since)
+      .where('payment_status', 'paid')
+      .sum({ s: 'total' })
+      .count({ n: '*' })
+      .first();
+    const counts = await req.ctx.repo
+      .table('orders')
+      .select('status')
+      .count({ n: '*' })
+      .groupBy('status');
+    const outOfStock = await req.ctx.repo
+      .table('products')
+      .whereNull('deleted_at')
+      .where({ status: 'active', track_stock: true })
+      .where((w) => w.where('stock', '<=', 0).orWhereNull('stock'))
+      .count({ n: '*' })
+      .first();
+    const cur = req.ctx.workspace.currency ?? 'NGN';
+    const revenue = Number(paid?.s ?? 0);
+    const n = Number(paid?.n ?? 0);
+    res.json({
+      revenue30d: revenue,
+      revenueLabel: formatMoney(revenue, cur),
+      paidOrders30d: n,
+      averageOrderLabel: formatMoney(n ? Math.round(revenue / n) : 0, cur),
+      statusCounts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
+      outOfStock: Number(outOfStock?.n ?? 0),
+    });
+  });
+
+  // ---------------- orders ----------------
+  r.get(
+    '/orders',
+    requirePermission('workspace.read'),
+    validate({
+      params: WS,
+      query: z.object({
+        status: z.enum(['open', ...Object.keys(orders.STATUS_LABEL)]).optional(),
+        q: z.string().max(100).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      }),
+    }),
+    async (req, res) => {
+      const { status, q, page } = req.valid.query;
+      let query = req.ctx.repo.table('orders');
+      if (status === 'open')
+        query = query.whereIn('status', [
+          'pending_payment',
+          'paid',
+          'processing',
+          'ready',
+          'out_for_delivery',
+        ]);
+      else if (status) query = query.where('status', status);
+      if (q) {
+        const num = Number(String(q).replace(/^#/, ''));
+        query = query.where((w) => {
+          w.where('customer_name', 'like', `%${q}%`)
+            .orWhere('customer_phone', 'like', `%${q}%`)
+            .orWhere('customer_email', 'like', `%${q}%`);
+          if (Number.isInteger(num)) w.orWhere('number', num);
+        });
+      }
+      const per = 25;
+      const total = Number((await query.clone().count({ n: '*' }).first()).n);
+      const rows = await query
+        .orderBy('id', 'desc')
+        .limit(per)
+        .offset((page - 1) * per);
+      const counts = rows.length
+        ? await db('order_items')
+            .whereIn(
+              'order_id',
+              rows.map((o) => o.id),
+            )
+            .select('order_id')
+            .sum({ n: 'qty' })
+            .groupBy('order_id')
+        : [];
+      res.json({
+        orders: rows.map((o) =>
+          orders.serializeOrder(o, {
+            itemCount: Number(counts.find((c) => c.order_id === o.id)?.n ?? 0),
+          }),
+        ),
+        total,
+        page,
+        per,
+      });
+    },
+  );
+
+  r.post(
+    '/orders',
+    requirePermission('inbox.reply'),
+    validate({
+      params: WS,
+      body: z.object({
+        items: z
+          .array(
+            z.object({
+              productId: ULID,
+              variantId: ULID.nullish(),
+              qty: z.number().int().min(1).max(999),
+            }),
+          )
+          .min(1)
+          .max(50),
+        customer: z.object({
+          name: z.string().trim().min(1).max(160),
+          phone: z.string().trim().max(32).nullish(),
+          email: z.email().nullish(),
+        }),
+        fulfilment: z.enum(['delivery', 'pickup']).default('pickup'),
+        zoneId: ULID.nullish(),
+        address: z.string().trim().max(500).nullish(),
+        note: z.string().trim().max(1000).nullish(),
+        couponCode: z.string().trim().max(40).nullish(),
+        conversationId: ULID.nullish(),
+        sendPaymentLink: z.boolean().default(false),
+      }),
+    }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const conv = b.conversationId
+        ? await req.ctx.repo.table('conversations').where({ public_id: b.conversationId }).first()
+        : null;
+      if (b.conversationId && !conv) throw notFound('Conversation');
+      let cart = await cartSvc.createCart(req.ctx.workspace.id, {
+        conversationId: conv?.id ?? null,
+        contactId: conv?.contact_id ?? null,
+        channel: 'dashboard',
+      });
+      for (const it of b.items) cart = await cartSvc.setItem(cart, { ...it, add: true });
+      if (b.couponCode) cart = await cartSvc.applyCoupon(cart, b.couponCode);
+      const order = await orders.placeOrder(
+        req.ctx.workspace,
+        cart,
+        {
+          ...b.customer,
+          fulfilment: b.fulfilment,
+          zoneId: b.zoneId,
+          address: b.address,
+          note: b.note,
+        },
+        { channel: 'dashboard', userId: req.ctx.user.id },
+      );
+      let payment = null;
+      if (b.sendPaymentLink && order.total > 0) {
+        payment = await orders.orderPayment(req.ctx.workspace, order);
+        if (conv) {
+          const { messageCustomer } = await import('./customers.js');
+          await messageCustomer({
+            workspace: req.ctx.workspace,
+            conversationId: conv.id,
+            text: `Here’s your order #${order.number} (${formatMoney(order.total, order.currency)}). Pay securely here: ${payment.checkout_url}`,
+          });
+        }
+      }
+      res.status(201).json({
+        order: await orders.orderDetail(order),
+        payment: payment ? pay.serializePayment(payment) : null,
+      });
+    },
+  );
+
+  r.get(
+    '/orders/:orderId',
+    requirePermission('workspace.read'),
+    validate({ params: OP }),
+    async (req, res) => {
+      res.json({
+        order: await orders.orderDetail(
+          await orders.getOrder(req.ctx.repo, req.valid.params.orderId),
+        ),
+      });
+    },
+  );
+
+  r.post(
+    '/orders/:orderId/status',
+    requirePermission('inbox.reply'),
+    validate({
+      params: OP,
+      body: z.object({
+        status: z.enum(Object.keys(orders.STATUS_LABEL)),
+        note: z.string().trim().max(300).nullish(),
+        notifyCustomer: z.boolean().default(true),
+      }),
+    }),
+    async (req, res) => {
+      const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
+      const b = req.valid.body;
+      const fresh = await orders.setOrderStatus(req.ctx.workspace, o, b.status, {
+        userId: req.ctx.user.id,
+        note: b.note,
+        notifyCustomer: b.notifyCustomer,
+      });
+      res.json({ order: await orders.orderDetail(fresh) });
+    },
+  );
+
+  r.post(
+    '/orders/:orderId/payment-link',
+    requirePermission('inbox.reply'),
+    validate({ params: OP }),
+    async (req, res) => {
+      const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
+      const payment = await orders.orderPayment(req.ctx.workspace, o);
+      res.json({ payment: pay.serializePayment(payment) });
+    },
+  );
+
+  r.get(
+    '/orders/:orderId/receipt.pdf',
+    requirePermission('workspace.read'),
+    validate({ params: OP }),
+    async (req, res) => {
+      const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
+      const pdf = await orders.receiptPdf(req.ctx.workspace, o);
+      res
+        .set('content-type', 'application/pdf')
+        .set('content-disposition', `inline; filename="order-${o.number}.pdf"`)
+        .send(pdf);
+    },
+  );
+
+  // ---------------- payment gateways ----------------
+  r.get('/payments/accounts', requirePermission('workspace.read'), async (req, res) => {
+    const rows = await req.ctx.repo.table('payment_accounts').orderBy('id');
+    const { getSetting } = await import('../platform/settings.service.js');
+    res.json({
+      accounts: rows.map(pay.serializeAccount),
+      providers: (await getSetting('payments')).providers,
+      demo: pay.demoPaymentsAllowed(),
+    });
+  });
+  r.put(
+    '/payments/accounts/:provider',
+    requirePermission('billing.manage'),
+    rateLimit({
+      name: 'pay-connect',
+      limit: 10,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({ params: PROV }),
+    async (req, res) => {
+      const parsed = pay.credentialSchemas[req.valid.params.provider].safeParse(req.body ?? {});
+      if (!parsed.success)
+        throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+          details: {
+            fields: Object.fromEntries(
+              parsed.error.issues.map((i) => [i.path.join('.'), i.message]),
+            ),
+          },
+        });
+      const account = await pay.connectAccount(
+        req.ctx.workspace,
+        req.valid.params.provider,
+        parsed.data,
+      );
+      await audit(req, 'payments.connect', {
+        targetType: 'payment_account',
+        targetId: account.public_id,
+        meta: { provider: account.provider, testMode: Boolean(account.test_mode) },
+      });
+      res.json({ account: pay.serializeAccount(account) });
+    },
+  );
+  r.post(
+    '/payments/accounts/:provider/default',
+    requirePermission('billing.manage'),
+    validate({ params: PROV }),
+    async (req, res) => {
+      const a = await req.ctx.repo
+        .table('payment_accounts')
+        .where({ provider: req.valid.params.provider })
+        .first();
+      if (!a) throw notFound('Payment account');
+      await req.ctx.repo.table('payment_accounts').update({ is_default: false });
+      await req.ctx.repo.table('payment_accounts').where({ id: a.id }).update({ is_default: true });
+      res.json({ ok: true });
+    },
+  );
+  r.delete(
+    '/payments/accounts/:provider',
+    requirePermission('billing.manage'),
+    validate({ params: PROV }),
+    async (req, res) => {
+      const a = await req.ctx.repo
+        .table('payment_accounts')
+        .where({ provider: req.valid.params.provider })
+        .first();
+      if (!a) throw notFound('Payment account');
+      await pay.disconnectAccount(a);
+      await audit(req, 'payments.disconnect', {
+        targetType: 'payment_account',
+        targetId: a.public_id,
+        meta: { provider: a.provider },
+      });
+      res.status(204).end();
+    },
+  );
+}

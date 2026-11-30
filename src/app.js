@@ -30,6 +30,8 @@ import { icon } from './views/icons.js';
 import './jobs/handlers.js';
 
 import { webhooksRouter } from './modules/messaging/webhooks.js';
+import { paymentWebhooksRouter } from './modules/payments/webhooks.js';
+import { calendarOAuthRouter } from './modules/bookings/routes.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPA_INDEX = path.join(root, 'public/app/index.html');
 
@@ -163,6 +165,8 @@ export function createApp({ worker = null } = {}) {
   app.use('/api', api);
 
   // Provider webhooks: raw bodies for signature checks, no session/CSRF.
+  app.use('/webhooks/payments', appHelmet, paymentWebhooksRouter, notFoundHandler);
+  app.use('/oauth', appHelmet, calendarOAuthRouter);
   app.use('/webhooks', appHelmet, webhooksRouter, notFoundHandler);
   app.use('/internal', appHelmet, internalRouter(worker));
   app.use('/files', appHelmet, filesRouter);

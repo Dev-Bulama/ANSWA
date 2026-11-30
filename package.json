@@ -54,6 +54,7 @@
     "node-html-parser": "^9.0.7",
     "nodemailer": "^10.6.1",
     "papaparse": "^5.7.1",
+    "pdfkit": "^0.17.2",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.4",

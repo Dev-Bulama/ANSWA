@@ -18,6 +18,8 @@ import { registerInboxRoutes } from '../inbox/routes.js';
 import { registerCrmRoutes } from '../crm/routes.js';
 import { registerIntegrationRoutes } from '../integrations/routes.js';
 import { registerMessagingRoutes } from '../messaging/routes.js';
+import { registerCommerceRoutes } from '../commerce/routes.js';
+import { registerBookingRoutes } from '../bookings/routes.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const role = z.enum(['admin', 'agent', 'viewer']);
@@ -243,6 +245,8 @@ registerInboxRoutes(tenantRouter);
 registerCrmRoutes(tenantRouter);
 registerIntegrationRoutes(tenantRouter);
 registerMessagingRoutes(tenantRouter);
+registerCommerceRoutes(tenantRouter);
+registerBookingRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
 export const TENANT_ROUTES = tenantRouter.stack

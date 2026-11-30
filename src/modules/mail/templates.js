@@ -82,4 +82,63 @@ export const DEFAULT_TEMPLATES = [
       '<p><strong>{{name}}</strong> ({{email}}) from {{company}} wrote:</p><blockquote style="border-left:3px solid #e5e7eb;margin:0;padding-left:12px;white-space:pre-wrap">{{message}}</blockquote>',
     variables: ['name', 'email', 'company', 'message'],
   },
+  {
+    key: 'order_receipt',
+    name: 'Order confirmation (to customer)',
+    subject: 'Your order #{{number}} from {{business}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Thanks for your order, {{name}}!</h1><p>{{business}} has received order <strong>#{{number}}</strong>.</p>{{{items}}}<p style="font-size:16px"><strong>Total: {{total}}</strong> · {{paymentStatus}}</p><p>{{fulfilment}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">Reply to the chat any time if you have a question about your order.</p>',
+    variables: [
+      'name',
+      'business',
+      'number',
+      'items',
+      'total',
+      'paymentStatus',
+      'fulfilment',
+      'buttonUrl',
+    ],
+  },
+  {
+    key: 'order_update',
+    name: 'Order status update (to customer)',
+    subject: 'Order #{{number}}: {{status}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">{{headline}}</h1><p>{{detail}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">{{business}}</p>',
+    variables: ['number', 'status', 'headline', 'detail', 'business', 'buttonUrl'],
+  },
+  {
+    key: 'booking_confirmed',
+    name: 'Booking confirmation (to customer)',
+    subject: 'Booked: {{service}} on {{when}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">You’re booked, {{name}}!</h1><p><strong>{{service}}</strong>{{withStaff}}<br>{{when}} ({{timezone}})<br>{{location}}</p><p>{{depositNote}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">Need to change it? Use the button above to reschedule or cancel. The calendar invite is attached as a link on that page.</p>',
+    variables: [
+      'name',
+      'service',
+      'withStaff',
+      'when',
+      'timezone',
+      'location',
+      'depositNote',
+      'business',
+      'buttonUrl',
+    ],
+  },
+  {
+    key: 'booking_reminder',
+    name: 'Booking reminder (to customer)',
+    subject: 'Reminder: {{service}} {{relative}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">See you {{relative}}!</h1><p><strong>{{service}}</strong> at {{business}}<br>{{when}} ({{timezone}})<br>{{location}}</p>{{{button}}}',
+    variables: ['service', 'relative', 'when', 'timezone', 'location', 'business', 'buttonUrl'],
+  },
+  {
+    key: 'booking_cancelled',
+    name: 'Booking cancelled (to customer)',
+    subject: 'Cancelled: {{service}} on {{when}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Your booking was cancelled</h1><p>{{service}} on {{when}} ({{timezone}}) is cancelled. {{reason}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">{{business}}</p>',
+    variables: ['service', 'when', 'timezone', 'reason', 'business', 'buttonUrl'],
+  },
 ];

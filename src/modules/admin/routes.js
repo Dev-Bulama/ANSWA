@@ -537,8 +537,27 @@ const GROUP_SCHEMAS = {
   integrations: z
     .object({
       google: z
-        .object({ tokenUrl: httpsBase, sheetsBaseUrl: httpsBase, sheetsScope: z.url().max(200) })
+        .object({
+          tokenUrl: httpsBase,
+          sheetsBaseUrl: httpsBase,
+          sheetsScope: z.url().max(200),
+          clientId: z.string().trim().max(200),
+          authUrl: httpsBase,
+          calendarBase: httpsBase,
+          calendarScope: z.string().trim().max(400),
+        })
         .partial(),
+    })
+    .partial(),
+  payments: z
+    .object({
+      providers: z
+        .object({ paystack: z.boolean(), flutterwave: z.boolean(), stripe: z.boolean() })
+        .partial(),
+      paystack: z.object({ baseUrl: httpsBase }).partial(),
+      flutterwave: z.object({ baseUrl: httpsBase }).partial(),
+      stripe: z.object({ baseUrl: httpsBase }).partial(),
+      depositHoldMinutes: z.number().int().min(5).max(1440),
     })
     .partial(),
   branding: z
