@@ -12,7 +12,9 @@
       const t = await res.json();
       if (!res.ok) return fail(t.error?.message || 'This trial has expired.');
       if (t.status === 'failed') return fail(t.error || 'We couldn’t read that website.');
-      if (t.progress?.pages) $('trial-progress').textContent = `Read ${t.progress.pages} page${t.progress.pages === 1 ? '' : 's'} so far…`;
+      if (t.progress?.pages)
+        $('trial-progress').textContent =
+          `Read ${t.progress.pages} page${t.progress.pages === 1 ? '' : 's'} so far…`;
       if (t.status === 'ready') return ready(t);
     } catch {
       /* network blip: keep polling */

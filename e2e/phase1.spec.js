@@ -23,7 +23,9 @@ test('marketing → sign up → dashboard → sign out → sign in', async ({ pa
   await page.getByLabel(/Business name/).fill('Lagos Bakes');
   await page.getByRole('button', { name: 'Create my account' }).click();
 
-  await expect(page).toHaveURL(/\/app\/w\/[0-9A-Z]{26}$/);
+  // New businesses land in the setup wizard; skipping it leads to the dashboard.
+  await expect(page).toHaveURL(/\/app\/w\/[0-9A-Z]{26}\/onboarding$/);
+  await page.getByRole('link', { name: 'Skip for now' }).click();
   await expect(page.getByRole('heading', { name: /Tola/ })).toBeVisible();
   await expect(page.getByText(/Please confirm your email address/)).toBeVisible();
   await expect(page.getByText('₦0')).toBeVisible();

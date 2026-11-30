@@ -61,11 +61,11 @@ export default function Channels() {
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {web.map((c) => {
             const hosted = `${location.origin}/c/${c.bot.slug}`;
             return (
-              <Card key={c.id} className="flex flex-col">
+              <Card key={c.id} className="flex min-w-0 flex-col">
                 <CardHeader className="flex-row items-start gap-3 space-y-0">
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                     <Globe className="size-5" aria-hidden />

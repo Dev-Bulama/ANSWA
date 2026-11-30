@@ -123,3 +123,39 @@ readable lines for retrieval. Phase 6 (Commerce) creates real `products` from th
 **D-032: Mock and demo usage are both metered.** Demo replies are recorded with `provider=mock` but priced as
 the bot's configured model, so the usage and quota screens show realistic numbers in Demo Mode. They're
 labelled "Demo" in the tables.
+
+**D-033: The widget authenticates visitors with signed bearer tokens, not cookies.** It runs on customers'
+domains, where third-party cookies are blocked and CSRF cookies don't apply. `/api/widget/:key/*` sits
+outside the session/CSRF stack. `POST /session` returns an HMAC-signed token (conversation, bot, visitor,
+90-day expiry). The widget keeps it in localStorage and sends it as `X-Widget-Token`. A token only opens its
+own conversation on its own bot. CORS echoes the Origin only when it passes the bot's domain allow-list
+(empty list = any site; our own origin is always allowed). Rate limits are per IP and bot.
+
+**D-034: Widget streaming uses `fetch` + SSE on the POST response, plus light polling for agent replies.**
+There's no Socket.IO in the widget (D-012): it keeps the bundle at about 12 KB gzipped (budget 35 KB, enforced by
+`widget/build.js`) and works through shared-hosting proxies. Polling is every 15 s while the chat is open,
+every 4 s once a person has taken over, and every 30 s when the chat is closed or the tab is hidden. The Phase 4 inbox
+pushes agent replies to the dashboard over Socket.IO as before.
+
+**D-035: Homepage trials live in a hidden system workspace.** "Try it on your website" creates a real bot
+(homepage text right away, plus an 8-page crawl) in the `system-website-trials` workspace, so trials use the
+same retrieval, guardrails and metering as customers. Limits: 3 trials per IP per day, 20 visitor messages
+per trial, expiry after 24 h (`trial.cleanup` runs hourly). System workspaces never get a hosted page or
+demo site. Admins can switch trials off with `marketing.trialEnabled`.
+
+**D-036: Voice notes use the browser's speech recognition first and server transcription as a fallback.**
+Where the Web Speech API exists, dictation happens on the device at no cost. Otherwise the widget records with
+MediaRecorder (max 60 s) and `POST /stt` transcribes it with the workspace or platform OpenAI key
+(`ai.providers.openai.transcribeModel`, default `gpt-transcribe`; OpenAI retires whisper-1 and
+gpt-4o-*-transcribe on 2027-02-26). It is metered as `stt` usage per audio second at
+`ai.sttUsdPerMinute`. Demo Mode returns a fixed phrase.
+
+**D-037: Plan gates for the widget.** Removing the "Powered by" badge needs a paid plan. Custom CSS needs
+Pro or Agency, and it's injected inside the Shadow DOM with `<style>`, `@import` and `javascript:` URLs
+rejected. Gates are enforced on save and again when the public config is served, so a downgrade takes
+effect immediately.
+
+**D-038: Conversations start in Phase 3.** The channels, contacts, contact_channels, conversations, messages,
+message_attachments and handoffs tables were created now, so website chats are stored from day one.
+Handoffs notify owners, admins and agents in-app. The Phase 4 inbox is where they get answered. Chat uploads are
+private files tagged `chat:<conversation>`, and a message can only attach files from its own conversation.

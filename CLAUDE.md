@@ -79,10 +79,31 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   routes must be registered the same way so the isolation manifest sees them; add a FILLERS entry for new
   path params in `tests/tenant-isolation/isolation.test.js`.
 
+## Where things live (Phase 3)
+
+- Widget source: `widget/src/*.ts` (vanilla TS, Shadow DOM) → `npm run build:widget` → `public/widget.js`
+  (committed; build fails over 35 KB gzipped). Type-check with `npm run typecheck:widget`.
+- Public widget API: `src/modules/widget/routes.js` mounted at `/api/widget/:key` (outside session/CSRF; token
+  auth via `token.js`, CORS + domain allow-list). Conversation logic in `widget/service.js` (`visitorMessage()`
+  wraps `respond()`, handoffs, transcripts). Config shape/defaults/validation: `widget/config.js`.
+- Dashboard widget/channels API: `widget/admin.routes.js` (`registerWidgetRoutes`); install helpers in
+  `widget/install.js` (snippet, check-my-site, WordPress zip).
+- Onboarding wizard API: `src/modules/onboarding/routes.js` (state in `workspaces.onboarding`); site profile +
+  suggestions in `onboarding/learn.js`; homepage trials in `onboarding/trial.js` (hidden system workspace).
+- Public pages: `src/modules/marketing/widget-pages.js` (`/c/:slug`, `/c/:slug/qr.svg|png`, `/demo-site`, `/try`).
+  `/demo-site?preview=1` may be framed by our own origin (dashboard live preview over postMessage).
+- SPA: `pages/app/channels/*` (Channels, WidgetEditor, install guides), `pages/app/onboarding/Onboarding.jsx`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
 - Never return a value from a `useEffect` arrow (`useEffect(() => { … })`): Chromium's
   `scrollIntoView()` returns a Promise, which React then calls as a cleanup and crashes.
 - Grid/flex children holding long text need `min-w-0` (and `minmax(0,1fr)` columns) or phones scroll sideways.
+- The widget re-renders its panel on state changes: keep typed text in `draft` and restore focus/caret.
+- Our marketing CSP is nonce-based: the widget copies its script tag's `nonce` onto the `<style>` it injects,
+  and never uses inline `style=""` attributes (CSSOM `style.setProperty` is fine).
+- Pages that render the widget in preview mode auto-open it: wait for the dialog, not the "Open chat" button.
+- Sign-up lands on `/app/w/:id/onboarding` (set via `setAfterAuth()` before the session is cached, because
+  the guest-only guard redirects immediately).
 - In Playwright, prefer `getByRole(..., { exact: true })` or anchored regexes; dialogs have accessible names too.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { setAfterAuth } from '@/lib/afterAuth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -45,16 +46,17 @@ export default function Register() {
       }),
     {
       onSuccess: (data) => {
-        qc.setQueryData(['me'], data);
         // New businesses go straight into the setup wizard (prefilled from the homepage trial).
+        // Set before the session lands in the cache: the guest-only guard redirects right away.
         const ws = data.workspaces?.[0];
         if (!inviteToken && ws) {
           const website = params.get('website');
-          return navigate(
+          setAfterAuth(
             `/app/w/${ws.id}/onboarding${website ? `?website=${encodeURIComponent(website)}` : ''}`,
           );
         }
-        afterLogin(data, navigate);
+        qc.setQueryData(['me'], data);
+        if (!(!inviteToken && ws)) afterLogin(data, navigate);
       },
     },
   );

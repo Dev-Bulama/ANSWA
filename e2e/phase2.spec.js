@@ -14,7 +14,8 @@ async function signUp(page) {
   await page.getByLabel('Password', { exact: true }).fill('ngozi-bakes-2026!');
   await page.getByLabel(/Business name/).fill('Ngozi Bakes');
   await page.getByRole('button', { name: 'Create my account' }).click();
-  await expect(page).toHaveURL(/\/app\/w\/[0-9A-Z]{26}$/);
+  await expect(page).toHaveURL(/\/app\/w\/[0-9A-Z]{26}\/onboarding$/);
+  await page.getByRole('link', { name: 'Skip for now' }).click();
 }
 
 test('create an assistant, teach it with text, test it with citations, correct an answer', async ({

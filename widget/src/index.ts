@@ -109,6 +109,8 @@ class Widget {
   pollTimer: number | undefined;
   recording: { stop: () => void } | null = null;
   sheet: HTMLElement | null = null;
+  draft = '';
+  sendAfter = false;
 
   constructor(
     private base: string,
@@ -179,6 +181,8 @@ class Widget {
   // ---------- rendering ----------
   render() {
     const { cfg, t } = this;
+    const hadFocus = Boolean(this.input) && this.shadow.activeElement === this.input;
+    const caret = hadFocus ? this.input.selectionStart : null;
     this.root.replaceChildren();
     if (this.mode !== 'fullpage') {
       const icon =
@@ -208,6 +212,10 @@ class Widget {
     if (!this.isOpen) return;
     this.root.append(this.panel());
     this.renderMessages();
+    if (hadFocus) {
+      this.input.focus();
+      if (caret != null) this.input.setSelectionRange(caret, caret);
+    }
   }
 
   panel() {
@@ -262,7 +270,10 @@ class Widget {
       placeholder: t.placeholder,
       'aria-label': t.placeholder,
       maxlength: 2000,
-      oninput: () => this.autosize(),
+      oninput: () => {
+        this.draft = this.input.value;
+        this.autosize();
+      },
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           e.preventDefault();
@@ -270,6 +281,8 @@ class Widget {
         }
       },
     });
+    // Keep what the visitor was typing across re-renders.
+    this.input.value = this.draft;
     const file = h('input', {
       type: 'file',
       accept: 'image/*,application/pdf',
@@ -479,6 +492,7 @@ class Widget {
   }
 
   autosize() {
+    this.draft = this.input.value;
     this.input.style.height = 'auto';
     this.input.style.height = `${Math.min(120, this.input.scrollHeight)}px`;
   }
@@ -521,7 +535,8 @@ class Widget {
     this.save({ token: res.token, rated: res.rated || this.store.rated });
     this.msgs = res.messages;
     this.botPaused = res.botPaused;
-    this.renderMessages();
+    if (this.isOpen && !this.sheet) this.render();
+    else this.renderMessages();
     this.schedulePoll();
     return res;
   }
@@ -564,7 +579,13 @@ class Widget {
   submit() {
     const text = this.input.value.trim();
     if (!text && !this.pending.length) return;
+    if (this.busy) {
+      // Still answering: send this as soon as the current reply finishes.
+      this.sendAfter = true;
+      return;
+    }
     this.input.value = '';
+    this.draft = '';
     this.autosize();
     this.send(text);
   }
@@ -643,6 +664,11 @@ class Widget {
       this.render();
     } finally {
       this.schedulePoll();
+      if (this.sendAfter) {
+        this.sendAfter = false;
+        if (this.input) this.input.value = this.draft;
+        this.submit();
+      }
     }
   }
 

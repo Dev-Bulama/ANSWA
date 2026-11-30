@@ -1,0 +1,227 @@
+[
+  {
+    "file": "marketing-home-with-demo-and-try-desktop.png",
+    "area": "marketing",
+    "caption": "Homepage: live demo and “Try it on your website” (desktop)"
+  },
+  {
+    "file": "marketing-home-demo-chat-desktop.png",
+    "area": "marketing",
+    "caption": "Homepage live demo: chatting with Iya Bisi’s real assistant (desktop)"
+  },
+  {
+    "file": "marketing-home-with-demo-and-try-mobile.png",
+    "area": "marketing",
+    "caption": "Homepage: live demo and “Try it on your website” (mobile)"
+  },
+  {
+    "file": "marketing-home-demo-chat-mobile.png",
+    "area": "marketing",
+    "caption": "Homepage live demo: chatting with Iya Bisi’s real assistant (mobile)"
+  },
+  {
+    "file": "marketing-try-validation-desktop.png",
+    "area": "marketing",
+    "caption": "“Try it on your website” with a validation message (desktop)"
+  },
+  {
+    "file": "marketing-try-ready-desktop.png",
+    "area": "marketing",
+    "caption": "Try it on your website: an assistant built from the visitor’s own site (preview for 24 h) (desktop)"
+  },
+  {
+    "file": "marketing-try-ready-mobile.png",
+    "area": "marketing",
+    "caption": "Try it on your website: an assistant built from the visitor’s own site (preview for 24 h) (mobile)"
+  },
+  {
+    "file": "widget-launcher-desktop.png",
+    "area": "widget",
+    "caption": "Website with the chat launcher (custom label and colour) (desktop)"
+  },
+  {
+    "file": "widget-open-greeting-desktop.png",
+    "area": "widget",
+    "caption": "Widget open: greeting, quick replies, WhatsApp and call buttons (desktop)"
+  },
+  {
+    "file": "widget-conversation-desktop.png",
+    "area": "widget",
+    "caption": "Streaming answers grounded in the knowledge base (citations stripped) (desktop)"
+  },
+  {
+    "file": "widget-menu-desktop.png",
+    "area": "widget",
+    "caption": "Widget menu: talk to a person, WhatsApp, call, email transcript, rate, sound (desktop)"
+  },
+  {
+    "file": "widget-transcript-desktop.png",
+    "area": "widget",
+    "caption": "Email the transcript to yourself (desktop)"
+  },
+  {
+    "file": "widget-rating-desktop.png",
+    "area": "widget",
+    "caption": "Rate the conversation (desktop)"
+  },
+  {
+    "file": "widget-handoff-desktop.png",
+    "area": "widget",
+    "caption": "“Talk to a person”: the bot pauses and the team is alerted (desktop)"
+  },
+  {
+    "file": "widget-launcher-mobile.png",
+    "area": "widget",
+    "caption": "Website with the chat launcher (custom label and colour) (mobile)"
+  },
+  {
+    "file": "widget-open-greeting-mobile.png",
+    "area": "widget",
+    "caption": "Widget open: greeting, quick replies, WhatsApp and call buttons (mobile)"
+  },
+  {
+    "file": "widget-conversation-mobile.png",
+    "area": "widget",
+    "caption": "Streaming answers grounded in the knowledge base (citations stripped) (mobile)"
+  },
+  {
+    "file": "widget-menu-mobile.png",
+    "area": "widget",
+    "caption": "Widget menu: talk to a person, WhatsApp, call, email transcript, rate, sound (mobile)"
+  },
+  {
+    "file": "widget-handoff-mobile.png",
+    "area": "widget",
+    "caption": "“Talk to a person”: the bot pauses and the team is alerted (mobile)"
+  },
+  {
+    "file": "widget-pre-chat-form-desktop.png",
+    "area": "widget",
+    "caption": "Pre-chat form (GreenBasket asks for name and phone) (desktop)"
+  },
+  {
+    "file": "widget-hosted-chat-page-desktop.png",
+    "area": "widget",
+    "caption": "Hosted chat page /c/:slug for businesses without a website (desktop)"
+  },
+  {
+    "file": "widget-hosted-chat-page-mobile.png",
+    "area": "widget",
+    "caption": "Hosted chat page /c/:slug for businesses without a website (mobile)"
+  },
+  {
+    "file": "dashboard-channels-desktop.png",
+    "area": "dashboard",
+    "caption": "Channels: website chat install status, hosted link, upcoming channels (desktop)"
+  },
+  {
+    "file": "dashboard-widget-appearance-desktop.png",
+    "area": "dashboard",
+    "caption": "Widget customiser: appearance with live preview (desktop)"
+  },
+  {
+    "file": "dashboard-widget-live-preview-edit-desktop.png",
+    "area": "dashboard",
+    "caption": "Unsaved changes (dark theme, new subtitle) update the preview instantly (desktop)"
+  },
+  {
+    "file": "dashboard-widget-behaviour-desktop.png",
+    "area": "dashboard",
+    "caption": "Behaviour: quick replies, pre-chat form, uploads, voice, handoff, WhatsApp, hours (desktop)"
+  },
+  {
+    "file": "dashboard-widget-install-desktop.png",
+    "area": "dashboard",
+    "caption": "Install: snippet, platform guides, site check, developer email, chat page + QR, allowed domains (desktop)"
+  },
+  {
+    "file": "dashboard-widget-install-wordpress-check-desktop.png",
+    "area": "dashboard",
+    "caption": "WordPress plugin download and the “Check my site” result (desktop)"
+  },
+  {
+    "file": "dashboard-home-checklist-desktop.png",
+    "area": "dashboard",
+    "caption": "Home: “Put the chat widget on your website” is ticked once it loads on a site; conversations and leads counted (desktop)"
+  },
+  {
+    "file": "dashboard-channels-desktop-dark.png",
+    "area": "dashboard",
+    "caption": "Channels: website chat install status, hosted link, upcoming channels · dark mode (desktop-dark)"
+  },
+  {
+    "file": "dashboard-widget-appearance-desktop-dark.png",
+    "area": "dashboard",
+    "caption": "Widget customiser: appearance with live preview · dark mode (desktop-dark)"
+  },
+  {
+    "file": "dashboard-widget-install-desktop-dark.png",
+    "area": "dashboard",
+    "caption": "Install: snippet, platform guides, site check, developer email, chat page + QR, allowed domains · dark mode (desktop-dark)"
+  },
+  {
+    "file": "dashboard-channels-mobile.png",
+    "area": "dashboard",
+    "caption": "Channels: website chat install status, hosted link, upcoming channels (mobile)"
+  },
+  {
+    "file": "dashboard-widget-appearance-mobile.png",
+    "area": "dashboard",
+    "caption": "Widget customiser: appearance with live preview (mobile)"
+  },
+  {
+    "file": "dashboard-widget-live-preview-edit-mobile.png",
+    "area": "dashboard",
+    "caption": "Unsaved changes (dark theme, new subtitle) update the preview instantly (mobile)"
+  },
+  {
+    "file": "dashboard-widget-behaviour-mobile.png",
+    "area": "dashboard",
+    "caption": "Behaviour: quick replies, pre-chat form, uploads, voice, handoff, WhatsApp, hours (mobile)"
+  },
+  {
+    "file": "dashboard-widget-install-mobile.png",
+    "area": "dashboard",
+    "caption": "Install: snippet, platform guides, site check, developer email, chat page + QR, allowed domains (mobile)"
+  },
+  {
+    "file": "dashboard-widget-business-hours-desktop.png",
+    "area": "dashboard",
+    "caption": "Business hours and away message (GreenBasket) (desktop)"
+  },
+  {
+    "file": "onboarding-home-banner-desktop.png",
+    "area": "onboarding",
+    "caption": "Home nudges owners who haven’t finished setup (desktop)"
+  },
+  {
+    "file": "onboarding-step-business-desktop.png",
+    "area": "onboarding",
+    "caption": "Step 1: tell us about your business (desktop)"
+  },
+  {
+    "file": "onboarding-step-website-desktop.png",
+    "area": "onboarding",
+    "caption": "Step 2: read my website (desktop)"
+  },
+  {
+    "file": "onboarding-step-brand-desktop.png",
+    "area": "onboarding",
+    "caption": "Step 3: colour, greeting and quick replies (what we learned from the site at the top) (desktop)"
+  },
+  {
+    "file": "onboarding-step-preview-desktop.png",
+    "area": "onboarding",
+    "caption": "Step 4: preview the assistant on a mock of their site (desktop)"
+  },
+  {
+    "file": "onboarding-step-install-desktop.png",
+    "area": "onboarding",
+    "caption": "Step 5: put it live, with WhatsApp and phone up next (desktop)"
+  },
+  {
+    "file": "onboarding-step-brand-mobile.png",
+    "area": "onboarding",
+    "caption": "Setup wizard on a phone (mobile)"
+  }
+]

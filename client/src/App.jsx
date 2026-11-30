@@ -13,6 +13,7 @@ import { ShieldAlert } from 'lucide-react';
 import { useBootstrap, useMe } from '@/hooks/useSession';
 import { useBrandColors } from '@/hooks/useTheme';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { takeAfterAuth } from '@/lib/afterAuth';
 import { WORKSPACE_NAV } from '@/lib/nav';
 import { AppShell } from '@/components/layout/AppShell';
 import { Skeleton } from '@/components/ui/misc';
@@ -103,7 +104,7 @@ function RequireAuth() {
 function GuestOnly() {
   const { data, isLoading } = useMe();
   if (isLoading) return <FullPageLoader />;
-  if (data?.user) return <Navigate to="/app" replace />;
+  if (data?.user) return <Navigate to={takeAfterAuth() ?? '/app'} replace />;
   return <Outlet />;
 }
 

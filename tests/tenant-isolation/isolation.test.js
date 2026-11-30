@@ -159,7 +159,7 @@ describe('tenant isolation', () => {
   });
 
   it('the manifest covers every tenant route with fillable params', () => {
-    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(39);
+    expect(TENANT_ROUTES.length).toBeGreaterThanOrEqual(48);
     for (const [, path] of TENANT_ROUTES) {
       for (const param of path.match(/:(\w+)/g) ?? []) {
         expect(FILLERS, `no filler for ${param} in ${path}`).toHaveProperty(param.slice(1));

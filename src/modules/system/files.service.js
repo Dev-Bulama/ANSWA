@@ -68,7 +68,10 @@ export async function storeUpload({
       'application/pdf': 'pdf',
     }[mime] ?? 'bin';
   const scope = workspaceId ? `w${workspaceId}` : 'platform';
-  const folder = String(purpose ?? 'misc').split(':')[0].replace(/[^a-z0-9_-]/gi, '-') || 'misc';
+  const folder =
+    String(purpose ?? 'misc')
+      .split(':')[0]
+      .replace(/[^a-z0-9_-]/gi, '-') || 'misc';
   const key = `${visibility === 'public' ? 'public/' : ''}${scope}/${folder}/${randomToken(16)}.${ext}`;
   const storage = await resolveStorage();
   await storage.put(key, buffer, { contentType: mime });

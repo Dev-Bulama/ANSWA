@@ -51,14 +51,14 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 3: Widget + install + onboarding
 
-- [ ] Vanilla TS widget (<35 KB gz, Shadow DOM, streaming, markdown, quick replies, pre-chat form, file upload, handoff, WhatsApp continue, transcript email, rating, voice note STT)
-- [ ] Widget customiser with live preview; domain allow-list
-- [ ] Install guides (HTML, WP, Shopify, Wix, Squarespace, Webflow, GTM, Blogger, React/Next), "email to developer"
-- [ ] WordPress plugin zip generator
-- [ ] Install verification (ping home + "Check my site")
-- [ ] Hosted chat page `/c/:slug` + QR code
-- [ ] 5-minute onboarding wizard (crawl + AI extraction + brand colours + preview + install cards) + checklist widget
-- [ ] Marketing homepage live demo bot + "Try it on your website"; `/demo-site`
+- [x] Vanilla TS widget (<35 KB gz, Shadow DOM, streaming, markdown, quick replies, pre-chat form, file upload, handoff, WhatsApp continue, transcript email, rating, voice note STT)
+- [x] Widget customiser with live preview; domain allow-list
+- [x] Install guides (HTML, WP, Shopify, Wix, Squarespace, Webflow, GTM, Blogger, React/Next), "email to developer"
+- [x] WordPress plugin zip generator
+- [x] Install verification (ping home + "Check my site")
+- [x] Hosted chat page `/c/:slug` + QR code
+- [x] 5-minute onboarding wizard (crawl + AI extraction + brand colours + preview + install cards) + checklist widget
+- [x] Marketing homepage live demo bot + "Try it on your website"; `/demo-site`
 
 ## Phase 4: Unified inbox + CRM
 

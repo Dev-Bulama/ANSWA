@@ -26,7 +26,7 @@ import { Snippet } from '../channels/common';
 const STEPS = [
   { key: 'business', label: 'Business', icon: Store },
   { key: 'website', label: 'Website', icon: Globe },
-  { key: 'brand', label: 'Look & greeting', icon: Palette },
+  { key: 'brand', label: 'Look', icon: Palette },
   { key: 'preview', label: 'Preview', icon: Eye },
   { key: 'install', label: 'Go live', icon: Code2 },
 ];

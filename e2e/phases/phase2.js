@@ -328,8 +328,8 @@ export default async function phase2({ BASE, env, newContext, track, shot, apiLo
     await p3.getByLabel('Password', { exact: true }).fill('kolas-grill-2026');
     await p3.getByLabel(/Business name/).fill("Kola's Grill");
     await p3.getByRole('button', { name: 'Create my account' }).click();
-    await p3.waitForURL(/\/app\/w\//);
-    await p3.goto(`${p3.url()}/bots`);
+    await p3.waitForURL(/\/onboarding$/);
+    await p3.goto(p3.url().replace(/\/onboarding$/, '/bots'));
     await shot(
       p3,
       'bots',

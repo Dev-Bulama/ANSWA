@@ -202,7 +202,9 @@ export default async function phase1({
     await p4.getByLabel('Password', { exact: true }).fill('kolas-grill-2026');
     await p4.getByLabel(/Business name/).fill("Kola's Grill");
     await p4.getByRole('button', { name: 'Create my account' }).click();
-    await p4.waitForURL(/\/app\/w\//);
+    await p4.waitForURL(/\/onboarding$/);
+    await p4.getByRole('link', { name: 'Skip for now' }).click();
+    await p4.waitForURL(/\/app\/w\/[0-9A-Z]{26}$/);
     await shot(
       p4,
       'dashboard',
