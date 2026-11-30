@@ -56,7 +56,7 @@ describe('AI receptionist', () => {
   let ws;
   let wsRow;
   let pub;
-  let service;
+
   const W = (p) => `/api/w/${ws}${p}`;
 
   beforeAll(async () => {
