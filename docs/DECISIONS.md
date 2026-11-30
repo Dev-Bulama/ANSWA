@@ -159,3 +159,67 @@ effect immediately.
 message_attachments and handoffs tables were created now, so website chats are stored from day one.
 Handoffs notify owners, admins and agents in-app. The Phase 4 inbox is where they get answered. Chat uploads are
 private files tagged `chat:<conversation>`, and a message can only attach files from its own conversation.
+
+**D-039: One inbox over the Phase 3 conversation tables.** Every channel writes `conversations`/`messages`;
+the inbox reads them with folder counts (all, mine, unassigned, needs a person, snoozed, closed),
+keyset pagination on `last_message_at`, and LIKE search across contact fields and message bodies. Internal
+notes are `messages.type = 'note'` and system events (`assigned`, `closed`, `snoozed`) are `type = 'event'`.
+The widget and every outbound channel skip both. Replies go through `deliverOutbound()`: web chat is
+read by the widget's poll. WhatsApp/SMS adapters plug in there in Phase 5 (until then such messages are
+marked failed with a clear reason).
+
+**D-040: Replying takes the conversation over.** An agent reply pauses the AI for that conversation, assigns
+it to the replier if unassigned and records the first-response time. "Resume AI" clears the handoff and
+resolves open `handoffs` rows. Routing rules per workspace (`settings.inbox`): manual or round-robin
+assignment (fewest open conversations), keyword handoff, sentiment/low-confidence toggles and auto-close
+after N quiet hours. When a conversation is auto-assigned, only the assignee is notified; otherwise
+everyone who can reply is.
+
+**D-041: Typing and read receipts without WebSockets for visitors.** Typing state lives in memory for 6 s
+(a single-process hPanel app; a lost indicator is harmless). The widget posts `/typing` and polls with
+`seen=1` while open, which sets `contact_last_read_at`. The dashboard shows "Seen" on the last agent
+reply. Agents get live updates over Socket.IO (`message.new`, `conversation.updated`,
+`conversation.typing`, `conversation.read`).
+
+**D-042: Copilot reuses the bot's model and the normal key resolution.** Suggest uses the bot's
+knowledge base and guardrail prompt, and drafts only: it never sends. Summarise, translate and tone call
+the same model. In Demo Mode, summary and tone use transparent heuristics and translate says it needs a
+key. Heuristic results are not metered.
+
+**D-043: Contacts de-duplicate on normalised phone (E.164) and lower-cased email.** Manual create and edit
+refuse duplicates (409 with a link to the existing contact). A widget visitor who gives a known email or
+phone in the pre-chat form is merged into the existing contact automatically. Merges move conversations,
+deals, tasks, timeline, consents, channels and tags, and fill blanks; the other record is soft-deleted
+with `merged_into_id`. NDPR/GDPR erase is a hard delete of the contact, its conversations and messages.
+
+**D-044: Lead scoring is explainable rules plus optional AI.** A 0–100 score from owner-tunable points
+(email, phone, messages, recent activity, customer, high-value handoff, open deal, buying words), stored
+with its reasons. The optional AI adds up to 30 points for buying intent when a real key exists.
+Re-scoring is debounced per contact (one job per 5 minutes) on new messages, lead capture, updates and
+merges.
+
+**D-045: Outgoing webhooks are Stripe-style signed and at-least-once.** `X-Webhook-Signature:
+t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`, plus `X-Webhook-Id` for idempotency. Delivery goes
+through safeFetch (SSRF-safe, no redirects, 10 s timeout) with 6 attempts and exponential backoff on the
+job queue. Every attempt is logged. After 15 consecutive failed deliveries the webhook is switched off
+and admins are notified. Secrets are shown once and can be rotated.
+
+**D-046: Google Sheets uses a service account and RAW appends.** The owner shares the sheet with the
+service account's email. We sign the JWT-bearer assertion ourselves (RS256 via node:crypto), so there's
+no Google SDK dependency. Token URL, base URL and scope are settings. Rows are appended with
+`valueInputOption=RAW`, so cell text is never evaluated as a formula. A "demo sheet" (mock driver) works
+in Demo Mode. Google's developer docs were unreachable from the build environment, so the claim set was
+taken from Google's published OAuth service-account flow (iss, scope, aud = token URL, iat, exp = iat +
+3600). Verify before production use.
+
+**D-047: Notifications fan out by per-user preferences.** Events × channels (in-app, email, push) with
+defaults per event. Email is de-duplicated per user, event and link for 10 minutes. Browser push uses
+`web-push` 4 with a VAPID key pair generated on first use (private key encrypted in platform settings).
+Subscriptions that return 404/410 are deleted. The dashboard is an installable PWA: the manifest is
+served from branding (no hardcoded name), the service worker caches the app shell (network-first for
+pages, cache-first for fingerprinted assets) and handles push and notification clicks.
+
+**D-048: CSV import/export guards.** Imports (≤ 5,000 rows, 5 MB) auto-map common headers, de-duplicate,
+optionally fill blanks on existing contacts, and create tags from a tags column. Exports neutralise
+spreadsheet formula injection by prefixing cells that start with `= + - @` (plain phone numbers and
+negative numbers are left alone).

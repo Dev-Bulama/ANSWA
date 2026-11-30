@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { BellRing, Smartphone } from 'lucide-react';
+import { api } from '@/lib/api';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { currentSubscription, disablePush, enablePush, pushSupported } from '@/lib/push';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Alert, Skeleton } from '@/components/ui/misc';
+
+const CH = { in_app: 'In app', email: 'Email', push: 'Push' };
+
+export default function NotificationSettings() {
+  const { workspace } = useWorkspace();
+  const qc = useQueryClient();
+  const key = ['notification-prefs', workspace.id];
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get(`/w/${workspace.id}/notification-prefs`),
+  });
+  const [prefs, setPrefs] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [device, setDevice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (q.data && !prefs) setPrefs(q.data.prefs);
+  }, [q.data, prefs]);
+  useEffect(() => {
+    currentSubscription()
+      .then((s) => setDevice(Boolean(s)))
+      .catch(() => setDevice(false));
+  }, []);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const r = await api.put(`/w/${workspace.id}/notification-prefs`, { prefs });
+      setPrefs(r.prefs);
+      toast.success('Notification settings saved');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const togglePush = async () => {
+    setBusy(true);
+    try {
+      if (device) await disablePush();
+      else await enablePush();
+      setDevice(!device);
+      qc.invalidateQueries({ queryKey: key });
+      toast.success(
+        device ? 'Push turned off on this device' : 'Push notifications are on for this device',
+      );
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Card>
+        <CardHeader className="flex-row items-start gap-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <Smartphone className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <CardTitle>Push notifications on this device</CardTitle>
+            <CardDescription>
+              Get alerts on your phone or computer even when the dashboard is closed. On a phone,
+              add the dashboard to your home screen first (browser menu → “Add to Home screen”).
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {!pushSupported() ? (
+            <Alert variant="warning" title="This browser doesn’t support push notifications." />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={togglePush} loading={busy} variant={device ? 'outline' : 'default'}>
+                <BellRing className="size-4" />{' '}
+                {device ? 'Turn off on this device' : 'Turn on push notifications'}
+              </Button>
+              {q.data && (
+                <span className="text-sm text-muted-foreground">
+                  {q.data.pushDevices} device{q.data.pushDevices === 1 ? '' : 's'} signed up
+                </span>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>What to tell you about</CardTitle>
+          <CardDescription>
+            Your choices for {workspace.name}. Each teammate sets their own.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!prefs ? (
+            <Skeleton className="h-64" />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted-foreground">
+                    <th className="py-2 pr-4 font-medium">Event</th>
+                    {q.data.channels.map((c) => (
+                      <th key={c} className="px-3 py-2 text-center font-medium">
+                        {CH[c]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {q.data.events.map((e) => (
+                    <tr key={e.key}>
+                      <td className="py-2.5 pr-4">{e.label}</td>
+                      {q.data.channels.map((c) => (
+                        <td key={c} className="px-3 py-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-[var(--color-primary)]"
+                            aria-label={`${e.label}: ${CH[c]}`}
+                            checked={prefs[e.key][c]}
+                            onChange={(ev) =>
+                              setPrefs({
+                                ...prefs,
+                                [e.key]: { ...prefs[e.key], [c]: ev.target.checked },
+                              })
+                            }
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+        <CardFooter>
+          <Button onClick={save} loading={saving} disabled={!prefs}>
+            Save
+          </Button>
+        </CardFooter>
+      </Card>
+    </>
+  );
+}

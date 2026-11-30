@@ -222,6 +222,8 @@ export async function runSeeds(
     await seedAi(knex, { log });
     const { seedWidget } = await import('./widget.js');
     await seedWidget(knex, { log });
+    const { seedCrm } = await import('./crm.js');
+    await seedCrm(knex, { log });
     await writeDemoAccounts(staff);
     log('');
     log('Demo accounts (details in docs/DEMO_ACCOUNTS.md):');

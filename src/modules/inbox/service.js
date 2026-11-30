@@ -37,7 +37,8 @@ export async function getConversation(repo, publicId) {
 
 function preview(m) {
   if (!m) return '';
-  if (m.type === 'note') return `Note: ${m.body ?? ''}`;
+  if (m.type === 'note')
+    return `Note: ${(m.body ?? '').replace(/@\[([^\]]+)\]\([0-9A-Z]{26}\)/g, '@$1')}`;
   return (m.body ?? (m.type === 'file' ? '📎 Attachment' : ''))
     .replace(/\s*\[\d{1,2}\]/g, '')
     .slice(0, 140);

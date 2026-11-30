@@ -62,13 +62,13 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 4: Unified inbox + CRM
 
-- [ ] Real-time inbox (filters, cross-channel history, side panel, assign/transfer, snooze, close/reopen, typing, read receipts, shortcuts)
-- [ ] Auto-handoff rules; bot pause/resume; AI copilot (suggest, summarise, translate, tone)
-- [ ] Canned responses, internal notes with @mentions
-- [ ] Contacts (dedupe), custom fields, tags, segments, consents, lead scoring, import/export CSV
-- [ ] Pipeline kanban, deals, tasks/reminders, activity timeline
-- [ ] Outgoing webhook triggers (new lead, conversation closed…), Google Sheets sync adapter
-- [ ] Notification centre + prefs + browser push; PWA (manifest, SW, installable)
+- [x] Real-time inbox (filters, cross-channel history, side panel, assign/transfer, snooze, close/reopen, typing, read receipts, shortcuts)
+- [x] Auto-handoff rules; bot pause/resume; AI copilot (suggest, summarise, translate, tone)
+- [x] Canned responses, internal notes with @mentions
+- [x] Contacts (dedupe), custom fields, tags, segments, consents, lead scoring, import/export CSV
+- [x] Pipeline kanban, deals, tasks/reminders, activity timeline
+- [x] Outgoing webhook triggers (new lead, conversation closed…), Google Sheets sync adapter
+- [x] Notification centre + prefs + browser push; PWA (manifest, SW, installable)
 
 ## Phase 5: WhatsApp + SMS + Telegram
 

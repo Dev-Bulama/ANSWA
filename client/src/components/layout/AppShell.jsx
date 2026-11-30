@@ -33,6 +33,13 @@ function SidebarNav({ onNavigate }) {
   const { workspace } = useWorkspace();
   const { data: boot } = useBootstrap();
   const flags = boot?.features ?? {};
+  const { data: counts } = useQuery({
+    queryKey: ['inbox-counts', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/inbox/counts`),
+    refetchInterval: 60_000,
+    enabled: !flags.inbox || flags.inbox.enabled,
+  });
+  const unread = counts?.counts?.unread ?? 0;
   return (
     <nav aria-label="Workspace" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
       {WORKSPACE_NAV.map((item) => {
@@ -56,6 +63,14 @@ function SidebarNav({ onNavigate }) {
           >
             <Icon className="size-4 shrink-0" aria-hidden />
             <span className="flex-1 truncate">{item.label}</span>
+            {item.key === 'inbox' && unread > 0 && (
+              <span
+                className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground"
+                aria-label={`${unread} unread`}
+              >
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
             {flag?.comingSoon && (
               <Badge variant="secondary" className="px-1.5 text-[10px]">
                 Soon
@@ -264,9 +279,22 @@ function useRealtime(workspace) {
       toast(n.title, { description: n.body ?? undefined });
     };
     s.on('notification', onNote);
+    // Inbox activity: refresh lists, counts and the open conversation.
+    const onInbox = (p) => {
+      qc.invalidateQueries({ queryKey: ['inbox-counts', workspace.id] });
+      qc.invalidateQueries({ queryKey: ['inbox', workspace.id] });
+      if (p?.conversationId)
+        qc.invalidateQueries({ queryKey: ['conversation', workspace.id, p.conversationId] });
+    };
+    s.on('message.new', onInbox);
+    s.on('conversation.updated', onInbox);
+    s.on('conversation.read', onInbox);
     return () => {
       s.off('connect', join);
       s.off('notification', onNote);
+      s.off('message.new', onInbox);
+      s.off('conversation.updated', onInbox);
+      s.off('conversation.read', onInbox);
     };
   }, [workspace.id, qc]);
 }
@@ -276,6 +304,8 @@ export function AppShell() {
   const { workspace } = useWorkspace();
   const location = useLocation();
   useRealtime(workspace);
+  // The inbox and the pipeline board use the full width and height.
+  const wide = /\/(inbox|pipeline)(\/|$)/.test(location.pathname);
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
@@ -343,7 +373,13 @@ export function AppShell() {
               <UserMenu />
             </div>
           </header>
-          <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
+          <main
+            id="main"
+            className={cn(
+              'w-full flex-1',
+              wide ? 'min-w-0' : 'mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8',
+            )}
+          >
             <Outlet />
           </main>
         </div>

@@ -1,0 +1,177 @@
+[
+  {
+    "file": "inbox-list-desktop.png",
+    "area": "inbox",
+    "caption": "Unified inbox: folders, filters, channel icons, handoff and unread badges (desktop)"
+  },
+  {
+    "file": "inbox-conversation-desktop.png",
+    "area": "inbox",
+    "caption": "Conversation: AI and team replies, handoff banner, assign / tags / pause AI / snooze / close (desktop)"
+  },
+  {
+    "file": "inbox-list-desktop-dark.png",
+    "area": "inbox",
+    "caption": "Unified inbox: folders, filters, channel icons, handoff and unread badges · dark mode (desktop-dark)"
+  },
+  {
+    "file": "inbox-conversation-desktop-dark.png",
+    "area": "inbox",
+    "caption": "Conversation: AI and team replies, handoff banner, assign / tags / pause AI / snooze / close · dark mode (desktop-dark)"
+  },
+  {
+    "file": "inbox-list-mobile.png",
+    "area": "inbox",
+    "caption": "Unified inbox: folders, filters, channel icons, handoff and unread badges (mobile)"
+  },
+  {
+    "file": "inbox-conversation-mobile.png",
+    "area": "inbox",
+    "caption": "Conversation: AI and team replies, handoff banner, assign / tags / pause AI / snooze / close (mobile)"
+  },
+  {
+    "file": "inbox-contact-panel-mobile.png",
+    "area": "inbox",
+    "caption": "Contact panel as a drawer on phones: details, stage, deals, tasks, note (mobile)"
+  },
+  {
+    "file": "inbox-contact-panel-desktop.png",
+    "area": "inbox",
+    "caption": "Contact side panel: score, stage, other conversations, deals, tasks and a quick note (desktop)"
+  },
+  {
+    "file": "inbox-copilot-desktop.png",
+    "area": "inbox",
+    "caption": "AI copilot: thread summary and a suggested reply drafted from the knowledge base (desktop)"
+  },
+  {
+    "file": "inbox-saved-replies-desktop.png",
+    "area": "inbox",
+    "caption": "Type / for saved replies (desktop)"
+  },
+  {
+    "file": "inbox-note-mention-desktop.png",
+    "area": "inbox",
+    "caption": "Internal notes with @mentions (teammates are notified) (desktop)"
+  },
+  {
+    "file": "inbox-shortcuts-desktop.png",
+    "area": "inbox",
+    "caption": "Keyboard shortcuts (desktop)"
+  },
+  {
+    "file": "inbox-viewer-desktop.png",
+    "area": "inbox",
+    "caption": "A viewer can read the inbox but not reply (desktop)"
+  },
+  {
+    "file": "crm-contacts-desktop.png",
+    "area": "crm",
+    "caption": "Contacts & Leads, sorted by lead score: stage, tags, channels (desktop)"
+  },
+  {
+    "file": "crm-contact-detail-desktop.png",
+    "area": "crm",
+    "caption": "Contact: details, custom fields, tags, consent, score reasons, deals, tasks, conversations, timeline (desktop)"
+  },
+  {
+    "file": "crm-pipeline-desktop.png",
+    "area": "crm",
+    "caption": "Pipeline board with stage totals and weighted value (drag deals between stages) (desktop)"
+  },
+  {
+    "file": "crm-tasks-desktop.png",
+    "area": "crm",
+    "caption": "Tasks grouped by overdue, today and upcoming (desktop)"
+  },
+  {
+    "file": "crm-contacts-desktop-dark.png",
+    "area": "crm",
+    "caption": "Contacts & Leads, sorted by lead score: stage, tags, channels · dark mode (desktop-dark)"
+  },
+  {
+    "file": "crm-contact-detail-desktop-dark.png",
+    "area": "crm",
+    "caption": "Contact: details, custom fields, tags, consent, score reasons, deals, tasks, conversations, timeline · dark mode (desktop-dark)"
+  },
+  {
+    "file": "crm-pipeline-desktop-dark.png",
+    "area": "crm",
+    "caption": "Pipeline board with stage totals and weighted value (drag deals between stages) · dark mode (desktop-dark)"
+  },
+  {
+    "file": "crm-contacts-mobile.png",
+    "area": "crm",
+    "caption": "Contacts & Leads, sorted by lead score: stage, tags, channels (mobile)"
+  },
+  {
+    "file": "crm-contact-detail-mobile.png",
+    "area": "crm",
+    "caption": "Contact: details, custom fields, tags, consent, score reasons, deals, tasks, conversations, timeline (mobile)"
+  },
+  {
+    "file": "crm-pipeline-mobile.png",
+    "area": "crm",
+    "caption": "Pipeline board with stage totals and weighted value (drag deals between stages) (mobile)"
+  },
+  {
+    "file": "crm-tasks-mobile.png",
+    "area": "crm",
+    "caption": "Tasks grouped by overdue, today and upcoming (mobile)"
+  },
+  {
+    "file": "crm-import-mapping-desktop.png",
+    "area": "crm",
+    "caption": "CSV import: columns matched automatically, de-duplicated by phone and email (desktop)"
+  },
+  {
+    "file": "crm-deal-dialog-desktop.png",
+    "area": "crm",
+    "caption": "New deal (desktop)"
+  },
+  {
+    "file": "crm-duplicates-desktop.png",
+    "area": "crm",
+    "caption": "Possible duplicates with one-click merge (desktop)"
+  },
+  {
+    "file": "crm-pipeline-usd-desktop.png",
+    "area": "crm",
+    "caption": "A US business’s pipeline in dollars (Summit Air) (desktop)"
+  },
+  {
+    "file": "settings-integrations-desktop.png",
+    "area": "settings",
+    "caption": "Integrations: signed webhooks with delivery log, Google Sheets, catalogue (desktop)"
+  },
+  {
+    "file": "settings-notifications-desktop.png",
+    "area": "settings",
+    "caption": "Notification preferences per event and channel, plus browser push on this device (desktop)"
+  },
+  {
+    "file": "settings-inbox-desktop.png",
+    "area": "settings",
+    "caption": "Inbox routing rules (auto-assign, handoff keywords, auto-close) and saved replies (desktop)"
+  },
+  {
+    "file": "settings-crm-desktop.png",
+    "area": "settings",
+    "caption": "Tags, custom fields, pipeline stages and lead-scoring rules (desktop)"
+  },
+  {
+    "file": "settings-integrations-mobile.png",
+    "area": "settings",
+    "caption": "Integrations: signed webhooks with delivery log, Google Sheets, catalogue (mobile)"
+  },
+  {
+    "file": "settings-notifications-mobile.png",
+    "area": "settings",
+    "caption": "Notification preferences per event and channel, plus browser push on this device (mobile)"
+  },
+  {
+    "file": "settings-integrations-sheets-desktop.png",
+    "area": "settings",
+    "caption": "Google Sheets connected (demo sheet): a row for every new lead and won deal (desktop)"
+  }
+]

@@ -94,6 +94,24 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `/demo-site?preview=1` may be framed by our own origin (dashboard live preview over postMessage).
 - SPA: `pages/app/channels/*` (Channels, WidgetEditor, install guides), `pages/app/onboarding/Onboarding.jsx`.
 
+## Where things live (Phase 4)
+
+- Inbox: `src/modules/inbox/` (`service.js` lists/detail/`agentMessage`/`updateConversation`/typing,
+  `assign.js` routing rules + round robin, `copilot.js`, `jobs.js` wake/auto-close, `routes.js` incl. saved
+  replies). Outbound delivery per channel goes through `deliverOutbound()`.
+- CRM: `src/modules/crm/` (`contacts.js` filters/dedupe/merge/consent/GDPR, `activity.js` timeline listeners,
+  `scoring.js`, `pipeline.js`, `tasks.js` reminders, `csv.js`, `routes.js`). Contact filters (`applyFilters`)
+  are shared by lists, segments and exports (and campaigns later).
+- Integrations: `src/modules/integrations/` (`webhooks.js` event catalogue + signed delivery job, `sheets.js`),
+  adapters `src/adapters/sheets`, `src/adapters/push`. New domain events that should be webhook triggers are
+  added to `WEBHOOK_EVENTS`.
+- Notifications: `notify()` in `src/modules/notifications/service.js` routes by prefs (`EVENTS` catalogue) to
+  in-app, email (`notify.email`) and push (`notify.push`). PWA: `client/public/sw.js`, `/app/manifest.webmanifest`
+  (in `src/app.js`), icons from `node scripts/icons.js`.
+- SPA: `pages/app/inbox/*` (full-width layout: AppShell `wide` routes), `pages/app/crm/*`,
+  `pages/app/integrations/Integrations.jsx`, settings `InboxSettings`, `CrmSettings`, `NotificationSettings`.
+- Tests can swap transports: `setWebhookFetcher`, `setPushSender`, `setProviderFetch` (Sheets uses providerFetch).
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -106,4 +124,7 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Pages that render the widget in preview mode auto-open it: wait for the dialog, not the "Open chat" button.
 - Sign-up lands on `/app/w/:id/onboarding` (set via `setAfterAuth()` before the session is cached, because
   the guest-only guard redirects immediately).
+- zod 4 `z.record(z.enum([...]), …)` is exhaustive (every key required): use `z.partialRecord` for optional keys.
+- `initials()`/string helpers must accept null: contacts can have only a phone number.
+- Job retries reset to status `pending` with a future `run_at`; tests that need retries now must move `run_at`.
 - In Playwright, prefer `getByRole(..., { exact: true })` or anchored regexes; dialogs have accessible names too.

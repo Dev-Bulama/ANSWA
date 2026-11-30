@@ -33,6 +33,16 @@ const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
 const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
 const Onboarding = lazy(() => import('@/pages/app/onboarding/Onboarding'));
+const Inbox = lazy(() => import('@/pages/app/inbox/Inbox'));
+const Contacts = lazy(() => import('@/pages/app/crm/Contacts'));
+const ContactDetail = lazy(() => import('@/pages/app/crm/ContactDetail'));
+const Duplicates = lazy(() => import('@/pages/app/crm/Duplicates'));
+const Pipeline = lazy(() => import('@/pages/app/crm/Pipeline'));
+const Tasks = lazy(() => import('@/pages/app/crm/Tasks'));
+const Integrations = lazy(() => import('@/pages/app/integrations/Integrations'));
+const InboxSettings = lazy(() => import('@/pages/app/settings/InboxSettings'));
+const CrmSettings = lazy(() => import('@/pages/app/settings/CrmSettings'));
+const NotificationSettings = lazy(() => import('@/pages/app/settings/NotificationSettings'));
 import BotsList from '@/pages/app/bots/BotsList';
 import BotLayout from '@/pages/app/bots/BotLayout';
 import Knowledge from '@/pages/app/bots/Knowledge';
@@ -202,6 +212,9 @@ export default function App() {
             <Route path="profile" element={<Profile />} />
             <Route path="security" element={<Security />} />
             <Route path="ai" element={lazyPage(<AiSettings />)} />
+            <Route path="inbox" element={lazyPage(<InboxSettings />)} />
+            <Route path="crm" element={lazyPage(<CrmSettings />)} />
+            <Route path="notifications" element={lazyPage(<NotificationSettings />)} />
           </Route>
           <Route path="bots" element={<BotsList />} />
           <Route path="bots/:botId" element={<BotLayout />}>
@@ -212,6 +225,13 @@ export default function App() {
             <Route path="settings" element={<BotSettings />} />
           </Route>
           <Route path="channels" element={lazyPage(<Channels />)} />
+          <Route path="inbox/:conversationId?" element={lazyPage(<Inbox />)} />
+          <Route path="contacts" element={lazyPage(<Contacts />)} />
+          <Route path="contacts/duplicates" element={lazyPage(<Duplicates />)} />
+          <Route path="contacts/:contactId" element={lazyPage(<ContactDetail />)} />
+          <Route path="pipeline" element={lazyPage(<Pipeline />)} />
+          <Route path="tasks" element={lazyPage(<Tasks />)} />
+          <Route path="integrations" element={lazyPage(<Integrations />)} />
           <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
           <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (

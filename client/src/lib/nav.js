@@ -32,7 +32,6 @@ export const WORKSPACE_NAV = [
     label: 'Inbox',
     icon: Inbox,
     path: 'inbox',
-    phase: 4,
     flag: 'inbox',
     blurb:
       'Every chat, WhatsApp message, SMS, email and call in one real-time inbox, with AI suggested replies and smooth handoff from the bot to your team.',
@@ -70,7 +69,6 @@ export const WORKSPACE_NAV = [
     label: 'Contacts & Leads',
     icon: Users,
     path: 'contacts',
-    phase: 4,
     flag: 'crm',
     blurb:
       'Contacts created automatically from every channel, lead scoring, a pipeline board, tasks and reminders.',
@@ -163,7 +161,6 @@ export const WORKSPACE_NAV = [
     label: 'Integrations',
     icon: Puzzle,
     path: 'integrations',
-    phase: 11,
     blurb: 'Connect Zapier, Make, Google Sheets, webhooks and the developer API.',
   },
   { key: 'settings', label: 'Settings', icon: Settings, path: 'settings' },
@@ -192,4 +189,7 @@ export const SETTINGS_NAV = [
   { key: 'profile', label: 'My profile', path: 'settings/profile' },
   { key: 'security', label: 'Security', path: 'settings/security' },
   { key: 'ai', label: 'AI keys & usage', path: 'settings/ai' },
+  { key: 'inbox', label: 'Inbox & saved replies', path: 'settings/inbox' },
+  { key: 'crm', label: 'Contacts & pipeline', path: 'settings/crm' },
+  { key: 'notifications', label: 'Notifications', path: 'settings/notifications' },
 ];

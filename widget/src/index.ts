@@ -489,7 +489,16 @@ class Widget {
       kids.push(this.live);
     }
     if (this.agentTyping && !this.busy)
-      kids.push(h('div', { class: 'who' }, `${this.agentTyping} ${this.t.typing}`), h('div', { class: 'm agent typing', 'aria-label': `${this.agentTyping} ${this.t.typing}` }, h('i'), h('i'), h('i')));
+      kids.push(
+        h('div', { class: 'who' }, `${this.agentTyping} ${this.t.typing}`),
+        h(
+          'div',
+          { class: 'm agent typing', 'aria-label': `${this.agentTyping} ${this.t.typing}` },
+          h('i'),
+          h('i'),
+          h('i'),
+        ),
+      );
     if (this.botPaused && !this.busy && this.msgs.length && !this.agentTyping)
       kids.push(h('div', { class: 'who c' }, t.agentJoined));
     this.bodyEl.replaceChildren(...kids);

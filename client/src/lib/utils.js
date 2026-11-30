@@ -47,8 +47,8 @@ export function timeAgo(d) {
   return 'just now';
 }
 
-export function initials(name = '') {
-  return name
+export function initials(name) {
+  return String(name ?? '')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
