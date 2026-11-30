@@ -424,8 +424,8 @@ function FeeEstimator() {
       <CardHeader>
         <CardTitle>What will it cost?</CardTitle>
         <CardDescription>
-          WhatsApp charges per delivered template message. Replies within 24 hours of a customer’s
-          message are free.
+          WhatsApp charges per delivered message. Replies within 24 hours of a customer’s message
+          are free in most countries (Nigeria charges them since October 2026).
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-4 sm:items-end">
@@ -446,6 +446,7 @@ function FeeEstimator() {
               <option value="MARKETING">Marketing</option>
               <option value="UTILITY">Utility</option>
               <option value="AUTHENTICATION">Authentication</option>
+              <option value="SERVICE">Service replies (24-hour window)</option>
             </Select>
           )}
         </Field>

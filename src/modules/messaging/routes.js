@@ -42,6 +42,19 @@ const connectSchema = z.discriminatedUnion('provider', [
     address: z.string().max(32).optional(),
   }),
   z.object({
+    provider: z.literal('gupshup'),
+    type: z.literal('whatsapp'),
+    credentials: z.object({
+      appName: z.string().trim().min(1).max(100),
+      apiKey: cred,
+      source: z
+        .string()
+        .trim()
+        .regex(/^\+?[0-9 ()-]{7,20}$/, 'Your WhatsApp number with country code'),
+      appId: z.string().trim().max(64).optional(),
+    }),
+  }),
+  z.object({
     provider: z.literal('twilio'),
     type: z.enum(['whatsapp', 'sms']),
     credentials: z.object({
@@ -155,6 +168,46 @@ export function registerMessagingRoutes(r) {
         meta: { type: 'whatsapp', provider: 'meta' },
       });
       res.status(201).json({ channel: svc.serializeChannel(ch) });
+    },
+  );
+
+  r.post(
+    '/channels/whatsapp/360dialog',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        client: z.string().trim().min(1).max(64),
+        channels: z.preprocess(
+          (v) =>
+            typeof v === 'string'
+              ? v
+                  .replace(/[[\]\s]/g, '')
+                  .split(',')
+                  .filter(Boolean)
+              : v,
+          z
+            .array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/))
+            .min(1)
+            .max(10),
+        ),
+        botId: ULID.optional(),
+      }),
+    }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const bot = b.botId ? await getBot(req.ctx.repo, b.botId) : null;
+      const chans = await svc.completeDialog360(req.ctx.workspace, {
+        ...b,
+        botId: bot?.id ?? null,
+      });
+      for (const ch of chans)
+        await audit(req, 'channel.connect', {
+          targetType: 'channel',
+          targetId: ch.public_id,
+          meta: { type: 'whatsapp', provider: 'dialog360' },
+        });
+      res.status(201).json({ channels: chans.map((c) => svc.serializeChannel(c)) });
     },
   );
 
@@ -299,7 +352,7 @@ export function registerMessagingRoutes(r) {
       params: WS,
       query: z.object({
         country: z.string().length(2).toUpperCase(),
-        category: z.enum(['MARKETING', 'UTILITY', 'AUTHENTICATION']),
+        category: z.enum(['MARKETING', 'UTILITY', 'AUTHENTICATION', 'SERVICE']),
         count: z.coerce.number().int().min(1).max(10_000_000).default(1000),
       }),
     }),

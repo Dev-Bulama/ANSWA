@@ -33,6 +33,7 @@ const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
 const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
 const ChannelDetail = lazy(() => import('@/pages/app/channels/ChannelDetail'));
+const Dialog360Callback = lazy(() => import('@/pages/app/channels/Dialog360Callback'));
 const Onboarding = lazy(() => import('@/pages/app/onboarding/Onboarding'));
 const Inbox = lazy(() => import('@/pages/app/inbox/Inbox'));
 const Contacts = lazy(() => import('@/pages/app/crm/Contacts'));
@@ -205,6 +206,7 @@ export default function App() {
       <Route path="/app" element={<RequireAuth />}>
         <Route index element={<AppIndex />} />
         <Route path="new-workspace" element={<NewWorkspace />} />
+        <Route path="connect/360dialog" element={lazyPage(<Dialog360Callback />)} />
         <Route path="w/:wsId" element={<WorkspaceRoute />}>
           <Route index element={<Home />} />
           <Route path="settings" element={<SettingsLayout />}>

@@ -23,6 +23,7 @@ import {
   parseAfricasTalkingWebhook,
 } from '../../adapters/channels/sms-africa.js';
 import { parseTelegramUpdate } from '../../adapters/channels/telegram.js';
+import { parseGupshupWebhook } from '../../adapters/channels/gupshup.js';
 import { recordInbound } from './inbound.js';
 
 export const webhooksRouter = express.Router();
@@ -167,6 +168,24 @@ webhooksRouter.post(
     )
       return res.sendStatus(404);
     await store('dialog360', channel, parseWhatsAppWebhook(req.body));
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- Gupshup (no request signing: secret path segment) ---------------- */
+
+webhooksRouter.post(
+  '/gupshup/:channel/:secret',
+  jsonBody,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (
+      !channel ||
+      channel.provider !== 'gupshup' ||
+      !same(req.params.secret, channel.webhook_secret)
+    )
+      return res.sendStatus(404);
+    await store('gupshup', channel, parseGupshupWebhook(req.body ?? {}));
     res.sendStatus(200);
   }),
 );

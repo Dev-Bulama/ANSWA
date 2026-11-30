@@ -93,6 +93,7 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(null);
+  const [pasteKey, setPasteKey] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -101,6 +102,7 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
       setValues({});
       setErrors({});
       setDone(null);
+      setPasteKey(false);
     }
   }, [open, initialType]);
 
@@ -163,13 +165,19 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
 
   const meta = type && provider ? PROVIDERS[`${type}:${provider}`] : null;
   const opts = options.data;
+  const recommended = type === 'whatsapp' ? opts?.recommended?.whatsapp : null;
   const available = type
-    ? TYPES[type].providers.filter(
-        (p) =>
-          providerAllowed(opts, type, p) &&
-          !(p === 'meta' && type === 'whatsapp' && !opts?.embeddedSignup),
-      )
+    ? TYPES[type].providers
+        .filter(
+          (p) =>
+            providerAllowed(opts, type, p) &&
+            !(p === 'meta' && type === 'whatsapp' && !opts?.embeddedSignup),
+        )
+        // The admin's recommended option goes first.
+        .sort((a, b) => (b === recommended) - (a === recommended))
     : [];
+  const oneClick360 =
+    type === 'whatsapp' && provider === 'dialog360' && opts?.dialog360 && !pasteKey;
   const back = () =>
     done ? null : provider ? setProvider(null) : initialType ? onClose() : setType(null);
 
@@ -207,7 +215,7 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
           >
             Done
           </Button>
-        ) : meta?.fields ? (
+        ) : meta?.fields && !oneClick360 ? (
           <>
             <Button variant="outline" onClick={back}>
               Back
@@ -252,7 +260,7 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{info.label}</span>
-                  <span className="text-xs text-muted-foreground">{info.blurb}</span>
+                  <span className="block text-xs text-muted-foreground">{info.blurb}</span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
@@ -275,8 +283,9 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
                     {m.signup && (
                       <ShieldCheck className="size-4 text-success" aria-label="Official" />
                     )}
+                    {p === recommended && <Badge variant="success">Recommended</Badge>}
                   </span>
-                  <span className="text-xs text-muted-foreground">{m.blurb}</span>
+                  <span className="block text-xs text-muted-foreground">{m.blurb}</span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
@@ -311,6 +320,42 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
               <ArrowLeft className="size-4" /> All channels
             </Button>
           )}
+        </div>
+      ) : oneClick360 ? (
+        <div className="space-y-4 text-sm">
+          <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
+            <li>We open 360dialog, an official WhatsApp partner.</li>
+            <li>Sign up or log in, then connect your number with Facebook and allow API access.</li>
+            <li>You come straight back here, connected. No keys to copy.</li>
+          </ol>
+          <BotPicker bots={bots.data?.bots} value={botId} onChange={setBotId} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => {
+                try {
+                  localStorage.setItem(
+                    'answa.d360.pending',
+                    JSON.stringify({ ws: workspace.id, botId, at: Date.now() }),
+                  );
+                } catch {
+                  // private mode: the callback page asks which workspace instead
+                }
+                window.location.assign(opts.dialog360.connectUrl);
+              }}
+            >
+              Continue with 360dialog
+            </Button>
+            <Button variant="outline" onClick={back}>
+              Back
+            </Button>
+          </div>
+          <button
+            type="button"
+            className="text-xs text-muted-foreground underline"
+            onClick={() => setPasteKey(true)}
+          >
+            I already have a 360dialog API key
+          </button>
         </div>
       ) : meta.signup ? (
         <div className="space-y-4 text-sm">
@@ -347,6 +392,33 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
           }}
         >
           <p className="text-sm text-muted-foreground">{meta.blurb}</p>
+          {meta.steps && (
+            <details open className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium">
+                How to get these (step by step)
+              </summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
+                {meta.steps.map(([text, href]) => (
+                  <li key={text}>
+                    {text}
+                    {href && (
+                      <>
+                        {' '}
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary underline"
+                        >
+                          Open
+                        </a>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
           {meta.fields.map((f, i) => (
             <Field
               key={f.name}

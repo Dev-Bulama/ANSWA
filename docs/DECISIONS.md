@@ -278,3 +278,25 @@ app before launch.
 provider `demo`. The simulator writes a real inbound event, so contact matching, windows, keywords, AI
 replies, queueing and (simulated) receipts all run the production code. Only the network send is mocked.
 Templates on demo channels are reviewed by a job.
+
+**D-057: Official BSPs as the bridge until Meta approval.** Meta's Tech Provider review blocks our own
+Embedded Signup, so businesses connect through BSPs that are already approved:
+
+- **Gupshup:** self-serve app name, API key and number. Pay-as-you-go and the cheapest option. Webhook
+  via a secret URL, accepting both its v2 format and Meta-format callbacks.
+- **360dialog:** one-click Integrated Onboarding. Their hub redirects to `/app/connect/360dialog`, and we
+  create the channel API key with the Partner API (`x-api-key`) and register the webhook.
+- **Twilio** (already supported).
+
+Admins pick a **recommended** WhatsApp option. "Auto" prefers Meta signup when configured, then
+360dialog one-click, then Gupshup. Each provider has an in-app step-by-step guide. Unofficial WhatsApp
+Web automation is rejected: it breaks WhatsApp's terms and gets numbers banned.
+
+Gupshup and 360dialog partner docs couldn't be fetched from the build environment. Endpoints and
+fields follow their public documentation as found by web search, and base URLs are settings. Verify
+with a live account.
+
+**D-058: Service-message fees in the estimator.** Meta started charging Nigerian businesses for service
+replies inside the 24-hour window on 1 October 2026 (press reports put it at about $0.0101). The rate
+card gains a `service` column (NG 0.0101; other countries 0) and the estimator gains a "Service replies"
+option. Verify against Meta's rate card.

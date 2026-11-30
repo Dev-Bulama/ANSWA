@@ -127,6 +127,28 @@ export default async function phase5({ BASE, env, newContext, track, shot, apiLo
     }
     await ctx.close();
   }
+  for (const vp of ['desktop', 'mobile']) {
+    const ctx = await newContext(vp, { storageState: bisi });
+    const page = await ctx.newPage();
+    track(page, `connect gupshup ${vp}`);
+    await page.goto(`${W}/channels`);
+    await page.getByRole('button', { name: 'Add a channel' }).click();
+    await page
+      .getByRole('dialog', { name: 'Add a channel' })
+      .getByRole('button', { name: /^WhatsApp/ })
+      .click();
+    await page.getByRole('button', { name: /^Gupshup/ }).click();
+    await page.getByLabel('Gupshup app name').waitFor();
+    await shot(
+      page,
+      'connect',
+      'whatsapp-gupshup',
+      vp,
+      'Gupshup (recommended while Meta approval is pending): step-by-step guide, then paste app name, API key and number',
+      { fullPage: false },
+    );
+    await ctx.close();
+  }
   {
     const ctx = await newContext('desktop', { storageState: bisi });
     const page = await ctx.newPage();

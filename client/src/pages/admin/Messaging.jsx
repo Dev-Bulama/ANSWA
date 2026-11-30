@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
@@ -20,6 +21,7 @@ import { SecretField, useGroup } from './Settings';
 
 const PROVIDER_ROWS = [
   ['whatsapp.meta', 'WhatsApp · Embedded Signup (Meta Tech Provider)'],
+  ['whatsapp.gupshup', 'WhatsApp · Gupshup (pay as you go, cheapest)'],
   ['whatsapp.dialog360', 'WhatsApp · 360dialog'],
   ['whatsapp.twilio', 'WhatsApp · Twilio'],
   ['whatsapp.manual', 'WhatsApp · customer’s own Meta app'],
@@ -42,6 +44,26 @@ function Providers({ g }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y divide-border">
+        <div className="pb-4">
+          <Field
+            label="Recommended WhatsApp option"
+            hint="Shown first with a “Recommended” badge. Auto picks Meta signup when it’s configured, then 360dialog one-click, then Gupshup."
+          >
+            {(a) => (
+              <Select
+                {...a}
+                value={g.values.recommended?.whatsapp ?? 'auto'}
+                onChange={(e) => g.setPath('recommended.whatsapp', e.target.value)}
+              >
+                <option value="auto">Auto</option>
+                <option value="meta">Official signup (Meta)</option>
+                <option value="dialog360">360dialog</option>
+                <option value="gupshup">Gupshup</option>
+                <option value="twilio">Twilio</option>
+              </Select>
+            )}
+          </Field>
+        </div>
         {PROVIDER_ROWS.map(([path, label]) => (
           <div key={path} className="flex items-center justify-between gap-4 py-3">
             <span className="text-sm">{label}</span>
@@ -54,7 +76,12 @@ function Providers({ g }) {
         ))}
       </CardContent>
       <CardFooter className="justify-end">
-        <Button onClick={(e) => g.save(e, (v) => ({ providers: v.providers }))} loading={g.saving}>
+        <Button
+          onClick={(e) =>
+            g.save(e, (v) => ({ providers: v.providers, recommended: v.recommended }))
+          }
+          loading={g.saving}
+        >
           Save
         </Button>
       </CardFooter>
@@ -70,6 +97,12 @@ function MetaSetup({ g, secrets }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
       <div className="min-w-0 space-y-4">
+        <Alert variant="info" title="Waiting for Meta’s review?">
+          Businesses can connect today through approved partners: Gupshup (pay as you go, cheapest),
+          360dialog (one-click once you add your partner ID under Gateways) or Twilio. Set the
+          recommended option under Providers. When Meta approves you, fill in this page and the
+          official signup moves to the top automatically.
+        </Alert>
         <Card>
           <CardHeader>
             <CardTitle>Meta app</CardTitle>
@@ -226,6 +259,7 @@ function Gateways({ g, secrets }) {
           {field('dialog360.baseUrl', 'WhatsApp API base URL')}
           {field('dialog360.hubBase', 'Hub URL')}
           {field('dialog360.partnerApiBase', 'Partner API base URL')}
+          <Dialog360Redirect />
           <SecretField
             secretKey="messaging.dialog360.partnerApiKey"
             label="Partner API key"
@@ -256,6 +290,7 @@ function Gateways({ g, secrets }) {
           <CardTitle>Termii, Africa’s Talking, Telegram</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
+          {field('gupshup.baseUrl', 'Gupshup API base URL')}
           {field(
             'termii.baseUrl',
             'Termii base URL',
@@ -277,6 +312,7 @@ function Gateways({ g, secrets }) {
             onClick={(e) =>
               g.save(e, (v) => ({
                 dialog360: v.dialog360,
+                gupshup: v.gupshup,
                 twilio: v.twilio,
                 termii: v.termii,
                 africastalking: v.africastalking,
@@ -321,13 +357,14 @@ function Fees({ g }) {
               <TH>Marketing</TH>
               <TH>Utility</TH>
               <TH>Authentication</TH>
+              <TH>Service</TH>
             </TR>
           </THead>
           <TBody>
             {Object.entries(rates.countries).map(([c, r]) => (
               <TR key={c}>
                 <TD className="font-medium">{c}</TD>
-                {['marketing', 'utility', 'authentication'].map((k) => (
+                {['marketing', 'utility', 'authentication', 'service'].map((k) => (
                   <TD key={k}>
                     <Input
                       aria-label={`${c} ${k}`}
@@ -335,7 +372,7 @@ function Fees({ g }) {
                       step="0.0001"
                       min="0"
                       className="w-28"
-                      value={r[k]}
+                      value={r[k] ?? 0}
                       onChange={(e) => setRate(c, k, e.target.value)}
                     />
                   </TD>
@@ -361,6 +398,7 @@ function Fees({ g }) {
                 marketing: 0,
                 utility: 0,
                 authentication: 0,
+                service: 0,
               });
               setCountry('');
             }}
@@ -478,6 +516,36 @@ export default function AdminMessaging() {
       ) : (
         <Body data={data} />
       )}
+    </div>
+  );
+}
+
+/** One click: tell 360dialog to send businesses back to our callback page after signup. */
+function Dialog360Redirect() {
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState(null);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post('/admin/messaging/360dialog/redirect');
+      setUrl(r.url);
+      toast.success('360dialog will send businesses back to your dashboard');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <p className="text-sm text-muted-foreground">
+        After saving the partner ID and key, register the return address once. Businesses then
+        connect WhatsApp in one click (no API keys to copy).
+      </p>
+      <Button variant="outline" onClick={run} loading={busy}>
+        Register return URL with 360dialog
+      </Button>
+      {url && <Snippet code={url} />}
     </div>
   );
 }

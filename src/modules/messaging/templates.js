@@ -294,6 +294,8 @@ export async function sendTemplate(conv, t, variables, userId) {
           ? [{ type: 'body', parameters: vars.map((text) => ({ type: 'text', text })) }]
           : [],
         // Twilio sends WhatsApp templates by Content SID.
+        // Gupshup sends templates by its own template id.
+        ...(channel.provider === 'gupshup' ? { gupshupId: t.external_id } : {}),
         ...(channel.provider === 'twilio'
           ? {
               contentSid: t.external_id,

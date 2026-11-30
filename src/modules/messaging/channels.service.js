@@ -15,6 +15,7 @@ import { logger } from '../../lib/logger.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
 import { channelDriver, channelCredentials } from '../../adapters/channels/index.js';
 import { metaSignup } from '../../adapters/channels/meta.js';
+import { providerFetch } from '../../adapters/http.js';
 import { recordInbound } from './inbound.js';
 
 export const MESSAGING_TYPES = ['whatsapp', 'sms', 'telegram', 'messenger', 'instagram'];
@@ -36,6 +37,8 @@ export function webhookUrl(ch) {
       return `${base()}/webhooks/africastalking/${ch.public_id}/${ch.webhook_secret}`;
     case 'dialog360':
       return `${base()}/webhooks/360dialog/${ch.public_id}/${ch.webhook_secret}`;
+    case 'gupshup':
+      return `${base()}/webhooks/gupshup/${ch.public_id}/${ch.webhook_secret}`;
     case 'telegram':
       return `${base()}/webhooks/telegram/${ch.public_id}`;
     case 'meta':
@@ -80,19 +83,107 @@ export async function getChannel(repo, publicId, { messagingOnly = true } = {}) 
 export async function connectOptions() {
   const cfg = await getSetting('messaging');
   const appSecret = await getSecret('messaging.meta.appSecret');
+  const partnerKey = await getSecret('messaging.dialog360.partnerApiKey');
+  const embedded = Boolean(
+    cfg.providers.whatsapp.meta && cfg.meta.appId && cfg.meta.configId && appSecret,
+  );
+  const d360 = Boolean(cfg.providers.whatsapp.dialog360 && cfg.dialog360.partnerId && partnerKey);
   return {
     providers: cfg.providers,
+    recommended: { whatsapp: recommendedWhatsApp(cfg, { embedded, d360 }) },
     demo: demoAllowed(),
     embeddedSignup:
       cfg.providers.whatsapp.meta && cfg.meta.appId && cfg.meta.configId && appSecret
         ? { appId: cfg.meta.appId, configId: cfg.meta.configId, sdkVersion: cfg.meta.sdkVersion }
         : null,
-    dialog360: cfg.dialog360.partnerId
+    // One-click 360dialog: the business signs up in 360dialog's popup; we generate the API key.
+    dialog360: d360
       ? {
           connectUrl: `${cfg.dialog360.hubBase.replace(/\/$/, '')}/dashboard/app/${cfg.dialog360.partnerId}/permissions`,
         }
       : null,
   };
+}
+
+/** The option the wizard puts first: the admin's choice, or the best one that's ready. */
+export function recommendedWhatsApp(cfg, { embedded, d360 }) {
+  const wa = cfg.providers.whatsapp;
+  const choice = cfg.recommended?.whatsapp ?? 'auto';
+  if (choice !== 'auto' && wa[choice] && (choice !== 'meta' || embedded)) return choice;
+  if (embedded) return 'meta';
+  if (d360) return 'dialog360';
+  if (wa.gupshup) return 'gupshup';
+  if (wa.twilio) return 'twilio';
+  return null;
+}
+
+/**
+ * 360dialog Integrated Onboarding finished: their hub redirected to our
+ * callback with ?client=…&channels=[…]. Generate an API key per channel with
+ * the Partner API and connect each number (D-057).
+ */
+export async function completeDialog360(ws, { client, channels, botId }) {
+  const cfg = (await getSetting('messaging')).dialog360;
+  const partnerKey = await getSecret('messaging.dialog360.partnerApiKey');
+  if (!cfg.partnerId || !partnerKey)
+    throw new AppError(
+      'D360_NOT_CONFIGURED',
+      '360dialog one-click signup isn’t set up on this platform.',
+      422,
+    );
+  const created = [];
+  for (const channelId of channels) {
+    let apiKey;
+    try {
+      const { json } = await providerFetch(
+        `${cfg.partnerApiBase.replace(/\/$/, '')}/partners/${encodeURIComponent(cfg.partnerId)}/channels/${encodeURIComponent(channelId)}/api_keys`,
+        {
+          method: 'POST',
+          headers: { 'x-api-key': partnerKey, 'content-type': 'application/json' },
+          body: '{}',
+        },
+      );
+      apiKey = json?.api_key ?? json?.apiKey;
+      if (!apiKey) throw new Error('no API key in the response');
+    } catch (err) {
+      throw new AppError(
+        'D360_KEY_FAILED',
+        `360dialog didn’t give us access to that number: ${err.message}. Make sure you allowed API access in the popup.`,
+        422,
+      );
+    }
+    created.push(
+      await connectChannel(ws, {
+        type: 'whatsapp',
+        provider: 'dialog360',
+        botId,
+        credentials: { apiKey, partnerChannelId: channelId, partnerClientId: client },
+      }),
+    );
+  }
+  return created;
+}
+
+/** Admin: tell 360dialog where to send businesses after the popup. */
+export async function registerDialog360Redirect() {
+  const cfg = (await getSetting('messaging')).dialog360;
+  const partnerKey = await getSecret('messaging.dialog360.partnerApiKey');
+  if (!cfg.partnerId || !partnerKey)
+    throw new AppError(
+      'D360_NOT_CONFIGURED',
+      'Save the partner ID and partner API key first.',
+      422,
+    );
+  const url = `${base()}/app/connect/360dialog`;
+  await providerFetch(
+    `${cfg.partnerApiBase.replace(/\/$/, '')}/partners/${encodeURIComponent(cfg.partnerId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'x-api-key': partnerKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ partner_redirect_url: url }),
+    },
+  );
+  return url;
 }
 
 function providerEnabled(cfg, type, provider) {
@@ -125,6 +216,8 @@ export async function connectChannel(
     creds.from
   )
     creds.from = normalizePhone(creds.from, ws.country) ?? creds.from;
+  if (provider === 'gupshup' && creds.source)
+    creds.source = normalizePhone(creds.source, ws.country) ?? creds.source;
 
   let addr = address ?? null;
   let externalId;
@@ -140,6 +233,7 @@ export async function connectChannel(
       creds.pageId ??
       creds.accountSid ??
       creds.username ??
+      creds.appName ??
       (creds.botToken ? creds.botToken.split(':')[0] : null) ??
       creds.apiKey?.slice(-8) ??
       null;
@@ -316,7 +410,7 @@ export async function estimateFees({ country, category, count }) {
   const { feeRates } = await getSetting('messaging');
   const rates = feeRates.countries[country];
   if (!rates) return { supported: false, countries: Object.keys(feeRates.countries) };
-  const per = rates[category.toLowerCase()];
+  const per = rates[category.toLowerCase()] ?? 0;
   return {
     supported: true,
     country,

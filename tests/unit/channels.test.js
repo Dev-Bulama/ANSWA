@@ -297,3 +297,117 @@ describe('outbound text and templates', () => {
     expect(missingFields('toll_free', empty.data)).toContain('phoneNumberSid');
   });
 });
+
+describe('Gupshup', async () => {
+  const { parseGupshupWebhook, gupshupMessage } =
+    await import('../../src/adapters/channels/gupshup.js');
+
+  it('parses v2 inbound messages, button replies, media and message events', () => {
+    const text = parseGupshupWebhook({
+      app: 'ShopApp',
+      timestamp: 1700000000000,
+      version: 2,
+      type: 'message',
+      payload: {
+        id: 'ABEG1',
+        source: '2348030000001',
+        type: 'text',
+        payload: { text: 'Hi' },
+        sender: { phone: '2348030000001', name: 'Ada' },
+      },
+    });
+    expect(text[0]).toMatchObject({
+      kind: 'message',
+      externalId: 'ABEG1',
+      from: '2348030000001',
+      name: 'Ada',
+      text: 'Hi',
+      type: 'text',
+    });
+    const btn = parseGupshupWebhook({
+      type: 'message',
+      payload: {
+        id: 'B2',
+        source: '1',
+        type: 'quick_reply',
+        payload: { text: 'Prices', postbackText: 'qr_0' },
+      },
+    });
+    expect(btn[0]).toMatchObject({ text: 'Prices', buttonId: 'qr_0' });
+    const img = parseGupshupWebhook({
+      type: 'message',
+      payload: {
+        id: 'B3',
+        source: '1',
+        type: 'image',
+        payload: {
+          url: 'https://filemanager.gupshup.io/x.jpg',
+          contentType: 'image/jpeg',
+          caption: 'this',
+        },
+      },
+    });
+    expect(img[0]).toMatchObject({
+      type: 'image',
+      text: 'this',
+      media: { ref: 'https://filemanager.gupshup.io/x.jpg', mime: 'image/jpeg' },
+    });
+    const ev = parseGupshupWebhook({
+      type: 'message-event',
+      payload: {
+        id: 'gs-1',
+        gsId: 'gs-1',
+        type: 'failed',
+        payload: { code: 1002, reason: 'Number does not exist' },
+      },
+    });
+    expect(ev[0]).toEqual({
+      kind: 'status',
+      externalId: 'gs-1',
+      address: null,
+      status: 'failed',
+      error: 'Number does not exist',
+    });
+    expect(parseGupshupWebhook({ type: 'billing-event', payload: {} })).toEqual([]);
+    // Apps switched to Meta-format callbacks are parsed like the Cloud API.
+    expect(
+      parseGupshupWebhook({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            changes: [
+              {
+                value: { messages: [{ id: 'w1', from: '1', type: 'text', text: { body: 'yo' } }] },
+              },
+            ],
+          },
+        ],
+      })[0].text,
+    ).toBe('yo');
+  });
+
+  it('builds message JSON for text, quick replies and files', () => {
+    expect(gupshupMessage({ text: 'Hello' })).toEqual({
+      type: 'text',
+      text: 'Hello',
+      previewUrl: false,
+    });
+    const q = gupshupMessage({
+      text: 'Pick',
+      buttons: [1, 2, 3, 4].map((i) => ({ id: `qr_${i}`, title: `Option number ${i} long title` })),
+    });
+    expect(q.type).toBe('quick_reply');
+    expect(q.options).toHaveLength(3);
+    expect(q.options[0]).toEqual({
+      type: 'text',
+      title: 'Option number 1 long',
+      postbackText: 'qr_1',
+    });
+    expect(
+      gupshupMessage({
+        text: 'Menu',
+        media: { url: 'https://x/m.pdf', mime: 'application/pdf', filename: 'menu.pdf' },
+      }),
+    ).toMatchObject({ type: 'file', url: 'https://x/m.pdf', filename: 'menu.pdf' });
+  });
+});

@@ -3,7 +3,7 @@ export const TYPES = {
   whatsapp: {
     label: 'WhatsApp',
     blurb: 'Answer customers on the app most of them already use.',
-    providers: ['meta', 'dialog360', 'twilio', 'manual'],
+    providers: ['meta', 'dialog360', 'gupshup', 'twilio', 'manual'],
   },
   sms: {
     label: 'SMS',
@@ -53,17 +53,21 @@ const twilioFields = (wa) => [
       ]),
 ];
 
-/** Fields per `${type}:${provider}` (provider "meta" for WhatsApp uses Embedded Signup instead). */
+/**
+ * Fields per `${type}:${provider}` (provider "meta" for WhatsApp uses Embedded Signup instead).
+ * `steps` is the in-app setup guide ([text, link?]); `webhookHelp` shows after connecting.
+ */
 export const PROVIDERS = {
   'whatsapp:meta': {
-    name: 'Official WhatsApp (recommended)',
+    name: 'Official WhatsApp signup',
     blurb:
       'Log in with Facebook and pick or create your WhatsApp Business number. No copying keys.',
     signup: true,
   },
   'whatsapp:dialog360': {
     name: '360dialog',
-    blurb: 'Already have a 360dialog account? Paste your channel API key.',
+    blurb:
+      'Official WhatsApp partner. Flat monthly licence, no markup on WhatsApp’s fees. Best for high volume.',
     fields: [
       { name: 'apiKey', label: 'D360 API key', secret: true },
       {
@@ -74,12 +78,59 @@ export const PROVIDERS = {
         top: true,
       },
     ],
+    steps: [
+      [
+        'Create a 360dialog account and connect your number with Facebook',
+        'https://hub.360dialog.com',
+      ],
+      ['Open the number in the 360dialog hub and generate an API key'],
+      ['Paste the API key here. We set up the webhook for you'],
+    ],
+  },
+  'whatsapp:gupshup': {
+    name: 'Gupshup',
+    blurb:
+      'Official WhatsApp partner. Lowest cost: pay as you go, no monthly fee. About 15 minutes to set up.',
+    fields: [
+      { name: 'appName', label: 'Gupshup app name', placeholder: 'MyShopWhatsApp' },
+      { name: 'apiKey', label: 'Gupshup API key', secret: true },
+      { name: 'source', label: 'Your WhatsApp number', placeholder: '+2348012345678' },
+      {
+        name: 'appId',
+        label: 'App ID',
+        optional: true,
+        hint: 'Only needed to create templates from here',
+      },
+    ],
+    webhookHelp:
+      'In Gupshup, open your app → Webhooks, paste this callback URL and tick Message and Message events:',
+    steps: [
+      ['Create a free Gupshup account', 'https://www.gupshup.io'],
+      ['Create a WhatsApp app and give it a name (that’s your app name)'],
+      [
+        'Click “Go Live” and log in with Facebook to connect your business number. Gupshup is an official Meta partner, so this works straight away',
+      ],
+      ['Add credit to your Gupshup wallet (WhatsApp’s message fees are prepaid)'],
+      ['Copy your API key (profile menu → API key) and paste it here with the app name and number'],
+      ['After connecting, paste the callback URL we show you into Gupshup → Webhooks'],
+    ],
   },
   'whatsapp:twilio': {
     name: 'Twilio',
-    blurb: 'Use a WhatsApp sender you set up in Twilio.',
+    blurb:
+      'Official partner with self-serve sender registration. Very reliable; a small fee per message.',
     fields: twilioFields(true),
     webhookHelp: 'In Twilio, set the sender’s “A message comes in” URL to:',
+    steps: [
+      ['Create a Twilio account and add billing', 'https://console.twilio.com'],
+      [
+        'Messaging → Senders → WhatsApp senders: register your number with Facebook (Twilio guides you)',
+      ],
+      [
+        'Copy the Account SID and Auth token from the console home page; paste them here with the number',
+      ],
+      ['After connecting, paste the webhook URL we show you into the sender’s settings'],
+    ],
   },
   'whatsapp:manual': {
     name: 'My own Meta app (advanced)',
@@ -111,6 +162,11 @@ export const PROVIDERS = {
       },
     ],
     webhookHelp: 'Set this as the inbound/delivery webhook in your Termii dashboard:',
+    steps: [
+      ['Create a Termii account and fund your wallet', 'https://accounts.termii.com'],
+      ['Request a sender ID (Sender ID → Request); approval usually takes 1–3 days'],
+      ['Copy your API key from the dashboard and paste it here with the sender ID'],
+    ],
   },
   'sms:africastalking': {
     name: 'Africa’s Talking',
@@ -125,17 +181,35 @@ export const PROVIDERS = {
       { name: 'from', label: 'Short code or sender ID', optional: true },
     ],
     webhookHelp: 'Set this as the Incoming Messages and Delivery Reports callback URL:',
+    steps: [
+      [
+        'Create an Africa’s Talking account and an app (not the sandbox)',
+        'https://account.africastalking.com',
+      ],
+      ['Settings → API key: generate a key and note your app username'],
+      ['Paste both here, then add the callback URL we show you under SMS → Callback URLs'],
+    ],
   },
   'sms:twilio': {
     name: 'Twilio',
     blurb: 'US, UK and global numbers.',
     fields: twilioFields(false),
     webhookHelp: 'In Twilio, set the number’s “A message comes in” webhook to:',
+    steps: [
+      ['Create a Twilio account and buy a number with SMS', 'https://console.twilio.com'],
+      ['US numbers: complete the US registration tab after connecting'],
+      ['Paste the Account SID, Auth token and number here'],
+    ],
   },
   'telegram:telegram': {
     name: 'Telegram bot',
     blurb: 'Message @BotFather, send /newbot, then paste the token it gives you.',
     fields: [{ name: 'botToken', label: 'Bot token', placeholder: '123456789:AA…', secret: true }],
+    steps: [
+      ['Open @BotFather in Telegram', 'https://t.me/BotFather'],
+      ['Send /newbot, choose a name and a username ending in “bot”'],
+      ['Copy the token it replies with and paste it here. We do the rest'],
+    ],
   },
   'messenger:meta': {
     name: 'Facebook Page',

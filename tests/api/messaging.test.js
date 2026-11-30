@@ -626,6 +626,10 @@ describe('messaging channels', () => {
       perMessageUsd: 0.0516,
       totalUsd: 51.6,
     });
+    const svcFee = await a
+      .get(W('/messaging/fees'))
+      .query({ country: 'NG', category: 'SERVICE', count: 1000 });
+    expect(svcFee.body.totalUsd).toBe(10.1);
     expect(
       (await a.get(W('/messaging/fees')).query({ country: 'ZZ', category: 'UTILITY' })).body
         .supported,
@@ -683,6 +687,133 @@ describe('messaging channels', () => {
       status: 'approved',
       channelId: sms.id,
     });
+  });
+
+  it('connects Gupshup: checks the key, secret webhook, sends form messages and maps receipts', async () => {
+    const calls = fakeProviders([
+      [
+        '/sm/api/v1/template/list/ShopApp',
+        () =>
+          ok({
+            status: 'success',
+            templates: [
+              {
+                id: 'gs-tpl-1',
+                elementName: 'order_ready',
+                languageCode: 'en',
+                status: 'APPROVED',
+                category: 'UTILITY',
+                data: 'Hi {{1}}, your order is ready.',
+              },
+            ],
+          }),
+      ],
+      ['/wa/api/v1/msg', () => ok({ status: 'submitted', messageId: 'gs-out-1' })],
+    ]);
+    const res = await a.post(W('/channels/connect')).send({
+      provider: 'gupshup',
+      type: 'whatsapp',
+      credentials: { appName: 'ShopApp', apiKey: 'gs-key-123', source: '08031234567' },
+      botId,
+    });
+    expect(res.status).toBe(201);
+    const ch = res.body.channel;
+    expect(ch).toMatchObject({ provider: 'gupshup', address: '+2348031234567' });
+    const row = await db('channels').where({ public_id: ch.id }).first();
+    expect(ch.webhook.url).toBe(
+      `http://localhost:3000/webhooks/gupshup/${ch.id}/${row.webhook_secret}`,
+    );
+    expect(calls[0].headers.apikey).toBe('gs-key-123');
+
+    const inbound = {
+      app: 'ShopApp',
+      timestamp: Date.now(),
+      version: 2,
+      type: 'message',
+      payload: {
+        id: 'gs-in-1',
+        source: '2348039990000',
+        type: 'text',
+        payload: { text: 'Do you deliver to Yaba?' },
+        sender: { phone: '2348039990000', name: 'Tobi' },
+      },
+    };
+    expect((await pub.post(`/webhooks/gupshup/${ch.id}/wrong-secret`).send(inbound)).status).toBe(
+      404,
+    );
+    expect(
+      (await pub.post(`/webhooks/gupshup/${ch.id}/${row.webhook_secret}`).send(inbound)).status,
+    ).toBe(200);
+    await runJobs(1);
+    const conv = await lastConversation(ch.id);
+    expect((await db('contacts').where({ id: conv.contact_id }).first()).phone_e164).toBe(
+      '+2348039990000',
+    );
+    const reply = (await messagesOf(conv)).find((m) => m.direction === 'out');
+    expect(reply).toMatchObject({ status: 'sent', external_id: 'gs-out-1' });
+    const send = calls.find((c) => c.url.endsWith('/wa/api/v1/msg'));
+    expect(send.body).toMatchObject({
+      channel: 'whatsapp',
+      source: '2348031234567',
+      destination: '2348039990000',
+      'src.name': 'ShopApp',
+    });
+    expect(JSON.parse(send.body.message).type).toBe('text');
+
+    await pub.post(`/webhooks/gupshup/${ch.id}/${row.webhook_secret}`).send({
+      type: 'message-event',
+      payload: { id: 'gs-out-1', gsId: 'gs-out-1', type: 'read', payload: {} },
+    });
+    await runJobs(1);
+    expect((await db('messages').where({ id: reply.id }).first()).status).toBe('read');
+
+    // Templates created in Gupshup's console are imported by sync.
+    const sync = await a.post(W(`/channels/${ch.id}/templates/sync`));
+    expect(sync.body.updated).toBe(1);
+    const tpl = (await a.get(W(`/channels/${ch.id}/templates`))).body.templates[0];
+    expect(tpl).toMatchObject({ name: 'order_ready', status: 'approved' });
+  });
+
+  it('finishes 360dialog one-click signup with the partner API and recommends the best option', async () => {
+    const opts0 = await a.get(W('/messaging/options'));
+    expect(opts0.body.dialog360).toBeNull();
+    expect(opts0.body.recommended.whatsapp).toBe('gupshup'); // no Meta app, no 360 partner yet
+    const notReady = await a
+      .post(W('/channels/whatsapp/360dialog'))
+      .send({ client: 'c1', channels: '[ch1]' });
+    expect(notReady.body.error.code).toBe('D360_NOT_CONFIGURED');
+
+    const { setSetting } = await import('../../src/modules/platform/settings.service.js');
+    await setSetting('messaging', { dialog360: { partnerId: 'PARTNER1' } });
+    await setSecret('messaging.dialog360.partnerApiKey', 'partner-key');
+    const calls = fakeProviders([
+      [
+        '/partners/PARTNER1/channels/ch-abc/api_keys',
+        () => ok({ api_key: 'd360-key-abc', id: 'k1' }),
+      ],
+      ['/v1/configs/webhook', () => ok({ url: 'ok' })],
+    ]);
+    const opts = await a.get(W('/messaging/options'));
+    expect(opts.body.dialog360.connectUrl).toContain('/dashboard/app/PARTNER1/permissions');
+    expect(opts.body.recommended.whatsapp).toBe('dialog360');
+
+    const res = await a
+      .post(W('/channels/whatsapp/360dialog'))
+      .send({ client: 'client-1', channels: '[ch-abc]', botId });
+    expect(res.status).toBe(201);
+    expect(res.body.channels[0]).toMatchObject({ provider: 'dialog360', type: 'whatsapp' });
+    expect(calls.find((c) => c.url.includes('/api_keys')).headers['x-api-key']).toBe('partner-key');
+    const hook = calls.find((c) => c.method === 'POST' && c.url.endsWith('/v1/configs/webhook'));
+    expect(hook.headers['d360-api-key']).toBe('d360-key-abc');
+    expect(hook.body.url).toMatch(/\/webhooks\/360dialog\/[0-9A-Z]{26}\//);
+
+    await setSetting('messaging', {
+      dialog360: { partnerId: '' },
+      recommended: { whatsapp: 'twilio' },
+    });
+    expect((await a.get(W('/messaging/options'))).body.recommended.whatsapp).toBe('twilio');
+    await setSetting('messaging', { recommended: { whatsapp: 'auto' } });
+    await setSecret('messaging.dialog360.partnerApiKey', '');
   });
 
   it('keeps channel management to admins', async () => {

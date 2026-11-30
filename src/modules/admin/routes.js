@@ -461,6 +461,7 @@ const GROUP_SCHEMAS = {
           whatsapp: z
             .object({
               meta: z.boolean(),
+              gupshup: z.boolean(),
               dialog360: z.boolean(),
               twilio: z.boolean(),
               manual: z.boolean(),
@@ -499,6 +500,10 @@ const GROUP_SCHEMAS = {
           isvAccountSid: z.union([z.string().regex(/^AC[0-9a-f]{32}$/), z.literal('')]),
         })
         .partial(),
+      recommended: z
+        .object({ whatsapp: z.enum(['auto', 'meta', 'gupshup', 'dialog360', 'twilio']) })
+        .partial(),
+      gupshup: z.object({ baseUrl: httpsBase }).partial(),
       termii: z.object({ baseUrl: httpsBase, channel: z.enum(['generic', 'dnd']) }).partial(),
       africastalking: z.object({ baseUrl: httpsBase }).partial(),
       telegram: z.object({ apiBase: httpsBase }).partial(),
@@ -508,7 +513,12 @@ const GROUP_SCHEMAS = {
           currencyNote: z.string().max(300),
           countries: z.record(
             z.string().regex(/^[A-Z]{2}$/),
-            z.object({ marketing: rate, utility: rate, authentication: rate }),
+            z.object({
+              marketing: rate,
+              utility: rate,
+              authentication: rate,
+              service: rate.default(0),
+            }),
           ),
         })
         .partial(),
@@ -1224,5 +1234,21 @@ adminRouter.get(
       ],
       channels: counts.map((c) => ({ type: c.type, provider: c.provider, count: Number(c.n) })),
     });
+  },
+);
+
+adminRouter.post(
+  '/messaging/360dialog/redirect',
+  requirePlatform('admin.settings.write'),
+  async (req, res) => {
+    const { registerDialog360Redirect } = await import('../messaging/channels.service.js');
+    try {
+      const url = await registerDialog360Redirect();
+      await audit(req, 'admin.messaging.360dialog_redirect', { meta: { url } });
+      res.json({ url });
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new AppError('D360_FAILED', `360dialog refused: ${err.message}`, 502);
+    }
   },
 );

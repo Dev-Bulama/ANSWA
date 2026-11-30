@@ -155,7 +155,7 @@ export const SETTING_DEFAULTS = {
    */
   messaging: {
     providers: {
-      whatsapp: { meta: true, dialog360: true, twilio: true, manual: true },
+      whatsapp: { meta: true, gupshup: true, dialog360: true, twilio: true, manual: true },
       sms: { twilio: true, termii: true, africastalking: true },
       telegram: true,
       messenger: false,
@@ -177,6 +177,9 @@ export const SETTING_DEFAULTS = {
       partnerApiBase: 'https://hub.360dialog.io/api/v2',
       verify: true,
     },
+    /** Which WhatsApp option the connect wizard highlights: auto | meta | gupshup | dialog360 | twilio. */
+    recommended: { whatsapp: 'auto' },
+    gupshup: { baseUrl: 'https://api.gupshup.io', verify: true },
     twilio: {
       apiBase: 'https://api.twilio.com/2010-04-01',
       messagingBase: 'https://messaging.twilio.com/v1',
@@ -189,14 +192,14 @@ export const SETTING_DEFAULTS = {
     feeRates: {
       updatedAt: '2026-11',
       currencyNote:
-        'USD per delivered template message; service conversations inside the 24-hour window are free.',
+        'USD per delivered message. Service replies inside the 24-hour window are free in most countries; Nigeria charges them from 1 Oct 2026.',
       countries: {
-        NG: { marketing: 0.0516, utility: 0.0067, authentication: 0.0067 },
-        US: { marketing: 0.025, utility: 0.004, authentication: 0.0135 },
-        GH: { marketing: 0.0225, utility: 0.0046, authentication: 0.0046 },
-        KE: { marketing: 0.0225, utility: 0.0046, authentication: 0.0046 },
-        ZA: { marketing: 0.0379, utility: 0.0076, authentication: 0.0076 },
-        GB: { marketing: 0.0529, utility: 0.022, authentication: 0.0358 },
+        NG: { marketing: 0.0516, utility: 0.0067, authentication: 0.0067, service: 0.0101 },
+        US: { marketing: 0.025, utility: 0.004, authentication: 0.0135, service: 0 },
+        GH: { marketing: 0.0225, utility: 0.0046, authentication: 0.0046, service: 0 },
+        KE: { marketing: 0.0225, utility: 0.0046, authentication: 0.0046, service: 0 },
+        ZA: { marketing: 0.0379, utility: 0.0076, authentication: 0.0076, service: 0 },
+        GB: { marketing: 0.0529, utility: 0.022, authentication: 0.0358, service: 0 },
       },
       verify: true,
     },

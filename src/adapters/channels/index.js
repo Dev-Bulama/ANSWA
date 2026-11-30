@@ -3,6 +3,7 @@ import { decrypt } from '../../lib/crypto.js';
 import { getSetting } from '../../modules/platform/settings.service.js';
 import { metaWhatsAppDriver, metaMessengerDriver } from './meta.js';
 import { dialog360Driver } from './dialog360.js';
+import { gupshupDriver } from './gupshup.js';
 import { twilioDriver } from './twilio.js';
 import { termiiDriver, africasTalkingDriver } from './sms-africa.js';
 import { telegramDriver } from './telegram.js';
@@ -32,6 +33,8 @@ export async function channelDriver(channel) {
     case 'whatsapp:meta':
     case 'whatsapp:manual':
       return metaWhatsAppDriver(creds, cfg.meta);
+    case 'whatsapp:gupshup':
+      return gupshupDriver(creds, cfg.gupshup);
     case 'whatsapp:dialog360':
       return dialog360Driver(creds, cfg.dialog360);
     case 'whatsapp:twilio':

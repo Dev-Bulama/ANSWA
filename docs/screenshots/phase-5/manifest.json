@@ -70,6 +70,16 @@
     "caption": "WhatsApp providers: Embedded Signup (when configured), 360dialog, Twilio, own Meta app, or a demo number (mobile)"
   },
   {
+    "file": "connect-whatsapp-gupshup-desktop.png",
+    "area": "connect",
+    "caption": "Gupshup (recommended while Meta approval is pending): step-by-step guide, then paste app name, API key and number (desktop)"
+  },
+  {
+    "file": "connect-whatsapp-gupshup-mobile.png",
+    "area": "connect",
+    "caption": "Gupshup (recommended while Meta approval is pending): step-by-step guide, then paste app name, API key and number (mobile)"
+  },
+  {
     "file": "connect-sms-termii-desktop.png",
     "area": "connect",
     "caption": "SMS with Termii: API key and approved sender ID (desktop)"

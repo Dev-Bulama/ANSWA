@@ -214,3 +214,26 @@ production:**
 
 Catalogue, in-chat cart and checkout on the widget, WhatsApp and SMS; Paystack, Flutterwave and Stripe
 payment links; orders; services and bookings with calendar sync; reminders.
+
+## Addendum: WhatsApp while Meta reviews the platform (after approval)
+
+Requested after approval: a cheaper, safe option businesses can use before Meta approves our Tech
+Provider app, plus admin steps to make setup painless.
+
+- **Gupshup provider (official BSP, pay as you go):**
+  - send text, media and quick-reply buttons;
+  - templates by Gupshup template ID, with list/sync and create;
+  - v2 and Meta-format callbacks on a secret webhook URL;
+  - receipts.
+- **360dialog one-click:**
+  - the business signs up in 360dialog's window and comes back to `/app/connect/360dialog`;
+  - we create the API key with the Partner API and register the webhook;
+  - admins register the return URL with one button.
+- **Recommended option:**
+  - admins choose which WhatsApp provider appears first ("Auto" prefers Meta signup, then 360dialog,
+    then Gupshup);
+  - every provider now has an in-app step-by-step guide with links.
+- **Fees:** a Service column in the rate card and estimator, because Nigeria charges service replies from
+  1 Oct 2026 (D-058).
+- **Admin guide:** `docs/guides/WHATSAPP_PROVIDERS.md`. The admin Meta tab now points to these options.
+- **Tests:** 381 Vitest tests (5 new); E2E 17/17; 42 Phase 5 captures, including the new Gupshup form.
