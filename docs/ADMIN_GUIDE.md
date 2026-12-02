@@ -48,6 +48,20 @@ the **retention offer** (Gateways & settings → Retention coupon code) shown wh
   wholesale percentage, referral commission.
 - Without a gateway, workspaces see a demo checkout (no real money).
 
+## Billing reminders and AI calls
+
+**Billing → Reminders & calls:**
+
+- Set up the platform WhatsApp number (Meta phone number ID and access token) and an SMS provider
+  (Termii, Africa's Talking or Twilio), then **Test SMS** / **Test WhatsApp**.
+- Create the WhatsApp templates listed on the page (Utility category, variables in the order shown).
+- AI calls use a platform phone number from your Telnyx, Signals or Twilio account (keys in Admin →
+  Voice). Also set the most calls per problem and quiet hours.
+- The log shows every message and call, with call summaries and transcripts, call-back requests (follow
+  these up) and this month's estimated spend.
+- Without senders, Demo Mode simulates everything; with Demo Mode off and nothing set up, owners get
+  email and in-app alerts only.
+
 ## Referral payouts
 
 **Billing → Payouts:** partners request payouts once their commissions are past the hold period. Check

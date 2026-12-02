@@ -35,6 +35,7 @@ import { billingWebhooksRouter } from './modules/billing/public.js';
 import { referralsRouter } from './modules/referrals/routes.js';
 import { calendarOAuthRouter } from './modules/bookings/routes.js';
 import { voiceRouter } from './modules/receptionist/voice.routes.js';
+import { billingVoiceRouter } from './modules/billing/outreach.voice.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPA_INDEX = path.join(root, 'public/app/index.html');
 
@@ -172,6 +173,7 @@ export function createApp({ worker = null } = {}) {
   app.use('/webhooks/payments', appHelmet, paymentWebhooksRouter, notFoundHandler);
   app.use('/webhooks/billing', appHelmet, billingWebhooksRouter, notFoundHandler);
   app.use('/oauth', appHelmet, calendarOAuthRouter);
+  app.use('/voice/billing', appHelmet, billingVoiceRouter, notFoundHandler);
   app.use('/voice', appHelmet, voiceRouter, notFoundHandler);
   app.use('/webhooks', appHelmet, webhooksRouter, notFoundHandler);
   app.use('/internal', appHelmet, internalRouter(worker));

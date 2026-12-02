@@ -9,6 +9,13 @@ import { validate } from '../../middleware/validate.js';
 import { audit } from '../../lib/audit.js';
 import { billingDriver, configuredGateways, GATEWAYS } from '../../adapters/billing/index.js';
 import { monthKey } from './limits.js';
+import { normalizePhone } from '../../lib/phone.js';
+import { brandName } from '../platform/settings.service.js';
+import {
+  availability as outreachAvailability,
+  senders as outreachSenders,
+  TEMPLATE_PARAMS,
+} from './outreach.js';
 import { planPrice, serializeInvoice, subscriptionFor, periodEnd } from './service.js';
 import { serializePayout, processPayout, releaseCommissions } from '../referrals/service.js';
 
@@ -304,6 +311,111 @@ export function registerAdminBillingRoutes(r) {
           lastError: i.last_error,
         })),
       });
+    },
+  );
+
+  // ---------------- reminders and AI calls (D-079) ----------------
+  r.get(
+    '/billing/outreach',
+    requirePlatform('admin.billing.read'),
+    validate({
+      query: z.object({
+        kind: z.enum(['sms', 'whatsapp', 'call']).optional(),
+        page: z.coerce.number().int().min(1).max(1000).default(1),
+      }),
+    }),
+    async (req, res) => {
+      const { kind, page } = req.valid.query;
+      const q = () => {
+        const b = db('billing_outreach').join(
+          'workspaces',
+          'workspaces.id',
+          'billing_outreach.workspace_id',
+        );
+        if (kind) b.where('billing_outreach.kind', kind);
+        return b;
+      };
+      const [{ n }] = await q().count({ n: '*' });
+      const rows = await q()
+        .orderBy('billing_outreach.created_at', 'desc')
+        .orderBy('billing_outreach.id', 'desc')
+        .limit(50)
+        .offset((page - 1) * 50)
+        .select('billing_outreach.*', 'workspaces.name as workspace_name');
+      const month = new Date();
+      month.setUTCDate(1);
+      month.setUTCHours(0, 0, 0, 0);
+      const stats = await db('billing_outreach')
+        .where('created_at', '>=', month)
+        .whereNot('status', 'skipped')
+        .groupBy('kind', 'currency')
+        .select('kind', 'currency')
+        .count({ n: '*' })
+        .sum({ cost: 'cost_minor' });
+      const callbacks = await db('billing_outreach')
+        .whereNotNull('callback_requested_at')
+        .where('callback_requested_at', '>=', new Date(Date.now() - 14 * 86400_000))
+        .count({ n: '*' })
+        .first();
+      const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+      res.json({
+        total: Number(n),
+        available: await outreachAvailability(),
+        templates: TEMPLATE_PARAMS,
+        month: stats.map((s) => ({
+          kind: s.kind,
+          currency: s.currency,
+          count: Number(s.n),
+          cost: Number(s.cost ?? 0),
+        })),
+        callbacks: Number(callbacks.n),
+        items: rows.map((x) => ({
+          id: x.public_id,
+          workspace: x.workspace_name,
+          reason: x.reason,
+          kind: x.kind,
+          to: `…${String(x.to_e164).slice(-4)}`,
+          status: x.status,
+          detail: x.detail,
+          summary: x.kind === 'call' ? x.summary : null,
+          transcript: x.kind === 'call' ? (parse(x.transcript) ?? []) : [],
+          durationS: x.duration_s,
+          cost: Number(x.cost_minor),
+          currency: x.currency,
+          callbackRequested: Boolean(x.callback_requested_at),
+          createdAt: x.created_at,
+        })),
+      });
+    },
+  );
+  r.post(
+    '/billing/outreach/test',
+    requirePlatform('admin.billing.write'),
+    validate({
+      body: z.object({
+        kind: z.enum(['sms', 'whatsapp']),
+        to: z.string().trim().min(6).max(32),
+      }),
+    }),
+    async (req, res) => {
+      const to = normalizePhone(req.valid.body.to);
+      if (!to)
+        throw new AppError('VALIDATION_FAILED', 'Enter a phone number with its country code', 422);
+      const s = await outreachSenders();
+      const driver = s[req.valid.body.kind];
+      if (!driver) throw new AppError('NOT_CONFIGURED', 'This sender isn’t set up yet', 422);
+      const brand = await brandName();
+      try {
+        await driver.send(
+          req.valid.body.kind === 'whatsapp'
+            ? { to, template: { name: 'hello_world', language: 'en_US', components: [] } }
+            : { to, text: `${brand}: test message from Admin → Billing.` },
+        );
+      } catch (err) {
+        throw new AppError('PROVIDER_ERROR', err.message, 502);
+      }
+      await audit(req, 'admin.billing.outreach_test', { meta: { kind: req.valid.body.kind } });
+      res.json({ ok: true, demo: Boolean(driver.isMock) });
     },
   );
 

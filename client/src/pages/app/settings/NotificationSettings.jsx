@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, Skeleton } from '@/components/ui/misc';
+import BillingAlertsCard from './BillingAlertsCard';
 
 const CH = { in_app: 'In app', email: 'Email', push: 'Push' };
 
@@ -100,6 +101,7 @@ export default function NotificationSettings() {
           )}
         </CardContent>
       </Card>
+      <BillingAlertsCard workspaceId={workspace.id} />
       <Card>
         <CardHeader>
           <CardTitle>What to tell you about</CardTitle>

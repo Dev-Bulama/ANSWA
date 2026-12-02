@@ -1,0 +1,42 @@
+[
+  {
+    "file": "settings-billing-alerts-new-desktop.png",
+    "area": "settings",
+    "caption": "Owner: billing alerts, no number yet (desktop)"
+  },
+  {
+    "file": "settings-billing-alerts-code-desktop.png",
+    "area": "settings",
+    "caption": "Verification code (filled in by Demo Mode) (desktop)"
+  },
+  {
+    "file": "settings-billing-alerts-desktop.png",
+    "area": "settings",
+    "caption": "Settings → Notifications: verified phone, WhatsApp / SMS / AI call switches (desktop)"
+  },
+  {
+    "file": "admin-billing-outreach-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Billing → Reminders & calls: senders, AI calls, templates, log with spend (desktop)"
+  },
+  {
+    "file": "settings-billing-alerts-desktop-dark.png",
+    "area": "settings",
+    "caption": "Settings → Notifications: verified phone, WhatsApp / SMS / AI call switches · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-billing-outreach-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin → Billing → Reminders & calls: senders, AI calls, templates, log with spend · dark mode (desktop-dark)"
+  },
+  {
+    "file": "settings-billing-alerts-mobile.png",
+    "area": "settings",
+    "caption": "Settings → Notifications: verified phone, WhatsApp / SMS / AI call switches (mobile)"
+  },
+  {
+    "file": "admin-billing-outreach-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Billing → Reminders & calls: senders, AI calls, templates, log with spend (mobile)"
+  }
+]

@@ -7,6 +7,9 @@ import { validate } from '../../middleware/validate.js';
 import { audit } from '../../lib/audit.js';
 import * as svc from './service.js';
 import { invoicePdf } from './pdf.js';
+import { AppError } from '../../lib/errors.js';
+import { normalizePhone } from '../../lib/phone.js';
+import * as outreach from './outreach.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -17,7 +20,90 @@ const change = z.object({
   useSavedCard: z.boolean().default(false),
 });
 
+/** Billing alerts on the signed-in user's phone (D-079): only the owner's number is ever used. */
+async function alertsState(req) {
+  const user = await db('users').where({ id: req.ctx.user.id }).first();
+  return {
+    phone: user.phone_e164 ?? null,
+    verified: Boolean(user.phone_verified_at),
+    prefs: outreach.alertPrefs(user),
+    isOwner: req.ctx.role === 'owner',
+    available: await outreach.availability(),
+  };
+}
+
+function registerAlertRoutes(r) {
+  r.get('/billing/alerts', async (req, res) => {
+    res.json(await alertsState(req));
+  });
+  r.put(
+    '/billing/alerts',
+    validate({
+      params: WS,
+      body: z.object({ sms: z.boolean(), whatsapp: z.boolean(), calls: z.boolean() }).partial(),
+    }),
+    async (req, res) => {
+      const user = await db('users').where({ id: req.ctx.user.id }).first();
+      await db('users')
+        .where({ id: user.id })
+        .update({
+          billing_alerts: JSON.stringify({ ...outreach.alertPrefs(user), ...req.valid.body }),
+        });
+      res.json(await alertsState(req));
+    },
+  );
+  r.post(
+    '/billing/alerts/phone',
+    validate({ params: WS, body: z.object({ phone: z.string().trim().min(6).max(32) }) }),
+    async (req, res) => {
+      const ws = req.ctx.workspace;
+      const phone = normalizePhone(req.valid.body.phone, ws.country ?? 'NG');
+      if (!phone)
+        throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+          details: { fields: { phone: 'Enter a phone number with its country code' } },
+        });
+      const r2 = await outreach.startVerification(req.ctx.user, phone);
+      if (r2.limited)
+        throw new AppError('RATE_LIMITED', 'Too many codes. Please try again in an hour.', 429);
+      if (!r2.sent)
+        throw new AppError(
+          'UNAVAILABLE',
+          'Text messages aren’t set up yet. Please try later.',
+          503,
+        );
+      res.json({ sent: true, phone, ...(r2.demoCode ? { demoCode: r2.demoCode } : {}) });
+    },
+  );
+  r.post(
+    '/billing/alerts/phone/verify',
+    validate({
+      params: WS,
+      body: z.object({
+        code: z
+          .string()
+          .trim()
+          .regex(/^\d{6}$/),
+      }),
+    }),
+    async (req, res) => {
+      if (!(await outreach.confirmVerification(req.ctx.user, req.valid.body.code)))
+        throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+          details: { fields: { code: 'That code is wrong or has expired' } },
+        });
+      await audit(req, 'user.phone_verified', {});
+      res.json(await alertsState(req));
+    },
+  );
+  r.delete('/billing/alerts/phone', async (req, res) => {
+    await db('users')
+      .where({ id: req.ctx.user.id })
+      .update({ phone_e164: null, phone_verified_at: null });
+    res.json(await alertsState(req));
+  });
+}
+
 export function registerBillingRoutes(r) {
+  registerAlertRoutes(r);
   r.get('/billing', requirePermission('settings.manage'), async (req, res) => {
     res.json(await svc.overview(req.ctx.workspace));
   });

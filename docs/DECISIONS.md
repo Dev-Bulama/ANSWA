@@ -533,3 +533,36 @@ change, so answers and cards always agree.
 - Section 5.23 lists blog, help articles, support tickets, waitlists and abuse reports. They belong to
   the Help Centre, Domains and Website Toolkit work (Phases 9, 9B and 11, now after launch, D-075), and
   arrive with them. Everything for the modules that exist is in Admin today.
+
+**D-079: Billing alerts on the owner's phone, and AI billing calls.**
+
+- **Who:** only the workspace owner, and only on a number they verified with a 6-digit code. Each owner
+  can turn WhatsApp, SMS and calls on or off (Settings → Notifications). Admin has a master switch and
+  a switch per channel.
+- **Messages:** sent from the platform's own sender, not the business's channels. WhatsApp is tried
+  first, using approved Utility templates (names and variables listed in Admin). SMS is the fallback,
+  through Termii, Africa's Talking or Twilio. Each message goes once per billing problem and reason:
+  - trial ending and renewal reminders (N days before);
+  - first failed payment and payment needing confirmation;
+  - grace period ending (the day before);
+  - trial's last day;
+  - moved to Free.
+- **AI calls:** for the first failed payment, the day before the grace period ends and the trial's last
+  day.
+  - At most `maxPerIssue` (default 2) calls per billing problem; the failed invoice is one problem.
+  - The call is a speech menu (like the receptionist IVR, D-067 markup) with deterministic answers:
+    - it texts the pay link;
+    - it notes call-back requests and refund questions for the team;
+    - it answers amount / why / card / deadline / what happens / cancel / "who is this";
+    - "stop calling" turns calls off for that owner.
+  - It never takes card details. An unanswered call or voicemail sends a text instead.
+  - It uses the platform number and keys from Admin → Voice.
+- **Quiet hours:** texts and calls wait until morning in the workspace's time zone (20:00–08:00 by
+  default). A deferred alert is dropped if the invoice was paid in the meantime.
+- **Records:** every message and call is a `billing_outreach` row with an estimated cost (rates in
+  Admin). Calls also keep a transcript and summary. Admin → Billing → Reminders & calls shows the log,
+  this month's spend and call-backs.
+- **Demo Mode:** demo drivers stand in until senders are set up; the verification code is filled in for
+  the owner.
+- Trial-ending and renewal reminders now also create in-app notifications. The call uses the speech
+  menu, not the realtime voice engine, to keep it predictable and cheap.

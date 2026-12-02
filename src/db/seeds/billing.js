@@ -143,6 +143,111 @@ async function paying(
   await knex('workspaces').where({ id: ws.id }).update({ plan_id: plan.id, trial_ends_at: null });
 }
 
+/** Billing alerts history (D-079): owners of past-due and trialing workspaces with verified phones. */
+async function seedOutreach(knex) {
+  const subs = await knex('subscriptions')
+    .join('workspaces', 'workspaces.id', 'subscriptions.workspace_id')
+    .whereIn('subscriptions.status', ['past_due', 'trialing'])
+    .orderBy('subscriptions.id')
+    .limit(6)
+    .select('subscriptions.*', 'workspaces.name', 'workspaces.currency as ws_currency');
+  let n = 0;
+  for (const s of subs) {
+    n++;
+    const m = await knex('workspace_members')
+      .where({ workspace_id: s.workspace_id, role: 'owner' })
+      .first('user_id');
+    if (!m) continue;
+    const phone = `+234803555${String(2000 + n).padStart(4, '0')}`;
+    await knex('users')
+      .where({ id: m.user_id })
+      .update({ phone_e164: phone, phone_verified_at: new Date(Date.now() - 20 * DAY) });
+    const cur = s.ws_currency === 'USD' ? 'USD' : 'NGN';
+    const at = (h) => new Date(Date.now() - h * 3600_000);
+    const row = (x) =>
+      knex('billing_outreach').insert({
+        public_id: newPublicId(),
+        workspace_id: s.workspace_id,
+        user_id: m.user_id,
+        to_e164: phone,
+        currency: cur,
+        provider: 'demo',
+        ...x,
+      });
+    if (s.status === 'trialing') {
+      await row({
+        issue_key: `trial:${s.id}`,
+        reason: 'trial_ending',
+        kind: n % 2 ? 'whatsapp' : 'sms',
+        status: 'sent',
+        cost_minor: n % 2 ? (cur === 'NGN' ? 1000 : 2) : cur === 'NGN' ? 500 : 1,
+        summary: `Your free trial for ${s.name} ends soon. Choose a plan to keep its features.`,
+        created_at: at(6 + n),
+      });
+      continue;
+    }
+    const issue = `invoice:seed:${s.id}`;
+    await row({
+      issue_key: issue,
+      reason: 'payment_failed',
+      kind: 'whatsapp',
+      status: 'sent',
+      cost_minor: cur === 'NGN' ? 1000 : 2,
+      created_at: at(26),
+    });
+    const answered = n % 2 === 1;
+    const transcript = answered
+      ? [
+          {
+            role: 'ai',
+            text: `Hello, this is the automated billing assistant, calling about ${s.name}. Your payment didn’t go through. Would you like me to text you the payment link now?`,
+          },
+          { role: 'owner', text: 'Why did it fail?' },
+          {
+            role: 'ai',
+            text: 'Your bank or card provider declined it. That usually means the card has expired, has a limit, or needs confirming. Would you like me to text you the link?',
+          },
+          { role: 'owner', text: 'Yes, send it on WhatsApp' },
+          {
+            role: 'ai',
+            text: 'Done. I’ve sent the link by WhatsApp to this number. Is there anything else I can help with?',
+          },
+          { role: 'owner', text: 'Can someone call me tomorrow about a refund?' },
+          {
+            role: 'ai',
+            text: 'No problem. I’ve noted that you’d like a call back from our team. Goodbye!',
+          },
+        ]
+      : [];
+    await row({
+      issue_key: issue,
+      reason: 'payment_failed',
+      kind: 'call',
+      status: answered ? 'completed' : 'no_answer',
+      duration_s: answered ? 94 : 0,
+      cost_minor: answered ? (cur === 'NGN' ? 6000 : 10) : 0,
+      transcript: JSON.stringify(transcript),
+      actions: JSON.stringify(answered ? ['asked_why', 'link_sent', 'callback'] : []),
+      summary: answered
+        ? 'Answered; asked why it failed, sent the payment link, asked for a call back.'
+        : 'Not answered.',
+      callback_requested_at: answered ? at(25) : null,
+      answered_at: answered ? at(25.9) : null,
+      ended_at: at(25.8),
+      created_at: at(25.95),
+    });
+    if (answered)
+      await row({
+        issue_key: issue,
+        reason: 'pay_link',
+        kind: 'whatsapp',
+        status: 'sent',
+        cost_minor: cur === 'NGN' ? 1000 : 2,
+        created_at: at(25.9),
+      });
+  }
+}
+
 export async function seedBilling(knex, { log = () => {} } = {}) {
   if (await knex('subscriptions').first('id')) return;
   const plans = Object.fromEntries((await knex('plans')).map((p) => [p.code, p]));
@@ -365,6 +470,8 @@ export async function seedBilling(knex, { log = () => {} } = {}) {
       });
     } else await paying(knex, w, plan, { months: 1 + (i % 4), startedDaysAgo: 3 + ((i * 7) % 25) });
   }
+
+  await seedOutreach(knex);
 
   // Referrals: Bisi recommended two businesses; one pays.
   const bisiOwner =

@@ -213,6 +213,18 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `/api/admin/system/backups`).
 - Log PII masking: `maskPii()` in `src/lib/logger.js` (`LOG_MASK_PII`).
 
+## Where things live (billing alerts, D-079)
+
+- `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus
+  a call for `CALL_REASONS`), `sendAlert`, `placeCall`, `quietUntil`, the call script (`opening`, `callTurn`,
+  `finishOutreachCall`), phone verification. Triggers live in `billing/service.js` (`failed`, `runRenewals`,
+  `downgradeToFree`).
+- Platform senders: `platformChannelDriver(type, provider, creds)` in `src/adapters/channels/index.js`.
+  Settings group `billingOutreach`, secrets `billingOutreach.{sms.apiKey,whatsapp.accessToken}`.
+- Call webhooks: `billing/outreach.voice.js` at `/voice/billing/:id` (mounted before `/voice`).
+- API: `/api/w/:ws/billing/alerts*` (owner's phone + switches), admin `/api/admin/billing/outreach(/test)`.
+  SPA: `settings/BillingAlertsCard.jsx`, `pages/admin/BillingOutreach.jsx`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -244,4 +256,5 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Campaign recipients are queued first and checked for consent when the batch sends: "queued" is not
   "eligible". Tests that run at night (Lagos time) must turn quiet hours off or messages are deferred.
 - Every new limit check goes through `assertWithinLimit()` (effective limits), never `plans.limits` directly.
+- Subscriptions are created lazily (`subscriptionFor`): call `GET /billing` in tests before updating the row.
 - Billing tests: the demo gateway's card ending 0002 pays today but declines renewals (dunning tests).

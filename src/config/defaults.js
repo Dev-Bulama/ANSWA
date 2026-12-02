@@ -402,6 +402,56 @@ export const SETTING_DEFAULTS = {
     },
     retention: { enabled: true, couponCode: 'STAY30' },
   },
+  /**
+   * Billing alerts to workspace owners on their verified phone (D-079): SMS or WhatsApp reminders and
+   * AI calls for urgent moments. Sent from the platform's own sender, not the business's channels.
+   */
+  billingOutreach: {
+    enabled: true,
+    sms: {
+      enabled: true,
+      // termii | africastalking | twilio. Credentials: Admin → Billing → Reminders & calls.
+      provider: 'termii',
+      senderId: '',
+      // Africa's Talking username / Twilio account SID.
+      username: '',
+    },
+    whatsapp: {
+      enabled: true,
+      // Platform WhatsApp Cloud API number (Meta). Messages use approved templates (below).
+      phoneNumberId: '',
+      language: 'en',
+      templates: {
+        trial_ending: 'billing_trial_ending',
+        renewal_reminder: 'billing_renewal_reminder',
+        payment_failed: 'billing_payment_failed',
+        action_required: 'billing_action_required',
+        grace_ending: 'billing_grace_ending',
+        trial_last_day: 'billing_trial_ending',
+        downgraded: 'billing_downgraded',
+        pay_link: 'billing_pay_link',
+      },
+    },
+    calls: {
+      enabled: true,
+      // telnyx | signals | twilio (keys from Admin → Voice).
+      provider: 'telnyx',
+      // The platform's own number, E.164 (e.g. +2342012345678).
+      from: '',
+      // Telnyx only: the TeXML application (Call Control app) ID the number belongs to.
+      appId: '',
+      maxPerIssue: 2,
+      // Owner's local time (workspace time zone): no calls or texts outside these hours.
+      quietStart: 20,
+      quietEnd: 8,
+    },
+    // Rough costs for Admin's spend view (minor units).
+    costs: {
+      sms: { NGN: 500, USD: 1 },
+      whatsapp: { NGN: 1000, USD: 2 },
+      callMinute: { NGN: 3000, USD: 5 },
+    },
+  },
   marketing: {
     heroTitle: 'Your 24/7 AI front desk',
     heroSubtitle:
@@ -441,6 +491,8 @@ export const SECRET_KEYS = [
   'billing.flutterwave.webhookHash',
   'billing.stripe.secretKey',
   'billing.stripe.webhookSecret',
+  'billingOutreach.sms.apiKey',
+  'billingOutreach.whatsapp.accessToken',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

@@ -116,6 +116,7 @@ working (renewals, reminders, campaign sending, review requests, backups…).
 | Plans                         | Check prices, limits and trial days                                                             |
 | Messaging                     | Meta app (or 360dialog partner key) for WhatsApp                                                |
 | Voice                         | Telnyx and/or Signals keys, default provider, country rules                                     |
+| Billing → Reminders & calls   | Platform WhatsApp number + SMS sender for billing alerts; platform phone number for AI calls    |
 | Settings → Integrations       | Google OAuth client (Calendar sync)                                                             |
 | System                        | Confirm cron, WebSockets and backups look healthy                                               |
 

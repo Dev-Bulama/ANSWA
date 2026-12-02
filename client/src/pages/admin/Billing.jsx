@@ -12,6 +12,7 @@ import { Alert, Badge, ErrorState, PageHeader, Skeleton, Stat } from '@/componen
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { SecretField, useGroup } from './Settings';
+import BillingOutreach from './BillingOutreach';
 
 const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '—');
 const GATEWAY = { paystack: 'Paystack', flutterwave: 'Flutterwave', stripe: 'Stripe' };
@@ -593,7 +594,7 @@ export default function AdminBilling() {
   const settings = useQuery({
     queryKey: ['admin-settings'],
     queryFn: () => api.get('/admin/settings'),
-    enabled: tab === 'gateways',
+    enabled: tab === 'gateways' || tab === 'outreach',
   });
   return (
     <div>
@@ -611,12 +612,19 @@ export default function AdminBilling() {
           { value: 'coupons', label: 'Coupons' },
           { value: 'payouts', label: 'Payouts' },
           { value: 'gateways', label: 'Gateways & settings' },
+          { value: 'outreach', label: 'Reminders & calls' },
         ]}
       />
       {tab === 'overview' && <Overview />}
       {tab === 'invoices' && <Invoices />}
       {tab === 'coupons' && <Coupons />}
       {tab === 'payouts' && <Payouts />}
+      {tab === 'outreach' &&
+        (settings.data ? (
+          <BillingOutreach settings={settings.data.settings} secrets={settings.data.secrets} />
+        ) : (
+          <Skeleton className="h-80 rounded-xl" />
+        ))}
       {tab === 'gateways' &&
         (settings.data ? (
           <Gateways settings={settings.data.settings} secrets={settings.data.secrets} />

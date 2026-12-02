@@ -26,8 +26,18 @@ export function channelCredentials(channel) {
 
 export async function channelDriver(channel) {
   if (override) return override(channel);
+  return driverWith(channel.type, channel.provider, channelCredentials(channel));
+}
+
+/** A driver from plain credentials (the platform's own sender for billing alerts, D-079). */
+export async function platformChannelDriver(type, provider, creds) {
+  if (override) return override({ type, provider, platform: true });
+  return driverWith(type, provider, creds);
+}
+
+async function driverWith(type, provider, creds) {
   const cfg = await getSetting('messaging');
-  const creds = channelCredentials(channel);
+  const channel = { type, provider };
   const key = `${channel.type}:${channel.provider}`;
   switch (key) {
     case 'whatsapp:meta':

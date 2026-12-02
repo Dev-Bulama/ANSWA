@@ -18,6 +18,7 @@ import { emit } from '../../lib/events.js';
 import { getSetting } from '../platform/settings.service.js';
 import { sendTemplate } from '../mail/mailer.js';
 import { notifyWorkspace } from '../notifications/service.js';
+import { billingAlert } from './outreach.js';
 import { billingDriver, configuredGateways } from '../../adapters/billing/index.js';
 import { monthKey, voiceMinutesUsed, effectiveLimits, usage } from './limits.js';
 
@@ -829,6 +830,13 @@ export async function downgradeToFree(ws, { reason, email = true, planId = null 
     .where({ workspace_id: ws.id, status: 'open' })
     .update({ status: 'uncollectible' });
   emit('billing.downgraded', { workspaceId: ws.id });
+  if (email && reason)
+    await billingAlert(
+      ws,
+      'downgraded',
+      { workspace: ws.name, reason, url: wsPath(ws, 'billing/plans') },
+      { issueKey: `down:${ws.id}:${new Date().toISOString().slice(0, 10)}` },
+    );
   if (email && reason) {
     const c = await customerDetails(ws);
     if (c.email)
@@ -1146,6 +1154,18 @@ async function failed(ws, sub, invoice, reason, { action = false } = {}) {
         { workspaceId: ws.id },
       );
   }
+  const vars = {
+    workspace: ws.name,
+    plan: plan.name,
+    total,
+    graceUntil: grace.toISOString().slice(0, 10),
+    failure: reason,
+    url: payUrl,
+  };
+  const issue = { issueKey: `invoice:${invoice.id}`, invoiceId: invoice.id };
+  if (action) await billingAlert(ws, 'action_required', vars, issue);
+  // First failure: text + AI call. Later retries are covered by email; the call before grace ends follows.
+  else if (attempts === 1) await billingAlert(ws, 'payment_failed', vars, issue);
   await notifyWorkspace(ws.id, ['owner', 'admin'], {
     type: 'billing',
     title: `Payment failed: ${total}`,
@@ -1264,6 +1284,68 @@ export async function runRenewals(now = new Date()) {
       stats.failed++;
     }
   }
+  // The day before the grace period ends: text + AI call (shares the failed invoice's call limit).
+  for (const sub of await db('subscriptions')
+    .where({ status: 'past_due' })
+    .whereBetween('grace_until', [now, new Date(now.getTime() + DAY)])) {
+    const ws = await wsOf(sub.workspace_id);
+    if (!ws) continue;
+    const invoice = await db('invoices')
+      .where({ workspace_id: ws.id, status: 'open', kind: 'renewal' })
+      .orderBy('id', 'desc')
+      .first();
+    if (!invoice || !(await sendOnce(`graceend:${sub.id}:${invoice.id}`))) continue;
+    const plan = await db('plans').where({ id: sub.plan_id }).first('name');
+    const total = formatMoney(invoice.total, invoice.currency);
+    await billingAlert(
+      ws,
+      'grace_ending',
+      {
+        workspace: ws.name,
+        plan: plan.name,
+        total,
+        graceUntil: new Date(sub.grace_until).toISOString().slice(0, 10),
+        url: `${base()}/billing/invoice/${invoice.pay_token}`,
+      },
+      { issueKey: `invoice:${invoice.id}`, invoiceId: invoice.id },
+    );
+    await notifyWorkspace(ws.id, ['owner', 'admin'], {
+      type: 'billing',
+      title: `Last day to pay ${total}`,
+      body: `${plan.name} moves to Free tomorrow unless it’s paid.`,
+      link: `/app/w/${ws.public_id}/billing`,
+    }).catch(() => {});
+    stats.reminders++;
+  }
+  // The trial's last day: text + AI call.
+  for (const sub of await db('subscriptions')
+    .where({ status: 'trialing' })
+    .whereBetween('trial_end', [now, new Date(now.getTime() + DAY)])) {
+    const ws = await wsOf(sub.workspace_id);
+    if (!ws) continue;
+    const date = new Date(sub.trial_end).toISOString().slice(0, 10);
+    if (!(await sendOnce(`lastday:${sub.id}:${date}`))) continue;
+    const plan = await db('plans').where({ id: sub.plan_id }).first();
+    await billingAlert(
+      ws,
+      'trial_last_day',
+      {
+        workspace: ws.name,
+        plan: plan.name,
+        date,
+        total: formatMoney(planPrice(plan, sub.interval, sub.currency), sub.currency),
+        url: wsPath(ws, 'billing/plans'),
+      },
+      { issueKey: `trial:${sub.id}:${date}` },
+    );
+    await notifyWorkspace(ws.id, ['owner', 'admin'], {
+      type: 'billing',
+      title: 'Your free trial ends tomorrow',
+      body: `Choose a plan to keep ${plan.name}’s features.`,
+      link: `/app/w/${ws.public_id}/billing/plans`,
+    }).catch(() => {});
+    stats.reminders++;
+  }
   // Reminders: renewals and trials ending in N days.
   const days = cfg.renewalReminderDays ?? 3;
   const from = new Date(now.getTime() + days * DAY - DAY / 2);
@@ -1280,9 +1362,36 @@ export async function runRenewals(now = new Date()) {
     const at = sub.status === 'trialing' ? sub.trial_end : sub.current_period_end;
     if (!(await sendOnce(`remind:${sub.id}:${new Date(at).toISOString().slice(0, 10)}`))) continue;
     const c = await customerDetails(ws);
-    if (!c.email) continue;
     const plan = await db('plans').where({ id: sub.plan_id }).first();
     const date = new Date(at).toISOString().slice(0, 10);
+    const trialing = sub.status === 'trialing';
+    const total = formatMoney(planPrice(plan, sub.interval, sub.currency), sub.currency);
+    const m0 = trialing ? null : await defaultMethod(ws);
+    await billingAlert(
+      ws,
+      trialing ? 'trial_ending' : 'renewal_reminder',
+      {
+        workspace: ws.name,
+        plan: plan.name,
+        date,
+        total,
+        method: m0
+          ? `We'll charge ${serializeMethod(m0).label}.`
+          : 'You’ll get a payment link on the day.',
+        url: trialing ? wsPath(ws, 'billing/plans') : wsPath(ws),
+      },
+      { issueKey: `${trialing ? 'trial' : 'renew'}:${sub.id}:${date}` },
+    );
+    await notifyWorkspace(ws.id, ['owner', 'admin'], {
+      type: 'billing',
+      title: trialing ? `Your free trial ends on ${date}` : `${plan.name} renews on ${date}`,
+      body: trialing
+        ? `Choose a plan to keep ${plan.name}’s features.`
+        : `${total}. ${m0 ? `We’ll charge ${serializeMethod(m0).label}.` : 'You’ll get a payment link on the day.'}`,
+      link: `/app/w/${ws.public_id}/billing${trialing ? '/plans' : ''}`,
+    }).catch(() => {});
+    stats.reminders++;
+    if (!c.email) continue;
     if (sub.status === 'trialing')
       sendTemplate(
         'billing_trial_ending',
@@ -1315,7 +1424,6 @@ export async function runRenewals(now = new Date()) {
         { workspaceId: ws.id },
       );
     }
-    stats.reminders++;
   }
   return stats;
 }

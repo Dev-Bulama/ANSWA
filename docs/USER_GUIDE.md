@@ -128,6 +128,10 @@ month of posts, and publish a link-in-bio page with a QR code. Images use your p
   image credits for this month.
 - If a payment fails we retry and email you a payment link. Your plan stays active through a 7-day grace
   period.
+- **Billing alerts on your phone** (Settings → Notifications, owners): verify your mobile number to get
+  WhatsApp or SMS reminders, and an automated call for urgent problems (a failed payment, the day before
+  your plan would move to Free, your trial's last day). The call can text you the payment link or arrange
+  a call back. Never more than 2 calls per problem and never at night. Say "stop calling" to turn calls off.
 - **Cancel** from the overview; your plan runs to the end of the period and your data is kept.
 - **Refer & earn:** share your link to earn a share of what referred businesses pay.
 

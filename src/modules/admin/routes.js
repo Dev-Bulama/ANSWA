@@ -620,6 +620,66 @@ const GROUP_SCHEMAS = {
         .partial(),
     })
     .partial(),
+  billingOutreach: z
+    .object({
+      enabled: z.boolean(),
+      sms: z
+        .object({
+          enabled: z.boolean(),
+          provider: z.enum(['termii', 'africastalking', 'twilio']),
+          senderId: z.string().trim().max(32),
+          username: z.string().trim().max(64),
+        })
+        .partial(),
+      whatsapp: z
+        .object({
+          enabled: z.boolean(),
+          phoneNumberId: z
+            .string()
+            .trim()
+            .regex(/^\d{0,32}$/, 'Digits only'),
+          language: z.string().trim().min(2).max(10),
+          templates: z.partialRecord(
+            z.enum([
+              'trial_ending',
+              'renewal_reminder',
+              'payment_failed',
+              'action_required',
+              'grace_ending',
+              'trial_last_day',
+              'downgraded',
+              'pay_link',
+            ]),
+            z
+              .string()
+              .trim()
+              .regex(/^[a-z0-9_]{1,512}$/, 'Lowercase letters, numbers and _'),
+          ),
+        })
+        .partial(),
+      calls: z
+        .object({
+          enabled: z.boolean(),
+          provider: z.enum(['telnyx', 'signals', 'twilio']),
+          from: z.union([
+            z.literal(''),
+            z.string().regex(/^\+\d{8,15}$/, 'Use +countrycode format'),
+          ]),
+          appId: z.string().trim().max(80),
+          maxPerIssue: z.number().int().min(0).max(5),
+          quietStart: z.number().int().min(0).max(23),
+          quietEnd: z.number().int().min(0).max(23),
+        })
+        .partial(),
+      costs: z
+        .object({
+          sms: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+          whatsapp: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+          callMinute: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+        })
+        .partial(),
+    })
+    .partial(),
   content: z
     .object({
       imageModel: z.string().trim().min(1).max(80),
