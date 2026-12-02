@@ -36,7 +36,167 @@ const LIMIT_LABELS = {
   client_workspaces: 'Client workspaces',
 };
 
+const major = (v) => (v ? v / 100 : 0);
+function PlanEditor({ plan, onClose }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState(() => ({
+    name: plan.name,
+    tagline: plan.tagline ?? '',
+    prices: {
+      NGN: { monthly: major(plan.prices.NGN?.monthly), yearly: major(plan.prices.NGN?.yearly) },
+      USD: { monthly: major(plan.prices.USD?.monthly), yearly: major(plan.prices.USD?.yearly) },
+    },
+    limits: { ...plan.limits },
+    highlights: (plan.highlights ?? []).join('\n'),
+    trialDays: plan.trialDays,
+    isPublic: plan.isPublic,
+  }));
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const setPrice = (c, k, v) =>
+    setF({ ...f, prices: { ...f.prices, [c]: { ...f.prices[c], [k]: v } } });
+  const save = async () => {
+    setSaving(true);
+    try {
+      const toMinor = (v) => Math.round(Number(v || 0) * 100);
+      await api.put(`/admin/plans/${plan.code}`, {
+        name: f.name,
+        tagline: f.tagline || null,
+        prices: Object.fromEntries(
+          ['NGN', 'USD'].map((c) => [
+            c,
+            { monthly: toMinor(f.prices[c].monthly), yearly: toMinor(f.prices[c].yearly) },
+          ]),
+        ),
+        limits: Object.fromEntries(
+          Object.entries(f.limits)
+            .filter(([k]) => LIMIT_LABELS[k])
+            .map(([k, v]) => [k, v === '' || v == null ? null : Number(v)]),
+        ),
+        highlights: f.highlights
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean),
+        trialDays: Number(f.trialDays) || 0,
+        isPublic: f.isPublic,
+      });
+      toast.success('Plan saved');
+      qc.invalidateQueries({ queryKey: ['admin-plans'] });
+      onClose();
+    } catch (e) {
+      setErrors(e.fields ?? {});
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      size="lg"
+      onClose={onClose}
+      title={`Edit ${plan.name}`}
+      description="Price changes apply to new subscriptions and the next renewal of existing ones."
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save} loading={saving}>
+            Save plan
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Name" error={errors.name}>
+            {(p) => (
+              <Input {...p} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            )}
+          </Field>
+          <Field label="Free trial (days)">
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min={0}
+                max={90}
+                value={f.trialDays}
+                onChange={(e) => setF({ ...f, trialDays: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Tagline" className="sm:col-span-2">
+            {(p) => (
+              <Input
+                {...p}
+                value={f.tagline}
+                onChange={(e) => setF({ ...f, tagline: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {['NGN', 'USD'].flatMap((c) =>
+            ['monthly', 'yearly'].map((k) => (
+              <Field key={c + k} label={`${c} ${k}`}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    min={0}
+                    value={f.prices[c][k]}
+                    onChange={(e) => setPrice(c, k, e.target.value)}
+                  />
+                )}
+              </Field>
+            )),
+          )}
+        </div>
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-medium">Limits (empty = unlimited)</legend>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {Object.keys(LIMIT_LABELS).map((k) => (
+              <Field key={k} label={LIMIT_LABELS[k]}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    min={0}
+                    value={f.limits[k] ?? ''}
+                    onChange={(e) => setF({ ...f, limits: { ...f.limits, [k]: e.target.value } })}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
+        </fieldset>
+        <Field label="Highlights (one per line)">
+          {(p) => (
+            <Textarea
+              {...p}
+              rows={3}
+              value={f.highlights}
+              onChange={(e) => setF({ ...f, highlights: e.target.value })}
+            />
+          )}
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch
+            label="Shown on the pricing page"
+            checked={f.isPublic}
+            onChange={(v) => setF({ ...f, isPublic: v })}
+          />{' '}
+          Shown on the pricing page
+        </label>
+      </div>
+    </Dialog>
+  );
+}
+
 export function AdminPlans() {
+  const [editing, setEditing] = useState(null);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['admin-plans'],
     queryFn: () => api.get('/admin/plans'),
@@ -45,7 +205,7 @@ export function AdminPlans() {
     <div>
       <PageHeader
         title="Plans"
-        description="Prices are in NGN and USD. Plan editing, coupons and add-ons arrive with billing (Phase 10)."
+        description="Prices are in NGN and USD. Coupons, add-ons and gateways are under Billing."
       />
       {error ? (
         <ErrorState error={error} onRetry={refetch} />
@@ -56,9 +216,14 @@ export function AdminPlans() {
           {data.plans.map((p) => (
             <Card key={p.code}>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <CardTitle>{p.name}</CardTitle>
-                  <Badge variant="secondary">{p.workspaces} workspaces</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary">{p.workspaces} workspaces</Badge>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
+                      Edit
+                    </Button>
+                  </div>
                 </div>
                 <CardDescription>{p.tagline}</CardDescription>
               </CardHeader>
@@ -92,6 +257,7 @@ export function AdminPlans() {
           ))}
         </div>
       )}
+      {editing && <PlanEditor plan={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

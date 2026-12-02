@@ -14,6 +14,54 @@ import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/co
 import { Tabs } from '@/components/ui/tabs';
 import { Dialog } from '@/components/ui/dialog';
 
+/** Gift AI messages, voice minutes or image credits for this month (support goodwill). */
+function GrantCredits({ id }) {
+  const [metric, setMetric] = useState('ai_messages');
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const grant = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/admin/workspaces/${id}/credits`, { metric, amount: Number(amount) });
+      toast.success('Credits added for this month');
+      setAmount('');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Field label="Grant credits (this month)">
+      {(a) => (
+        <div className="flex gap-2">
+          <Select
+            aria-label="Credit type"
+            value={metric}
+            onChange={(e) => setMetric(e.target.value)}
+            className="w-40"
+          >
+            <option value="ai_messages">AI messages</option>
+            <option value="voice_minutes">Voice minutes</option>
+            <option value="image_credits">Image credits</option>
+          </Select>
+          <Input
+            {...a}
+            type="number"
+            min={1}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-28"
+          />
+          <Button variant="outline" disabled={!amount} loading={busy} onClick={grant}>
+            Grant
+          </Button>
+        </div>
+      )}
+    </Field>
+  );
+}
+
 function WorkspaceDetail({ id, onClose }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
@@ -135,6 +183,7 @@ function WorkspaceDetail({ id, onClose }) {
                 </div>
               )}
             </Field>
+            <GrantCredits id={id} />
           </div>
           {data.ai && (
             <div className="space-y-3 border-t border-border pt-4">

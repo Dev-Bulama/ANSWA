@@ -48,6 +48,7 @@ const P_FINANCE = [
   'admin.users.read',
   'admin.workspaces.read',
   'admin.billing.read',
+  'admin.billing.write',
   'admin.plans.read',
 ];
 const P_ADMIN = [

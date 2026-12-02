@@ -110,6 +110,8 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 - [x] Copy generator (7 languages incl. Pidgin, Yoruba, Hausa, Igbo); content calendar + month generator + export; Meta publishing _(CS)_
 - [x] Link-in-bio builder + QR; credit usage; content safety
 
+> Order changed after Phase 8 (D-075): Phase 10, then Phase 12, then Phases 9, 9B and 11.
+
 ## Phase 9: Website Toolkit
 
 - [ ] Domain verification (meta/DNS/file)
@@ -130,11 +132,11 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 10: Billing, agency, referrals
 
-- [ ] Plans/limits enforcement middleware with upgrade prompts
-- [ ] Subscriptions via Paystack/Flutterwave/Stripe; trials; coupons; proration; add-ons/top-ups; usage billing
-- [ ] Invoices/receipts PDF; dunning (retry → grace → downgrade); cancellation flow + retention offer
-- [ ] Agency: client workspaces, switcher, per-client usage/billing, white-label (CNAME domain, branding, custom SMTP), wholesale pricing, client templates, agency analytics
-- [ ] Referral programme (links, commission, payouts approval)
+- [x] Plans/limits enforcement middleware with upgrade prompts
+- [x] Subscriptions via Paystack/Flutterwave/Stripe; trials; coupons; proration; add-ons/top-ups; usage billing
+- [x] Invoices/receipts PDF; dunning (retry → grace → downgrade); cancellation flow + retention offer
+- [x] Agency: client workspaces, switcher, per-client usage/billing, white-label (CNAME domain, branding, custom SMTP), wholesale pricing, client templates, agency analytics
+- [x] Referral programme (links, commission, payouts approval)
 
 ## Phase 11: Analytics, Developer API, Domains (CS), Help
 

@@ -22,6 +22,7 @@ import {
   X,
   MessageCircle,
   PhoneCall,
+  CreditCard,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ export const ADMIN_NAV = [
   { to: '/app/admin/users', label: 'Users', icon: Users },
   { to: '/app/admin/workspaces', label: 'Workspaces', icon: Building2 },
   { to: '/app/admin/plans', label: 'Plans', icon: Package },
+  { to: '/app/admin/billing', label: 'Billing', icon: CreditCard },
   { to: '/app/admin/ai', label: 'AI', icon: Bot },
   { to: '/app/admin/messaging', label: 'Messaging', icon: MessageCircle },
   { to: '/app/admin/voice', label: 'Voice', icon: PhoneCall },

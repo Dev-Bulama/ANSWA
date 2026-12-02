@@ -59,6 +59,10 @@ const ContentCalendar = lazy(() => import('@/pages/app/content/Calendar'));
 const Gallery = lazy(() => import('@/pages/app/content/Gallery'));
 const BrandKit = lazy(() => import('@/pages/app/content/BrandKit'));
 const BioBuilder = lazy(() => import('@/pages/app/content/Bio'));
+const Billing = lazy(() => import('@/pages/app/billing/Billing'));
+const BillingPlans = lazy(() => import('@/pages/app/billing/Plans'));
+const Referrals = lazy(() => import('@/pages/app/billing/Referrals'));
+const AgencyPage = lazy(() => import('@/pages/app/billing/Agency'));
 const Calls = lazy(() => import('@/pages/app/receptionist/Calls'));
 const CallDetail = lazy(() => import('@/pages/app/receptionist/CallDetail'));
 const TestCall = lazy(() => import('@/pages/app/receptionist/TestCall'));
@@ -91,6 +95,7 @@ const AdminShell = lazy(() =>
   import('@/components/layout/AdminShell').then((m) => ({ default: m.AdminShell })),
 );
 const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard'));
+const AdminBilling = lazy(() => import('@/pages/admin/Billing'));
 const AdminUsers = lazy(() => import('@/pages/admin/Users'));
 const AdminWorkspaces = lazy(() => import('@/pages/admin/Workspaces'));
 const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
@@ -305,6 +310,10 @@ export default function App() {
           <Route path="content/gallery" element={lazyPage(<Gallery />)} />
           <Route path="content/brand" element={lazyPage(<BrandKit />)} />
           <Route path="content/bio" element={lazyPage(<BioBuilder />)} />
+          <Route path="billing" element={lazyPage(<Billing />)} />
+          <Route path="billing/plans" element={lazyPage(<BillingPlans />)} />
+          <Route path="billing/referrals" element={lazyPage(<Referrals />)} />
+          <Route path="billing/agency" element={lazyPage(<AgencyPage />)} />
           <Route path="onboarding" element={lazyPage(<Onboarding />)} />
           {WORKSPACE_NAV.filter((n) => n.phase).map((n) => (
             <Route key={n.key} path={`${n.path}/*`} element={<Planned item={n} />} />
@@ -315,6 +324,7 @@ export default function App() {
           <Route path="users/:id?" element={lazyPage(<AdminUsers />)} />
           <Route path="workspaces/:id?" element={lazyPage(<AdminWorkspaces />)} />
           <Route path="plans" element={lazyPage(<AdminPlans />)} />
+          <Route path="billing" element={lazyPage(<AdminBilling />)} />
           <Route path="settings" element={lazyPage(<AdminSettings />)} />
           <Route path="ai" element={lazyPage(<AdminAi />)} />
           <Route path="messaging" element={lazyPage(<AdminMessaging />)} />

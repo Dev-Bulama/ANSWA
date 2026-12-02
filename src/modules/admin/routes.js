@@ -24,6 +24,7 @@ import { registeredJobs } from '../../jobs/registry.js';
 import { realtimeHealth } from '../../realtime/io.js';
 import { deliver, renderTemplate } from '../mail/mailer.js';
 import { resolveEmailSender, EMAIL_DRIVERS } from '../../adapters/email/index.js';
+import { registerAdminBillingRoutes, syncAdminPlanChange, mrr } from '../billing/admin.routes.js';
 import { resolveStorage } from '../../adapters/storage/index.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import { publicUser } from '../auth/service.js';
@@ -37,6 +38,7 @@ import { getSecret } from '../platform/settings.service.js';
 import { checkDailyCap } from '../ai/metering.js';
 
 export const adminRouter = Router();
+registerAdminBillingRoutes(adminRouter);
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -108,6 +110,7 @@ adminRouter.get('/stats', async (req, res) => {
     signups30d: series.reduce((a, b) => a + b.signups, 0),
     signupSeries: series,
     planDistribution: plans.map((p) => ({ code: p.code, name: p.name, count: Number(p.n) })),
+    mrr: Object.entries(await mrr()).map(([currency, amount]) => ({ currency, amount })),
     jobs: Object.fromEntries(jobs.map((r) => [r.status, Number(r.n)])),
     emails24h: Object.fromEntries(emails24.map((r) => [r.status, Number(r.n)])),
     errors24h: Number(errors24.n),
@@ -395,6 +398,11 @@ adminRouter.patch(
       patch.settings = JSON.stringify(settings);
     }
     if (Object.keys(patch).length) await db('workspaces').where({ id: w.id }).update(patch);
+    if (patch.plan_id) await syncAdminPlanChange(w.id);
+    if (patch.trial_ends_at !== undefined)
+      await db('subscriptions')
+        .where({ workspace_id: w.id, status: 'trialing' })
+        .update({ trial_end: patch.trial_ends_at, current_period_end: patch.trial_ends_at });
     for (const [key, mode] of Object.entries(b.overrides ?? {})) {
       if (mode === 'inherit')
         await db('feature_overrides').where({ workspace_id: w.id, feature_key: key }).delete();
@@ -435,6 +443,7 @@ adminRouter.get('/plans', requirePlatform('admin.workspaces.read'), async (req, 
       tagline: p.tagline,
       prices: json(p.prices),
       limits: json(p.limits),
+      highlights: json(p.highlights) ?? [],
       trialDays: p.trial_days,
       isPublic: Boolean(p.is_public),
       workspaces: Number(p.workspace_count),
@@ -554,6 +563,61 @@ const GROUP_SCHEMAS = {
       smsRates: z.partialRecord(z.string().regex(/^([A-Z]{2}|default)$/), z.number().min(0).max(5)),
       maxThrottlePerMinute: z.number().int().min(1).max(10000),
       batchSize: z.number().int().min(1).max(500),
+    })
+    .partial(),
+  billing: z
+    .object({
+      gatewayOrder: z
+        .object({
+          NGN: z.array(z.enum(['paystack', 'flutterwave', 'stripe'])).max(3),
+          USD: z.array(z.enum(['paystack', 'flutterwave', 'stripe'])).max(3),
+        })
+        .partial(),
+      paystack: z.object({ baseUrl: httpsBase }).partial(),
+      flutterwave: z.object({ baseUrl: httpsBase }).partial(),
+      stripe: z.object({ baseUrl: httpsBase }).partial(),
+      invoicePrefix: z
+        .string()
+        .trim()
+        .regex(/^[A-Z0-9]{2,8}$/, 'Capital letters and numbers, 2–8 long'),
+      taxName: z.string().trim().min(1).max(20),
+      taxRate: z.number().min(0).max(50),
+      sellerTaxId: z.string().trim().max(60),
+      retryDays: z.array(z.number().int().min(1).max(30)).min(1).max(6),
+      graceDays: z.number().int().min(0).max(60),
+      renewalReminderDays: z.number().int().min(1).max(30),
+      addons: z.partialRecord(
+        z.string().regex(/^[a-z0-9_]{2,40}$/),
+        z.object({
+          label: z.string().trim().min(2).max(60),
+          recurring: z.boolean(),
+          limit: z.enum([
+            'seats',
+            'phone_numbers',
+            'ai_messages',
+            'voice_minutes',
+            'image_credits',
+          ]),
+          amount: z.number().int().min(1).max(1e6),
+          prices: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+        }),
+      ),
+      overage: z.object({
+        voiceMinute: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+      }),
+      agencyWholesalePercent: z.number().int().min(1).max(100),
+      referral: z
+        .object({
+          enabled: z.boolean(),
+          commissionPercent: z.number().min(0).max(80),
+          months: z.number().int().min(1).max(60),
+          holdDays: z.number().int().min(0).max(120),
+          minPayout: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+        })
+        .partial(),
+      retention: z
+        .object({ enabled: z.boolean(), couponCode: z.string().trim().max(40) })
+        .partial(),
     })
     .partial(),
   content: z

@@ -9,9 +9,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Building2, Mail, Skull, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Building2, Mail, Skull, UserPlus, Users, TrendingUp } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatNumber } from '@/lib/utils';
+import { formatNumber, formatMoney } from '@/lib/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, ErrorState, PageHeader, Skeleton, Stat } from '@/components/ui/misc';
 
@@ -101,6 +101,18 @@ export default function AdminDashboard() {
             />
             <Stat label="Sign-ups (30d)" value={formatNumber(data.signups30d)} icon={UserPlus} />
             <Stat
+              label="MRR"
+              value={
+                data.mrr.length
+                  ? data.mrr
+                      .map((m) => formatMoney(m.amount, m.currency, { compact: true }))
+                      .join(' + ')
+                  : '—'
+              }
+              hint="Monthly recurring revenue"
+              icon={TrendingUp}
+            />
+            <Stat
               label="Emails sent (24h)"
               value={formatNumber(data.emails24h.sent ?? 0)}
               hint={`${data.emails24h.failed ?? 0} failed`}
@@ -129,7 +141,7 @@ export default function AdminDashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Workspaces by plan</CardTitle>
-            <CardDescription>Revenue metrics (MRR, churn) arrive with billing.</CardDescription>
+            <CardDescription>Revenue, churn and invoices are under Billing.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {isLoading

@@ -451,3 +451,58 @@ change, so answers and cards always agree.
   minors, impersonation…), the admin's blocked terms, and OpenAI moderation when a key exists. Refusals
   are logged with the prompt.
 - Social publishing is "coming soon" until Meta app review; the calendar exports CSV/.ics.
+
+**D-071: Platform billing charges saved cards on our own schedule.**
+
+- We run the subscription logic ourselves (periods, proration, coupons, dunning) and use each gateway
+  only to take payments: a hosted checkout that saves the card, then off-session charges on renewal
+  (Paystack authorization, Flutterwave card token, Stripe PaymentIntent with `off_session`). One model
+  works the same for all three gateways and for NGN and USD, which provider-side subscription plans
+  don't.
+- Money moves only after a server-to-server verify, whether we heard from a signed webhook (each event
+  stored once in `billing_events`) or from the customer's return redirect.
+- When the bank wants the customer (Stripe `authentication_required`, Flutterwave 3-D Secure), they get
+  a "confirm your payment" email with the hosted invoice link. Paying without a saved card (bank
+  transfer, USSD) works the same way: an emailed pay link each period.
+- Upgrades start a new period now, minus a credit for unused time, rounded to whole units. Choosing a
+  plan during a trial adds the remaining trial days. Downgrades and cancellations wait for the period
+  end.
+- Dunning: retries after 1, 3 and 5 days, then a 7-day grace period, then Free. Data is never deleted
+  for non-payment.
+
+**D-072: Limits are plan + add-ons + this month's credits.**
+
+- `effectiveLimits()` adds recurring add-ons and the month's credit grants to the plan. Every existing
+  limit check now goes through it.
+- Top-ups and admin grants add to the current month only (`credit_grants.period`), so balances never
+  carry over: simple to explain and to audit.
+- Out of voice minutes: the AI hands calls to voicemail instead of failing them, unless the workspace
+  turned on pay-as-you-go, billed per minute on the renewal.
+- A 402 `PLAN_LIMIT` from anywhere opens the same upgrade prompt in the dashboard (`plan:limit` event
+  from `api()`).
+
+**D-073: Agencies pay wholesale per client and can white-label.**
+
+- An agency is tied to its own Agency-plan workspace (`agencies.billing_workspace_id`). Client
+  workspaces carry `agency_id`; their subscriptions have status `agency`, and they aren't billed
+  directly. The agency's renewal invoice adds a wholesale line per active client.
+- The agency's prices to its clients are recorded for margin reporting; collecting from clients is the
+  agency's business.
+- White-label applies when the agency's own workspace is on the Agency plan:
+  - verified custom domain branding (bootstrap by Host);
+  - no widget badge;
+  - the agency's name in emails, and its SMTP, resolved to a public IP and connected by IP with TLS
+    `servername`, so the host can't be pointed at internal servers.
+
+**D-074: Referrals pay a share of invoices, with a hold.**
+
+- `?ref=CODE` sets a 30-day cookie; registration records the referral (never to yourself).
+- Each paid invoice in the first N months earns a commission on the pre-tax total. Commissions are held
+  N days against refunds, then become available. Payouts are requested with encrypted bank details and
+  processed by finance or admin staff.
+
+**D-075: Phase 10 (billing) and Phase 12 (launch prep) come before Phase 9.**
+
+- At the owner's request after Phase 8: billing turns the product into a business, and launch prep gets
+  it onto the server for real-provider testing. The Website Toolkit (9), Business Email (9B) and Phase 11
+  follow as post-launch updates.

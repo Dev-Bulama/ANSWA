@@ -482,3 +482,119 @@ describe('billing', () => {
     await drainJobs();
   });
 });
+
+describe('admin billing', () => {
+  it('shows MRR, edits plans, creates coupons, grants credits and processes payouts', async () => {
+    const staff = await makeUser({ platformRole: 'admin', workspace: false, twoFactor: true });
+    const admin = await loginAs(staff);
+    const ov = (await admin.get('/api/admin/billing/overview')).body;
+    expect(ov.mrr.find((m) => m.currency === 'NGN')?.amount ?? 0).toBeGreaterThan(0);
+    expect(ov.subscriptions.paying).toBeGreaterThan(0);
+    expect(ov.series).toHaveLength(6);
+    // Plans editor
+    const plans = (await admin.get('/api/admin/plans')).body.plans;
+    const starter = plans.find((p) => p.code === 'starter');
+    const edit = await admin.put('/api/admin/plans/starter').send({
+      name: 'Starter',
+      tagline: starter.tagline,
+      prices: { NGN: { monthly: 1600000, yearly: 16000000 }, USD: starter.prices.USD },
+      limits: { seats: 3 },
+      highlights: starter.highlights ?? [],
+      trialDays: 14,
+      isPublic: true,
+    });
+    expect(edit.status).toBe(200);
+    const after = await db('plans').where({ code: 'starter' }).first();
+    expect(json(after.prices).NGN.monthly).toBe(1600000);
+    expect(json(after.limits).seats).toBe(3);
+    expect(json(after.limits).channels).toBe(3); // untouched limits kept
+    await admin.put('/api/admin/plans/starter').send({
+      name: 'Starter',
+      tagline: starter.tagline,
+      prices: starter.prices,
+      limits: { seats: 2 },
+      highlights: starter.highlights ?? [],
+      trialDays: 14,
+      isPublic: true,
+    });
+    // Coupons
+    expect(
+      (
+        await admin
+          .post('/api/admin/billing/coupons')
+          .send({ code: 'x', name: 'Bad', duration: 'once' })
+      ).status,
+    ).toBe(422);
+    const cp = await admin
+      .post('/api/admin/billing/coupons')
+      .send({ code: 'easter10', name: 'Easter', percentOff: 10, duration: 'once' });
+    expect(cp.status).toBe(201);
+    expect(cp.body.coupon.code).toBe('EASTER10');
+    // Credits
+    const ws = await makeUser({ name: 'Credit Shop', plan: 'growth' });
+    await admin
+      .post(`/api/admin/workspaces/${ws.ws.public_id}/credits`)
+      .send({ metric: 'voice_minutes', amount: 60, note: 'Sorry for the outage' });
+    expect(
+      (await effectiveLimits(await db('workspaces').where({ id: ws.ws.id }).first())).limits
+        .voice_minutes,
+    ).toBe(360);
+    // Payouts: approve, then mark paid (commissions become paid).
+    const partner = await makeUser({ name: 'Payout Partner', plan: 'free' });
+    const ref = await db('referrals').insert({
+      referrer_user_id: partner.user.id,
+      workspace_id: ws.ws.id,
+    });
+    void ref;
+    const refRow = await db('referrals').where({ workspace_id: ws.ws.id }).first();
+    const inv = await db('invoices').insert({
+      public_id: '01JBILLINV0000000000000099',
+      workspace_id: ws.ws.id,
+      number: `T-${Date.now()}`,
+      currency: 'NGN',
+      total: 0,
+      lines: '[]',
+      pay_token: 'payout-test-token-0001',
+    });
+    void inv;
+    const invRow = await db('invoices').where({ public_id: '01JBILLINV0000000000000099' }).first();
+    await db('referral_commissions').insert({
+      referral_id: refRow.id,
+      user_id: partner.user.id,
+      invoice_id: invRow.id,
+      amount: 2000000,
+      currency: 'NGN',
+      status: 'available',
+      available_at: new Date(),
+    });
+    const p = await loginAs(partner);
+    const req = await p.post('/api/referrals/payouts').send({
+      currency: 'NGN',
+      bankName: 'Access',
+      accountNumber: '0001112223',
+      accountName: 'Payout Partner',
+    });
+    expect(req.status).toBe(201);
+    const list = (await admin.get('/api/admin/billing/payouts')).body.payouts;
+    const mine = list.find((x) => x.id === req.body.payout.id);
+    expect(mine.details).toMatchObject({ accountNumber: '0001112223' });
+    expect(
+      (await admin.post(`/api/admin/billing/payouts/${mine.id}/approve`).send({})).body.payout
+        .status,
+    ).toBe('approved');
+    expect(
+      (
+        await admin
+          .post(`/api/admin/billing/payouts/${mine.id}/paid`)
+          .send({ note: 'Sent via bank transfer' })
+      ).body.payout.status,
+    ).toBe('paid');
+    expect(
+      (await db('referral_commissions').where({ user_id: partner.user.id }).first()).status,
+    ).toBe('paid');
+    // A support agent can't touch billing.
+    const support = await makeUser({ platformRole: 'support', workspace: false, twoFactor: true });
+    const s = await loginAs(support);
+    expect((await s.get('/api/admin/billing/overview')).status).toBe(403);
+  });
+});

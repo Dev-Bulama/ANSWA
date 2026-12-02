@@ -690,7 +690,8 @@ export async function quote(ws, { planCode, interval = 'monthly', couponCode = n
     const end = new Date(sub.current_period_end).getTime();
     const left = Math.max(0, end - Date.now());
     credit = end > start ? Math.round((paid * left) / (end - start)) : 0;
-    credit = Math.min(credit, price);
+    // Whole naira / dollars on invoices.
+    credit = Math.min(Math.round(credit / 100) * 100, price);
     if (credit > 0)
       lines.push({
         kind: 'credit',
@@ -989,7 +990,7 @@ export async function buyAddon(ws, { key, quantity = 1 }) {
   const start = new Date(sub.current_period_start).getTime();
   const end = new Date(sub.current_period_end).getTime();
   const fraction = end > start ? Math.max(0, end - Date.now()) / (end - start) : 1;
-  const unit = Math.round(price * months * fraction);
+  const unit = Math.round((price * months * fraction) / 100) * 100;
   const invoice = await createInvoice(ws, {
     kind: 'addon',
     currency,

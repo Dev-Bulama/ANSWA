@@ -185,6 +185,24 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - SPA: `pages/app/campaigns/*` (wizard, report, drips), `pages/app/reviews/*`, `pages/app/content/*`.
 - Seeds: `src/db/seeds/growth.js`.
 
+## Where things live (Phase 10)
+
+- Limits: `effectiveLimits()` / `usage()` in `src/modules/billing/limits.js` (plan + add-ons + month credits);
+  `assertWithinLimit()` / `limitError()` in `src/lib/planLimits.js`. 402 `PLAN_LIMIT` opens the SPA's
+  `UpgradeDialog` (event `plan:limit` from `api()`).
+- Billing: `src/modules/billing/service.js` (`subscriptionFor`, `quote`, `changePlan`, `createInvoice`,
+  `startCheckout`, `chargeSaved`, `confirmPayment`, `markInvoicePaid` + `registerInvoiceEffect`,
+  `runRenewals` (job `billing.renewals`, hourly), `cancel`/`resume`, `buyAddon`, `registerRenewalLines`).
+  Gateways: `src/adapters/billing/index.js` (`billingDriver`, `setBillingDriverFactory`; secrets
+  `billing.*`). Public: `billing/public.js` (`/billing/return|invoice|demo-pay`, `/webhooks/billing/:gateway`).
+  PDF: `billing/pdf.js`. Admin: `billing/admin.routes.js`. Settings group `billing`.
+- Agency: `src/modules/agency/` (`agencyFor`, clients, `cloneSetup`, domain + `setDnsResolver`, SMTP,
+  `whiteLabelFor` used by the mailer, widget config and `/api/public/bootstrap`).
+- Referrals: `src/modules/referrals/` (`captureReferral` on marketing pages, `recordSignup` at register,
+  commission listener on `billing.invoice_paid`, `/api/referrals`).
+- SPA: `pages/app/billing/{Billing,Plans,Referrals,Agency}.jsx`, `pages/admin/Billing.jsx`, plan editor in
+  `pages/admin/Misc.jsx`. Seeds: `src/db/seeds/billing.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.
@@ -215,3 +233,5 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Simulator ("Test call") calls have `engine = 'simulator'`: they're excluded from the call log and analytics.
 - Campaign recipients are queued first and checked for consent when the batch sends: "queued" is not
   "eligible". Tests that run at night (Lagos time) must turn quiet hours off or messages are deferred.
+- Every new limit check goes through `assertWithinLimit()` (effective limits), never `plans.limits` directly.
+- Billing tests: the demo gateway's card ending 0002 pays today but declines renewals (dunning tests).

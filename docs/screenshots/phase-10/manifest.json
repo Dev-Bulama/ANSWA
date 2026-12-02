@@ -1,0 +1,217 @@
+[
+  {
+    "file": "billing-overview-desktop.png",
+    "area": "billing",
+    "caption": "Billing: plan, usage meters, add-ons and top-ups, saved card, invoices, billing details (desktop)"
+  },
+  {
+    "file": "billing-plans-desktop.png",
+    "area": "billing",
+    "caption": "Plans in the workspace’s currency, monthly or yearly (desktop)"
+  },
+  {
+    "file": "billing-checkout-upgrade-desktop.png",
+    "area": "billing",
+    "caption": "Upgrade: price, credit for unused time, discount code, pay with saved card or checkout (desktop)"
+  },
+  {
+    "file": "billing-checkout-downgrade-desktop.png",
+    "area": "billing",
+    "caption": "Downgrade: takes effect at the end of the paid period, with warnings (desktop)"
+  },
+  {
+    "file": "billing-referrals-desktop.png",
+    "area": "billing",
+    "caption": "Refer & earn: link, sign-ups, balances, payouts (desktop)"
+  },
+  {
+    "file": "billing-cancel-retention-desktop.png",
+    "area": "billing",
+    "caption": "Cancel flow: reason, feedback and a retention offer (desktop)"
+  },
+  {
+    "file": "agency-clients-desktop.png",
+    "area": "agency",
+    "caption": "Agency: clients with usage, prices and margin, white-label, domain, SMTP (desktop)"
+  },
+  {
+    "file": "agency-add-client-desktop.png",
+    "area": "agency",
+    "caption": "Add a client: plan at wholesale, your price, copy an existing setup (desktop)"
+  },
+  {
+    "file": "billing-overview-desktop-dark.png",
+    "area": "billing",
+    "caption": "Billing: plan, usage meters, add-ons and top-ups, saved card, invoices, billing details · dark mode (desktop-dark)"
+  },
+  {
+    "file": "billing-plans-desktop-dark.png",
+    "area": "billing",
+    "caption": "Plans in the workspace’s currency, monthly or yearly · dark mode (desktop-dark)"
+  },
+  {
+    "file": "billing-referrals-desktop-dark.png",
+    "area": "billing",
+    "caption": "Refer & earn: link, sign-ups, balances, payouts · dark mode (desktop-dark)"
+  },
+  {
+    "file": "agency-clients-desktop-dark.png",
+    "area": "agency",
+    "caption": "Agency: clients with usage, prices and margin, white-label, domain, SMTP · dark mode (desktop-dark)"
+  },
+  {
+    "file": "billing-overview-mobile.png",
+    "area": "billing",
+    "caption": "Billing: plan, usage meters, add-ons and top-ups, saved card, invoices, billing details (mobile)"
+  },
+  {
+    "file": "billing-plans-mobile.png",
+    "area": "billing",
+    "caption": "Plans in the workspace’s currency, monthly or yearly (mobile)"
+  },
+  {
+    "file": "billing-checkout-upgrade-mobile.png",
+    "area": "billing",
+    "caption": "Upgrade: price, credit for unused time, discount code, pay with saved card or checkout (mobile)"
+  },
+  {
+    "file": "billing-checkout-downgrade-mobile.png",
+    "area": "billing",
+    "caption": "Downgrade: takes effect at the end of the paid period, with warnings (mobile)"
+  },
+  {
+    "file": "billing-referrals-mobile.png",
+    "area": "billing",
+    "caption": "Refer & earn: link, sign-ups, balances, payouts (mobile)"
+  },
+  {
+    "file": "billing-cancel-retention-mobile.png",
+    "area": "billing",
+    "caption": "Cancel flow: reason, feedback and a retention offer (mobile)"
+  },
+  {
+    "file": "agency-clients-mobile.png",
+    "area": "agency",
+    "caption": "Agency: clients with usage, prices and margin, white-label, domain, SMTP (mobile)"
+  },
+  {
+    "file": "agency-add-client-mobile.png",
+    "area": "agency",
+    "caption": "Add a client: plan at wholesale, your price, copy an existing setup (mobile)"
+  },
+  {
+    "file": "billing-past-due-desktop.png",
+    "area": "billing",
+    "caption": "Failed renewal: retry date, grace period and Pay now (desktop)"
+  },
+  {
+    "file": "billing-trial-desktop.png",
+    "area": "billing",
+    "caption": "Trial: days left and Choose a plan (desktop)"
+  },
+  {
+    "file": "billing-limit-prompt-desktop.png",
+    "area": "billing",
+    "caption": "Plan limit reached: upgrade prompt at the point of need (desktop)"
+  },
+  {
+    "file": "billing-past-due-mobile.png",
+    "area": "billing",
+    "caption": "Failed renewal: retry date, grace period and Pay now (mobile)"
+  },
+  {
+    "file": "billing-trial-mobile.png",
+    "area": "billing",
+    "caption": "Trial: days left and Choose a plan (mobile)"
+  },
+  {
+    "file": "billing-limit-prompt-mobile.png",
+    "area": "billing",
+    "caption": "Plan limit reached: upgrade prompt at the point of need (mobile)"
+  },
+  {
+    "file": "public-invoice-desktop.png",
+    "area": "public",
+    "caption": "Hosted invoice (link in payment emails) (desktop)"
+  },
+  {
+    "file": "public-demo-checkout-desktop.png",
+    "area": "public",
+    "caption": "Demo checkout (stands in for Paystack / Flutterwave / Stripe) (desktop)"
+  },
+  {
+    "file": "public-invoice-mobile.png",
+    "area": "public",
+    "caption": "Hosted invoice (link in payment emails) (mobile)"
+  },
+  {
+    "file": "public-demo-checkout-mobile.png",
+    "area": "public",
+    "caption": "Demo checkout (stands in for Paystack / Flutterwave / Stripe) (mobile)"
+  },
+  {
+    "file": "admin-billing-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Billing: MRR/ARR, paying, churn, revenue by month and gateway (desktop)"
+  },
+  {
+    "file": "admin-coupons-desktop.png",
+    "area": "admin",
+    "caption": "Coupons, including the retention offer (desktop)"
+  },
+  {
+    "file": "admin-payouts-desktop.png",
+    "area": "admin",
+    "caption": "Referral payouts: approve, mark paid, reject (desktop)"
+  },
+  {
+    "file": "admin-gateways-desktop.png",
+    "area": "admin",
+    "caption": "Gateways (keys encrypted, webhook URLs, test) and billing settings (desktop)"
+  },
+  {
+    "file": "admin-plan-editor-desktop.png",
+    "area": "admin",
+    "caption": "Plan editor: NGN/USD prices, limits, trial, highlights (desktop)"
+  },
+  {
+    "file": "admin-dashboard-desktop.png",
+    "area": "admin",
+    "caption": "Admin dashboard with MRR (desktop)"
+  },
+  {
+    "file": "admin-billing-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin → Billing: MRR/ARR, paying, churn, revenue by month and gateway · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-billing-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Billing: MRR/ARR, paying, churn, revenue by month and gateway (mobile)"
+  },
+  {
+    "file": "admin-coupons-mobile.png",
+    "area": "admin",
+    "caption": "Coupons, including the retention offer (mobile)"
+  },
+  {
+    "file": "admin-payouts-mobile.png",
+    "area": "admin",
+    "caption": "Referral payouts: approve, mark paid, reject (mobile)"
+  },
+  {
+    "file": "admin-gateways-mobile.png",
+    "area": "admin",
+    "caption": "Gateways (keys encrypted, webhook URLs, test) and billing settings (mobile)"
+  },
+  {
+    "file": "admin-plan-editor-mobile.png",
+    "area": "admin",
+    "caption": "Plan editor: NGN/USD prices, limits, trial, highlights (mobile)"
+  },
+  {
+    "file": "admin-dashboard-mobile.png",
+    "area": "admin",
+    "caption": "Admin dashboard with MRR (mobile)"
+  }
+]

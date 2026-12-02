@@ -165,7 +165,6 @@ export const WORKSPACE_NAV = [
     label: 'Billing',
     icon: CreditCard,
     path: 'billing',
-    phase: 10,
     blurb:
       'Your plan, usage, invoices, add-ons and top-ups, paid with Paystack, Flutterwave or Stripe.',
   },

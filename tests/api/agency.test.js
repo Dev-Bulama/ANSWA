@@ -55,12 +55,10 @@ describe('agency', () => {
     const bot = (
       await a.post(`/api/w/${ws1.public_id}/bots`).send({ name: 'Mama Cass Kitchen assistant' })
     ).body.bot;
-    await a
-      .post(`/api/w/${ws1.public_id}/bots/${bot.id}/qa`)
-      .send({
-        question: 'Do you deliver to Mama Cass Kitchen customers in Ikeja?',
-        answer: 'Yes, Mama Cass Kitchen delivers to Ikeja.',
-      });
+    await a.post(`/api/w/${ws1.public_id}/bots/${bot.id}/qa`).send({
+      question: 'Do you deliver to Mama Cass Kitchen customers in Ikeja?',
+      answer: 'Yes, Mama Cass Kitchen delivers to Ikeja.',
+    });
     const c2 = await a
       .post(W('/agency/clients'))
       .send({ name: 'Iya Oge Foods', planCode: 'starter', templateClientId: c1.body.client.id });
@@ -165,18 +163,16 @@ describe('agency', () => {
       .first();
     expect(log.subject + (log.preview_html ?? '')).toContain('LabelDesk');
     // SMTP on a private address is refused.
-    const smtp = await a
-      .put(W('/agency/smtp'))
-      .send({
-        smtp: {
-          host: '127.0.0.1',
-          port: 587,
-          secure: false,
-          user: 'u',
-          password: 'p',
-          fromEmail: 'hi@labeldesk.test',
-        },
-      });
+    const smtp = await a.put(W('/agency/smtp')).send({
+      smtp: {
+        host: '127.0.0.1',
+        port: 587,
+        secure: false,
+        user: 'u',
+        password: 'p',
+        fromEmail: 'hi@labeldesk.test',
+      },
+    });
     expect(smtp.status).toBe(400);
   });
 });
@@ -222,27 +218,23 @@ describe('referrals', () => {
     expect((await db('referrals').where({ workspace_id: ws.id }).first()).status).toBe('converted');
 
     // Too early for a payout; after the hold it's available.
-    const early = await r
-      .post('/api/referrals/payouts')
-      .send({
-        currency: 'NGN',
-        bankName: 'GTBank',
-        accountNumber: '0123456789',
-        accountName: 'Ref Partner',
-      });
+    const early = await r.post('/api/referrals/payouts').send({
+      currency: 'NGN',
+      bankName: 'GTBank',
+      accountNumber: '0123456789',
+      accountName: 'Ref Partner',
+    });
     expect(early.status).toBe(422);
     await db('referral_commissions')
       .where({ id: comm.id })
       .update({ available_at: new Date(Date.now() - 1000), amount: 1500000 });
     await releaseCommissions();
-    const req = await r
-      .post('/api/referrals/payouts')
-      .send({
-        currency: 'NGN',
-        bankName: 'GTBank',
-        accountNumber: '0123456789',
-        accountName: 'Ref Partner',
-      });
+    const req = await r.post('/api/referrals/payouts').send({
+      currency: 'NGN',
+      bankName: 'GTBank',
+      accountNumber: '0123456789',
+      accountName: 'Ref Partner',
+    });
     expect(req.status).toBe(201);
     expect(req.body.payout).toMatchObject({ amount: 1500000, status: 'requested' });
     const sum = (await r.get('/api/referrals')).body;
