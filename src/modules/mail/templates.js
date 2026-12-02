@@ -141,4 +141,52 @@ export const DEFAULT_TEMPLATES = [
       '<h1 style="font-size:20px;margin:0 0 12px">Your booking was cancelled</h1><p>{{service}} on {{when}} ({{timezone}}) is cancelled. {{reason}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">{{business}}</p>',
     variables: ['service', 'when', 'timezone', 'reason', 'business', 'buttonUrl'],
   },
+  {
+    key: 'billing_receipt',
+    name: 'Billing: payment receipt',
+    subject: 'Receipt {{number}}: {{total}} paid to {{brand}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Thanks, payment received</h1><p>We received <strong>{{total}}</strong> for {{workspace}}: {{description}}.</p><p>Invoice <strong>{{number}}</strong> · paid {{paidAt}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">The PDF invoice is available in Billing.</p>',
+    variables: ['number', 'total', 'workspace', 'description', 'paidAt', 'brand', 'buttonUrl'],
+  },
+  {
+    key: 'billing_payment_failed',
+    name: 'Billing: payment failed',
+    subject: 'Action needed: we couldn’t charge your card for {{workspace}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Your payment didn’t go through</h1><p>We tried to charge <strong>{{total}}</strong> for {{workspace}} ({{plan}}) but it failed: {{reason}}.</p><p>{{nextStep}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">Your plan stays active until {{graceUntil}}.</p>',
+    variables: ['workspace', 'plan', 'total', 'reason', 'nextStep', 'graceUntil', 'buttonUrl'],
+  },
+  {
+    key: 'billing_action_required',
+    name: 'Billing: confirm a payment',
+    subject: 'Please confirm your {{total}} payment for {{workspace}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Your bank needs you to confirm a payment</h1><p>Your {{plan}} renewal of <strong>{{total}}</strong> needs a quick confirmation from you before it can go through.</p>{{{button}}}',
+    variables: ['workspace', 'plan', 'total', 'buttonUrl'],
+  },
+  {
+    key: 'billing_renewal_reminder',
+    name: 'Billing: upcoming renewal',
+    subject: 'Your {{plan}} plan renews on {{date}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Renewal coming up</h1><p>{{workspace}} renews on <strong>{{date}}</strong> for <strong>{{total}}</strong>. {{method}}</p>{{{button}}}',
+    variables: ['workspace', 'plan', 'date', 'total', 'method', 'buttonUrl'],
+  },
+  {
+    key: 'billing_trial_ending',
+    name: 'Billing: trial ending',
+    subject: 'Your {{plan}} trial ends on {{date}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Keep everything running</h1><p>Your free trial of {{plan}} for {{workspace}} ends on <strong>{{date}}</strong>. Choose a plan to keep your channels, assistant and data working without interruption.</p>{{{button}}}',
+    variables: ['workspace', 'plan', 'date', 'buttonUrl'],
+  },
+  {
+    key: 'billing_downgraded',
+    name: 'Billing: moved to the Free plan',
+    subject: '{{workspace}} is now on the Free plan',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">You’re on the Free plan now</h1><p>{{reason}} Your data is safe. Features beyond the Free plan are paused until you choose a plan again.</p>{{{button}}}',
+    variables: ['workspace', 'reason', 'buttonUrl'],
+  },
 ];

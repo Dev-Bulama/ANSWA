@@ -42,6 +42,8 @@ export async function providerFetch(
     err.status = res.status;
     // 4xx (except 429) won't succeed on retry.
     err.permanent = res.status >= 400 && res.status < 500 && res.status !== 429;
+    // The parsed error body, for callers that branch on provider error codes.
+    err.body = json;
     throw err;
   }
   return { status: res.status, json, text };

@@ -24,6 +24,7 @@ import { registerReceptionistRoutes } from '../receptionist/routes.js';
 import { registerCampaignRoutes } from '../campaigns/routes.js';
 import { registerReviewRoutes } from '../reviews/routes.js';
 import { registerContentRoutes } from '../content/routes.js';
+import { registerBillingRoutes } from '../billing/routes.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const role = z.enum(['admin', 'agent', 'viewer']);
@@ -255,6 +256,7 @@ registerReceptionistRoutes(tenantRouter);
 registerCampaignRoutes(tenantRouter);
 registerReviewRoutes(tenantRouter);
 registerContentRoutes(tenantRouter);
+registerBillingRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
 export const TENANT_ROUTES = tenantRouter.stack

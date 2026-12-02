@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<main class="u11 wrap">
+  <div class="card">
+    <p class="u12 tag <%= inv.status === 'paid' ? 'ok' : 'warn' %>"><%= inv.status === 'paid' ? 'Paid' : inv.status === 'open' ? 'Payment due' : 'Closed' %></p>
+    <h1 class="u13"><%= inv.totalLabel %></h1>
+    <p class="muted"><%= inv.seller && inv.seller.brand %> · invoice <%= inv.number %></p>
+    <div class="inv-meta muted">
+      <span>For <%= inv.customer && inv.customer.name %></span>
+      <span><%= inv.status === 'paid' ? 'Paid ' + String(inv.paidAt).slice(0, 10) : 'Issued ' + new Date(inv.createdAt).toISOString().slice(0, 10) %></span>
+    </div>
+    <table class="inv-lines">
+      <% inv.lines.forEach(function (l) { %>
+        <tr><td><%= l.description %><% if (l.quantity > 1) { %> × <%= l.quantity %><% } %></td><td class="r"><%= money(l.amount) %></td></tr>
+      <% }) %>
+      <% if (inv.discount) { %><tr><td>Discount</td><td class="r">-<%= money(inv.discount) %></td></tr><% } %>
+      <% if (inv.tax) { %><tr><td><%= inv.seller.taxName %> (<%= inv.seller.taxRate %>%)</td><td class="r"><%= money(inv.tax) %></td></tr><% } %>
+      <tr class="t"><td>Total</td><td class="r"><%= inv.totalLabel %></td></tr>
+    </table>
+    <% if (notice) { %><div class="notice <%= notice.kind %>"><%= notice.text %></div><% } %>
+    <% if (inv.status === 'open') { %>
+      <form method="post" action="/billing/invoice/<%= token %>/pay"><button class="btn block">Pay <%= inv.totalLabel %></button></form>
+      <p class="u4 muted small">You’ll pay securely with <%= gatewayLabel %>. Your card is saved for automatic renewals; you can remove it in Billing.</p>
+    <% } %>
+    <p class="u4"><a class="btn ghost block" href="/billing/invoice/<%= token %>.pdf">Download PDF</a></p>
+  </div>
+</main>
+</body>
+</html>

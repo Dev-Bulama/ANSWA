@@ -27,6 +27,7 @@ export const EVENTS = [
     defaults: ['in_app', 'email'],
   },
   { key: 'campaign_sent', label: 'A campaign finishes sending', defaults: ['in_app', 'email'] },
+  { key: 'billing', label: 'Billing: payments, renewals and plan changes', defaults: ['in_app'] },
   {
     key: 'review_new',
     label: 'A customer leaves feedback or a review',

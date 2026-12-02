@@ -336,6 +336,72 @@ export const SETTING_DEFAULTS = {
     blockedTerms: [],
     verify: true,
   },
+  /** Platform billing (D-071..D-074). Prices in minor units (kobo / cents). */
+  billing: {
+    // Gateways tried in order for each currency; a gateway is used only once its secret key is saved.
+    gatewayOrder: { NGN: ['paystack', 'flutterwave'], USD: ['stripe', 'paystack'] },
+    paystack: { baseUrl: 'https://api.paystack.co' },
+    flutterwave: { baseUrl: 'https://api.flutterwave.com/v3' },
+    stripe: { baseUrl: 'https://api.stripe.com/v1' },
+    invoicePrefix: 'INV',
+    taxName: 'VAT',
+    // Percent added to every invoice (0 = none). Nigeria VAT is 7.5 %.
+    taxRate: 0,
+    sellerTaxId: '',
+    // Failed renewal: retry after these many days, then keep the plan until the grace period ends.
+    retryDays: [1, 3, 5],
+    graceDays: 7,
+    renewalReminderDays: 3,
+    addons: {
+      extra_seat: {
+        label: 'Extra team seat',
+        recurring: true,
+        limit: 'seats',
+        amount: 1,
+        prices: { NGN: 300000, USD: 500 },
+      },
+      extra_number: {
+        label: 'Extra phone line',
+        recurring: true,
+        limit: 'phone_numbers',
+        amount: 1,
+        prices: { NGN: 500000, USD: 900 },
+      },
+      ai_1000: {
+        label: '1,000 AI messages',
+        recurring: false,
+        limit: 'ai_messages',
+        amount: 1000,
+        prices: { NGN: 500000, USD: 900 },
+      },
+      voice_100: {
+        label: '100 voice minutes',
+        recurring: false,
+        limit: 'voice_minutes',
+        amount: 100,
+        prices: { NGN: 1500000, USD: 1500 },
+      },
+      images_50: {
+        label: '50 image credits',
+        recurring: false,
+        limit: 'image_credits',
+        amount: 50,
+        prices: { NGN: 300000, USD: 500 },
+      },
+    },
+    // Pay-as-you-go voice minutes beyond the plan (only when the workspace turns overage on).
+    overage: { voiceMinute: { NGN: 15000, USD: 15 } },
+    // Agencies pay this share of the list price for each client workspace.
+    agencyWholesalePercent: 60,
+    referral: {
+      enabled: true,
+      commissionPercent: 20,
+      months: 12,
+      holdDays: 30,
+      minPayout: { NGN: 1000000, USD: 2500 },
+    },
+    retention: { enabled: true, couponCode: 'STAY30' },
+  },
   marketing: {
     heroTitle: 'Your 24/7 AI front desk',
     heroSubtitle:
@@ -370,6 +436,11 @@ export const SECRET_KEYS = [
   'voice.telnyx.apiKey',
   'voice.signals.apiKey',
   'voice.signals.authToken',
+  'billing.paystack.secretKey',
+  'billing.flutterwave.secretKey',
+  'billing.flutterwave.webhookHash',
+  'billing.stripe.secretKey',
+  'billing.stripe.webhookSecret',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

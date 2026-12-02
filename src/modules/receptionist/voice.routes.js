@@ -17,6 +17,7 @@ import { logger } from '../../lib/logger.js';
 import { enqueue } from '../../jobs/queue.js';
 import { voiceDriver } from '../../adapters/voice/index.js';
 import { receptionistSettings, isOpen, fill } from './settings.js';
+import { voiceAllowance } from '../billing/limits.js';
 import { startCall, finishCall, patchCall, appendTranscript } from './calls.js';
 import { greeting, ivrTurn } from './ivr.js';
 import { realtimeAvailable, gatewayUrl, streamToken, verifyStreamToken } from './gateway.js';
@@ -89,6 +90,11 @@ async function markupFor(number, ws) {
 /** Hand the call to the AI: the realtime engine when available, else the speech IVR. */
 async function aiMarkup(ws, call, M, { recording }) {
   const s = receptionistSettings(ws);
+  // Out of voice minutes (and no pay-as-you-go): take a message instead of failing the call.
+  if (!(await voiceAllowance(ws)).ok) {
+    await patchCall(call, { engine: 'voicemail' });
+    return voicemailMarkup(ws, call, M);
+  }
   if (await realtimeAvailable(ws, s)) {
     await patchCall(call, { engine: 'realtime' });
     const parts = [];

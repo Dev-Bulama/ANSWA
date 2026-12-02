@@ -44,8 +44,10 @@ export function embedCostMicros(ai, model, tokens) {
  */
 export async function globalKeyStatus(workspace) {
   const ai = await getSetting('ai');
-  const plan = await db('plans').where({ id: workspace.plan_id }).first('code', 'limits');
-  const limits = json(plan?.limits);
+  const { effectiveLimits } = await import('../billing/limits.js');
+  const eff = await effectiveLimits(workspace);
+  const plan = { code: eff.code };
+  const limits = eff.limits;
   const rule = ai.plans?.[plan?.code] ?? { allowGlobal: false, spendCapUsd: 0 };
   const override = await db('feature_overrides')
     .where({ workspace_id: workspace.id, feature_key: 'ai_global_key' })

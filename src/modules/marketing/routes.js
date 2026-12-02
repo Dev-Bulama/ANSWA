@@ -12,6 +12,7 @@ import { registerLeadFormPages } from '../receptionist/form.public.js';
 import { registerCampaignPages } from '../campaigns/public.js';
 import { registerReviewPages } from '../reviews/public.js';
 import { registerBioPages } from '../content/public.js';
+import { registerBillingPages } from '../billing/public.js';
 
 export const marketingRouter = Router();
 
@@ -191,6 +192,7 @@ registerLeadFormPages(marketingRouter);
 registerCampaignPages(marketingRouter);
 registerReviewPages(marketingRouter);
 registerBioPages(marketingRouter);
+registerBillingPages(marketingRouter);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {
   if (!LEGAL_SLUGS.includes(req.params.slug)) return next();

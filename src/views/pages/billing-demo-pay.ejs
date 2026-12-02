@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<main class="u11 wrap">
+  <div class="card">
+    <p class="u12 tag warn">Demo payment: no real money</p>
+    <h1 class="u13"><%= amount %></h1>
+    <p class="muted"><%= what %></p>
+    <% if (status !== 'pending') { %>
+      <div class="notice <%= status === 'succeeded' ? 'ok' : 'bad' %>">This payment is already <%= status === 'succeeded' ? 'paid' : status %>.</div>
+      <a class="btn block" href="<%= back %>">Continue</a>
+    <% } else { %>
+    <form method="post">
+      <button class="btn block" name="action" value="pay">Pay with test card ending 4242</button>
+      <button class="u10 btn ghost block" name="action" value="pay_decline_later">Pay with card ending 0002 (renewals will be declined)</button>
+      <button class="u10 btn ghost block" name="action" value="decline">Decline</button>
+    </form>
+    <p class="u4 muted small">This stands in for Paystack, Flutterwave or Stripe until the platform’s billing gateways are set up in Admin → Billing. Reference <%= reference %>.</p>
+    <% } %>
+  </div>
+</main>
+</body>
+</html>

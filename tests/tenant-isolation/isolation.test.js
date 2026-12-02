@@ -55,6 +55,8 @@ const FILLERS = {
   reviewId: (b) => b.reviewId,
   itemId: (b) => b.itemId,
   postId: (b) => b.postId,
+  methodId: (b) => b.methodId,
+  invoiceId: (b) => b.invoiceId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -324,6 +326,22 @@ async function snapshot(wsId) {
       .select('body', 'favourite', 'file_id'),
     db('content_posts').where({ workspace_id: wsId }).orderBy('id').select('caption', 'date'),
     db('bio_pages').where({ workspace_id: wsId }).orderBy('id').select('slug', 'title'),
+    db('payment_methods')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('status', 'is_default'),
+    db('invoices')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('status', 'total', 'attempts'),
+    db('billing_payments').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('subscriptions')
+      .where({ workspace_id: wsId })
+      .select('status', 'plan_id', 'cancel_at_period_end', 'allow_overage', 'pending_plan_id'),
+    db('workspace_addons')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('addon_key', 'quantity'),
   ]);
   return JSON.stringify(parts);
 }
@@ -717,6 +735,23 @@ describe('tenant isolation', () => {
       date: '2030-02-01',
       platform: 'instagram',
       caption: 'B post',
+    });
+    await db('payment_methods').insert({
+      public_id: (b.methodId = newPublicId()),
+      workspace_id: b.ws.id,
+      gateway: 'demo',
+      brand: 'visa',
+      last4: '4242',
+      is_default: true,
+    });
+    await db('invoices').insert({
+      public_id: (b.invoiceId = newPublicId()),
+      workspace_id: b.ws.id,
+      number: `ISO-${Date.now()}`,
+      currency: 'NGN',
+      total: 100000,
+      lines: JSON.stringify([{ description: 'B plan', amount: 100000 }]),
+      pay_token: newPublicId().toLowerCase(),
     });
     agentA = await loginAs(a);
   });

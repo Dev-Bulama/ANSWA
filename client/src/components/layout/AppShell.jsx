@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Avatar, Badge } from '@/components/ui/misc';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
 import { BrandMark } from './Brand';
+import { UpgradeDialog } from './UpgradeDialog';
 import { DemoBadge, ImpersonationBanner, MaintenanceBanner, VerifyEmailBanner } from './Banners';
 
 function SidebarNav({ onNavigate }) {
@@ -383,6 +384,7 @@ export function AppShell() {
             )}
           >
             <Outlet />
+            <UpgradeDialog />
           </main>
         </div>
       </div>

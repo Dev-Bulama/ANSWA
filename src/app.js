@@ -31,6 +31,7 @@ import './jobs/handlers.js';
 
 import { webhooksRouter } from './modules/messaging/webhooks.js';
 import { paymentWebhooksRouter } from './modules/payments/webhooks.js';
+import { billingWebhooksRouter } from './modules/billing/public.js';
 import { calendarOAuthRouter } from './modules/bookings/routes.js';
 import { voiceRouter } from './modules/receptionist/voice.routes.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -167,6 +168,7 @@ export function createApp({ worker = null } = {}) {
 
   // Provider webhooks: raw bodies for signature checks, no session/CSRF.
   app.use('/webhooks/payments', appHelmet, paymentWebhooksRouter, notFoundHandler);
+  app.use('/webhooks/billing', appHelmet, billingWebhooksRouter, notFoundHandler);
   app.use('/oauth', appHelmet, calendarOAuthRouter);
   app.use('/voice', appHelmet, voiceRouter, notFoundHandler);
   app.use('/webhooks', appHelmet, webhooksRouter, notFoundHandler);

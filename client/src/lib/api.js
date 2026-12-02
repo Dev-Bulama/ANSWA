@@ -40,6 +40,10 @@ export async function api(path, { method = 'GET', body, headers = {}, raw = fals
     const err = new ApiError(res.status, data);
     if (res.status === 401 && !path.startsWith('/auth'))
       window.dispatchEvent(new CustomEvent('auth:expired'));
+    if (res.status === 402 && err.code === 'PLAN_LIMIT')
+      window.dispatchEvent(
+        new CustomEvent('plan:limit', { detail: { message: err.message, details: err.details } }),
+      );
     throw err;
   }
   return data;

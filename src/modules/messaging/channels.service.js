@@ -13,6 +13,7 @@ import { newPublicId } from '../../lib/ids.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { logger } from '../../lib/logger.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
+import { assertWithinLimit } from '../../lib/planLimits.js';
 import { channelDriver, channelCredentials } from '../../adapters/channels/index.js';
 import { metaSignup } from '../../adapters/channels/meta.js';
 import { providerFetch } from '../../adapters/http.js';
@@ -208,6 +209,14 @@ export async function connectChannel(
   const cfg = await getSetting('messaging');
   if (!providerEnabled(cfg, type, provider))
     throw new AppError('PROVIDER_DISABLED', 'That provider isn’t available on this platform.', 422);
+  // Messaging channels count against the plan (the website widget and phone lines have their own limits).
+  const used = await db('channels')
+    .where({ workspace_id: ws.id })
+    .whereNot('status', 'disconnected')
+    .whereNotIn('type', ['web', 'voice'])
+    .count({ n: '*' })
+    .first();
+  await assertWithinLimit(ws, 'channels', Number(used.n));
 
   const creds = { ...credentials };
   if (provider === 'manual') creds.verifyToken = secret();

@@ -59,7 +59,7 @@ describe('messaging channels', () => {
   const messagesOf = (conv) => db('messages').where({ conversation_id: conv.id }).orderBy('id');
 
   beforeAll(async () => {
-    owner = await makeUser({ name: 'Ngozi Owner', plan: 'growth' });
+    owner = await makeUser({ name: 'Ngozi Owner', plan: 'pro' });
     a = await loginAs(owner);
     ws = owner.ws.public_id;
     botId = (await a.post(W('/bots')).send({ name: 'Shop Bot' })).body.bot.id;

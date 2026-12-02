@@ -1,3 +1,4 @@
+import { assertWithinLimit } from '../../lib/planLimits.js';
 import { db } from '../../db/knex.js';
 import { AppError, notFound, forbidden } from '../../lib/errors.js';
 import { newPublicId, slugify } from '../../lib/ids.js';
@@ -215,28 +216,18 @@ export async function invite(ctx, { email, role }) {
       details: { fields: { email: 'Already a member' } },
     });
   }
-  const plan = await db('plans').where({ id: ctx.workspace.plan_id }).first('limits');
-  const limits = typeof plan?.limits === 'string' ? JSON.parse(plan.limits) : plan?.limits;
-  if (limits?.seats) {
-    const members = await ctx.repo.table('workspace_members').count({ n: '*' }).first();
-    const pending = await ctx.repo
-      .table('invitations')
-      .whereNull('accepted_at')
-      .where('expires_at', '>', new Date())
-      .count({ n: '*' })
-      .first();
-    if (Number(members.n) + Number(pending.n) >= limits.seats) {
-      throw new AppError(
-        'PLAN_LIMIT',
-        `Your plan includes ${limits.seats} team seat${limits.seats === 1 ? '' : 's'}. Upgrade to add more people.`,
-        402,
-        {
-          cta: ['upgrade'],
-          details: { limit: 'seats', max: limits.seats },
-        },
-      );
-    }
-  }
+  const members = await ctx.repo
+    .table('workspace_members')
+    .where({ via_agency: false })
+    .count({ n: '*' })
+    .first();
+  const pending = await ctx.repo
+    .table('invitations')
+    .whereNull('accepted_at')
+    .where('expires_at', '>', new Date())
+    .count({ n: '*' })
+    .first();
+  await assertWithinLimit(ctx.workspace, 'seats', Number(members.n) + Number(pending.n));
   await ctx.repo.table('invitations').where({ email }).whereNull('accepted_at').delete();
   const token = randomToken(32);
   const publicId = newPublicId();

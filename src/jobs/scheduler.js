@@ -24,6 +24,7 @@ export const TASKS = {
   'calendar.sync': { every: 15, job: 'calendar.sync' },
   'drips.tick': { every: 1, job: 'drips.tick' },
   'reviews.send': { every: 5, job: 'reviews.send' },
+  'billing.renewals': { every: 60, job: 'billing.renewals' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {
