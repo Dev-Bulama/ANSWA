@@ -5,17 +5,10 @@ import { Check, Inbox, ListChecks, RotateCcw, Search, Trash2, X } from 'lucide-r
 import { api } from '@/lib/api';
 import { formatDate, formatMoney, formatNumber, timeAgo, describeUserAgent } from '@/lib/utils';
 import { useAdminList } from '@/hooks/useAdminList';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Switch, Textarea } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
-import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { Dialog } from '@/components/ui/dialog';
@@ -1078,11 +1071,6 @@ export function AdminSystem() {
               <Row label="Voice gateway">{data.voiceGateway.mode}</Row>
             </dl>
           </CardContent>
-          <CardFooter className="justify-start">
-            <Alert className="w-full">
-              Backups, DB size alerts and maintenance tools are completed in Phase 12.
-            </Alert>
-          </CardFooter>
         </Card>
         <BackupsCard />
       </div>

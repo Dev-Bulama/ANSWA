@@ -1,0 +1,98 @@
+# Admin guide
+
+For the platform owner and staff. Admin lives at `https://<your app address>/app/admin`. Staff accounts
+need two-factor authentication. Deployment and server tasks are in `DEPLOY.md`.
+
+## Staff roles
+
+| Role    | Can                                                                          |
+| ------- | ---------------------------------------------------------------------------- |
+| Owner   | Everything, including secrets (API keys), staff, backups and system settings |
+| Admin   | Users, workspaces, plans, settings, flags, jobs, content, billing            |
+| Finance | Read users and workspaces; billing (invoices, coupons, payouts, credits)     |
+| Support | Read users and workspaces, impersonate (logged, with a banner), logs, jobs   |
+
+Every sensitive action (logins, plan changes, impersonation, secrets, billing, exports, backups) is in
+**Logs → Audit log**.
+
+## Daily: Dashboard and Billing
+
+- **Dashboard:** users, active workspaces, sign-ups, MRR, emails, errors, dead jobs, AI spend.
+- **Billing → Overview:** MRR/ARR per currency, paying workspaces, trials, payment problems, churn,
+  revenue by month and gateway, AI cost.
+- **Billing → Invoices:** filter open ones; failing invoices show the gateway's reason. Customers are
+  retried automatically (1, 3 and 5 days) and moved to Free after the grace period.
+
+## Users and workspaces
+
+- **Users:** search, suspend or ban, impersonate to help someone (they see a banner; it's logged).
+  Login history is in **Logs → Logins**.
+- **Workspaces:** search; change plan (comps keep the subscription in step), extend a trial, **grant
+  credits** (AI messages, voice minutes, image credits for this month), per-workspace feature and AI-key
+  overrides, suspend, delete.
+
+## Plans and pricing
+
+**Plans** → Edit: NGN and USD monthly / yearly prices, every limit (empty = unlimited), trial days,
+highlights shown on pricing pages, public or hidden. New prices apply to new subscriptions and the next
+renewal of existing ones.
+
+**Billing → Coupons:** percentage off, for the first payment, several months or forever. Turn one into
+the **retention offer** (Gateways & settings → Retention coupon code) shown when someone cancels.
+
+**Billing → Gateways & settings:**
+
+- Paystack, Flutterwave and Stripe secret keys (encrypted), webhook secrets, **Test connection**, and
+  the webhook URL to paste in each gateway.
+- Tax name and rate (e.g. VAT 7.5 %) and your tax ID for invoices, invoice prefix, grace period, agency
+  wholesale percentage, referral commission.
+- Without a gateway, workspaces see a demo checkout (no real money).
+
+## Referral payouts
+
+**Billing → Payouts:** partners request payouts once their commissions are past the hold period. Check
+the bank details, pay by transfer, then **Mark paid** (or **Reject** to return the money to their
+balance).
+
+## AI
+
+**AI:** platform OpenAI / Anthropic / Voyage keys, which plans may use the platform key, monthly message
+quotas and spend caps, default models and model names, moderation, usage by workspace. Workspaces on
+plans without the platform key bring their own key.
+
+## Messaging and voice
+
+- **Messaging:** WhatsApp through Meta (Embedded Signup: app ID, secret, system user token,
+  configuration ID, verify token) or 360dialog (partner key); SMS providers allowed; fee rates; opt-out
+  keywords. The checklist shows what's missing.
+- **Voice:** Telnyx and Signals (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
+  Signals), **Test connection**, the realtime voice engine and gateway status.
+
+## Content and communication
+
+- **Email templates:** edit any system email (verification, receipts, billing reminders…).
+- **Settings → Marketing:** homepage headline, announcement banner, demo assistant.
+- **Feature flags:** turn modules on or off, or show them as "Coming soon".
+- **Contact messages:** the website contact form.
+
+## System health
+
+**System:**
+
+- version, uptime, memory;
+- database and storage size;
+- cron tasks and their last run (if these stop, check the cron job in DEPLOY.md §8);
+- job queue;
+- WebSocket and voice gateway status;
+- Demo Mode status;
+- **Backups:** the daily backup list, **Back up now**, **Download** (owner only). Keep a copy off the
+  server.
+
+**Jobs:** retry or delete failed background jobs. **Logs:** audit, errors, emails, logins.
+
+## Security routines
+
+- Keep `npm audit` clean when updating (`npm run ci` checks it).
+- Rotate the encryption key if you suspect it leaked (DEPLOY.md §12).
+- Review staff accounts and the audit log monthly.
+- Keep `LOG_MASK_PII` on and keep backups somewhere safe: they contain customer data.

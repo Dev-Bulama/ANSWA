@@ -238,10 +238,10 @@ export default function WorkspaceSettings() {
       {workspace.role === 'owner' && (
         <Card className="border-danger/30">
           <CardHeader>
-            <CardTitle className="text-danger">Delete workspace</CardTitle>
+            <CardTitle>Your data</CardTitle>
             <CardDescription>
-              Permanently removes {workspace.name}, its conversations, contacts and settings for
-              everyone. This can’t be undone.
+              Download everything in {workspace.name} as a file. Deleting the workspace permanently
+              removes its conversations, contacts and settings for everyone; this can’t be undone.
             </CardDescription>
           </CardHeader>
           <CardContent>

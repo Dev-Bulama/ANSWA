@@ -147,8 +147,8 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 12: Admin completion, hardening, deployment
 
-- [ ] All admin sections complete (see requirements §5.23)
-- [ ] System page (maintenance, cron, WS capability, voice-gateway, DB/storage size, backups via mysqldump, version)
-- [ ] Security review vs requirements §7; `npm audit` clean; performance pass (indexes, settings cache, widget size)
-- [ ] Full E2E run + full screenshot set
-- [ ] `DEPLOY.md` (hPanel), `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`
+- [x] All admin sections complete (see requirements §5.23)
+- [x] System page (maintenance, cron, WS capability, voice-gateway, DB/storage size, backups via mysqldump, version)
+- [x] Security review vs requirements §7; `npm audit` clean; performance pass (indexes, settings cache, widget size)
+- [x] Full E2E run + full screenshot set
+- [x] `DEPLOY.md` (hPanel), `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`

@@ -506,3 +506,30 @@ change, so answers and cards always agree.
 - At the owner's request after Phase 8: billing turns the product into a business, and launch prep gets
   it onto the server for real-provider testing. The Website Toolkit (9), Business Email (9B) and Phase 11
   follow as post-launch updates.
+
+**D-076: Data retention, workspace export and erase.**
+
+- Each workspace can choose to delete conversations (with messages and attachments) and calls (with
+  transcripts and recordings) N days after their last activity (30 days to 2 years, or keep
+  everything). Contacts, orders, bookings and invoices are kept: they're business records. Runs daily
+  (`privacy.retention`).
+- Owners can download the whole workspace as one JSON file (streamed table by table; encrypted
+  columns, secrets and embeddings are left out), next to "Delete workspace".
+
+**D-077: Backups are SQL dumps written in JavaScript; security extras.**
+
+- Shared hosting often has no `mysqldump`, so the app writes its own gzipped SQL dump: schema plus data,
+  with Buffers as hex and JSON as text, sessions and job queues as schema only. It runs daily, keeps the
+  last 7 in `storage/backups` (mode 600, outside the web root), and the owner can download them.
+- Verified by restoring into a fresh database and comparing row counts and table checksums.
+- `npm run keys:rotate` re-encrypts every `*_enc` column. A test fails if a new encrypted column isn't
+  in the list.
+- Widget messages have a per-assistant ceiling (600/min) on top of the per-IP limits, so a distributed
+  flood can't drain one business's AI quota.
+- Emails and phone numbers are masked in logs in production (`LOG_MASK_PII`).
+
+**D-078: Admin sections for modules that aren't built yet come with those modules.**
+
+- Section 5.23 lists blog, help articles, support tickets, waitlists and abuse reports. They belong to
+  the Help Centre, Domains and Website Toolkit work (Phases 9, 9B and 11, now after launch, D-075), and
+  arrive with them. Everything for the modules that exist is in Admin today.

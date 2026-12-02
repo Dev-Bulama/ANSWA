@@ -1,0 +1,32 @@
+[
+  {
+    "file": "settings-retention-desktop.png",
+    "area": "settings",
+    "caption": "Business profile: data retention, download all data, delete (desktop)"
+  },
+  {
+    "file": "admin-system-desktop.png",
+    "area": "admin",
+    "caption": "Admin → System: health, cron, jobs, realtime, voice gateway, daily backups (desktop)"
+  },
+  {
+    "file": "settings-retention-desktop-dark.png",
+    "area": "settings",
+    "caption": "Business profile: data retention, download all data, delete · dark mode (desktop-dark)"
+  },
+  {
+    "file": "admin-system-desktop-dark.png",
+    "area": "admin",
+    "caption": "Admin → System: health, cron, jobs, realtime, voice gateway, daily backups · dark mode (desktop-dark)"
+  },
+  {
+    "file": "settings-retention-mobile.png",
+    "area": "settings",
+    "caption": "Business profile: data retention, download all data, delete (mobile)"
+  },
+  {
+    "file": "admin-system-mobile.png",
+    "area": "admin",
+    "caption": "Admin → System: health, cron, jobs, realtime, voice gateway, daily backups (mobile)"
+  }
+]

@@ -203,6 +203,16 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - SPA: `pages/app/billing/{Billing,Plans,Referrals,Agency}.jsx`, `pages/admin/Billing.jsx`, plan editor in
   `pages/admin/Misc.jsx`. Seeds: `src/db/seeds/billing.js`.
 
+## Where things live (Phase 12)
+
+- Deployment: `DEPLOY.md` (hPanel steps, cron, webhook URLs, updates, key rotation, restore). Guides:
+  `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`. Security checklist: `docs/SECURITY.md`.
+- Key rotation: `src/lib/keyRotation.js` (`ENCRYPTED_COLUMNS`, add new `*_enc` columns there) + `npm run keys:rotate`.
+- Retention and export: `src/modules/privacy/{retention,export}.js` (`/api/w/:ws/privacy`, `/api/w/:ws/export`).
+- Backups: `src/modules/system/backup.js` (job `system.backup` daily, `npm run backup`, admin
+  `/api/admin/system/backups`).
+- Log PII masking: `maskPii()` in `src/lib/logger.js` (`LOG_MASK_PII`).
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

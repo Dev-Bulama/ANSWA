@@ -351,7 +351,7 @@ export default async function phase2({ BASE, env, newContext, track, shot, apiLo
     await p3.goto(p3.url().replace(/\/bots\/.+$/, '/bots'));
     await p3.getByRole('button', { name: 'New assistant' }).click();
     await p3.getByRole('button', { name: 'Create assistant' }).last().click();
-    await p3.getByText(/plan includes 1 AI assistants?/).waitFor();
+    await p3.getByRole('dialog', { name: 'You’ve reached a plan limit' }).waitFor();
     await shot(
       p3,
       'bots',
