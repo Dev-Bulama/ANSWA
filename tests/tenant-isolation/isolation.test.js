@@ -57,6 +57,7 @@ const FILLERS = {
   postId: (b) => b.postId,
   methodId: (b) => b.methodId,
   invoiceId: (b) => b.invoiceId,
+  clientId: (b) => b.ws.public_id,
 };
 
 /** Request bodies that would succeed if the guard were missing. */

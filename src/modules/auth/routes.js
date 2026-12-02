@@ -104,6 +104,12 @@ authRouter.post('/register', ipLimiter, validate({ body: s.registerSchema }), as
     await auth.sendVerification(user);
   }
   if (workspace) {
+    const ref = req.cookies?.ref ?? body.ref;
+    if (ref) {
+      const { recordSignup } = await import('../referrals/service.js');
+      await recordSignup(String(ref).toUpperCase(), workspace, user.id).catch(() => null);
+      res.clearCookie('ref');
+    }
     await sendTemplate(
       'welcome',
       user.email,

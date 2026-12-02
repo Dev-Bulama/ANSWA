@@ -22,12 +22,13 @@ export function sendTemplate(template, to, vars = {}, { workspaceId = null, dela
 }
 
 /** Render a template (DB version, falling back to the built-in default). */
-export async function renderTemplate(key, vars = {}) {
+/** `brandOverride` replaces the platform brand (white-labelled agency clients). */
+export async function renderTemplate(key, vars = {}, { brandOverride = null } = {}) {
   const row =
     (await db('email_templates').where({ key }).first()) ??
     DEFAULT_TEMPLATES.find((t) => t.key === key);
   if (!row) throw new PermanentJobError(`Unknown email template ${key}`);
-  const brand = await getSetting('branding');
+  const brand = { ...(await getSetting('branding')), ...(brandOverride ?? {}) };
   const brandLabel = brand.name || new URL(env.APP_URL).hostname;
   const all = { brand: brandLabel, ...vars };
   if (vars.buttonUrl) {
@@ -53,9 +54,17 @@ async function fromAddress() {
 
 /** Send immediately (used by the job and by "send test email"). */
 export async function deliver({ template, to, vars, workspaceId = null, driverOverride }) {
-  const { subject, html, text } = await renderTemplate(template, vars);
-  const sender = await resolveEmailSender({ driver: driverOverride });
-  const { from, replyTo } = await fromAddress();
+  // White-label: agency clients' emails carry the agency's name and go through its SMTP (D-073).
+  const { whiteLabelFor, agencySender } = await import('../agency/service.js');
+  const wl = await whiteLabelFor(workspaceId);
+  const { subject, html, text } = await renderTemplate(template, vars, {
+    brandOverride: wl?.hide ? { name: wl.name, ...wl.look } : null,
+  });
+  const own = wl && !driverOverride ? await agencySender(wl.agency).catch(() => null) : null;
+  const sender = own?.driver ?? (await resolveEmailSender({ driver: driverOverride }));
+  const base = await fromAddress();
+  const from = own?.from ?? base.from;
+  const { replyTo } = base;
   try {
     const { id } = await sender.send({ from, to, subject, html, text, replyTo });
     await db('email_logs').insert({

@@ -20,6 +20,8 @@ export const registerSchema = z.object({
   workspaceName: z.string().trim().min(2).max(120).optional(),
   country: z.string().length(2).toUpperCase().optional(),
   inviteToken: z.string().max(200).optional(),
+  // Referral code (also read from the ?ref cookie set on the marketing site).
+  ref: z.string().trim().max(16).optional(),
 });
 
 export const loginSchema = z.object({ email, password });

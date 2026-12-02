@@ -32,6 +32,7 @@ import './jobs/handlers.js';
 import { webhooksRouter } from './modules/messaging/webhooks.js';
 import { paymentWebhooksRouter } from './modules/payments/webhooks.js';
 import { billingWebhooksRouter } from './modules/billing/public.js';
+import { referralsRouter } from './modules/referrals/routes.js';
 import { calendarOAuthRouter } from './modules/bookings/routes.js';
 import { voiceRouter } from './modules/receptionist/voice.routes.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -162,6 +163,7 @@ export function createApp({ worker = null } = {}) {
   api.use('/auth', authRouter);
   api.use('/workspaces', workspacesRouter);
   api.use('/w/:ws', tenantRouter);
+  api.use('/referrals', referralsRouter);
   api.use('/admin', adminRouter);
   api.use(notFoundHandler);
   app.use('/api', api);

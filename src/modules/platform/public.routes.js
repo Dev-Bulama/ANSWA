@@ -20,8 +20,12 @@ publicRouter.get('/bootstrap', async (req, res) => {
     demoStatus(),
   ]);
   res.set('Cache-Control', 'no-store');
+  const { brandingForHost } = await import('../agency/service.js');
+  const agencyBrand = await brandingForHost(req.hostname);
   res.json({
-    branding: { ...branding, name: branding.name || new URL(env.APP_URL).hostname },
+    branding: agencyBrand
+      ? { ...branding, ...agencyBrand }
+      : { ...branding, name: branding.name || new URL(env.APP_URL).hostname },
     registrationOpen: security.allowRegistration,
     passwordMinLength: security.passwordMinLength,
     maintenance,

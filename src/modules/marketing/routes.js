@@ -13,8 +13,11 @@ import { registerCampaignPages } from '../campaigns/public.js';
 import { registerReviewPages } from '../reviews/public.js';
 import { registerBioPages } from '../content/public.js';
 import { registerBillingPages } from '../billing/public.js';
+import { captureReferral } from '../referrals/service.js';
 
 export const marketingRouter = Router();
+// ?ref=CODE on any page remembers who referred the visitor (D-074).
+marketingRouter.use(captureReferral());
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 

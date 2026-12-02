@@ -24,13 +24,15 @@ export function mockDriver() {
   };
 }
 
-export function smtpDriver({ host, port, secure, user, password }) {
+/** `servername` lets callers connect to a pre-resolved IP while TLS still checks the real hostname. */
+export function smtpDriver({ host, port, secure, user, password, servername }) {
   const transport = nodemailer.createTransport({
     host,
     port: Number(port) || 587,
     secure: Boolean(secure),
     auth: user ? { user, pass: password } : undefined,
     connectionTimeout: 15_000,
+    ...(servername ? { tls: { servername } } : {}),
   });
   return {
     name: 'smtp',

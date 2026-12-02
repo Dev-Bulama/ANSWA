@@ -113,10 +113,14 @@ widgetRouter.get('/:key/config', validate({ query: ModeQuery }), async (req, res
   if (host && !ours && mode === 'widget')
     await svc.recordInstall(bot, host.replace(/:\d+$/, ''), page);
   const [branding, plan] = await Promise.all([getSetting('branding'), planLimits(workspace)]);
-  const brand = {
-    name: branding.name || appHost(),
-    url: `${env.APP_URL}/?ref=widget&utm_source=${encodeURIComponent(workspace.slug)}`,
-  };
+  const { whiteLabelFor } = await import('../agency/service.js');
+  const wl = await whiteLabelFor(workspace.id);
+  const brand = wl?.hide
+    ? null
+    : {
+        name: branding.name || appHost(),
+        url: `${env.APP_URL}/?ref=widget&utm_source=${encodeURIComponent(workspace.slug)}`,
+      };
   res.json({ config: await svc.publicConfig({ bot, workspace, brand, plan }) });
 });
 
