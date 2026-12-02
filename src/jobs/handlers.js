@@ -23,4 +23,6 @@ import '../modules/receptionist/leads.js';
 import '../modules/receptionist/numbers.js';
 import '../modules/campaigns/jobs.js';
 import '../modules/billing/jobs.js';
+import '../modules/privacy/retention.js';
+import '../modules/system/backup.js';
 import '../modules/reviews/service.js';

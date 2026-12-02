@@ -873,6 +873,76 @@ function Row({ label, children }) {
   );
 }
 
+/** Daily database backups (D-077): list, back up now, download. Owner-only on the server. */
+function BackupsCard() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ['admin-backups'],
+    queryFn: () => api.get('/admin/system/backups'),
+    retry: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      await api.post('/admin/system/backups');
+      toast.success('Backup written');
+      qc.invalidateQueries({ queryKey: ['admin-backups'] });
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="flex-row items-start justify-between gap-2">
+        <div>
+          <CardTitle>Backups</CardTitle>
+          <CardDescription>
+            A full database backup runs every day; the last 7 are kept on the server.
+          </CardDescription>
+        </div>
+        <Button size="sm" onClick={run} loading={busy} disabled={Boolean(q.error)}>
+          Back up now
+        </Button>
+      </CardHeader>
+      <CardContent>
+        {q.error ? (
+          <p className="text-sm text-muted-foreground">
+            Only the platform owner can manage backups.
+          </p>
+        ) : !q.data ? (
+          <Skeleton className="h-20" />
+        ) : !q.data.backups.length ? (
+          <p className="text-sm text-muted-foreground">No backups yet.</p>
+        ) : (
+          <ul className="divide-y divide-border text-sm">
+            {q.data.backups.map((b) => (
+              <li key={b.name} className="flex items-center justify-between gap-2 py-2">
+                <span className="min-w-0 truncate font-mono text-xs">{b.name}</span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="text-muted-foreground">{bytes(b.size)}</span>
+                  <a
+                    href={`/api/admin/system/backups/${b.name}`}
+                    className="text-primary hover:underline"
+                  >
+                    Download
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-xs text-muted-foreground">
+          Keep a copy off the server too (see DEPLOY.md). Backups contain all customer data: store
+          them safely.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function AdminSystem() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['admin-system'],
@@ -1014,6 +1084,7 @@ export function AdminSystem() {
             </Alert>
           </CardFooter>
         </Card>
+        <BackupsCard />
       </div>
     </div>
   );

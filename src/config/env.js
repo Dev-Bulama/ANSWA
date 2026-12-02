@@ -20,6 +20,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   APP_URL: z.url().default('http://localhost:3000'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // Mask emails and phone numbers in logs ('auto' = on in production).
+  LOG_MASK_PII: z.enum(['auto', 'true', 'false']).default('auto'),
   LOG_DIR: z.string().default('storage/logs'),
   TRUST_PROXY: bool.default(true),
 

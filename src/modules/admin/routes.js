@@ -1309,6 +1309,36 @@ adminRouter.get('/system', requirePlatform('admin.logs.read'), async (req, res) 
   });
 });
 
+// ---- backups (D-077) -----------------------------------------------------------------------
+adminRouter.get('/system/backups', requirePlatform('admin.system.write'), async (req, res) => {
+  const { listBackups } = await import('../system/backup.js');
+  res.json({ backups: await listBackups() });
+});
+adminRouter.post('/system/backups', requirePlatform('admin.system.write'), async (req, res) => {
+  const { createBackup, listBackups } = await import('../system/backup.js');
+  const b = await createBackup();
+  await audit(req, 'admin.backup.create', { targetType: 'backup', targetId: b.name });
+  res.status(201).json({ backup: b, backups: await listBackups() });
+});
+adminRouter.get(
+  '/system/backups/:name',
+  requirePlatform('admin.system.write'),
+  validate({ params: z.object({ name: z.string().max(60) }) }),
+  async (req, res) => {
+    const { backupPath } = await import('../system/backup.js');
+    const file = backupPath(req.valid.params.name);
+    if (!file) throw notFound('Backup');
+    await audit(req, 'admin.backup.download', {
+      targetType: 'backup',
+      targetId: req.valid.params.name,
+    });
+    res.download(file, req.valid.params.name, (err) => {
+      if (err && !res.headersSent)
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Backup not found' } });
+    });
+  },
+);
+
 adminRouter.get(
   '/contact-messages',
   requirePlatform('admin.users.read'),

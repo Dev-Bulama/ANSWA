@@ -25,6 +25,8 @@ export const TASKS = {
   'drips.tick': { every: 1, job: 'drips.tick' },
   'reviews.send': { every: 5, job: 'reviews.send' },
   'billing.renewals': { every: 60, job: 'billing.renewals' },
+  'privacy.retention': { every: 1440, job: 'privacy.retention' },
+  'system.backup': { every: 1440, job: 'system.backup' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/form';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/misc';
 import { ConfirmDialog } from '@/components/ui/dialog';
 
@@ -32,6 +32,71 @@ const TIMEZONES = [
   'America/Toronto',
   'UTC',
 ];
+
+const RETENTION = [
+  ['', 'Keep everything'],
+  ['30', '30 days'],
+  ['90', '90 days'],
+  ['180', '6 months'],
+  ['365', '1 year'],
+  ['730', '2 years'],
+];
+
+/** Auto-delete old conversations and calls (D-076). */
+function RetentionCard({ workspace }) {
+  const q = useQuery({
+    queryKey: ['privacy', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/privacy`),
+  });
+  const [value, setValue] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const current = value ?? (q.data ? String(q.data.retentionDays ?? '') : '');
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put(`/w/${workspace.id}/privacy`, {
+        retentionDays: current ? Number(current) : null,
+      });
+      toast.success('Data retention saved');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Data retention</CardTitle>
+        <CardDescription>
+          Automatically delete conversations (with their messages and files) and call recordings and
+          transcripts after a period without activity. Contacts, orders and bookings are kept.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-end gap-3">
+        <Field label="Delete after" className="w-56">
+          {(p) => (
+            <Select
+              {...p}
+              value={current}
+              onChange={(e) => setValue(e.target.value)}
+              disabled={!q.data}
+            >
+              {RETENTION.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Button variant="outline" onClick={save} loading={saving} disabled={!q.data}>
+          Save
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function WorkspaceSettings() {
   const { workspace } = useWorkspace();
@@ -169,6 +234,7 @@ export default function WorkspaceSettings() {
         </form>
       </Card>
 
+      {['owner', 'admin'].includes(workspace.role) && <RetentionCard workspace={workspace} />}
       {workspace.role === 'owner' && (
         <Card className="border-danger/30">
           <CardHeader>
@@ -179,9 +245,17 @@ export default function WorkspaceSettings() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button variant="destructive" onClick={() => setConfirmOpen(true)}>
-              Delete workspace
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={`/api/w/${workspace.id}/export`}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                Download all data
+              </a>
+              <Button variant="destructive" onClick={() => setConfirmOpen(true)}>
+                Delete workspace
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}

@@ -204,6 +204,14 @@ widgetRouter.post(
   needConversation,
   byIp('widget-msg', 20, 60),
   byIp('widget-msg-day', 400, 86_400, true),
+  // Per assistant, across all visitors: stops a distributed flood from draining one business's quota.
+  rateLimit({
+    name: 'widget-msg-bot',
+    limit: 600,
+    windowSec: 60,
+    key: (req) => String(req.params.key),
+    message: 'This chat is very busy right now. Please try again in a minute.',
+  }),
   validate({
     body: z.object({
       text: z.string().max(2000).default(''),

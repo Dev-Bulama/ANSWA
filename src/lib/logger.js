@@ -31,10 +31,39 @@ function destinations() {
   return pino.multistream(streams);
 }
 
+const EMAIL = /([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+// International (+…) or local (0XXXXXXXXXX) numbers; dates and amounts don't match.
+const PHONE = /\+\d[\d\s-]{8,}(\d{2})\b|\b0\d{8,9}(\d{2})\b/g;
+/** Mask emails (a…@domain) and phone numbers (…12) in every string value of a log line. */
+export function maskPii(value, depth = 0) {
+  if (typeof value === 'string')
+    return value.replace(EMAIL, '$1…@$2').replace(PHONE, (_m, a, b) => `…${a ?? b}`);
+  if (depth > 4 || !value || typeof value !== 'object' || value instanceof Error) return value;
+  if (Array.isArray(value)) return value.map((v) => maskPii(v, depth + 1));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) out[k] = maskPii(v, depth + 1);
+  return out;
+}
+const MASK =
+  env.LOG_MASK_PII === 'true' || (env.LOG_MASK_PII === 'auto' && env.NODE_ENV === 'production');
+
 export const logger = pino(
   {
     level: env.LOG_LEVEL,
     redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+    ...(MASK
+      ? {
+          formatters: { log: (obj) => maskPii(obj) },
+          hooks: {
+            logMethod(args, method) {
+              method.apply(
+                this,
+                args.map((a) => (typeof a === 'string' ? maskPii(a) : a)),
+              );
+            },
+          },
+        }
+      : {}),
     base: { app: 'answa' },
     timestamp: pino.stdTimeFunctions.isoTime,
   },

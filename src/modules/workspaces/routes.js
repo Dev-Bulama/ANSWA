@@ -26,6 +26,8 @@ import { registerReviewRoutes } from '../reviews/routes.js';
 import { registerContentRoutes } from '../content/routes.js';
 import { registerBillingRoutes } from '../billing/routes.js';
 import { registerAgencyRoutes } from '../agency/routes.js';
+import { retentionOf, retentionSchema, saveRetention } from '../privacy/retention.js';
+import { streamExport } from '../privacy/export.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const role = z.enum(['admin', 'agent', 'viewer']);
@@ -258,6 +260,41 @@ registerCampaignRoutes(tenantRouter);
 registerReviewRoutes(tenantRouter);
 registerContentRoutes(tenantRouter);
 registerBillingRoutes(tenantRouter);
+
+// Whole-workspace export (D-076): owners only, rate-limited.
+tenantRouter.get(
+  '/export',
+  requirePermission('workspace.delete'),
+  rateLimit({
+    name: 'workspace-export',
+    limit: 5,
+    windowSec: 3600,
+    key: (req) => String(req.ctx.workspace.id),
+  }),
+  async (req, res) => {
+    await audit(req, 'workspace.export');
+    res
+      .set('content-type', 'application/json; charset=utf-8')
+      .set('content-disposition', `attachment; filename="${req.ctx.workspace.slug}-export.json"`)
+      .set('cache-control', 'no-store');
+    await streamExport(req.ctx.workspace, res);
+  },
+);
+
+// Data retention (D-076)
+tenantRouter.get('/privacy', requirePermission('settings.manage'), async (req, res) => {
+  res.json({ retentionDays: retentionOf(req.ctx.workspace) });
+});
+tenantRouter.put(
+  '/privacy',
+  requirePermission('settings.manage'),
+  validate({ body: retentionSchema }),
+  async (req, res) => {
+    const days = await saveRetention(req.ctx.workspace, req.valid.body.retentionDays);
+    await audit(req, 'workspace.retention.update', { meta: { retentionDays: days } });
+    res.json({ retentionDays: days });
+  },
+);
 registerAgencyRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
