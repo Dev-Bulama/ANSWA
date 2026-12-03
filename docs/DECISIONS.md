@@ -567,7 +567,7 @@ change, so answers and cards always agree.
 - Trial-ending and renewal reminders now also create in-app notifications. The call uses the speech
   menu, not the realtime voice engine, to keep it predictable and cheap.
 
-## D-080: Startup file for shared hosting, self-setup on boot, first staff 2FA (2026-12-03)
+**D-080: Startup file for shared hosting, self-setup on boot, first staff 2FA.**
 
 - **Why:** the first Hostinger deploy showed a bare "503". hPanel loads the entry file with `require()`,
   and `server.js` (ES module, top-level `await`) can't be required. With no working directory or `.env`,
