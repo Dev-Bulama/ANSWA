@@ -89,7 +89,9 @@ describe('bookings', () => {
 
   it('computes availability from hours, buffers, bookings, time off and busy calendars', async () => {
     const service = await db('services').where({ public_id: cut.id }).first();
-    const date = addDays(todayIn(tz), 3);
+    // A few days out, never a Sunday (Tunde, who does the colour service, is off on Sundays).
+    let date = addDays(todayIn(tz), 3);
+    if (new Date(`${date}T12:00:00Z`).getUTCDay() === 0) date = addDays(date, 1);
     const now = new Date();
     const [day] = await availability(wsRow, service, { from: date, days: 1, now });
     const labels = day.slots.map((s) => s.start.toISOString());

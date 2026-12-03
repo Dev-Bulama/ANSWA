@@ -58,8 +58,8 @@ async function invoice(
     lines: JSON.stringify(l),
     customer: JSON.stringify({ name: ws.name, email: null }),
     seller: JSON.stringify({
-      name: 'Answa Technologies Ltd (demo)',
-      brand: 'Answa',
+      name: 'Zatai Technologies Ltd',
+      brand: 'Zatai',
       address: 'Yaba, Lagos, Nigeria',
       taxName: 'VAT',
       taxRate: 0,

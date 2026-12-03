@@ -1,15 +1,15 @@
 {
-  "name": "answa",
+  "name": "zatai",
   "version": "0.0.1",
   "private": true,
   "description": "AI customer engagement platform: chat, WhatsApp, voice and growth tools for SMBs.",
   "type": "module",
-  "main": "server.js",
+  "main": "server.cjs",
   "engines": {
     "node": ">=20.11"
   },
   "scripts": {
-    "start": "node server.js",
+    "start": "node server.cjs",
     "dev": "node --watch server.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

@@ -1,4 +1,4 @@
-# Answa
+# Zatai
 
 An all-in-one AI customer engagement platform for small businesses in Nigeria/Africa (WhatsApp-first)
 and the USA (voice + SMS-first): website chatbot, WhatsApp, SMS, AI phone receptionist, unified inbox,

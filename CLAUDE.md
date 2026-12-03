@@ -19,7 +19,7 @@ Architecture: `docs/ARCHITECTURE.md`. Phase checklist: `docs/PLAN.md`. Decisions
 | Command                                                   | What it does                                                              |
 | --------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `npm run dev`                                             | start with `--watch`                                                      |
-| `npm start`                                               | start (`server.js`, what hPanel runs)                                     |
+| `npm start`                                               | start (`server.cjs` → `server.js`; hPanel entry file is `server.cjs`)     |
 | `npm test`                                                | Vitest unit + API tests                                                   |
 | `npm run lint` / `npm run format`                         | ESLint / Prettier                                                         |
 | `npm run ci`                                              | lint → format check → tests → build → audit                               |
@@ -258,3 +258,6 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Every new limit check goes through `assertWithinLimit()` (effective limits), never `plans.limits` directly.
 - Subscriptions are created lazily (`subscriptionFor`): call `GET /billing` in tests before updating the row.
 - Billing tests: the demo gateway's card ending 0002 pays today but declines renewals (dunning tests).
+- No top-level `await` anywhere under `server.js` (hPanel `require()`s `server.cjs`, D-080). Put boot work in
+  `start()` / `prepareDatabase()`.
+- Tests that need "N days out" should skip days some staff don't work (e.g. Sundays).

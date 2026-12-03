@@ -4,8 +4,14 @@
  * Only bootstrap values and secrets that are needed before the database is
  * reachable live in the environment. Everything else is in platform_settings.
  */
-import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import { z } from 'zod';
+
+// Read .env from the app folder: hosts may start the app from another working directory.
+export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+dotenv.config({ path: path.join(APP_ROOT, '.env'), quiet: true });
 
 const bool = z
   .enum(['true', 'false', '1', '0', 'yes', 'no', ''])
@@ -17,7 +23,12 @@ const base64Key = z.string().refine((v) => v === '' || Buffer.from(v, 'base64').
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3000),
+  // A port number, or a socket/pipe path some hosts (LiteSpeed, Passenger) pass instead.
+  PORT: z
+    .string()
+    .trim()
+    .default('3000')
+    .transform((v) => (/^\d+$/.test(v) ? Number(v) : v)),
   APP_URL: z.url().default('http://localhost:3000'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   // Mask emails and phone numbers in logs ('auto' = on in production).
@@ -39,6 +50,8 @@ const schema = z.object({
   DB_POOL_MAX: z.coerce.number().int().positive().default(10),
 
   DEMO_MODE: z.enum(['auto', 'on', 'off']).default('auto'),
+  // On start: run pending migrations and, on an empty database, create plans, settings and the admin.
+  AUTO_SETUP: bool.default(true),
 
   SEED_ADMIN_EMAIL: z.string().default('admin@answa.test'),
   SEED_ADMIN_PASSWORD: z.string().default(''),

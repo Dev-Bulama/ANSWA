@@ -2,6 +2,7 @@ import { db } from '../../db/knex.js';
 import { newPublicId } from '../../lib/ids.js';
 import { emitToUser } from '../../realtime/io.js';
 import { env } from '../../config/env.js';
+import { registerJob } from '../../jobs/registry.js';
 
 /**
  * Notification events users can tune (Settings → Notifications). Channels:
@@ -199,7 +200,6 @@ export async function notifyStaff({ type, title, body, link }) {
 }
 
 // ---- delivery jobs ----
-const { registerJob } = await import('../../jobs/registry.js');
 registerJob('notify.email', async ({ userId, title, body, link }) => {
   const u = await db('users').where({ id: userId }).whereNull('deleted_at').first('email', 'name');
   if (!u) return;

@@ -12,7 +12,7 @@ Git sections if a name below doesn't match exactly.
 
 - A domain (or subdomain) for the app, e.g. `app.yourbrand.com`, pointed at your Hostinger hosting.
 - Node.js **20 or 22** available for your Node.js app.
-- The production `.env` file (`answa-production.env` from earlier, or `.env.example` filled in).
+- The production `.env` file (the production env file from earlier, or `.env.example` filled in).
 - Your Git repository URL (GitHub), with access for Hostinger (deploy key or token), or a ZIP of the
   repository.
 
@@ -41,13 +41,14 @@ hPanel → **Websites → Node.js** (or **Advanced → Node.js**):
 | Node.js version  | 22 (or 20)             |
 | Application root | the folder from step 3 |
 | Application URL  | your domain            |
-| Startup file     | `server.js`            |
+| Entry file       | `server.cjs`           |
+| Build command    | leave empty            |
 
-Then, in the app's **terminal / SSH** (hPanel → Advanced → SSH access, then `cd` into the app root):
-
-```bash
-npm ci --omit=dev
-```
+Use **`server.cjs`**, not `server.js`. Hostinger loads the entry file with `require()`, and `server.cjs`
+is the file built for that: it starts the app from the right folder, and if something is wrong it shows a
+page saying what to fix instead of a bare **503**. The dashboard and widget are already built, so no build
+command is needed; hPanel installs the packages (`npm install`) itself. If you deploy by hand, run
+`npm ci --omit=dev` in the app root.
 
 ## 5. Environment variables
 
@@ -61,26 +62,19 @@ Upload your production `.env` into the application root (or enter each variable 
 - `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 10 characters, in quotes).
 - `LOG_MASK_PII=auto` (masks emails and phone numbers in logs).
 
-The app **refuses to start** in production if the encryption key, session secret or database settings
-are missing, so a typo shows up immediately in the app's log.
+The app **won't start** in production while `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `CRON_TOKEN` or
+`DB_PASSWORD` is missing. Your domain then shows a "The app is not running yet" page that names the missing
+variables (never their values).
 
 > **Never change `APP_ENCRYPTION_KEY` casually.** Every saved API key and token is encrypted with it.
 > To change it, follow §12.
 
 ## 6. Create the tables and your admin account
 
-In the app's terminal:
-
-```bash
-npm run migrate
-```
-
-```bash
-npm run seed -- --no-demo
-```
-
-`--no-demo` creates the plans, settings, email templates, legal pages and your admin account only (no
-demo businesses). Then **restart** the Node.js app from hPanel.
+Nothing to run: on every start the app creates or updates its tables. On an empty database it also creates
+the plans, settings, email templates, legal pages and your admin account (`SEED_ADMIN_EMAIL` /
+`SEED_ADMIN_PASSWORD`), with no demo businesses. To do this by hand instead, set `AUTO_SETUP=false` and run
+`npm run migrate`, then `npm run seed -- --no-demo`, from SSH.
 
 ## 7. HTTPS
 
@@ -103,8 +97,10 @@ working (renewals, reminders, campaign sending, review requests, backups…).
 
 ## 9. First login and Admin checklist
 
-1. Go to `https://app.yourbrand.com/app/login` and sign in with `SEED_ADMIN_EMAIL`. You'll be asked to
-   set up two-factor authentication (required for staff).
+1. Go to `https://app.yourbrand.com/app/login` and sign in with `SEED_ADMIN_EMAIL` and
+   `SEED_ADMIN_PASSWORD`. Opening Admin asks you to scan a QR code with an authenticator app (Google
+   Authenticator, Microsoft Authenticator, 1Password…) and keep the recovery codes; two-factor is
+   required for staff.
 2. Work through Admin in this order:
 
 | Where                         | What                                                                                            |
@@ -210,3 +206,19 @@ their clients use your address, with the agency's branding in widgets and emails
 | Reminders / renewals not running | Admin → System → Cron (the cron job in §8)                                     |
 | Logs                             | `storage/logs/app.log` (if `LOG_DIR` is set) and Admin → Logs                  |
 | Health                           | `https://app.yourbrand.com/api/health`                                         |
+
+## Troubleshooting: "503 Service Unavailable"
+
+A plain Hostinger **503** page means the Node.js process isn't running.
+
+1. Check the entry file is **`server.cjs`** and the Node.js version is 20 or 22.
+2. Open `https://yourdomain/api/health`:
+   - `{"ok":true,…}`: the app is up. Clear your browser cache or CDN.
+   - `{"status":"starting","error":…,"hint":…}`: the app is waiting on a setting. Do what the hint says
+     (usually a missing environment variable or a wrong `DB_*` value), then **restart** the app. Database
+     errors are retried every 30 seconds.
+   - Still Hostinger's 503: the process crashed before it could start. Read the log: in File Manager,
+     `domains/<your domain>/` → the Node.js build folder → `stderr.log`, and `storage/logs/startup-error.log`
+     in the app root. Common causes are the packages not being installed (redeploy) and the plan's memory
+     limit.
+3. After changing environment variables in hPanel, always **restart** (or redeploy) the app.

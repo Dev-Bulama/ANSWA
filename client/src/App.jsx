@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Navigate,
   Outlet,
@@ -17,7 +17,6 @@ import { takeAfterAuth } from '@/lib/afterAuth';
 import { WORKSPACE_NAV } from '@/lib/nav';
 import { AppShell } from '@/components/layout/AppShell';
 import { Skeleton } from '@/components/ui/misc';
-import { buttonVariants } from '@/components/ui/button';
 import Login from '@/pages/auth/Login';
 import Register from '@/pages/auth/Register';
 import { AcceptInvite, ForgotPassword, ResetPassword, VerifyEmail } from '@/pages/auth/Recovery';
@@ -28,7 +27,7 @@ import SettingsLayout from '@/pages/app/settings/SettingsLayout';
 import WorkspaceSettings from '@/pages/app/settings/WorkspaceSettings';
 import Team from '@/pages/app/settings/Team';
 import Profile from '@/pages/app/settings/Profile';
-import Security from '@/pages/app/settings/Security';
+import Security, { TwoFactorCard } from '@/pages/app/settings/Security';
 const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
 const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
@@ -190,26 +189,22 @@ function WorkspaceRoute() {
 
 function AdminRoute() {
   const { data } = useMe();
+  // Stays open until the recovery codes are closed, even after `me` refreshes.
+  const [gate, setGate] = useState(() => !data.user.twoFactorEnabled);
   if (!data.user.platformRole) return <Navigate to="/app" replace />;
   if (data.impersonator) return <Navigate to="/app" replace />;
-  if (!data.user.twoFactorEnabled) {
-    const first = data.workspaces?.[0];
+  if (gate || !data.user.twoFactorEnabled) {
     return (
-      <div className="grid min-h-dvh place-items-center p-6">
-        <div className="max-w-md text-center">
-          <ShieldAlert className="mx-auto size-10 text-warning" aria-hidden />
-          <h1 className="mt-4 text-xl font-semibold">Turn on two-factor authentication</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Platform staff must use two-factor authentication before opening the admin panel.
-          </p>
-          {first && (
-            <a
-              href={`/app/w/${first.id}/settings/security`}
-              className={buttonVariants({ className: 'mt-6' })}
-            >
-              Set up two-factor
-            </a>
-          )}
+      <div className="grid min-h-dvh place-items-center p-4 sm:p-6">
+        <div className="w-full max-w-xl min-w-0 space-y-6">
+          <div className="text-center">
+            <ShieldAlert className="mx-auto size-10 text-warning" aria-hidden />
+            <h1 className="mt-4 text-xl font-semibold">Turn on two-factor authentication</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Platform staff must use two-factor authentication before opening the admin panel.
+            </p>
+          </div>
+          <TwoFactorCard onDone={() => setGate(false)} />
         </div>
       </div>
     );

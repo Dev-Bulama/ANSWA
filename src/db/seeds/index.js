@@ -19,15 +19,15 @@ import { totp } from '../../lib/totp.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const BRANDING = {
-  name: 'Answa',
+  name: 'Zatai',
   tagline: 'The AI front desk for growing businesses.',
   primaryColor: '#4f46e5',
   accentColor: '#10b981',
-  supportEmail: 'support@answa.test',
+  supportEmail: 'support@zatai.com.ng',
   supportWhatsapp: '+234 800 000 0000',
   defaultCurrency: 'NGN',
   defaultLocale: 'en-NG',
-  legalEntity: 'Answa Technologies Ltd (demo)',
+  legalEntity: 'Zatai Technologies Ltd',
   address: 'Yaba, Lagos, Nigeria',
 };
 
@@ -155,7 +155,12 @@ export async function seedStaff(knex, { log = () => {} } = {}) {
     }
     const secret = demoTotpSecret(s.label, env.SEED_ADMIN_PASSWORD);
     const { encrypt, sha256 } = await import('../../lib/crypto.js');
-    if (!(await knex('two_factor').where({ user_id: user.id }).first())) {
+    // Outside production the code comes from `npm run totp`. In production this secret would be
+    // derivable from the password, so staff set up their own 2FA at first sign-in instead.
+    if (
+      env.NODE_ENV !== 'production' &&
+      !(await knex('two_factor').where({ user_id: user.id }).first())
+    ) {
       await knex('two_factor').insert({
         user_id: user.id,
         secret_enc: encrypt(secret),
@@ -167,7 +172,9 @@ export async function seedStaff(knex, { log = () => {} } = {}) {
     }
     out.push({ ...s, secret });
   }
-  log(`  staff: ${out.map((s) => s.email).join(', ')} (2FA on)`);
+  log(
+    `  staff: ${out.map((s) => s.email).join(', ')} (${env.NODE_ENV === 'production' ? 'set up 2FA at first sign-in' : '2FA on'})`,
+  );
   return out;
 }
 

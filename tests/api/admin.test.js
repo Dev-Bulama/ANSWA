@@ -67,7 +67,7 @@ describe('admin API', () => {
     const all = await a.get('/api/admin/settings');
     expect(JSON.stringify(all.body)).not.toContain('re_live_abcdefghijklmnop');
     await a.put('/api/admin/secrets/email.resend.apiKey').send({ value: '' });
-    await a.put('/api/admin/settings/branding').send({ name: 'Answa' });
+    await a.put('/api/admin/settings/branding').send({ name: 'Zatai' });
     const audit = await db('audit_logs')
       .where({ action: 'admin.secret.set' })
       .orderBy('id', 'desc')

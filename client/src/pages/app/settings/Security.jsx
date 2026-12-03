@@ -82,7 +82,8 @@ function PasswordCard() {
   );
 }
 
-function TwoFactorCard() {
+/** @param {{ onDone?: () => void }} props onDone: after the recovery codes are closed. */
+export function TwoFactorCard({ onDone } = {}) {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const enabled = me.user.twoFactorEnabled;
@@ -90,6 +91,10 @@ function TwoFactorCard() {
   const [codes, setCodes] = useState(null);
   const [disableOpen, setDisableOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  const closeCodes = () => {
+    setCodes(null);
+    onDone?.();
+  };
 
   const start = async () => {
     setStarting(true);
@@ -183,7 +188,7 @@ function TwoFactorCard() {
 
       <Dialog
         open={Boolean(codes)}
-        onClose={() => setCodes(null)}
+        onClose={closeCodes}
         title="Save your recovery codes"
         description="Each code works once if you lose your phone. Store them somewhere safe. They won’t be shown again."
       >
@@ -205,7 +210,7 @@ function TwoFactorCard() {
               >
                 <Copy /> Copy
               </Button>
-              <Button className="flex-1" onClick={() => setCodes(null)}>
+              <Button className="flex-1" onClick={closeCodes}>
                 I’ve saved them
               </Button>
             </div>

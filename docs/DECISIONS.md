@@ -566,3 +566,22 @@ change, so answers and cards always agree.
   the owner.
 - Trial-ending and renewal reminders now also create in-app notifications. The call uses the speech
   menu, not the realtime voice engine, to keep it predictable and cheap.
+
+## D-080: Startup file for shared hosting, self-setup on boot, first staff 2FA (2026-12-03)
+
+- **Why:** the first Hostinger deploy showed a bare "503". hPanel loads the entry file with `require()`,
+  and `server.js` (ES module, top-level `await`) can't be required. With no working directory or `.env`,
+  and with the database unreachable, the process also exited before listening.
+- **Startup:** `server.cjs` is the entry file (and `npm start`). It changes to the app folder, imports
+  `server.js` and calls `start()`. Nothing in the module graph uses top-level `await`. If start-up fails,
+  it serves a 503 page and `/api/*` JSON that name the problem (variable names and error codes, never
+  values), logs to `storage/logs/startup-error.log`, and retries the database every 30 s.
+- **Configuration:** `.env` is read from the app folder, not the working directory. `PORT` may be a
+  socket path. A log folder that can't be written falls back to stdout.
+- **Self-setup:** `AUTO_SETUP` (on by default) runs pending migrations on boot. On an empty database it
+  runs the non-demo seeds (plans, settings, templates, legal pages, admin).
+- **First staff 2FA:** in production, seeded staff no longer get a password-derived 2FA secret. They set
+  up 2FA on the Admin gate, which now has the setup card inline, because staff often have no workspace
+  and so no Security page.
+- **Brand:** the defaults are now Zatai. An existing database keeps its stored branding (Admin →
+  Settings → Branding).

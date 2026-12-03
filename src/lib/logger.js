@@ -24,9 +24,13 @@ export const REDACT_PATHS = [
 function destinations() {
   const streams = [{ stream: process.stdout }];
   if (env.LOG_DIR) {
-    const dir = path.resolve(env.LOG_DIR);
-    fs.mkdirSync(dir, { recursive: true });
-    streams.push({ stream: pino.destination({ dest: path.join(dir, 'app.log'), sync: true }) });
+    try {
+      const dir = path.resolve(env.LOG_DIR);
+      fs.mkdirSync(dir, { recursive: true });
+      streams.push({ stream: pino.destination({ dest: path.join(dir, 'app.log'), sync: true }) });
+    } catch (err) {
+      process.stderr.write(`log folder not writable (${err.message}); logging to stdout only\n`);
+    }
   }
   return pino.multistream(streams);
 }
@@ -64,7 +68,7 @@ export const logger = pino(
           },
         }
       : {}),
-    base: { app: 'answa' },
+    base: { app: 'zatai' },
     timestamp: pino.stdTimeFunctions.isoTime,
   },
   env.LOG_LEVEL === 'silent' ? undefined : destinations(),
