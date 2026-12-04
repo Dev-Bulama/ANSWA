@@ -16,7 +16,7 @@ import { notify, notifyWorkspace } from '../notifications/service.js';
 import { autoAssign, inboxRules, matchesKeyword } from '../inbox/assign.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { queueOutbound } from '../messaging/outbound.js';
-import { chatAction, productCardsFor } from '../commerce/chat.js';
+import { chatAction, numberedChoice, productCardsFor } from '../commerce/chat.js';
 import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
@@ -432,6 +432,34 @@ function historyFrom(rows) {
  * Events: {type:'ack', message} {type:'meta'} {type:'delta', text} {type:'reset'}
  *         {type:'done', message, handoff} {type:'queued', message?}
  */
+const BUTTON_MAX = 20; // WhatsApp and Messenger cut button titles at 20 characters
+
+/** Shorten at a word boundary: "What are your opening hours?" → "What are your…". */
+function shortLabel(text, max) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:?!-]+$/, '')}…`;
+}
+
+/**
+ * The bot's quick replies as messaging buttons (max 3). If one is too long for a button, the full
+ * questions are also listed, numbered, in the message, and the buttons show "1. What are your…".
+ * @param {string[]} replies
+ */
+export function quickReplyButtons(replies) {
+  const list = (replies ?? []).filter(Boolean).slice(0, 3);
+  if (!list.length) return null;
+  const long = list.some((q) => q.length > BUTTON_MAX);
+  return {
+    buttons: list.map((q, i) => ({
+      id: `qr_${i}`,
+      title: long ? shortLabel(`${i + 1}. ${q}`, BUTTON_MAX) : q,
+    })),
+    text: long ? `\n\n${list.map((q, i) => `${i + 1}. ${q}`).join('\n')}` : '',
+  };
+}
+
 export async function visitorMessage({
   bot,
   workspace,
@@ -488,8 +516,14 @@ export async function visitorMessage({
     return { queued: true };
   }
 
+  // A quick-reply button (tapped, or answered with its number) asks its full question, even when
+  // the button itself showed a shortened label.
+  const picked = buttonId ?? (channel !== 'widget' ? await numberedChoice(conv, body) : null);
+  const qr = /^qr_(\d+)$/.exec(picked ?? '');
+  const ask = (qr && w.quickReplies[Number(qr[1])]) || body;
+
   // Shop, orders and bookings: button taps and clear intents are handled without the AI.
-  const action = await chatAction({ workspace, conv, text: body, buttonId, channel });
+  const action = await chatAction({ workspace, conv, text: ask, buttonId, channel });
   if (action) {
     const { message } = await addMessage(conv, {
       direction: 'out',
@@ -503,7 +537,7 @@ export async function visitorMessage({
   }
 
   const rules = await inboxRules(workspace.id);
-  const keyword = matchesKeyword(body, rules.handoffKeywords);
+  const keyword = matchesKeyword(ask, rules.handoffKeywords);
   if (keyword) await handoff(conv, 'keyword');
 
   let result;
@@ -511,7 +545,7 @@ export async function visitorMessage({
     result = await respond({
       workspace,
       bot,
-      message: body,
+      message: ask,
       history: historyFrom(priorRows.slice().reverse()),
       channel,
       onEvent: (e) => {
@@ -540,12 +574,10 @@ export async function visitorMessage({
     .map((s) => ({ title: s.title, url: s.url }));
   // On messaging channels the first reply offers the bot's quick replies as buttons.
   const firstReply = !priorRows.some((m) => m.sender === 'bot');
-  const buttons =
-    channel !== 'widget' && firstReply && w.quickReplies.length
-      ? w.quickReplies.map((q, i) => ({ id: `qr_${i}`, title: q }))
-      : null;
+  const suggestions = channel !== 'widget' && firstReply ? quickReplyButtons(w.quickReplies) : null;
+  const buttons = suggestions?.buttons ?? null;
   // Shopping questions get matching product cards (widget) or a numbered list with buttons.
-  const products = await productCardsFor(workspace, conv, body, channel);
+  const products = await productCardsFor(workspace, conv, ask, channel);
   const payload = products
     ? { cards: products.cards ?? null, buttons: products.buttons, options: products.options }
     : buttons
@@ -554,7 +586,9 @@ export async function visitorMessage({
   const { message } = await addMessage(conv, {
     direction: 'out',
     sender: 'bot',
-    body: products?.text ? `${result.answer}${products.text}` : result.answer,
+    body: products?.text
+      ? `${result.answer}${products.text}`
+      : `${result.answer}${(!products && suggestions?.text) || ''}`,
     citations: cited.length ? cited : null,
     confidence: result.confidence,
     payload,

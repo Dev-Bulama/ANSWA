@@ -38,6 +38,7 @@ function fakeProviders(handlers) {
   });
   return calls;
 }
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 const ok = (json) =>
   new Response(JSON.stringify(json), {
     status: 200,
@@ -147,6 +148,40 @@ describe('messaging channels', () => {
         .count({ n: '*' })
         .first(),
     ).toEqual({ n: 1 });
+  });
+
+  it('offers quick replies as readable buttons; a tap or its number asks the full question', async () => {
+    const qrBot = (await a.post(W('/bots')).send({ name: 'Hours Bot' })).body.bot.id;
+    await a.post(W(`/bots/${qrBot}/sources`)).send({
+      type: 'text',
+      title: 'FAQ',
+      text: 'Our opening hours are 9am to 9pm daily. We are located at 12 Herbert Macaulay Way, Yaba.',
+    });
+    await drainJobs();
+    await a.patch(W(`/bots/${qrBot}/widget`)).send({
+      quickReplies: ['What are your opening hours?', 'Where are you located?'],
+    });
+    const id = (
+      await a
+        .post(W('/channels/connect'))
+        .send({ provider: 'demo', type: 'whatsapp', botId: qrBot })
+    ).body.channel.id;
+    const say = async (text, extra = {}) => {
+      await a.post(W(`/channels/${id}/simulate`)).send({ from: '08030000777', text, ...extra });
+      await runJobs();
+      const conv = await lastConversation(id);
+      return (await messagesOf(conv)).filter((m) => m.sender === 'bot').at(-1);
+    };
+
+    // First reply: buttons fit WhatsApp's 20 characters, full questions listed and numbered.
+    const first = await say('Hello');
+    const { buttons } = json(first.payload);
+    expect(buttons.map((b) => b.title)).toEqual(['1. What are your…', '2. Where are you…']);
+    expect(buttons.every((b) => b.title.length <= 20)).toBe(true);
+    expect(first.body).toMatch(/\n1\. What are your opening hours\?\n2\. Where are you located\?$/);
+
+    // Replying "1" asks the full first question, so the answer comes from the knowledge base.
+    expect((await say('1')).body).toMatch(/9am to 9pm/);
   });
 
   it('handles STOP / START / HELP and blocks replies to opted-out customers', async () => {

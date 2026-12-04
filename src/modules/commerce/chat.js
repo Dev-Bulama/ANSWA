@@ -73,7 +73,8 @@ function card(p) {
 }
 
 /** On channels without buttons, "2" means the 2nd option of our last message. */
-async function numberedChoice(conv, text) {
+/** A reply of just a number ("2") picks that option from the last bot message's buttons. */
+export async function numberedChoice(conv, text) {
   const m = /^\s*(\d{1,2})\s*$/.exec(text ?? '');
   if (!m) return null;
   const last = await db('messages')
