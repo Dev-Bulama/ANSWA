@@ -689,34 +689,51 @@ describe('messaging channels', () => {
     });
   });
 
-  it('Gupshup: trims pasted keys, and explains a rejected key', async () => {
+  it('Gupshup: trims pasted keys; a key the template list refuses still connects, with a note', async () => {
+    const refused = () =>
+      new Response(
+        JSON.stringify({ status: 'error', message: 'Portal User Not Found With APIKey' }),
+        { status: 401, headers: { 'content-type': 'application/json' } },
+      );
     const calls = fakeProviders([
+      ['/wa/app/app-123/template', () => ok({ status: 'success', templates: [] })],
       [
         '/sm/api/v1/template/list/TrimApp',
-        (_u) =>
+        () =>
           calls.at(-1).headers.apikey === 'gs-good-key'
             ? ok({ status: 'success', templates: [] })
-            : new Response(
-                JSON.stringify({ status: 'error', message: 'Portal User Not Found With APIKey' }),
-                { status: 401, headers: { 'content-type': 'application/json' } },
-              ),
+            : refused(),
       ],
+      ['/sm/api/v1/template/list/MissingApp', () => new Response('{}', { status: 404 })],
     ]);
-    const connect = (apiKey) =>
+    const connect = (credentials) =>
       a.post(W('/channels/connect')).send({
         provider: 'gupshup',
         type: 'whatsapp',
-        credentials: { appName: ' TrimApp ', apiKey, source: '08031239999' },
+        credentials: { source: '08031239999', ...credentials },
         botId,
       });
-    const bad = await connect('gs-wrong-key');
-    expect(bad.status).toBe(422);
-    expect(bad.body.error.message).toMatch(/Portal User Not Found With APIKey/);
-    expect(bad.body.error.message).toMatch(/profile menu → API key/);
-    const good = await connect('  gs-good-key\n');
+    // Pasted with spaces and a line break: trimmed, fully checked, no note.
+    const good = await connect({ appName: ' TrimApp ', apiKey: '  gs-good-key\n' });
     expect(good.status).toBe(201);
     expect(calls.at(-1).headers.apikey).toBe('gs-good-key');
+    expect(good.body.channel.checkNote).toBeUndefined();
     await a.delete(W(`/channels/${good.body.channel.id}`));
+    // The key sends, but the template list refuses it: connected, asked to send a test message.
+    const partial = await connect({ appName: 'TrimApp', apiKey: 'gs-send-only-key' });
+    expect(partial.status).toBe(201);
+    expect(partial.body.channel.checkNote).toMatch(/Send a WhatsApp message to your number/);
+    await a.delete(W(`/channels/${partial.body.channel.id}`));
+    // With the App ID, the newer template endpoint is used first.
+    const before = calls.length;
+    const withId = await connect({ appName: 'TrimApp', apiKey: 'gs-other-key', appId: 'app-123' });
+    expect(withId.status).toBe(201);
+    expect(calls[before].url).toBe('https://api.gupshup.io/wa/app/app-123/template');
+    expect(withId.body.channel.checkNote).toBeUndefined();
+    await a.delete(W(`/channels/${withId.body.channel.id}`));
+    // Anything else (e.g. an unknown app) still blocks.
+    const missing = await connect({ appName: 'MissingApp', apiKey: 'gs-good-key' });
+    expect(missing.status).toBe(422);
   });
 
   it('connects Gupshup: checks the key, secret webhook, sends form messages and maps receipts', async () => {

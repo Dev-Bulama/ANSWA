@@ -230,8 +230,13 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
       {done ? (
         <div className="space-y-3 text-sm">
           <Alert variant="success" title={`${done.channel.name} is connected`}>
-            We checked your details with the provider.
+            {done.channel.checkNote ? null : 'We checked your details with the provider.'}
           </Alert>
+          {done.channel.checkNote && (
+            <Alert variant="warning" title="Send a test message">
+              {done.channel.checkNote}
+            </Alert>
+          )}
           <p>{done.help}</p>
           <Snippet code={done.channel.webhook.url} />
           {done.channel.webhook.verifyToken && (

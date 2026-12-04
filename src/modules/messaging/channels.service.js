@@ -60,6 +60,7 @@ export function serializeChannel(ch, extra = {}) {
     address: ch.address,
     externalId: ch.external_id,
     lastError: ch.last_error,
+    ...(ch.check_note ? { checkNote: ch.check_note } : {}),
     lastSeenAt: ch.last_seen_at,
     createdAt: ch.created_at,
     isDemo: ch.provider === 'demo',
@@ -270,9 +271,11 @@ export async function connectChannel(
   };
   // Check credentials before saving anything.
   const draft = { ...row, id: 0 };
+  let checkNote = null;
   if (provider !== 'demo') {
     try {
       const info = await (await channelDriver(draft)).check();
+      checkNote = info?.note ?? null;
       if (info?.address) row.address = info.address;
       if (info?.name && !name) row.name = `${defaultName(type)} · ${info.name}`.slice(0, 160);
     } catch (err) {
@@ -302,7 +305,9 @@ export async function connectChannel(
       .where({ id: ch.id })
       .update({ last_error: `Webhook setup failed: ${err.message}`.slice(0, 500) });
   });
-  return db('channels').where({ id: ch.id }).first();
+  const saved = await db('channels').where({ id: ch.id }).first();
+  // Shown once on the success screen: connected, but the provider check was partial.
+  return checkNote ? { ...saved, check_note: checkNote } : saved;
 }
 
 /** What to try when a provider rejects the details (shown under the error). */

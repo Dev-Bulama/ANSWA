@@ -7,7 +7,9 @@
  *
  * Send:      POST {base}/wa/api/v1/msg            (form: channel, source, destination, src.name, message JSON)
  * Templates: POST {base}/wa/api/v1/template/msg   (form: ..., template JSON {id, params})
- * List:      GET  {base}/sm/api/v1/template/list/{appName}
+ * List:      GET  {base}/wa/app/{appId}/template (when the App ID is known), else
+ *            GET  {base}/sm/api/v1/template/list/{appName}. Some accounts' keys can send but are
+ *            refused by these lists: connecting then succeeds with a note (see check()).
  * Create:    POST {base}/wa/app/{appId}/template  (form: elementName, languageCode, category, content, example…)
  */
 import { providerFetch, providerFetchBinary, formBody } from '../http.js';
@@ -134,6 +136,23 @@ export function gupshupDriver(creds, cfg) {
     destination: digits(to),
     'src.name': creds.appName,
   });
+  /** The app's templates: the App ID endpoint first (newer accounts), then the app-name list. */
+  async function listTemplates() {
+    const urls = [
+      creds.appId && `${base}/wa/app/${encodeURIComponent(creds.appId)}/template`,
+      `${base}/sm/api/v1/template/list/${encodeURIComponent(creds.appName)}`,
+    ].filter(Boolean);
+    let last;
+    for (const url of urls) {
+      try {
+        return (await providerFetch(url, { headers })).json;
+      } catch (err) {
+        last = err;
+        if (!err.status || err.status >= 500) throw err;
+      }
+    }
+    throw last;
+  }
   return {
     kind: 'whatsapp',
     async send(msg) {
@@ -218,10 +237,7 @@ export function gupshupDriver(creds, cfg) {
       };
     },
     async templateStatuses() {
-      const { json } = await providerFetch(
-        `${base}/sm/api/v1/template/list/${encodeURIComponent(creds.appName)}`,
-        { headers },
-      );
+      const json = await listTemplates();
       return (json?.templates ?? []).map((x) => ({
         name: x.elementName,
         language: x.languageCode,
@@ -233,11 +249,27 @@ export function gupshupDriver(creds, cfg) {
       }));
     },
     async check() {
-      // Lists the app's templates: proves the API key and app name belong together.
-      await providerFetch(`${base}/sm/api/v1/template/list/${encodeURIComponent(creds.appName)}`, {
-        headers,
-      });
-      return { address: creds.source ? `+${digits(creds.source)}` : null, name: creds.appName };
+      const info = {
+        address: creds.source ? `+${digits(creds.source)}` : null,
+        name: creds.appName,
+      };
+      // Listing the app's templates proves the key and app name belong together.
+      try {
+        await listTemplates();
+        return info;
+      } catch (err) {
+        // A key that only the template list refuses may still send (seen with Gupshup's
+        // newer accounts): connect, and ask for a test message instead of blocking.
+        if (err.status === 401 || err.status === 403)
+          return {
+            ...info,
+            note:
+              'Gupshup didn’t let us list this app’s templates with this key, so we couldn’t fully check it. ' +
+              'Send a WhatsApp message to your number to confirm it works. To manage templates from here, ' +
+              'add the App ID on the channel’s page.',
+          };
+        throw err;
+      }
     },
   };
 }
