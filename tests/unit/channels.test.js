@@ -411,3 +411,33 @@ describe('Gupshup', async () => {
     ).toMatchObject({ type: 'file', url: 'https://x/m.pdf', filename: 'menu.pdf' });
   });
 });
+
+describe('Gupshup base URL and provider error text', () => {
+  it('accepts the host with or without a pasted API path', async () => {
+    const { gupshupBase } = await import('../../src/adapters/channels/gupshup.js');
+    for (const u of [
+      'https://api.gupshup.io',
+      'https://api.gupshup.io/',
+      'https://api.gupshup.io/wa/api/v1',
+      'https://api.gupshup.io/sm/api/v1/',
+    ])
+      expect(gupshupBase(u)).toBe('https://api.gupshup.io');
+  });
+
+  it('never shows a nested error object as "[object Object]"', async () => {
+    const { providerFetch, setProviderFetch } = await import('../../src/adapters/http.js');
+    setProviderFetch(
+      async () =>
+        new Response(JSON.stringify({ status: 'error', message: { code: 'NOT_FOUND' } }), {
+          status: 404,
+        }),
+    );
+    try {
+      await expect(providerFetch('https://api.example.test/x')).rejects.toThrow(
+        '404 {"code":"NOT_FOUND"}',
+      );
+    } finally {
+      setProviderFetch(null);
+    }
+  });
+});

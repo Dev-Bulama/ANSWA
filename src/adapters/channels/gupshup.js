@@ -111,8 +111,18 @@ export function parseGupshupWebhook(body) {
   return []; // user-event, billing-event, template-event…
 }
 
+/** Base URL without a trailing slash or a pasted `/wa/api/v1` / `/sm/api/v1` path. */
+export function gupshupBase(url) {
+  return String(url || 'https://api.gupshup.io')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/(wa|sm)(\/api(\/v\d+)?)?$/i, '');
+}
+
 export function gupshupDriver(creds, cfg) {
-  const base = cfg.baseUrl.replace(/\/+$/, '');
+  // The host only (e.g. https://api.gupshup.io): we add /wa/api/v1/… and /sm/api/v1/… ourselves,
+  // so a pasted API path on the setting is dropped.
+  const base = gupshupBase(cfg.baseUrl);
   const headers = {
     apikey: creds.apiKey,
     'content-type': 'application/x-www-form-urlencoded',

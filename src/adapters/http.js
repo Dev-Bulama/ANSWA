@@ -30,7 +30,7 @@ export async function providerFetch(
     json = null;
   }
   if (!res.ok) {
-    const msg =
+    const found =
       json?.message ||
       json?.errors?.[0]?.detail ||
       json?.errors?.[0]?.title ||
@@ -38,6 +38,8 @@ export async function providerFetch(
       json?.Message ||
       text.slice(0, 300) ||
       res.statusText;
+    // Some providers nest an object here: show it as text, never "[object Object]".
+    const msg = typeof found === 'string' ? found : JSON.stringify(found).slice(0, 300);
     const err = new Error(`${res.status} ${msg}`);
     err.status = res.status;
     // 4xx (except 429) won't succeed on retry.
