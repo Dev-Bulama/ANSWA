@@ -6,8 +6,7 @@
  * No top-level await anywhere in the module graph, so both ways work.
  */
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { env } from './src/config/env.js';
 import { logger } from './src/lib/logger.js';
 import { createApp } from './src/app.js';
@@ -103,10 +102,7 @@ export async function start({ beforeListen } = {}) {
   return server;
 }
 
-// `node server.js`: start now. Imported (server.cjs, tests): the caller decides.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  start().catch((err) => {
-    logger.fatal({ err: err.message }, 'startup failed: check the DB_* settings and .env');
-    process.exit(1);
-  });
-}
+// Loaded as the entry file (`node server.js`, or a host that require()s it): hand over to
+// server.cjs, which calls start() and shows a diagnostic page if start-up fails (D-080).
+// server.cjs sets the flag before it imports this file, so it never starts twice.
+if (!globalThis.__appBootManaged) createRequire(import.meta.url)('./server.cjs');

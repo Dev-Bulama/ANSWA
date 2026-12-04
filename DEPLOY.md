@@ -211,7 +211,8 @@ their clients use your address, with the agency's branding in widgets and emails
 
 A plain Hostinger **503** page means the Node.js process isn't running.
 
-1. Check the entry file is **`server.cjs`** and the Node.js version is 20 or 22.
+1. Check the entry file is **`server.cjs`** (`server.js` also works now, but `server.cjs` is the
+   recommended one) and the Node.js version is 20 or 22. After changing it, **redeploy**.
 2. Open `https://yourdomain/api/health`:
    - `{"ok":true,…}`: the app is up. Clear your browser cache or CDN.
    - `{"status":"starting","error":…,"hint":…}`: the app is waiting on a setting. Do what the hint says

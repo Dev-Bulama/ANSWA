@@ -576,6 +576,10 @@ change, so answers and cards always agree.
   `server.js` and calls `start()`. Nothing in the module graph uses top-level `await`. If start-up fails,
   it serves a 503 page and `/api/*` JSON that name the problem (variable names and error codes, never
   values), logs to `storage/logs/startup-error.log`, and retries the database every 30 s.
+- **Either entry file works:** `server.js` has no top-level `await` in its whole module graph (argon2 is
+  loaded with `createRequire`), so hosts can `require()` it too. Loaded as the entry file, it hands over to
+  `server.cjs`, so both paths get the same diagnostic page. `tests/unit/entry.test.js` fails if a top-level
+  `await` comes back.
 - **Configuration:** `.env` is read from the app folder, not the working directory. `PORT` may be a
   socket path. A log folder that can't be written falls back to stdout.
 - **Self-setup:** `AUTO_SETUP` (on by default) runs pending migrations on boot. On an empty database it

@@ -218,7 +218,10 @@ export async function connectChannel(
     .first();
   await assertWithinLimit(ws, 'channels', Number(used.n));
 
-  const creds = { ...credentials };
+  // Pasted keys often carry a space or line break, which providers reject as an unknown key.
+  const creds = Object.fromEntries(
+    Object.entries(credentials ?? {}).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]),
+  );
   if (provider === 'manual') creds.verifyToken = secret();
   if (
     ['twilio', 'termii', 'africastalking', 'dialog360', 'telegram'].includes(provider) &&
@@ -275,7 +278,9 @@ export async function connectChannel(
     } catch (err) {
       throw new AppError(
         'CHANNEL_CHECK_FAILED',
-        `The provider rejected these details: ${err.message}`,
+        [`The provider rejected these details: ${err.message}.`, checkHint(provider, err)]
+          .filter(Boolean)
+          .join(' '),
         422,
       );
     }
@@ -298,6 +303,17 @@ export async function connectChannel(
       .update({ last_error: `Webhook setup failed: ${err.message}`.slice(0, 500) });
   });
   return db('channels').where({ id: ch.id }).first();
+}
+
+/** What to try when a provider rejects the details (shown under the error). */
+export function checkHint(provider, err) {
+  const msg = String(err?.message ?? '');
+  if (provider === 'gupshup' && /\b401\b|not found with api ?key|unauthori[sz]ed/i.test(msg))
+    return (
+      'Gupshup doesn’t recognise this API key: copy it again, whole, from Gupshup’s profile menu → API key ' +
+      '(not the App ID), and check the app name matches exactly, including capitals.'
+    );
+  return null;
 }
 
 function defaultName(type) {

@@ -16,6 +16,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 process.chdir(__dirname);
+// server.js checks this so it doesn't start a second time when it is the entry file.
+globalThis.__appBootManaged = true;
 
 const RETRY_MS = 30_000;
 const port = (() => {

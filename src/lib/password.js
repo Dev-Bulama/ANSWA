@@ -3,11 +3,13 @@
  * to bcryptjs (cost 12) if the native module cannot load on the host (D-007).
  * Both hash formats are self-describing, so verify() handles either.
  */
+import { createRequire } from 'node:module';
 import bcrypt from 'bcryptjs';
 
+// Loaded synchronously (no top-level await, so hosts can require() the app: D-080).
 let argon2 = null;
 try {
-  argon2 = await import('@node-rs/argon2');
+  argon2 = createRequire(import.meta.url)('@node-rs/argon2');
 } catch {
   argon2 = null;
 }

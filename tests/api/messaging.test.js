@@ -689,6 +689,36 @@ describe('messaging channels', () => {
     });
   });
 
+  it('Gupshup: trims pasted keys, and explains a rejected key', async () => {
+    const calls = fakeProviders([
+      [
+        '/sm/api/v1/template/list/TrimApp',
+        (_u) =>
+          calls.at(-1).headers.apikey === 'gs-good-key'
+            ? ok({ status: 'success', templates: [] })
+            : new Response(
+                JSON.stringify({ status: 'error', message: 'Portal User Not Found With APIKey' }),
+                { status: 401, headers: { 'content-type': 'application/json' } },
+              ),
+      ],
+    ]);
+    const connect = (apiKey) =>
+      a.post(W('/channels/connect')).send({
+        provider: 'gupshup',
+        type: 'whatsapp',
+        credentials: { appName: ' TrimApp ', apiKey, source: '08031239999' },
+        botId,
+      });
+    const bad = await connect('gs-wrong-key');
+    expect(bad.status).toBe(422);
+    expect(bad.body.error.message).toMatch(/Portal User Not Found With APIKey/);
+    expect(bad.body.error.message).toMatch(/profile menu → API key/);
+    const good = await connect('  gs-good-key\n');
+    expect(good.status).toBe(201);
+    expect(calls.at(-1).headers.apikey).toBe('gs-good-key');
+    await a.delete(W(`/channels/${good.body.channel.id}`));
+  });
+
   it('connects Gupshup: checks the key, secret webhook, sends form messages and maps receipts', async () => {
     const calls = fakeProviders([
       [
