@@ -95,7 +95,15 @@ describe('AI keys, key resolution, quotas and caps', () => {
     owner = await makeUser({ name: 'Keys Owner', plan: 'growth' });
     a = await loginAs(owner);
     ws = owner.ws.public_id;
-    botId = (await a.post(`/api/w/${ws}/bots`).send({ name: 'Keys bot' })).body.bot.id;
+    // Pinned to Claude first, GPT second: these tests fake both providers in that order.
+    botId = (
+      await a
+        .post(`/api/w/${ws}/bots`)
+        .send({ name: 'Keys bot', provider: 'anthropic', model: 'claude-opus-5-5' })
+    ).body.bot.id;
+    await a
+      .patch(`/api/w/${ws}/bots/${botId}`)
+      .send({ fallbackProvider: 'openai', fallbackModel: 'gpt-5.6-sol' });
     await a.post(`/api/w/${ws}/bots/${botId}/sources`).send({
       type: 'text',
       title: 'Hours',

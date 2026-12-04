@@ -106,6 +106,25 @@ describe('job queue', () => {
     expect(statuses['t.unknown']).toBe('dead');
   });
 
+  it('wakes an idle worker as soon as a job is enqueued', async () => {
+    let done;
+    const ran = new Promise((r) => (done = r));
+    registerJob('t.wake', async () => done(Date.now()));
+    // Idle back-off of 5 s: without the wake-up the job would wait for the next poll.
+    const worker = createWorker({ queues: { default: 1 }, minDelay: 5000, maxDelay: 5000 });
+    worker.start();
+    try {
+      await new Promise((r) => setTimeout(r, 300)); // first (empty) tick done, now sleeping 5 s
+      const t0 = Date.now();
+      await enqueue('t.wake', {});
+      const at = await Promise.race([ran, new Promise((r) => setTimeout(() => r(null), 3000))]);
+      expect(at).not.toBeNull();
+      expect(at - t0).toBeLessThan(1500);
+    } finally {
+      await worker.stop();
+    }
+  });
+
   it('scheduler enqueues each task once per time bucket', async () => {
     const now = new Date();
     const first = await runDueTasks('scheduler', now);

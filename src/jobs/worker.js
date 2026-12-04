@@ -2,7 +2,7 @@
  * In-process worker loop. Each queue has its own concurrency. Polling adapts:
  * fast while jobs are flowing, slow when idle.
  */
-import { claim, complete, fail, reapStale } from './queue.js';
+import { claim, complete, fail, reapStale, onJobDue } from './queue.js';
 import { getHandler } from './registry.js';
 import { logger } from '../lib/logger.js';
 
@@ -57,27 +57,49 @@ export function createWorker({ queues = QUEUE_CONCURRENCY, minDelay = 250, maxDe
     return started;
   }
 
+  let looping = false;
+  let woken = false;
+  let unsubscribe = null;
+
   async function loop() {
     if (!running) return;
+    looping = true;
+    woken = false;
     try {
       const n = await tick();
-      delay = n > 0 ? minDelay : Math.min(maxDelay, delay * 2);
+      // A job enqueued during the tick (e.g. inside a transaction that just committed) runs soon.
+      delay = n > 0 || woken ? minDelay : Math.min(maxDelay, delay * 2);
     } catch (err) {
       logger.error({ err }, 'worker tick failed');
       delay = maxDelay;
     }
+    looping = false;
     if (running) timer = setTimeout(loop, delay);
+  }
+
+  /** A job is due now: run a tick straight away instead of waiting out the idle back-off. */
+  function wake() {
+    if (!running) return;
+    if (looping) {
+      woken = true;
+      return;
+    }
+    clearTimeout(timer);
+    delay = minDelay;
+    timer = setTimeout(loop, 0);
   }
 
   return {
     start() {
       if (running) return;
       running = true;
+      unsubscribe = onJobDue(wake);
       loop();
       logger.info({ queues }, 'job worker started');
     },
     async stop() {
       running = false;
+      unsubscribe?.();
       clearTimeout(timer);
       await Promise.allSettled([...inflight]);
     },

@@ -16,6 +16,18 @@ export const WORKER_ID = `${os.hostname()}:${process.pid}`.slice(0, 64);
  * @param {{queue?: string, runAt?: Date, delayMs?: number, priority?: number, maxAttempts?: number,
  *   uniqueKey?: string, workspaceId?: number, timeoutS?: number, trx?: import('knex').Knex}} [opts]
  */
+/** In-process listeners told when a job is due now (the worker wakes instead of waiting to poll). */
+const dueListeners = new Set();
+/** @param {() => void} fn @returns {() => void} unsubscribe */
+export function onJobDue(fn) {
+  dueListeners.add(fn);
+  return () => dueListeners.delete(fn);
+}
+function announce(runAt) {
+  if (runAt.getTime() > Date.now() + 1000) return;
+  for (const fn of dueListeners) fn();
+}
+
 export async function enqueue(name, payload = {}, opts = {}) {
   const k = opts.trx ?? db;
   const runAt = opts.runAt ?? new Date(Date.now() + (opts.delayMs ?? 0));
@@ -46,9 +58,11 @@ export async function enqueue(name, payload = {}, opts = {}) {
         row.workspace_id,
       ],
     );
+    if (res.affectedRows) announce(runAt);
     return res.affectedRows ? res.insertId : null;
   }
   const [id] = await k('jobs').insert(row);
+  announce(runAt);
   return id;
 }
 

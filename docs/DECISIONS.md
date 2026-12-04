@@ -589,3 +589,18 @@ change, so answers and cards always agree.
   and so no Security page.
 - **Brand:** the defaults are now Zatai. An existing database keeps its stored branding (Admin →
   Settings → Branding).
+
+**D-081: Faster replies: the worker wakes on new jobs, and chat defaults to a fast model.**
+
+- **Why:** WhatsApp replies felt slow. An incoming message waited for the worker's next poll (up to 5 s
+  when idle), and bots used the largest model. With only an OpenAI key, they also failed over from
+  Claude first.
+- **Worker:** `enqueue()` announces jobs that are due now (`onJobDue` in `src/jobs/queue.js`). The
+  in-process worker then runs a tick straight away. Polling stays as the fallback, for jobs from other
+  processes and for scheduled runs.
+- **Model:** the platform default is now GPT-5.6 Luna, falling back to Claude Haiku 5.5. Migration
+  `20261204000001_fast_default_model` moves the saved platform defaults and the bots still on the exact
+  old default (Opus 5.5 → Sol). Bots someone set to another model are left alone. Admins can still pick
+  any model per bot or as the default (Admin → AI).
+- **Prices:** GPT-5.6 Sol, Terra and Luna prices updated to the launch prices reported by several
+  sources (still marked `verify`).

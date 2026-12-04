@@ -57,9 +57,10 @@ describe('bots, knowledge base and playground', () => {
     expect(r.status).toBe(201);
     expect(r.body.bot).toMatchObject({
       name: 'Front desk',
-      provider: 'anthropic',
-      model: 'claude-opus-5-5',
-      fallbackProvider: 'openai',
+      // Fast model by default (D-081).
+      provider: 'openai',
+      model: 'gpt-5.6-luna',
+      fallbackProvider: 'anthropic',
       embedMode: 'auto',
     });
     expect(r.body.bot.persona.greeting).toBeTruthy();

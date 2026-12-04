@@ -66,11 +66,13 @@ export const SETTING_DEFAULTS = {
       pro: { allowGlobal: false, spendCapUsd: 0, models: [] },
       agency: { allowGlobal: false, spendCapUsd: 0, models: [] },
     },
+    // Chat replies default to a fast, low-cost model (D-081): customers on WhatsApp expect an answer
+    // in seconds. Bots can still pick a larger model in their settings.
     defaults: {
-      provider: 'anthropic',
-      model: 'claude-opus-5-5',
-      fallbackProvider: 'openai',
-      fallbackModel: 'gpt-5.6-sol',
+      provider: 'openai',
+      model: 'gpt-5.6-luna',
+      fallbackProvider: 'anthropic',
+      fallbackModel: 'claude-haiku-5-5',
     },
     providers: {
       anthropic: {
@@ -117,21 +119,21 @@ export const SETTING_DEFAULTS = {
         input: 0.1,
         output: 0.5,
       },
-      { id: 'gpt-5.6-sol', provider: 'openai', label: 'GPT-5.6 Sol', input: 4, output: 20 },
+      { id: 'gpt-5.6-sol', provider: 'openai', label: 'GPT-5.6 Sol', input: 5, output: 30 },
       {
         id: 'gpt-5.6-terra',
         provider: 'openai',
         label: 'GPT-5.6 Terra',
-        input: 1,
-        output: 5,
+        input: 2.5,
+        output: 15,
         verify: true,
       },
       {
         id: 'gpt-5.6-luna',
         provider: 'openai',
-        label: 'GPT-5.6 Luna',
-        input: 0.25,
-        output: 1.25,
+        label: 'GPT-5.6 Luna (fastest)',
+        input: 1,
+        output: 6,
         verify: true,
       },
     ],
