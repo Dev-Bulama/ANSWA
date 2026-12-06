@@ -16,7 +16,7 @@ import { formatMoney, formatDate } from '@/lib/utils';
 import { useMe } from '@/hooks/useSession';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge, ErrorState, Skeleton, Stat } from '@/components/ui/misc';
+import { Alert, Badge, ErrorState, Skeleton, Stat } from '@/components/ui/misc';
 import { buttonVariants } from '@/components/ui/button';
 
 function greeting(tz) {
@@ -53,6 +53,33 @@ export default function Home() {
           Here’s how your AI front desk is doing at {workspace.name}.
         </p>
       </div>
+
+      {data?.keyTrial && ['owner', 'admin'].includes(workspace.role) && (
+        <Alert
+          variant={
+            data.keyTrial.ended ? 'danger' : data.keyTrial.daysLeft <= 2 ? 'warning' : 'info'
+          }
+          title={
+            data.keyTrial.ended
+              ? 'Your free trial of the built-in AI has ended'
+              : `Built-in AI: ${data.keyTrial.daysLeft} ${data.keyTrial.daysLeft === 1 ? 'day' : 'days'} left in your free trial`
+          }
+          action={
+            <Link to={wsPath(workspace, 'settings/ai')} className={buttonVariants({ size: 'sm' })}>
+              Add your AI key
+            </Link>
+          }
+        >
+          {data.keyTrial.ended
+            ? 'AI replies, images and AI calls are paused. '
+            : `Your assistant uses our AI keys until ${formatDate(data.keyTrial.endsAt)}. `}
+          Add your own OpenAI or Anthropic key, or{' '}
+          <Link to={wsPath(workspace, 'billing/plans')} className="font-medium underline">
+            choose a paid plan
+          </Link>
+          . Need help setting it up? Contact us at {data.keyTrial.contact}.
+        </Alert>
+      )}
 
       {data?.setup && !data.setup.finished && ['owner', 'admin'].includes(workspace.role) && (
         <Card className="flex flex-col gap-4 border-primary/30 bg-primary/5 p-5 sm:flex-row sm:items-center">

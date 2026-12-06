@@ -17,6 +17,7 @@ export const TASKS = {
   'inbox.wake': { every: 1, job: 'inbox.wake' },
   'inbox.autoclose': { every: 15, job: 'inbox.autoclose' },
   'payments.reconcile': { every: 5, job: 'payments.reconcile' },
+  'platformKeys.notices': { every: 60, job: 'platformKeys.notices' },
   'crm.reminders': { every: 1, job: 'crm.reminders' },
   'messaging.templates': { every: 15, job: 'messaging.template.sync' },
   'commerce.followups': { every: 15, job: 'commerce.followups' },

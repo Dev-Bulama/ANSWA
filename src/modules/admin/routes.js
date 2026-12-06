@@ -37,6 +37,7 @@ import { buildDriver } from '../ai/drivers.js';
 import { getSecret } from '../platform/settings.service.js';
 import { checkDailyCap } from '../ai/metering.js';
 import { DOMAIN_RE, resetSiteChatCache } from '../marketing/site-chat.js';
+import { keyTrialFor } from '../ai/keyTrial.js';
 
 export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
@@ -358,6 +359,7 @@ adminRouter.get(
         reason: u.platformKey.reason,
         monthCostMicros: u.totals.costMicros,
       })),
+      keyTrial: await keyTrialFor(w).then((t) => t && { ...t, until: w.platform_keys_until }),
       audit: recentAudit,
     });
   },
@@ -372,6 +374,11 @@ adminRouter.patch(
       status: z.enum(['active', 'suspended']).optional(),
       planCode: z.string().max(32).optional(),
       trialEndsAt: z.coerce.date().nullable().optional(),
+      // Platform-key trial (D-084): an exact end date (null = back to the platform default), or days to add
+      // to the current end (negative to shorten; 0 with endNow ends it today).
+      platformKeysUntil: z.coerce.date().nullable().optional(),
+      platformKeysAddDays: z.int().min(-365).max(365).optional(),
+      platformKeysEndNow: z.literal(true).optional(),
       overrides: z
         .record(z.string().max(64), z.enum(['force_on', 'force_off', 'inherit']))
         .optional(),
@@ -387,6 +394,19 @@ adminRouter.patch(
     const patch = {};
     if (b.status) patch.status = b.status;
     if (b.trialEndsAt !== undefined) patch.trial_ends_at = b.trialEndsAt;
+    if (b.platformKeysUntil !== undefined) patch.platform_keys_until = b.platformKeysUntil;
+    if (b.platformKeysEndNow) patch.platform_keys_until = new Date();
+    if (b.platformKeysAddDays !== undefined) {
+      const t = await keyTrialFor(w);
+      if (!t)
+        throw new AppError(
+          'NO_KEY_TRIAL',
+          'The platform-key trial is off, or this business pays for a plan.',
+          422,
+        );
+      const from = t.ended ? Date.now() : t.endsAt.getTime();
+      patch.platform_keys_until = new Date(from + b.platformKeysAddDays * 86_400_000);
+    }
     if (b.planCode) {
       const plan = await db('plans').where({ code: b.planCode }).first('id');
       if (!plan) throw new AppError('NO_PLAN', 'Unknown plan', 422);
@@ -916,6 +936,17 @@ const GROUP_SCHEMAS = {
       promptBase: z.string().min(50).max(8000),
     })
     .partial(),
+  platformKeys: z
+    .object({
+      trial: z
+        .object({
+          enabled: z.boolean(),
+          days: z.int().min(1).max(365),
+          noticeDaysBefore: z.int().min(0).max(30),
+        })
+        .partial(),
+    })
+    .partial(),
   marketing: z
     .object({
       heroTitle: z.string().max(120),
@@ -1034,6 +1065,13 @@ adminRouter.put(
       throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
         details: { fields: { 'siteChat.botId': 'That bot no longer exists' } },
       });
+    }
+    if (group === 'platformKeys' && parsed.data.trial?.enabled !== undefined) {
+      // The trial clock starts when the admin turns it on, so existing businesses get the full N days.
+      const was = (await getSetting('platformKeys'))?.trial ?? {};
+      if (parsed.data.trial.enabled && !was.enabled)
+        parsed.data.trial.startedAt = new Date().toISOString();
+      if (!parsed.data.trial.enabled) parsed.data.trial.startedAt = null;
     }
     const value = await setSetting(group, parsed.data, req.ctx.user.id);
     invalidateDemoStatus();

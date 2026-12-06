@@ -627,3 +627,20 @@ change, so answers and cards always agree.
   `/review`, `/l`, `/billing`, `/demo-site`) never carry the chat or the wider CSP.
 - The homepage live demo uses the same single-instance widget, so the bot bubble is skipped on that page when
   the demo bot is set.
+
+**D-084: Free trial of the platform keys.**
+
+- Settings group `platformKeys.trial` (`enabled` off by default, `days` 7, `noticeDaysBefore` 2). The server
+  stamps `startedAt` when an admin turns it on, so existing businesses get the full trial instead of being
+  cut off at once.
+- Applies only to businesses that don't pay for a plan (subscription not `active`/`past_due`/`agency`, or on
+  Free). Paid plans keep following `ai.plans.<code>.allowGlobal` and spend caps, as before.
+- One gate, in `globalKeyStatus()`: that already covers chat, embeddings, Content Studio images and the
+  realtime voice AI, so every AI tool stops together and own keys keep working. Override `force_on` skips it.
+- End date: `workspaces.platform_keys_until` (admin's per-business date) or max(created, startedAt) + days.
+- Notices: hourly job `platformKeys.notices`, once per stage per end date (an extension re-arms them),
+  skipped for businesses with their own key. In-app + email (event `keys_trial`), plus WhatsApp/SMS through
+  the billing-alert senders (reasons `keys_trial_ending`, `keys_trial_ended`; no calls).
+- SMS/WhatsApp and voice telephony are not trial-gated: businesses already bring their own WhatsApp/SMS
+  provider, and phone lines run on the platform's voice account as part of the plan. A shared platform SMS
+  sender for businesses would be a separate feature.

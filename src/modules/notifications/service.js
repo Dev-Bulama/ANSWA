@@ -45,6 +45,11 @@ export const EVENTS = [
     defaults: ['in_app', 'push'],
   },
   {
+    key: 'keys_trial',
+    label: 'Your free trial of the built-in AI is ending',
+    defaults: ['in_app', 'email'],
+  },
+  {
     key: 'restock',
     label: 'Customers are waiting for an out-of-stock product',
     defaults: ['in_app'],

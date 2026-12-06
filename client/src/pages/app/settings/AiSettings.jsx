@@ -13,7 +13,7 @@ import {
 } from 'recharts';
 import { CheckCircle2, KeyRound, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatNumber, timeAgo } from '@/lib/utils';
+import { formatDate, formatNumber, timeAgo } from '@/lib/utils';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -202,6 +202,15 @@ export default function AiSettings() {
           ) : (
             <>
               {!u.platformKey.allowed && <Alert variant="warning" title={u.platformKey.reason} />}
+              {u.platformKey.allowed && q.trial && (
+                <Alert
+                  variant={q.trial.daysLeft <= 2 ? 'warning' : 'info'}
+                  title={`Free trial of the built-in AI: ${q.trial.daysLeft} ${q.trial.daysLeft === 1 ? 'day' : 'days'} left`}
+                >
+                  Add your own key above to keep your assistant answering after{' '}
+                  {formatDate(q.trial.endsAt)}, or choose a paid plan.
+                </Alert>
+              )}
               <div>
                 <div className="mb-1 flex justify-between text-sm">
                   <span>AI messages this month</span>

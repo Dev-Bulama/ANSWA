@@ -455,6 +455,12 @@ export const SETTING_DEFAULTS = {
       callMinute: { NGN: 3000, USD: 5 },
     },
   },
+  // Platform-key trial (D-084): businesses without a paid plan may use the platform's AI keys (chat,
+  // knowledge base, images, voice AI) for `days` days, then need their own key or a paid plan.
+  // `startedAt` is set by the server when the admin turns the trial on.
+  platformKeys: {
+    trial: { enabled: false, days: 7, noticeDaysBefore: 2, startedAt: null },
+  },
   marketing: {
     heroTitle: 'Your 24/7 AI front desk',
     heroSubtitle:

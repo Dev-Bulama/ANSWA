@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { KeyRound, Upload } from 'lucide-react';
@@ -768,11 +768,114 @@ function ContentTab({ settings }) {
   );
 }
 
+/** Platform-key trial (D-084): how long non-paying businesses may use the platform's AI keys. */
+function PlatformKeysTab({ settings }) {
+  const initial = useMemo(
+    () => ({
+      trial: {
+        enabled: false,
+        days: 7,
+        noticeDaysBefore: 2,
+        ...(settings.platformKeys?.trial ?? {}),
+      },
+    }),
+    [settings.platformKeys],
+  );
+  const g = useGroup('platformKeys', initial);
+  const t = g.values.trial ?? initial.trial;
+  return (
+    <Card>
+      <form
+        onSubmit={(e) =>
+          g.save(e, (v) => ({
+            trial: {
+              enabled: Boolean(v.trial.enabled),
+              days: Number(v.trial.days),
+              noticeDaysBefore: Number(v.trial.noticeDaysBefore),
+            },
+          }))
+        }
+      >
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Free trial of the platform keys {t.enabled && <Badge variant="success">On</Badge>}
+          </CardTitle>
+          <CardDescription>
+            Businesses that don’t pay for a plan can use the platform’s AI keys (AI replies,
+            knowledge base, Content Studio images and AI calls) for a limited time. After that they
+            add their own OpenAI or Anthropic key, or choose a paid plan. Paid plans keep the
+            platform keys as set under AI → plan rules. Businesses can always use their own keys.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm font-medium">Limit the platform keys to a trial</span>
+            <Switch
+              checked={Boolean(t.enabled)}
+              onChange={(v) => g.setPath('trial.enabled', v)}
+              label="Limit the platform keys to a trial"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Trial length (days)"
+              error={g.errors['trial.days']}
+              hint="Counted from sign-up, or from when you turn this on for businesses that already exist. Changing it moves everyone’s end date (except businesses you set a date for)."
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  type="number"
+                  min={1}
+                  max={365}
+                  {...g.bind('trial.days', { type: 'number' })}
+                />
+              )}
+            </Field>
+            <Field
+              label="Warn this many days before the end"
+              error={g.errors['trial.noticeDaysBefore']}
+              hint="Owners get an in-app notice and an email, plus WhatsApp/SMS when billing alerts are set up and their phone is verified. Another notice goes out when it ends."
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  type="number"
+                  min={0}
+                  max={30}
+                  {...g.bind('trial.noticeDaysBefore', { type: 'number' })}
+                />
+              )}
+            </Field>
+          </div>
+          {t.startedAt && (
+            <p className="text-sm text-muted-foreground">
+              Turned on {new Date(t.startedAt).toLocaleDateString()}. Extend or end it for one
+              business in Admin → Workspaces.
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Notices tell people to contact you using the support email and WhatsApp in Branding.
+          </p>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
 const SITE_CHAT_DEFAULT = { mode: 'off', botId: '', script: '', domains: [] };
 
 /** Chat bubble on the platform's own public pages: one of our bots or a pasted chat script. */
 function SiteChatCard({ settings }) {
-  const initial = { siteChat: { ...SITE_CHAT_DEFAULT, ...(settings.marketing?.siteChat ?? {}) } };
+  const initial = useMemo(
+    () => ({ siteChat: { ...SITE_CHAT_DEFAULT, ...(settings.marketing?.siteChat ?? {}) } }),
+    [settings.marketing],
+  );
   const g = useGroup('marketing', initial);
   const sc = g.values.siteChat ?? SITE_CHAT_DEFAULT;
   const [q, setQ] = useState('');
@@ -782,7 +885,9 @@ function SiteChatCard({ settings }) {
     enabled: sc.mode === 'bot',
   });
   const [domains, setDomains] = useState((sc.domains ?? []).join('\n'));
-  useEffect(() => setDomains((initial.siteChat.domains ?? []).join('\n')), [settings.marketing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setDomains((initial.siteChat.domains ?? []).join('\n'));
+  }, [initial]);
   const list = bots.data?.bots ?? [];
   const chosen = list.some((b) => b.id === sc.botId);
   return (
@@ -990,6 +1095,7 @@ export default function AdminSettings() {
           { value: 'storage', label: 'Storage' },
           { value: 'security', label: 'Security' },
           { value: 'content', label: 'Content Studio' },
+          { value: 'keys', label: 'Platform keys' },
           { value: 'site', label: 'Maintenance & site' },
         ]}
       />
@@ -1006,6 +1112,7 @@ export default function AdminSettings() {
           {tab === 'storage' && <StorageTab settings={data.settings} secrets={data.secrets} />}
           {tab === 'security' && <SecurityTab settings={data.settings} />}
           {tab === 'content' && <ContentTab settings={data.settings} />}
+          {tab === 'keys' && <PlatformKeysTab settings={data.settings} />}
           {tab === 'site' && <MaintenanceTab settings={data.settings} />}
         </>
       )}

@@ -74,6 +74,15 @@ export async function globalKeyStatus(workspace) {
   }
   if (override?.mode === 'force_off')
     return deny('The platform AI key is not available for this workspace.', ['add_key']);
+  // Free trial of the platform keys for businesses that don't pay for a plan (D-084).
+  if (override?.mode !== 'force_on') {
+    const { keyTrialFor, endedReason } = await import('./keyTrial.js');
+    const trial = await keyTrialFor(workspace);
+    if (trial) {
+      quota.trial = { endsAt: trial.endsAt, daysLeft: trial.daysLeft, ended: trial.ended };
+      if (trial.ended) return deny(await endedReason(trial), ['add_key', 'upgrade', 'contact']);
+    }
+  }
   if (override?.mode !== 'force_on' && !rule.allowGlobal) {
     return deny(
       'Your plan needs its own AI key. Add an OpenAI or Anthropic key in Settings → AI keys.',

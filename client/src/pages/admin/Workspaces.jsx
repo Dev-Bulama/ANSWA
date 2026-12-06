@@ -185,6 +185,60 @@ function WorkspaceDetail({ id, onClose }) {
             </Field>
             <GrantCredits id={id} />
           </div>
+          {data.keyTrial && (
+            <div className="space-y-3 border-t border-border pt-4">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                Platform-key trial
+                <Badge variant={data.keyTrial.ended ? 'danger' : 'success'}>
+                  {data.keyTrial.ended ? 'Ended' : `${data.keyTrial.daysLeft} days left`}
+                </Badge>
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {data.keyTrial.ended ? 'Ended' : 'Ends'} {formatDate(data.keyTrial.endsAt)}
+                {data.keyTrial.custom ? ' (set for this business)' : ' (platform default)'}.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={busy}
+                  onClick={() => save({ platformKeysAddDays: 7 }, 'Trial extended by 7 days')}
+                >
+                  Add 7 days
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={busy}
+                  onClick={() => save({ platformKeysAddDays: 30 }, 'Trial extended by 30 days')}
+                >
+                  Add 30 days
+                </Button>
+                {!data.keyTrial.ended && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={busy}
+                    onClick={() => save({ platformKeysEndNow: true }, 'Trial ended')}
+                  >
+                    End now
+                  </Button>
+                )}
+                {data.keyTrial.custom && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={busy}
+                    onClick={() =>
+                      save({ platformKeysUntil: null }, 'Back to the platform default')
+                    }
+                  >
+                    Use platform default
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           {data.ai && (
             <div className="space-y-3 border-t border-border pt-4">
               <h3 className="text-sm font-semibold">AI</h3>

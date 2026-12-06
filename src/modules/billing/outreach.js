@@ -123,6 +123,10 @@ const TEXT = {
     `${v.brand}: ${v.workspace}'s ${v.plan} plan moves to Free on ${v.graceUntil} unless ${v.total} is paid. Pay here: ${v.url}`,
   downgraded: (v) =>
     `${v.brand}: ${v.workspace} is now on the Free plan. ${v.reason ?? ''} Choose a plan any time: ${v.url}`,
+  keys_trial_ending: (v) =>
+    `${v.brand}: the free built-in AI for ${v.workspace} ends on ${v.date}. Add your own AI key or choose a plan to keep your assistant answering: ${v.url} Need help? ${v.contact}`,
+  keys_trial_ended: (v) =>
+    `${v.brand}: the free built-in AI for ${v.workspace} ended on ${v.date}, so AI replies are paused. Add your own AI key or choose a plan: ${v.url} Need help? ${v.contact}`,
   pay_link: (v) =>
     `${v.brand}: here's your payment link for ${v.workspace} (${v.total ?? v.plan}): ${v.url}`,
 };
@@ -137,6 +141,8 @@ export const TEMPLATE_PARAMS = {
   grace_ending: ['workspace', 'plan', 'total', 'graceUntil', 'url'],
   downgraded: ['workspace', 'url'],
   pay_link: ['workspace', 'total', 'url'],
+  keys_trial_ending: ['workspace', 'date', 'url'],
+  keys_trial_ended: ['workspace', 'date', 'url'],
 };
 
 export function smsText(reason, vars) {

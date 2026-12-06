@@ -74,6 +74,22 @@ balance).
 quotas and spend caps, default models and model names, moderation, usage by workspace. Workspaces on
 plans without the platform key bring their own key.
 
+## Platform-key trial
+
+**Settings → Platform keys.** Turn on "Limit the platform keys to a trial" to give businesses that don't pay
+for a plan N days (default 7) on your AI keys: AI replies, knowledge base, Content Studio images and AI
+calls. Days count from sign-up, or from the moment you turn it on for businesses that already exist.
+
+- Owners and admins are told a few days before the end (default 2) and when it ends: in the app, by email,
+  and by WhatsApp/SMS if billing alerts are set up and their phone is verified. The notices point them to
+  Settings → AI keys, the plans page, and your support email/WhatsApp from Branding.
+- After the trial, businesses use their own key, or a paid plan whose AI plan rules allow the platform key
+  (unchanged). Own keys always come first.
+- **One business:** Workspaces → open it → Platform-key trial: Add 7 / 30 days, End now, or back to the
+  platform default. "Platform key override → Always allow" skips the trial entirely.
+- SMS, WhatsApp and phone lines are not part of the trial: businesses connect their own WhatsApp/SMS
+  provider, and phone lines are included in the plan.
+
 ## Messaging and voice
 
 - **Messaging:** WhatsApp through Meta (Embedded Signup: app ID, secret, system user token,
