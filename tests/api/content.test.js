@@ -138,7 +138,7 @@ describe('content studio', () => {
     expect(r.status).toBe(201);
     const gen = calls.find((c) => c.url.endsWith('/images/generations'));
     expect(JSON.parse(gen.body)).toMatchObject({
-      model: 'gpt-image-1',
+      model: 'gpt-image-2',
       size: '1024x1536',
       n: 1,
       quality: 'medium',

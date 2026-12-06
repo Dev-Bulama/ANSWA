@@ -680,6 +680,94 @@ function SecurityTab({ settings }) {
   );
 }
 
+function ContentTab({ settings }) {
+  const g = useGroup('content', settings.content);
+  return (
+    <Card>
+      <form
+        onSubmit={(e) =>
+          g.save(e, (v) => ({
+            imageModel: v.imageModel,
+            imageQuality: v.imageQuality,
+            creditsPerImage: Number(v.creditsPerImage),
+            imageUsdEach: Number(v.imageUsdEach),
+            allowGlobalImages: Boolean(v.allowGlobalImages),
+          }))
+        }
+      >
+        <CardHeader>
+          <CardTitle>Image generation</CardTitle>
+          <CardDescription>
+            Content Studio images use OpenAI’s Images API. If OpenAI retires a model, change the
+            model name here; no redeploy needed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Image model" hint="For example gpt-image-2" error={g.errors.imageModel}>
+              {(a) => <Input {...a} {...g.bind('imageModel')} />}
+            </Field>
+            <Field label="Quality" error={g.errors.imageQuality}>
+              {(a) => (
+                <Select {...a} {...g.bind('imageQuality')}>
+                  {['medium', 'high', 'xhigh', 'max', 'auto', 'low'].map((q) => (
+                    <option key={q} value={q}>
+                      {q}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Credits per image" error={g.errors.creditsPerImage}>
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('creditsPerImage', { type: 'number' })}
+                  type="number"
+                  min={1}
+                />
+              )}
+            </Field>
+            <Field
+              label="Your cost per image (USD)"
+              hint="Used for usage reports"
+              error={g.errors.imageUsdEach}
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('imageUsdEach', { type: 'number' })}
+                  type="number"
+                  min={0}
+                  step="0.001"
+                />
+              )}
+            </Field>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Let businesses use your OpenAI key for images</p>
+              <p className="text-sm text-muted-foreground">
+                Counts against each business’s image credits.
+              </p>
+            </div>
+            <Switch
+              checked={Boolean(g.values.allowGlobalImages)}
+              onChange={(v) => g.setPath('allowGlobalImages', v)}
+              label="Let businesses use your OpenAI key for images"
+            />
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
 function MaintenanceTab({ settings }) {
   const g = useGroup('maintenance', settings.maintenance);
   const m = useGroup('marketing', settings.marketing);
@@ -765,6 +853,7 @@ export default function AdminSettings() {
           { value: 'email', label: 'Email' },
           { value: 'storage', label: 'Storage' },
           { value: 'security', label: 'Security' },
+          { value: 'content', label: 'Content Studio' },
           { value: 'site', label: 'Maintenance & site' },
         ]}
       />
@@ -780,6 +869,7 @@ export default function AdminSettings() {
           )}
           {tab === 'storage' && <StorageTab settings={data.settings} secrets={data.secrets} />}
           {tab === 'security' && <SecurityTab settings={data.settings} />}
+          {tab === 'content' && <ContentTab settings={data.settings} />}
           {tab === 'site' && <MaintenanceTab settings={data.settings} />}
         </>
       )}

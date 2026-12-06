@@ -327,7 +327,8 @@ export const SETTING_DEFAULTS = {
   /** AI Content Studio (D-070). Image model, sizes and prices are data: check the provider's docs. */
   content: {
     imageProvider: 'openai',
-    imageModel: 'gpt-image-1',
+    // gpt-image-1 was shut down on 2026-10-23 (D-082).
+    imageModel: 'gpt-image-2',
     imageQuality: 'medium',
     // Provider sizes by output format; we crop to the exact aspect ratio afterwards.
     sizes: { '1:1': '1024x1024', '4:5': '1024x1536', '9:16': '1024x1536', '16:9': '1536x1024' },

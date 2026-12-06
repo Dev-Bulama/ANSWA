@@ -604,3 +604,13 @@ change, so answers and cards always agree.
   any model per bot or as the default (Admin → AI).
 - **Prices:** GPT-5.6 Sol, Terra and Luna prices updated to the launch prices reported by several
   sources (still marked `verify`).
+
+**D-082: Content Studio image model gpt-image-2; image settings in Admin.**
+
+- OpenAI shut down `gpt-image-1`, so generation failed with "model does not exist". The default
+  `content.imageModel` is now `gpt-image-2`; migration `20261206000001_image_model` swaps a stored
+  `gpt-image-1` (and only that value), with a `down`.
+- The request shape is unchanged (sizes 1024x1024 / 1024x1536 / 1536x1024, base64 output), so the adapter
+  is untouched. Quality accepts `low|medium|high|xhigh|max|auto`.
+- Admin → Settings → Content Studio edits the model, quality, credits and cost per image, and whether
+  businesses may use the platform key for images, so the next retirement needs no code change.

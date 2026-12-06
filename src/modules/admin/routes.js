@@ -683,7 +683,7 @@ const GROUP_SCHEMAS = {
   content: z
     .object({
       imageModel: z.string().trim().min(1).max(80),
-      imageQuality: z.enum(['low', 'medium', 'high', 'auto']),
+      imageQuality: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'auto']),
       imageUsdEach: z.number().min(0).max(5),
       creditsPerImage: z.number().int().min(1).max(20),
       allowGlobalImages: z.boolean(),
