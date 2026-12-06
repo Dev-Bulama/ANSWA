@@ -8,7 +8,7 @@ import { setSoundMuted, soundMuted, unlockAudio } from '@/lib/alarm';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Field, Input, Switch } from '@/components/ui/form';
+import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { Alert, Badge, Skeleton } from '@/components/ui/misc';
 
 const pad = (h) => `${String(h).padStart(2, '0')}:00`;
@@ -57,7 +57,7 @@ export default function PaymentAlertsCard({ canManage }) {
   const s = d?.settings;
   const set = (patch) => save.mutate(patch);
   const major = (minor) => (Number(minor) || 0) / 100;
-  const callBlocked = d && (!d.calls.available || !d.calls.ownerPhone);
+  const callBlocked = d && !d.calls.available;
 
   return (
     <Card>
@@ -93,7 +93,7 @@ export default function PaymentAlertsCard({ canManage }) {
             />
             <Row
               label="Loud alarm in the dashboard"
-              hint="Rings on every open dashboard of your team until someone clicks “Got it”. Attempts and failures get a short chime."
+              hint="Rings on every open dashboard of your team until someone takes the customer. Attempts and failures get a short chime."
               checked={s.sound}
               disabled={!canManage}
               onChange={(v) => set({ sound: v })}
@@ -114,12 +114,8 @@ export default function PaymentAlertsCard({ canManage }) {
             )}
             <div className="space-y-3 rounded-xl border border-border p-4">
               <Row
-                label="Call my phone when a customer pays"
-                hint={
-                  d.calls.ownerPhone
-                    ? `Your AI assistant calls ${d.calls.ownerPhone}, tells you who paid, how much and for what, and can text you the customer’s number.`
-                    : 'Your AI assistant rings you, tells you who paid, how much and for what, and can text you the customer’s number.'
-                }
+                label="Phone calls when a customer pays"
+                hint="Rings your team’s phones one after another, logged in or not, until someone presses 1 to take the customer. Nobody confirms? It goes round again, then texts you the details."
                 checked={s.call && !callBlocked}
                 disabled={!canManage || callBlocked}
                 onChange={(v) => set({ call: v })}
@@ -127,17 +123,45 @@ export default function PaymentAlertsCard({ canManage }) {
               {d && !d.calls.available && (
                 <Alert variant="info">Phone calls aren’t available on this platform yet.</Alert>
               )}
-              {d.calls.available && !d.calls.ownerPhone && (
-                <Alert variant="warning" title="Verify your phone number first">
-                  Add and verify your mobile number in{' '}
+              {d.calls.available && s.call && !d.calls.chain.length && (
+                <Alert variant="warning" title="No one to call yet">
+                  Each person adds and verifies their own number in{' '}
                   <Link
                     className="font-medium underline"
                     to={wsPath(workspace, 'settings/notifications')}
                   >
                     Settings → Notifications
-                  </Link>
-                  .
+                  </Link>{' '}
+                  (“Ring my phone when a customer pays”).
                 </Alert>
+              )}
+              {d.calls.available && d.calls.chain.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium">Who gets called, in order</p>
+                  <ol className="space-y-1 text-sm" aria-label="Call order">
+                    {d.calls.chain.map((c, i) => (
+                      <li key={`${c.name}-${i}`} className="flex min-w-0 items-center gap-2">
+                        <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-xs">
+                          {i + 1}
+                        </span>
+                        <span className="truncate">
+                          {c.name}
+                          {c.me ? ' (you)' : ''}
+                        </span>
+                        <span className="shrink-0 text-muted-foreground tabular-nums">
+                          {c.phone}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="text-xs text-muted-foreground">
+                    Teammates join from{' '}
+                    <Link className="underline" to={wsPath(workspace, 'settings/notifications')}>
+                      Settings → Notifications
+                    </Link>
+                    .
+                  </p>
+                </div>
               )}
               {s.call && !callBlocked && (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -163,7 +187,24 @@ export default function PaymentAlertsCard({ canManage }) {
                       />
                     )}
                   </Field>
-                  <div className="self-center">
+                  <Field
+                    label="If nobody presses 1"
+                    hint={`Pauses ${d.calls.retryMinutes} min between rounds; at most ${d.calls.maxCalls} calls per payment.`}
+                  >
+                    {(p) => (
+                      <Select
+                        {...p}
+                        disabled={!canManage}
+                        value={String(s.callRounds ?? 2)}
+                        onChange={(e) => set({ callRounds: Number(e.target.value) })}
+                      >
+                        <option value="1">Ring everyone once</option>
+                        <option value="2">Ring everyone twice</option>
+                        <option value="3">Ring everyone three times</option>
+                      </Select>
+                    )}
+                  </Field>
+                  <div className="self-center sm:col-span-2">
                     <Row
                       label="Not at night"
                       hint={`No calls between ${pad(d.calls.quietStart)} and ${pad(d.calls.quietEnd)}.`}

@@ -66,6 +66,7 @@ describe('payment alerts', () => {
       call: false,
       callMinAmount: 0,
       callQuietHours: true,
+      callRounds: 2,
     });
     expect(r.body.calls).toMatchObject({ available: true, demo: true, ownerPhone: null });
     const bad = await a.put(W('/payments/alerts')).send({ callMinAmount: -5 });
@@ -138,72 +139,179 @@ describe('payment alerts', () => {
     await a.put(W('/payments/alerts')).send({ emailAttempts: true, sound: true });
   });
 
-  it('calls the owner when a customer pays, and the call can text the customer’s details', async () => {
-    // Can't turn calls on usefully without a verified phone: the page says so.
-    expect((await a.get(W('/payments/alerts'))).body.calls.ownerPhone).toBeNull();
+  it('rings the team in turn until someone presses 1, then stops', async () => {
+    // No verified phones yet: nobody to call.
+    expect((await a.get(W('/payments/alerts'))).body.calls.chain).toEqual([]);
     const start = await a.post(W('/billing/alerts/phone')).send({ phone: '+2348035550188' });
     await a.post(W('/billing/alerts/phone/verify')).send({ code: start.body.demoCode });
+    // A teammate (admin) verifies their phone and asks to be rung too.
+    const tunde = await makeUser({ name: 'Tunde Ade', workspace: false });
+    await db('workspace_members').insert({
+      workspace_id: owner.ws.id,
+      user_id: tunde.user.id,
+      role: 'admin',
+    });
+    const t = await loginAs(tunde);
+    const ts = await t.post(W('/billing/alerts/phone')).send({ phone: '+2348035550199' });
+    await t.post(W('/billing/alerts/phone/verify')).send({ code: ts.body.demoCode });
+    expect((await t.get(W('/payments/alerts'))).body.me).toMatchObject({
+      verified: true,
+      calls: false,
+      canBeCalled: true,
+    });
+    expect((await t.put(W('/payments/alerts/me')).send({ calls: true })).body.me.calls).toBe(true);
     await a.put(W('/payments/alerts')).send({ call: true, callMinAmount: 2_000_000 });
-    expect((await a.get(W('/payments/alerts'))).body.calls.ownerPhone).toBe('+2348035550188');
+    const view = (await a.get(W('/payments/alerts'))).body.calls;
+    expect(view.chain.map((c) => [c.name, c.role, c.phone])).toEqual([
+      ['Alarm Shop', 'owner', '+234 ••• ••• 0188'],
+      ['Tunde Ade', 'admin', '+234 ••• ••• 0199'],
+    ]);
 
     // Below the minimum: no call.
     const small = await checkout('Small Item', 500_000);
     await pub.post(`/pay/demo/${small}`).type('form').send({ action: 'pay' });
     expect(
-      await db('jobs').where({ name: 'payments.alert.call' }).count({ n: '*' }).first(),
-    ).toEqual({ n: 0 });
+      Number((await db('jobs').where({ name: 'payments.alert.call' }).count({ n: '*' }).first()).n),
+    ).toBe(0);
+
+    const calls = () =>
+      db('billing_outreach')
+        .where({ workspace_id: owner.ws.id, kind: 'call', reason: 'payment_received' })
+        .orderBy('id');
+    const status = (row, CallStatus, CallDuration = '0') =>
+      pub
+        .post(`/voice/billing/${row.public_id}/status`)
+        .type('form')
+        .send({ CallStatus, CallDuration });
+    const turn = (row, body) =>
+      pub.post(`/voice/billing/${row.public_id}/turn`).type('form').send(body);
 
     const ref = await checkout('Wedding Gown', 5_000_000);
     await pub.post(`/pay/demo/${ref}`).type('form').send({ action: 'pay' });
     await drainJobs();
-    const call = await db('billing_outreach')
-      .where({ workspace_id: owner.ws.id, kind: 'call', reason: 'payment_received' })
-      .first();
-    expect(call).toMatchObject({ status: 'calling', to_e164: '+2348035550188' });
-
-    const open = await pub.post(`/voice/billing/${call.public_id}`).type('form').send({
+    let list = await calls();
+    expect(list.map((c) => c.to_e164)).toEqual(['+2348035550188']); // the owner first
+    // The owner doesn't pick up: Tunde is rung straight away.
+    await status(list[0], 'no-answer');
+    await drainJobs();
+    list = await calls();
+    expect(list.map((c) => c.to_e164)).toEqual(['+2348035550188', '+2348035550199']);
+    const open = await pub.post(`/voice/billing/${list[1].public_id}`).type('form').send({
       CallStatus: 'in-progress',
     });
-    expect(open.text).toMatch(/<Gather/);
+    expect(open.text).toMatch(/<Gather[^>]*input="dtmf speech"[^>]*numDigits="1"/);
+    expect(open.text).toMatch(/Hello Tunde/);
     expect(open.text).toMatch(/Kemi Bello just paid 100,000 naira for order number \d+/);
     expect(open.text).toMatch(/2 Wedding Gown/);
     expect(open.text).toMatch(/0 8 0 3 5 5 5 0 1 2 3/);
-    const turn = (said) =>
-      pub.post(`/voice/billing/${call.public_id}/turn`).type('form').send({ SpeechResult: said });
-    expect((await turn('Sorry, say that again')).text).toMatch(/just paid 100,000 naira/);
+    expect(open.text).toMatch(/Press 1, or say I’m on it/);
+    expect((await turn(list[1], { Digits: '2' })).text).toMatch(/just paid 100,000 naira/);
     const before = mockOutbox.length;
-    const sent = await turn('Yes, text me the details');
-    expect(sent.text).toMatch(/sent the details by WhatsApp/);
-    expect(sent.text).toMatch(/<Hangup\/>/);
-    const msg = mockOutbox.slice(before).find((m) => m.to === '+2348035550188');
+    const ok = await turn(list[1], { Digits: '1' });
+    expect(ok.text).toMatch(/Thank you, Tunde\. I’ve told your team you’re attending/);
+    expect(ok.text).toMatch(/<Hangup\/>/);
+    const msg = mockOutbox.slice(before).find((m) => m.to === '+2348035550199');
     expect(msg.text).toMatch(
       /Kemi Bello just paid ₦100,000 for order #\d+\. Customer's number: 08035550123\./,
     );
-    await pub
-      .post(`/voice/billing/${call.public_id}/status`)
-      .type('form')
-      .send({ CallStatus: 'completed', CallDuration: '40' });
-    const done = await db('billing_outreach').where({ id: call.id }).first();
-    expect(done.summary).toBe('Answered; asked to hear it again, texted the customer’s details.');
+    const attended = events.find((e) => e.event === 'payment.attended');
+    expect(attended.payload).toMatchObject({ by: 'Tunde Ade' });
+    const pay = await db('payments').where({ reference: ref }).first();
+    expect(pay.attended_by).toBe(tunde.user.id);
+    await status(list[1], 'completed', '35');
+    await drainJobs();
+    expect(await calls()).toHaveLength(2); // nobody else is rung
+    const done = await db('billing_outreach').where({ id: list[1].id }).first();
+    expect(done.summary).toBe(
+      'Answered; asked to hear it again, confirmed they’re attending to the customer, texted the customer’s details.',
+    );
 
-    // "Stop calling" on a payment call turns payment calls off for the business.
+    // Nobody can attend: two rounds (owner, Tunde, owner again after a pause, Tunde), then a text.
     const ref2 = await checkout('Second Gown', 5_000_000);
     await pub.post(`/pay/demo/${ref2}`).type('form').send({ action: 'pay' });
     await drainJobs();
-    const call2 = await db('billing_outreach')
-      .where({ workspace_id: owner.ws.id, kind: 'call', reason: 'payment_received' })
-      .whereNot({ id: call.id })
-      .first();
+    let chain2 = (await calls()).slice(2);
     await pub
-      .post(`/voice/billing/${call2.public_id}`)
+      .post(`/voice/billing/${chain2[0].public_id}`)
       .type('form')
       .send({ CallStatus: 'in-progress' });
-    const stop = await pub
-      .post(`/voice/billing/${call2.public_id}/turn`)
+    expect(
+      (await turn(chain2[0], { SpeechResult: 'I can’t right now, I’m driving' })).text,
+    ).toMatch(/ring someone else/);
+    await status(chain2[0], 'completed', '20');
+    await drainJobs();
+    chain2 = (await calls()).slice(2);
+    expect(chain2.map((c) => c.to_e164)).toEqual(['+2348035550188', '+2348035550199']);
+    await status(chain2[1], 'no-answer');
+    // Round two starts with the owner again, after the retry pause.
+    const next = await db('jobs')
+      .where({ name: 'payments.alert.call.next', status: 'pending' })
+      .orderBy('id', 'desc')
+      .first();
+    expect(new Date(next.run_at).getTime()).toBeGreaterThan(Date.now() + 60_000);
+    await db('jobs')
+      .where({ id: next.id })
+      .update({ run_at: new Date(Date.now() - 1000) });
+    await drainJobs();
+    chain2 = (await calls()).slice(2);
+    expect(chain2).toHaveLength(3);
+    await status(chain2[2], 'no-answer');
+    await drainJobs();
+    chain2 = (await calls()).slice(2);
+    expect(chain2.map((c) => c.to_e164)).toEqual([
+      '+2348035550188',
+      '+2348035550199',
+      '+2348035550188',
+      '+2348035550199',
+    ]);
+    const textsBefore = await db('billing_outreach')
+      .where({ workspace_id: owner.ws.id, reason: 'payment_received', to_e164: '+2348035550188' })
+      .whereNot('kind', 'call')
+      .count({ n: '*' })
+      .first();
+    await status(chain2[3], 'no-answer');
+    await drainJobs();
+    expect(await calls()).toHaveLength(6); // no fifth call for this payment
+    const texts = await db('billing_outreach')
+      .where({ workspace_id: owner.ws.id, reason: 'payment_received', to_e164: '+2348035550188' })
+      .whereNot('kind', 'call');
+    expect(texts.length).toBe(Number(textsBefore.n) + 1);
+
+    // Someone clicks "Attend to customer" in the dashboard: the chain stops.
+    const ref3 = await checkout('Third Gown', 5_000_000);
+    await pub.post(`/pay/demo/${ref3}`).type('form').send({ action: 'pay' });
+    await drainJobs();
+    const p3 = await db('payments').where({ reference: ref3 }).first();
+    const att = await t.post(W(`/payments/${p3.public_id}/attend`));
+    expect(att.body).toMatchObject({ attended: true, by: 'Tunde Ade', mine: true });
+    expect((await a.post(W(`/payments/${p3.public_id}/attend`))).body).toMatchObject({
+      by: 'Tunde Ade',
+      mine: false,
+      already: true,
+    });
+    const third = (await calls()).slice(6);
+    expect(third).toHaveLength(1);
+    await status(third[0], 'no-answer');
+    await drainJobs();
+    expect(await calls()).toHaveLength(7);
+
+    // "Stop calling" on a payment call opts that person out.
+    const ref4 = await checkout('Fourth Gown', 5_000_000);
+    await pub.post(`/pay/demo/${ref4}`).type('form').send({ action: 'pay' });
+    await drainJobs();
+    const fourth = (await calls()).slice(7);
+    await pub
+      .post(`/voice/billing/${fourth[0].public_id}`)
       .type('form')
-      .send({ SpeechResult: 'Please stop calling me' });
-    expect(stop.text).toMatch(/won’t call you about payments again/);
-    expect((await a.get(W('/payments/alerts'))).body.settings.call).toBe(false);
+      .send({ CallStatus: 'in-progress' });
+    expect((await turn(fourth[0], { SpeechResult: 'Please stop calling me' })).text).toMatch(
+      /won’t call you about payments again/,
+    );
+    expect((await a.get(W('/payments/alerts'))).body.calls.chain.map((c) => c.name)).toEqual([
+      'Tunde Ade',
+    ]);
+    expect((await a.get(W('/payments/alerts'))).body.me.calls).toBe(false);
+    await a.put(W('/payments/alerts/me')).send({ calls: true });
   });
 
   it('skips calls during quiet hours when the owner asked for that', async () => {
@@ -228,7 +336,8 @@ describe('payment alerts', () => {
     await a.put(W('/payments/alerts')).send({ call: true });
     const r = await a.post(W('/payments/alerts/test'));
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ email: 1, realtime: true, call: { status: 'calling' } });
+    // Owner and the admin added above.
+    expect(r.body).toMatchObject({ email: 2, realtime: true, call: { status: 'calling' } });
     const mail = (await emailsTo(owner.email)).pop();
     expect(mail.vars.subject).toMatch(/^\[Test\] Payment received: ₦25,000/);
     expect(events[0].payload).toMatchObject({ test: true, loud: true, kind: 'succeeded' });

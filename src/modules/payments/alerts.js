@@ -26,8 +26,10 @@ export const DEFAULT_PAYMENT_ALERTS = {
   emailAttempts: true,
   // Loud alarm in the dashboard (every open tab of the team).
   sound: true,
-  // AI call to the owner's verified phone when money comes in.
+  // AI calls when money comes in: the team members who opted in, in turn, until one confirms.
   call: false,
+  // How many times to go round the team (1–3) before giving up and texting the owner.
+  callRounds: 2,
   // Only call for payments of at least this much (minor units; 0 = every payment).
   callMinAmount: 0,
   // No calls during quiet hours (Admin's billing-alert hours, the business's time zone).
@@ -42,6 +44,7 @@ export const paymentAlertsSchema = z
     call: z.boolean(),
     callMinAmount: z.number().int().min(0).max(1e13),
     callQuietHours: z.boolean(),
+    callRounds: z.number().int().min(1).max(3),
   })
   .partial();
 
@@ -71,16 +74,50 @@ export async function savePaymentAlertSettings(ws, patch) {
   return { ...DEFAULT_PAYMENT_ALERTS, ...all.paymentAlerts };
 }
 
-/** Settings plus what the page needs to explain the call option (owner's phone, platform line). */
-export async function alertsView(ws) {
-  const { availability, ownerOf } = await import('../billing/outreach.js');
+/**
+ * Who payment calls ring, in order: owners first (unless they opted out), then admins and agents
+ * who opted in. Only verified phone numbers. `payment_calls` null = default (owners yes).
+ */
+export async function callChain(ws) {
+  const rows = await db('workspace_members')
+    .join('users', 'users.id', 'workspace_members.user_id')
+    .where({ 'workspace_members.workspace_id': ws.id })
+    .whereIn('workspace_members.role', ['owner', 'admin', 'agent'])
+    .whereNotNull('users.phone_e164')
+    .whereNotNull('users.phone_verified_at')
+    .orderBy('workspace_members.id')
+    .select('users.*', 'workspace_members.role as member_role', 'workspace_members.payment_calls');
+  return rows
+    .filter((r) => (r.payment_calls == null ? r.member_role === 'owner' : Boolean(r.payment_calls)))
+    .sort((a, b) => (a.member_role === 'owner' ? 0 : 1) - (b.member_role === 'owner' ? 0 : 1));
+}
+
+const maskPhone = (p) => (p ? `${p.slice(0, 4)} ••• ••• ${p.slice(-4)}` : null);
+
+/** Settings plus the call chain, the platform line and the signed-in person's own setup. */
+export async function alertsView(ws, user = null) {
+  const { availability } = await import('../billing/outreach.js');
   const { getSetting } = await import('../platform/settings.service.js');
-  const [avail, owner, cfg] = await Promise.all([
+  const [avail, chain, cfg] = await Promise.all([
     availability(),
-    ownerOf(ws),
+    callChain(ws),
     getSetting('billingOutreach'),
   ]);
-  const verified = Boolean(owner?.phone_e164 && owner.phone_verified_at);
+  let me = null;
+  if (user) {
+    const [u, m] = await Promise.all([
+      db('users').where({ id: user.id }).first(),
+      db('workspace_members').where({ workspace_id: ws.id, user_id: user.id }).first(),
+    ]);
+    me = {
+      phone: u?.phone_e164 ?? null,
+      verified: Boolean(u?.phone_e164 && u.phone_verified_at),
+      calls: m?.payment_calls == null ? m?.role === 'owner' : Boolean(m.payment_calls),
+      canBeCalled: ['owner', 'admin', 'agent'].includes(m?.role),
+      isOwner: m?.role === 'owner',
+    };
+  }
+  const owner = chain.find((c) => c.member_role === 'owner');
   return {
     settings: paymentAlertSettings(ws),
     currency: ws.currency || 'NGN',
@@ -88,11 +125,27 @@ export async function alertsView(ws) {
       // The platform has a voice line and allows payment calls.
       available: Boolean(avail.enabled && avail.calls && cfg.calls?.paymentCalls !== false),
       demo: Boolean(avail.demo),
-      ownerPhone: verified ? owner.phone_e164 : null,
+      ownerPhone: owner?.phone_e164 ?? null,
+      chain: chain.map((c) => ({
+        name: c.name,
+        role: c.member_role,
+        phone: maskPhone(c.phone_e164),
+        me: c.id === user?.id,
+      })),
+      retryMinutes: cfg.calls?.paymentRetryMinutes ?? 2,
+      maxCalls: cfg.calls?.paymentMaxCalls ?? 6,
       quietStart: cfg.calls?.quietStart ?? 20,
       quietEnd: cfg.calls?.quietEnd ?? 8,
     },
+    me,
   };
+}
+
+/** The signed-in member's own choice: ring me when a customer pays. */
+export async function setMyPaymentCalls(ws, user, calls) {
+  await db('workspace_members')
+    .where({ workspace_id: ws.id, user_id: user.id })
+    .update({ payment_calls: Boolean(calls) });
 }
 
 const CURRENCY_WORDS = {
@@ -304,6 +357,18 @@ export async function paymentAlert(payment, kind, { test = false } = {}) {
   });
   out.realtime = true;
 
+  // In-app + urgent push (stays on the phone's screen until tapped), dashboard open or not.
+  if (kind === 'succeeded') {
+    const { notifyWorkspace } = await import('../notifications/service.js');
+    await notifyWorkspace(ws.id, ['owner', 'admin'], {
+      type: 'order_paid',
+      title: `${test ? '[Test] ' : ''}${HEADLINE.succeeded(c)}`,
+      body: `For ${c.what}. Tap to attend to the customer.`,
+      link: c.link,
+      urgent: true,
+    });
+  }
+
   if (
     kind === 'succeeded' &&
     s.call &&
@@ -322,12 +387,25 @@ export async function paymentAlert(payment, kind, { test = false } = {}) {
       url: `${base()}${c.link}`,
     };
     if (test) {
-      const { placePaymentCall } = await import('../billing/outreach.js');
-      out.call = await placePaymentCall(ws, vars, { issueKey, quiet: false });
+      // A test rings only the first person in the chain, once.
+      out.call = await startPaymentCalls(ws, {
+        paymentId: null,
+        vars,
+        issueKey,
+        quiet: false,
+        rounds: 1,
+        max: 1,
+      });
     } else {
       await enqueue(
         'payments.alert.call',
-        { workspaceId: ws.id, vars, issueKey, quiet: Boolean(s.callQuietHours) },
+        {
+          workspaceId: ws.id,
+          paymentId: payment.id,
+          vars,
+          issueKey,
+          quiet: Boolean(s.callQuietHours),
+        },
         { workspaceId: ws.id, uniqueKey: issueKey, maxAttempts: 2 },
       );
       out.call = { queued: true };
@@ -336,11 +414,162 @@ export async function paymentAlert(payment, kind, { test = false } = {}) {
   return out;
 }
 
-registerJob('payments.alert.call', async ({ workspaceId, vars, issueKey, quiet }) => {
+// ---------------------------------------------------------------- call chain (D-088)
+
+/**
+ * Start ringing the team: the chain goes round `rounds` times (at most `max` calls, Admin's cap),
+ * one call at a time, until someone presses 1 / says they're on it, or clicks "Attend to customer"
+ * in the dashboard. If nobody confirms, the owner gets a text with the details at the end.
+ */
+export async function startPaymentCalls(
+  ws,
+  { paymentId, vars, issueKey, quiet = true, rounds = null, max = null },
+) {
+  const { getSetting } = await import('../platform/settings.service.js');
+  const cfg = await getSetting('billingOutreach');
+  const chain = await callChain(ws);
+  if (!chain.length) return { skipped: 'no_one_to_call' };
+  const r = rounds ?? paymentAlertSettings(ws).callRounds ?? 2;
+  const steps = [];
+  for (let k = 0; k < r; k++) for (const u of chain) steps.push(u.id);
+  const escalation = {
+    paymentId,
+    steps: steps.slice(0, max ?? cfg.calls?.paymentMaxCalls ?? 6),
+    i: 0,
+    quiet,
+  };
+  return paymentCallStep(ws, { vars, issueKey, escalation });
+}
+
+async function attendedBy(paymentId) {
+  if (!paymentId) return null;
+  const p = await db('payments').where({ id: paymentId }).first('attended_by', 'attended_at');
+  return p?.attended_at ? p : null;
+}
+
+/** Ring step `escalation.i` (skipping people who opted out or lost their number since). */
+export async function paymentCallStep(ws, { vars, issueKey, escalation }) {
+  const { placePaymentCall, sendAlert, ownerOf } = await import('../billing/outreach.js');
+  if (await attendedBy(escalation.paymentId)) return { skipped: 'attended' };
+  const chainIds = new Set((await callChain(ws)).map((u) => u.id));
+  let { i } = escalation;
+  while (i < escalation.steps.length && !chainIds.has(escalation.steps[i])) i += 1;
+  if (i >= escalation.steps.length) {
+    // Nobody confirmed: the owner gets the details by text (once).
+    if (escalation.paymentId) {
+      const owner = await ownerOf(ws);
+      await sendAlert(ws, 'payment_received', vars, { issueKey, user: owner });
+    }
+    return { skipped: 'exhausted' };
+  }
+  const user = await db('users').where({ id: escalation.steps[i] }).first();
+  const esc = { ...escalation, i };
+  const r = await placePaymentCall(ws, vars, {
+    issueKey,
+    user,
+    escalation: esc,
+    quiet: escalation.quiet,
+  });
+  // The provider refused the call: move straight on to the next person.
+  if (r?.status === 'failed') await onPaymentCallEnded(r);
+  // If the provider never reports the end of the call, carry on anyway after 8 minutes.
+  else if (r?.status === 'calling')
+    await enqueue(
+      'payments.alert.call.watchdog',
+      { rowId: r.id },
+      { workspaceId: ws.id, runAt: new Date(Date.now() + 8 * 60_000), maxAttempts: 1 },
+    );
+  return r;
+}
+
+/** A payment call ended: stop if someone is attending, otherwise ring the next step. */
+export async function onPaymentCallEnded(row) {
+  const v = json(row.context, {});
+  const esc = v.escalation;
+  if (!esc) return;
+  if (json(row.actions, []).includes('attending') || (await attendedBy(esc.paymentId))) return;
+  const next = esc.i + 1;
+  const { getSetting } = await import('../platform/settings.service.js');
+  const cfg = await getSetting('billingOutreach');
+  // Within a round the next person is rung straight away; a new round waits a little first.
+  const again = next < esc.steps.length && esc.steps[next] === esc.steps[0];
+  const delayMs = again ? Number(cfg.calls?.paymentRetryMinutes ?? 2) * 60_000 : 0;
+  const { escalation: _drop, ...vars } = v;
+  await enqueue(
+    'payments.alert.call.next',
+    {
+      workspaceId: row.workspace_id,
+      vars,
+      issueKey: row.issue_key,
+      escalation: { ...esc, i: next },
+    },
+    {
+      workspaceId: row.workspace_id,
+      uniqueKey: `${row.issue_key}:${next}`.slice(0, 191),
+      runAt: new Date(Date.now() + delayMs),
+      maxAttempts: 2,
+    },
+  );
+}
+
+/**
+ * Someone is attending to the paying customer (pressed 1 on the call, or "Attend to customer" in
+ * the dashboard). The first one wins; everyone's alarm stops and no one else is rung.
+ */
+export async function markAttending(ws, paymentId, user) {
+  if (!paymentId || !user) return null;
+  const n = await db('payments')
+    .where({ id: paymentId, workspace_id: ws.id })
+    .whereNull('attended_at')
+    .update({ attended_by: user.id, attended_at: new Date() });
+  const p = await db('payments').where({ id: paymentId }).first();
+  if (!p) return null;
+  if (!n) {
+    const by = p.attended_by ? await db('users').where({ id: p.attended_by }).first('name') : null;
+    return { already: p.attended_by !== user.id, byName: by?.name ?? 'Someone' };
+  }
+  emitter(ws.id, 'payment.attended', {
+    id: p.public_id,
+    by: user.name ?? 'A teammate',
+    byId: user.public_id ?? null,
+  });
+  return { already: false, byName: user.name };
+}
+
+/** Dashboard "Attend to customer". */
+export async function attendPayment(ws, paymentPublicId, user) {
+  const p = await db('payments').where({ public_id: paymentPublicId, workspace_id: ws.id }).first();
+  if (!p) return null;
+  const r = await markAttending(ws, p.id, user);
+  const fresh = await db('payments').where({ id: p.id }).first();
+  const by = fresh.attended_by
+    ? await db('users').where({ id: fresh.attended_by }).first('name')
+    : null;
+  return {
+    attended: true,
+    by: by?.name ?? null,
+    mine: fresh.attended_by === user.id,
+    already: Boolean(r?.already),
+  };
+}
+
+registerJob('payments.alert.call', async ({ workspaceId, paymentId, vars, issueKey, quiet }) => {
   const ws = await db('workspaces').where({ id: workspaceId }).whereNull('deleted_at').first();
   if (!ws) return;
-  const { placePaymentCall } = await import('../billing/outreach.js');
-  await placePaymentCall(ws, vars, { issueKey, quiet });
+  await startPaymentCalls(ws, { paymentId: paymentId ?? null, vars, issueKey, quiet });
+});
+
+registerJob('payments.alert.call.watchdog', async ({ rowId }) => {
+  const row = await db('billing_outreach').where({ id: rowId }).first();
+  if (!row || row.ended_at) return;
+  const { finishOutreachCall } = await import('../billing/outreach.js');
+  await finishOutreachCall(row, { providerStatus: 'no-answer' });
+});
+
+registerJob('payments.alert.call.next', async ({ workspaceId, vars, issueKey, escalation }) => {
+  const ws = await db('workspaces').where({ id: workspaceId }).whereNull('deleted_at').first();
+  if (!ws) return;
+  await paymentCallStep(ws, { vars, issueKey, escalation });
 });
 
 /** A sample alert so the business can check the sound, the email and the call. */

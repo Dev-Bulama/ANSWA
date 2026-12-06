@@ -703,3 +703,25 @@ change, so answers and cards always agree.
   and the reconcile job can't alert twice.
 - Also fixed: `settlePayment` without a new payload (reconcile path) wrote the stored `raw` back as an
   object, which MariaDB rejects; it now leaves the column alone.
+
+**D-088: Payment calls ring the team until someone takes the customer.**
+
+- Goal: reach the business when nobody is looking at the dashboard (logged out, busy elsewhere).
+  The phone call is the only channel that reliably rings a sleeping phone; web push can't play a
+  custom loud sound (browsers use the system sound) and needs "Add to Home Screen" on iPhone. A native
+  app with critical alerts would be a separate project.
+- Call chain: owners first, then admins/agents who opted in (`workspace_members.payment_calls`; null =
+  default, owners yes), verified phones only (same verification as billing alerts). The chain goes
+  round `callRounds` times (1–3, default 2), next person immediately, a pause
+  (`billingOutreach.calls.paymentRetryMinutes`, default 2) before each new round, capped by
+  `paymentMaxCalls` (default 6). Nobody confirms → the owner gets the details by text.
+- Confirming: press 1 (TwiML/TeXML `<Gather input="dtmf speech" numDigits="1">`; Telnyx documents the
+  attributes, not the callback field names, so we read `Digits` and also accept spoken "I'm on it" /
+  "yes"; OneML stays speech-only) or "I'll attend to this customer" in the dashboard. The first one
+  wins (`payments.attended_by/attended_at`), everyone's alarm stops (`payment.attended` event), and no
+  one else is rung. "Can't"/silence moves on; "stop calling" opts that person out.
+- A watchdog job ends a call that never reported its status after 8 minutes, so a lost status
+  callback can't stall the chain.
+- Push: every payment (orders and deposits) sends an urgent push (`urgency: high`,
+  `requireInteraction`, strong vibration) to owners/admins; push subscriptions survive logout. The
+  orders module no longer sends its own "order paid" notification (payment alerts do it).

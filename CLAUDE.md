@@ -242,7 +242,10 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.call`), `testPaymentAlert`,
   listeners on `payment.started|succeeded|failed` (emitted in `payments/service.js`). Tests swap the
   realtime emit with `setAlertEmitter`.
-- Owner call: `placePaymentCall()` + `paymentCallTurn` in `billing/outreach.js` (reason `payment_received`).
+- Calls (D-088): `callChain`, `startPaymentCalls`, `paymentCallStep`, `onPaymentCallEnded`, `markAttending`
+  in `payments/alerts.js` (jobs `payments.alert.call`, `.call.next`, `.call.watchdog`); per-call dialing and
+  the press-1 script are `placePaymentCall()` + `paymentCallTurn` in `billing/outreach.js` (reason
+  `payment_received`). Who wants calls: `workspace_members.payment_calls`. Attend: `POST /payments/:id/attend`.
 - API `/api/w/:ws/payments/alerts` (+ `/test`) in `commerce/routes.js`. SPA: `settings/PaymentAlertsCard.jsx`,
   `components/layout/PaymentAlarm.jsx`, sounds in `lib/alarm.js`.
 

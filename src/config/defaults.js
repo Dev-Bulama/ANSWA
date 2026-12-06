@@ -469,6 +469,9 @@ export const SETTING_DEFAULTS = {
       maxPerIssue: 2,
       // Businesses may also ask for a call when a customer pays (D-087).
       paymentCalls: true,
+      // Payment calls ring the team in turn until someone confirms (D-088).
+      paymentRetryMinutes: 2,
+      paymentMaxCalls: 6,
       // Owner's local time (workspace time zone): no calls or texts outside these hours.
       quietStart: 20,
       quietEnd: 8,

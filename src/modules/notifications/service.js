@@ -20,7 +20,11 @@ export const EVENTS = [
   { key: 'webhook_disabled', label: 'A webhook keeps failing', defaults: ['in_app', 'email'] },
   { key: 'kb.faqs', label: 'New AI FAQ suggestions for your assistant', defaults: ['in_app'] },
   { key: 'order_new', label: 'A new order is placed', defaults: ['in_app', 'email', 'push'] },
-  { key: 'order_paid', label: 'An order is paid', defaults: ['in_app', 'push'] },
+  {
+    key: 'order_paid',
+    label: 'A customer pays (an order or a booking deposit)',
+    defaults: ['in_app', 'push'],
+  },
   { key: 'booking_new', label: 'A new booking is made', defaults: ['in_app', 'email', 'push'] },
   {
     key: 'booking_cancelled',
@@ -105,6 +109,7 @@ export async function notify({
   body = null,
   link = null,
   data = null,
+  urgent = false,
 }) {
   const known = EVENTS.find((e) => e.key === type);
   const prefs = known
@@ -141,7 +146,7 @@ export async function notify({
     if (prefs.push)
       await enqueue(
         'notify.push',
-        { userId, title: row.title, body, link, tag: `${type}:${link ?? ''}` },
+        { userId, title: row.title, body, link, tag: `${type}:${link ?? ''}`, urgent },
         { workspaceId, maxAttempts: 2 },
       );
   }
@@ -222,13 +227,20 @@ registerJob('notify.email', async ({ userId, title, body, link }) => {
     buttonLabel: 'Open',
   });
 });
-registerJob('notify.push', async ({ userId, title, body, link, tag }) => {
+registerJob('notify.push', async ({ userId, title, body, link, tag, urgent = false }) => {
   const { sendPush } = await import('../../adapters/push/index.js');
   const subs = await db('push_subscriptions').where({ user_id: userId });
   for (const s of subs) {
     const r = await sendPush(
       { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-      { title, body: body ?? '', url: link ?? '/app', tag },
+      // Urgent (a customer just paid): delivered right away, stays on screen, vibrates.
+      {
+        title,
+        body: body ?? '',
+        url: link ?? '/app',
+        tag,
+        ...(urgent ? { urgent, urgency: 'high' } : {}),
+      },
     );
     if (r.gone) await db('push_subscriptions').where({ id: s.id }).delete();
     else if (r.ok)

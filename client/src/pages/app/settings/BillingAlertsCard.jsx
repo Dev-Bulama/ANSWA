@@ -31,7 +31,11 @@ export default function BillingAlertsCard({ workspaceId }) {
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(null);
   const [errors, setErrors] = useState({});
-  const set = (data) => qc.setQueryData(key, data);
+  const set = (data) => {
+    qc.setQueryData(key, data);
+    // The same phone number is used for payment calls (D-088).
+    qc.invalidateQueries({ queryKey: ['payment-alerts', workspaceId] });
+  };
 
   const send = useMutation({
     mutationFn: () => api.post(`/w/${workspaceId}/billing/alerts/phone`, { phone }),

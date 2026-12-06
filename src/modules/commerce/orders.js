@@ -299,11 +299,7 @@ registerPaymentHandler('order', async (payment) => {
       .update({ payment_status: 'paid', paid_at: new Date() });
   if (order.customer_email)
     await sendReceipt(ws, await db('orders').where({ id: order.id }).first());
-  await notifyWorkspace(ws.id, ['owner', 'admin'], {
-    type: 'order_paid',
-    title: `Order #${order.number} paid · ${formatMoney(payment.amount, payment.currency)}`,
-    link: `/app/w/${ws.public_id}/orders/${order.public_id}`,
-  });
+  // The team's "order paid" notification (in-app + urgent push) comes from payment alerts (D-087).
   if (order.contact_id)
     await db('contacts')
       .where({ id: order.contact_id, workspace_id: ws.id })

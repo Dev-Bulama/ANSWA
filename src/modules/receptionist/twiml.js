@@ -55,7 +55,12 @@ export function markup(dialect = 'twiml', ivr = {}, language = 'en-US') {
           };
   return {
     say: (text) => say(text, v),
-    gather: (prompt, action) => `<Gather${attrs(speech(action))}>${say(prompt, v)}</Gather>`,
+    /** `keys`: also accept one keypad digit (TwiML and TeXML; OneML stays speech-only). */
+    gather: (prompt, action, { keys = false } = {}) =>
+      `<Gather${attrs({
+        ...speech(action),
+        ...(keys && dialect !== 'oneml' ? { input: 'dtmf speech', numDigits: 1 } : {}),
+      })}>${say(prompt, v)}</Gather>`,
     record: (a) =>
       `<Record${attrs({ method: 'POST', playBeep: 'true', ...a, ...(dialect === 'oneml' ? { trim: undefined } : {}) })}/>`,
     dial,

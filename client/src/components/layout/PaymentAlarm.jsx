@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Banknote, Phone } from 'lucide-react';
+import { api } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
+import { useMe } from '@/hooks/useSession';
 import { cn } from '@/lib/utils';
 import { chime, startAlarm, unlockAudio } from '@/lib/alarm';
 import { Dialog } from '@/components/ui/dialog';
@@ -17,6 +19,9 @@ export function PaymentAlarm({ workspace }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [queue, setQueue] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const { data: me } = useMe();
+  const myId = me?.user?.id;
   const stopRef = useRef(null);
   const current = queue[0] ?? null;
 
@@ -45,11 +50,21 @@ export function PaymentAlarm({ workspace }) {
         action: a.link ? { label: 'View', onClick: () => navigate(a.link) } : undefined,
       });
     };
+    // Someone on the team is attending (dashboard or "press 1" on the call): stop ringing here.
+    const onAttended = (a) => {
+      setQueue((q) => {
+        const hit = q.find((x) => x.id === a.id);
+        if (hit && a.byId !== myId) toast.success(`${a.by} is attending to ${hit.customer}`);
+        return q.filter((x) => x.id !== a.id);
+      });
+    };
     s.on('payment.alert', onAlert);
+    s.on('payment.attended', onAttended);
     return () => {
       s.off('payment.alert', onAlert);
+      s.off('payment.attended', onAttended);
     };
-  }, [workspace.id, qc, navigate]);
+  }, [workspace.id, qc, navigate, myId]);
 
   // Ring while a "money received" alert is open.
   const currentId = current?.id;
@@ -68,6 +83,24 @@ export function PaymentAlarm({ workspace }) {
     stopRef.current?.();
     setQueue((q) => q.slice(1));
   };
+  // Claim the customer: everyone else's alarm stops and no more calls go out.
+  const attend = async () => {
+    const a = current;
+    stopRef.current?.();
+    setBusy(true);
+    try {
+      if (!a.test) {
+        const r = await api.post(`/w/${workspace.id}/payments/${a.id}/attend`);
+        if (!r.mine) toast.message(`${r.by} is already attending to ${a.customer}`);
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+      setQueue((q) => q.filter((x) => x.id !== a.id));
+      if (a.link) navigate(a.link);
+    }
+  };
 
   if (!current) return null;
   const tel = current.customerPhone ? `tel:${current.customerPhone.replace(/[^\d+]/g, '')}` : null;
@@ -80,18 +113,11 @@ export function PaymentAlarm({ workspace }) {
       footer={
         <>
           <Button variant="outline" onClick={dismiss}>
-            Got it
+            Dismiss
           </Button>
-          {current.link && (
-            <Button
-              onClick={() => {
-                dismiss();
-                navigate(current.link);
-              }}
-            >
-              Attend to customer
-            </Button>
-          )}
+          <Button onClick={attend} loading={busy}>
+            I’ll attend to this customer
+          </Button>
         </>
       }
     >
@@ -109,6 +135,9 @@ export function PaymentAlarm({ workspace }) {
               <Phone aria-hidden /> {current.customerPhone}
             </a>
           )}
+          <p className="text-xs text-muted-foreground">
+            The first person to attend stops the alarm and the phone calls for everyone.
+          </p>
           {queue.length > 1 && (
             <p className="text-xs text-muted-foreground">{queue.length - 1} more after this one</p>
           )}

@@ -41,6 +41,7 @@ const FILLERS = {
   couponId: (b) => b.couponId,
   zoneId: (b) => b.zoneId,
   orderId: (b) => b.orderId,
+  paymentId: (b) => b.paymentId,
   serviceId: (b) => b.serviceId,
   staffId: (b) => b.staffId,
   timeOffId: (b) => b.timeOffId,
@@ -591,6 +592,18 @@ describe('tenant isolation', () => {
       currency: 'NGN',
       customer_name: 'B buyer',
     });
+    b.paymentId = newPublicId();
+    await db('payments').insert({
+      public_id: b.paymentId,
+      workspace_id: b.ws.id,
+      provider: 'demo',
+      reference: `ORD-${b.paymentId}`,
+      purpose: 'order',
+      order_id: orderRow,
+      amount: 1000,
+      currency: 'NGN',
+      status: 'succeeded',
+    });
     await db('order_items').insert({
       workspace_id: b.ws.id,
       order_id: orderRow,
@@ -831,6 +844,7 @@ describe('tenant isolation', () => {
       ['post', `/orders/${b.orderId}/status`, { status: 'cancelled' }],
       ['get', `/orders/${b.orderId}/receipt.pdf`],
       ['post', `/orders/${b.orderId}/payment-link`],
+      ['post', `/payments/${b.paymentId}/attend`],
       ['put', `/services/${b.serviceId}`, { name: 'Pwned', durationMin: 30 }],
       ['get', `/services/${b.serviceId}/availability`],
       ['put', `/staff/${b.staffId}`, { name: 'Pwned' }],

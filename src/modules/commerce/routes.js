@@ -751,8 +751,33 @@ export function registerCommerceRoutes(r) {
 
   // ---------------- payment alerts (D-087) ----------------
   r.get('/payments/alerts', requirePermission('workspace.read'), async (req, res) => {
-    res.json(await alerts.alertsView(req.ctx.workspace));
+    res.json(await alerts.alertsView(req.ctx.workspace, req.ctx.user));
   });
+  // Each team member: "ring me when a customer pays" (D-088).
+  r.put(
+    '/payments/alerts/me',
+    requirePermission('inbox.reply'),
+    validate({ body: z.object({ calls: z.boolean() }) }),
+    async (req, res) => {
+      await alerts.setMyPaymentCalls(req.ctx.workspace, req.ctx.user, req.valid.body.calls);
+      res.json(await alerts.alertsView(req.ctx.workspace, req.ctx.user));
+    },
+  );
+  // "Attend to customer" in the dashboard: stops the alarms and the call chain for everyone.
+  r.post(
+    '/payments/:paymentId/attend',
+    requirePermission('inbox.reply'),
+    validate({ params: z.object({ ws: ULID, paymentId: ULID }) }),
+    async (req, res) => {
+      const r2 = await alerts.attendPayment(
+        req.ctx.workspace,
+        req.valid.params.paymentId,
+        req.ctx.user,
+      );
+      if (!r2) throw notFound('Payment');
+      res.json(r2);
+    },
+  );
   r.put(
     '/payments/alerts',
     requirePermission('billing.manage'),
@@ -761,7 +786,7 @@ export function registerCommerceRoutes(r) {
       await alerts.savePaymentAlertSettings(req.ctx.workspace, req.valid.body);
       await audit(req, 'payments.alerts.update', { meta: req.valid.body });
       const ws = await db('workspaces').where({ id: req.ctx.workspace.id }).first();
-      res.json(await alerts.alertsView(ws));
+      res.json(await alerts.alertsView(ws, req.ctx.user));
     },
   );
   r.post(

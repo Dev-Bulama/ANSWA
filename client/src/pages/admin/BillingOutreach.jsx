@@ -367,6 +367,29 @@ export default function BillingOutreach({ settings, secrets }) {
                 )}
               </Field>
               <Field
+                label="Payment calls: pause between rounds"
+                hint="When nobody on a team presses 1."
+              >
+                {(p) => (
+                  <Select {...p} {...g.bind('calls.paymentRetryMinutes', { type: 'number' })}>
+                    {[1, 2, 3, 5, 10].map((n) => (
+                      <option key={n} value={n}>{`${n} min`}</option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Payment calls: most calls per payment">
+                {(p) => (
+                  <Select {...p} {...g.bind('calls.paymentMaxCalls', { type: 'number' })}>
+                    {[1, 2, 3, 4, 6, 8, 10].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field
                 label="Quiet from"
                 hint="Owner’s local time. Texts and calls wait until morning."
               >

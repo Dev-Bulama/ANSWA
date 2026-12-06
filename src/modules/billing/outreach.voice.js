@@ -95,7 +95,8 @@ billingVoiceRouter.post(
         answered_at: row.answered_at ?? new Date(),
         transcript: JSON.stringify([{ role: 'ai', text: say }]),
       });
-    return xml(res, M.gather(say, turnUrl(row)), M.redirect(turnUrl(row)));
+    const keys = { keys: row.reason === 'payment_received' };
+    return xml(res, M.gather(say, turnUrl(row), keys), M.redirect(turnUrl(row)));
   }),
 );
 
@@ -107,9 +108,11 @@ billingVoiceRouter.post(
     if (!ctx) return;
     const { row, M } = ctx;
     const text = String(req.body?.SpeechResult ?? '').trim() || null;
-    const r = await callTurn(row, text);
+    const digits = String(req.body?.Digits ?? '').trim() || null;
+    const r = await callTurn(row, text, digits);
     if (r.action === 'hangup') return xml(res, M.say(r.say), M.hangup());
-    return xml(res, M.gather(r.say, turnUrl(row)), M.redirect(turnUrl(row)));
+    const keys = { keys: row.reason === 'payment_received' };
+    return xml(res, M.gather(r.say, turnUrl(row), keys), M.redirect(turnUrl(row)));
   }),
 );
 

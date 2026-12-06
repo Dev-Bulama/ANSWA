@@ -1,5 +1,5 @@
 /* Service worker: installable app shell, offline fallback and browser push. */
-const CACHE = 'app-shell-v1';
+const CACHE = 'app-shell-v2';
 const SHELL = ['/app/', '/favicon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -66,6 +66,10 @@ self.addEventListener('push', (event) => {
       badge: '/icons/icon-192.png',
       tag: data.tag,
       renotify: Boolean(data.tag),
+      // Urgent alerts (a customer just paid) stay on screen until tapped and vibrate hard.
+      requireInteraction: Boolean(data.urgent),
+      vibrate: data.urgent ? [600, 200, 600, 200, 600, 200, 600] : undefined,
+      silent: false,
       data: { url: data.url || '/app' },
     }),
   );

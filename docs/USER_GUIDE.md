@@ -68,10 +68,18 @@ contact's page has the full history and a **GDPR export/erase** button.
   Customers pay you directly; we confirm payments with the gateway before marking them paid.
 - Orders move through paid → preparing → delivered; customers get updates automatically.
 - **Payment alerts** (Settings → Payments): an email for every payment (and, if you like, for payment
-  attempts and failures); a loud alarm on every open dashboard until someone clicks **Got it**; and an
-  optional AI phone call to your verified number (Settings → Notifications) telling you who paid, how
-  much and for what. Set a minimum amount for calls and whether to skip calls at night. **Send a test
-  alert** tries it all. Browsers only play sound after you've clicked somewhere on the page once.
+  attempts and failures), and a loud alarm on every open dashboard until someone clicks **I'll attend
+  to this customer**.
+- **Phone calls when a customer pays**, logged in or not: the assistant rings your team one after
+  another (owner first, then everyone who turned on **Ring my phone when a customer pays** in Settings
+  → Notifications) and says who paid, how much and for what. **Press 1** (or say "I'm on it") to take
+  the customer: everyone else's alarm stops and nobody else is rung. If nobody confirms it goes round
+  again, then texts the owner. Set a minimum amount, how many rounds, and whether to skip calls at
+  night. **Send a test alert** tries it all.
+- **Push on your phone:** Settings → Notifications → **Turn on push notifications** (iPhone: Share →
+  Add to Home Screen first, then turn it on from the home-screen icon). Payment pushes stay on screen
+  until tapped, even when you're logged out. Browsers only play the dashboard alarm after you've
+  clicked somewhere on the page once.
 
 ## 7. Bookings
 

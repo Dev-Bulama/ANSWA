@@ -725,6 +725,8 @@ const GROUP_SCHEMAS = {
           appId: z.string().trim().max(80),
           maxPerIssue: z.number().int().min(0).max(5),
           paymentCalls: z.boolean(),
+          paymentRetryMinutes: z.number().int().min(1).max(30),
+          paymentMaxCalls: z.number().int().min(1).max(10),
           quietStart: z.number().int().min(0).max(23),
           quietEnd: z.number().int().min(0).max(23),
         })

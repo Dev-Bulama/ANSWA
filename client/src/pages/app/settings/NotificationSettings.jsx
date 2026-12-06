@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Alert, Skeleton } from '@/components/ui/misc';
 import BillingAlertsCard from './BillingAlertsCard';
+import MyPaymentCallsCard from './MyPaymentCallsCard';
 
 const CH = { in_app: 'In app', email: 'Email', push: 'Push' };
 
@@ -78,8 +79,10 @@ export default function NotificationSettings() {
           <div className="min-w-0 flex-1">
             <CardTitle>Push notifications on this device</CardTitle>
             <CardDescription>
-              Get alerts on your phone or computer even when the dashboard is closed. On a phone,
-              add the dashboard to your home screen first (browser menu → “Add to Home screen”).
+              Get alerts on your phone or computer even when the dashboard is closed or you’re
+              logged out, such as the moment a customer pays. Android: turn it on here in Chrome.
+              iPhone: tap Share → “Add to Home Screen”, open the dashboard from that icon, then turn
+              it on there.
             </CardDescription>
           </div>
         </CardHeader>
@@ -101,6 +104,7 @@ export default function NotificationSettings() {
           )}
         </CardContent>
       </Card>
+      <MyPaymentCallsCard />
       <BillingAlertsCard workspaceId={workspace.id} />
       <Card>
         <CardHeader>
