@@ -768,6 +768,141 @@ function ContentTab({ settings }) {
   );
 }
 
+const SITE_CHAT_DEFAULT = { mode: 'off', botId: '', script: '', domains: [] };
+
+/** Chat bubble on the platform's own public pages: one of our bots or a pasted chat script. */
+function SiteChatCard({ settings }) {
+  const initial = { siteChat: { ...SITE_CHAT_DEFAULT, ...(settings.marketing?.siteChat ?? {}) } };
+  const g = useGroup('marketing', initial);
+  const sc = g.values.siteChat ?? SITE_CHAT_DEFAULT;
+  const [q, setQ] = useState('');
+  const bots = useQuery({
+    queryKey: ['admin-bots', q],
+    queryFn: () => api.get(`/admin/bots${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    enabled: sc.mode === 'bot',
+  });
+  const [domains, setDomains] = useState((sc.domains ?? []).join('\n'));
+  useEffect(() => setDomains((initial.siteChat.domains ?? []).join('\n')), [settings.marketing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = bots.data?.bots ?? [];
+  const chosen = list.some((b) => b.id === sc.botId);
+  return (
+    <Card>
+      <form
+        onSubmit={(e) =>
+          g.save(e, (v) => ({
+            siteChat: {
+              ...v.siteChat,
+              domains: domains
+                .split(/[\s,]+/)
+                .map((d) => d.trim())
+                .filter(Boolean),
+            },
+          }))
+        }
+      >
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Site chat {sc.mode !== 'off' && <Badge variant="success">On</Badge>}
+          </CardTitle>
+          <CardDescription>
+            A chat bubble on your public website (home, pricing, features, contact…). Business pages
+            like shops, checkouts and bookings never show it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Field label="Chat on the website">
+            {(a) => (
+              <Select
+                {...a}
+                value={sc.mode}
+                onChange={(e) => g.setPath('siteChat.mode', e.target.value)}
+              >
+                <option value="off">Off</option>
+                <option value="bot">One of our own bots</option>
+                <option value="script">Paste a chat script (Tawk.to, Crisp, Tidio…)</option>
+              </Select>
+            )}
+          </Field>
+          {sc.mode === 'bot' && (
+            <>
+              <Field label="Find a bot" hint="Search by bot or workspace name." optional>
+                {(a) => <Input {...a} value={q} onChange={(e) => setQ(e.target.value)} />}
+              </Field>
+              <Field
+                label="Bot"
+                error={g.errors['siteChat.botId']}
+                hint="Tip: create a workspace for your own company, train a bot on your pricing and FAQs, then pick it here. If the bot limits which websites it runs on, add this domain in its widget settings."
+              >
+                {(a) => (
+                  <Select
+                    {...a}
+                    value={sc.botId}
+                    onChange={(e) => g.setPath('siteChat.botId', e.target.value)}
+                  >
+                    <option value="">Choose a bot…</option>
+                    {sc.botId && !chosen && (
+                      <option value={sc.botId}>Current bot ({sc.botId})</option>
+                    )}
+                    {list.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} · {b.workspace}
+                        {b.status === 'paused' ? ' (paused)' : ''}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </>
+          )}
+          {sc.mode === 'script' && (
+            <>
+              <Alert variant="warning">
+                Code pasted here runs on every public page. Only paste the embed code your chat
+                provider gives you.
+              </Alert>
+              <Field label="Chat script" error={g.errors['siteChat.script']}>
+                {(a) => (
+                  <Textarea
+                    {...a}
+                    rows={8}
+                    className="font-mono text-xs"
+                    placeholder={'<script src="https://…"></script>'}
+                    value={sc.script}
+                    onChange={(e) => g.setPath('siteChat.script', e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Extra domains the chat uses"
+                optional
+                hint="Websites named in the script are allowed automatically. If the chat doesn't appear, check the browser console for blocked addresses and add their host names here, one per line (e.g. *.tawk.to)."
+                error={
+                  Object.entries(g.errors).find(([k]) => k.startsWith('siteChat.domains'))?.[1]
+                }
+              >
+                {(a) => (
+                  <Textarea
+                    {...a}
+                    rows={3}
+                    className="font-mono text-xs"
+                    value={domains}
+                    onChange={(e) => setDomains(e.target.value)}
+                  />
+                )}
+              </Field>
+            </>
+          )}
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
 function MaintenanceTab({ settings }) {
   const g = useGroup('maintenance', settings.maintenance);
   const m = useGroup('marketing', settings.marketing);
@@ -828,6 +963,7 @@ function MaintenanceTab({ settings }) {
           </CardFooter>
         </form>
       </Card>
+      <SiteChatCard settings={settings} />
     </div>
   );
 }

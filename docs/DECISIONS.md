@@ -614,3 +614,16 @@ change, so answers and cards always agree.
   is untouched. Quality accepts `low|medium|high|xhigh|max|auto`.
 - Admin → Settings → Content Studio edits the model, quality, credits and cost per image, and whether
   businesses may use the platform key for images, so the next retirement needs no code change.
+
+**D-083: Site chat on the platform's own pages.**
+
+- Admin → Settings → Maintenance & site → Site chat (`marketing.siteChat`): `off`, `bot` (one of the
+  platform's bots, by public id, loaded with our widget) or `script` (a provider's embed code, ≤ 10 KB).
+- Pasted code runs under the existing nonce CSP: each `<script>`/`<style>` gets the page nonce, and the hosts
+  named in the code plus up to 20 admin-listed hosts (wildcards allowed) are added to script/style/
+  connect (https + wss)/frame/font/media sources. We did not add `'strict-dynamic'`, which would break our own
+  un-nonced scripts.
+- Only platform pages get it: business-facing paths (`/s`, `/o`, `/b`, `/pay`, `/book`, `/c`, `/f`, `/r`, `/u`,
+  `/review`, `/l`, `/billing`, `/demo-site`) never carry the chat or the wider CSP.
+- The homepage live demo uses the same single-instance widget, so the bot bubble is skipped on that page when
+  the demo bot is set.

@@ -39,5 +39,10 @@
   <div class="mt-3 flex gap-2"><button type="button" data-cookie="accept" class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white">OK</button><button type="button" data-cookie="essential" class="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100">Essential only</button></div>
 </div>
 <script src="/js/site.js?v=<%= assetVersion %>" defer></script>
+<% if (locals.siteChat && siteChat.botKey && !locals.demoBotKey) { %>
+<script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= siteChat.botKey %>" nonce="<%= cspNonce %>" async></script>
+<% } else if (locals.siteChat && siteChat.html) { %>
+<%- siteChat.html %>
+<% } %>
 </body>
 </html>

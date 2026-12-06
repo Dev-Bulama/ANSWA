@@ -463,6 +463,8 @@ export const SETTING_DEFAULTS = {
     // Bot answering the homepage live demo (public id); empty hides the demo.
     demoBotId: '',
     trialEnabled: true,
+    // Chat bubble on the platform's own pages (D-083): off · bot (one of our bots) · script (pasted code).
+    siteChat: { mode: 'off', botId: '', script: '', domains: [] },
   },
 };
 

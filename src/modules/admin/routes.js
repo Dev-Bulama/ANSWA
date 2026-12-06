@@ -36,6 +36,7 @@ import { adminUsage, workspaceUsage } from '../ai/usage.service.js';
 import { buildDriver } from '../ai/drivers.js';
 import { getSecret } from '../platform/settings.service.js';
 import { checkDailyCap } from '../ai/metering.js';
+import { DOMAIN_RE, resetSiteChatCache } from '../marketing/site-chat.js';
 
 export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
@@ -922,6 +923,22 @@ const GROUP_SCHEMAS = {
       announcement: z.string().max(200),
       demoBotId: z.union([z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/), z.literal('')]),
       trialEnabled: z.boolean(),
+      siteChat: z
+        .object({
+          mode: z.enum(['off', 'bot', 'script']),
+          botId: z.union([z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/), z.literal('')]),
+          script: z.string().max(10_000),
+          domains: z
+            .array(
+              z
+                .string()
+                .trim()
+                .toLowerCase()
+                .regex(DOMAIN_RE, 'Use a host name like widget.example.com or *.example.com'),
+            )
+            .max(20),
+        })
+        .partial(),
     })
     .partial(),
 };
@@ -945,6 +962,39 @@ adminRouter.post(
       throw new AppError('PROVIDER_ERROR', `The provider said: ${err.message}`, 422);
     }
     res.json({ ok: true });
+  },
+);
+
+/** Bots the site chat can use (Admin → Settings → Maintenance & site), searchable by name. */
+adminRouter.get(
+  '/bots',
+  requirePlatform('admin.settings.read'),
+  validate({ query: z.object({ q: z.string().trim().max(80).optional() }) }),
+  async (req, res) => {
+    const q = req.valid.query.q;
+    const rows = await db('bots')
+      .join('workspaces', 'workspaces.id', 'bots.workspace_id')
+      .whereNull('bots.deleted_at')
+      .modify((b) => {
+        if (q)
+          b.where((w) =>
+            w
+              .where('bots.name', 'like', `%${q}%`)
+              .orWhere('workspaces.name', 'like', `%${q}%`)
+              .orWhere('bots.public_id', q),
+          );
+      })
+      .orderBy('bots.created_at', 'desc')
+      .limit(25)
+      .select('bots.public_id', 'bots.name', 'bots.status', 'workspaces.name as workspace');
+    res.json({
+      bots: rows.map((r) => ({
+        id: r.public_id,
+        name: r.name,
+        status: r.status,
+        workspace: r.workspace,
+      })),
+    });
   },
 );
 
@@ -976,8 +1026,18 @@ adminRouter.put(
         details: { fields },
       });
     }
+    const botId = group === 'marketing' ? parsed.data.siteChat?.botId : null;
+    if (
+      botId &&
+      !(await db('bots').where({ public_id: botId }).whereNull('deleted_at').first('id'))
+    ) {
+      throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+        details: { fields: { 'siteChat.botId': 'That bot no longer exists' } },
+      });
+    }
     const value = await setSetting(group, parsed.data, req.ctx.user.id);
     invalidateDemoStatus();
+    resetSiteChatCache();
     await audit(req, 'admin.settings.updated', {
       targetType: 'settings',
       targetId: group,

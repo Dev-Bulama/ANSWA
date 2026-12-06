@@ -2,6 +2,7 @@
  * Express application factory. Kept separate from server.js so tests can build
  * an app without opening a port or starting background workers.
  */
+import { siteChatMiddleware, extraWeb, extraSocket } from './modules/marketing/site-chat.js';
 import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -62,18 +63,23 @@ const baseDirectives = {
   'form-action': ["'self'", ...PAYMENT_CHECKOUT_ORIGINS],
 };
 
-/** Marketing pages: nonce-based CSP (inline brand style + JSON-LD only). */
+/** Marketing pages: nonce-based CSP (inline brand style + JSON-LD only, plus the admin's site chat, D-083). */
 const marketingHelmet = helmet({
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
       ...baseDirectives,
-      'script-src': ["'self'", (req, res) => `'nonce-${res.locals.cspNonce}'`],
+      'script-src': ["'self'", (req, res) => `'nonce-${res.locals.cspNonce}'`, extraWeb],
       'style-src': [
         "'self'",
         'https://fonts.googleapis.com',
         (req, res) => `'nonce-${res.locals.cspNonce}'`,
+        extraWeb,
       ],
+      'connect-src': ["'self'", extraSocket],
+      'frame-src': ["'self'", extraWeb],
+      'font-src': [...baseDirectives['font-src'], extraWeb],
+      'media-src': ["'self'", extraWeb],
       'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
     },
   },
@@ -241,6 +247,7 @@ export function createApp({ worker = null } = {}) {
   });
 
   // ---- Marketing site ----
+  app.use(siteChatMiddleware());
   app.use(marketingHelmet);
   app.use(marketingRouter);
   app.use(async (req, res, next) => {

@@ -86,6 +86,11 @@ plans without the platform key bring their own key.
 
 - **Email templates:** edit any system email (verification, receipts, billing reminders…).
 - **Settings → Marketing:** homepage headline, announcement banner, demo assistant.
+- **Settings → Maintenance & site → Site chat:** a chat bubble on your public pages. Pick one of your own
+  bots (tip: make a workspace for your company and train a bot on your pricing and FAQs), or paste the
+  embed code from a chat provider such as Tawk.to or Crisp. The hosts in the code are allowed
+  automatically; if the bubble doesn't appear, open the browser console, and add any blocked host under
+  "Extra domains". Shops, checkouts, bookings and other business pages never show it.
 - **Feature flags:** turn modules on or off, or show them as "Coming soon".
 - **Contact messages:** the website contact form.
 
