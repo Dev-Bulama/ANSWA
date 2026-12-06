@@ -17,6 +17,7 @@ import '../modules/messaging/templates.js';
 import '../modules/messaging/sms-registration.js';
 import '../modules/commerce/orders.js';
 import '../modules/commerce/jobs.js';
+import '../modules/payments/service.js';
 import '../modules/bookings/service.js';
 import '../modules/receptionist/calls.js';
 import '../modules/receptionist/leads.js';

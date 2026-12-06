@@ -16,7 +16,13 @@ import * as catalog from './catalog.js';
 import * as cartSvc from './cart.js';
 import * as orders from './orders.js';
 import { commerceSettings, bookingSettings } from './settings.js';
-import { paymentByReference, settlePayment, demoPaymentsAllowed } from '../payments/service.js';
+import {
+  paymentByReference,
+  settlePayment,
+  demoPaymentsAllowed,
+  pendingPaymentFor,
+  reconcilePayment,
+} from '../payments/service.js';
 import { availability } from '../bookings/availability.js';
 import * as bookings from '../bookings/service.js';
 import { bookingIcs } from '../bookings/ics.js';
@@ -270,8 +276,15 @@ export function registerStorePages(router) {
   }
 
   router.get('/o/:token', async (req, res, next) => {
-    const found = await orderByToken(req.params.token);
+    let found = await orderByToken(req.params.token);
     if (!found) return next();
+    // Back from the gateway (or just checking): confirm a pending payment with the gateway now,
+    // instead of waiting for its webhook.
+    if (found.o.payment_status !== 'paid') {
+      const pending = await pendingPaymentFor({ orderId: found.o.id });
+      if (pending && (await reconcilePayment(pending)).status === 'succeeded')
+        found = await orderByToken(req.params.token);
+    }
     const { o, ws } = found;
     const detail = await orders.orderDetail(o);
     const steps =
@@ -507,7 +520,7 @@ export function registerStorePages(router) {
   }
 
   router.get('/b/:token', async (req, res, next) => {
-    const found = await bookingByToken(req.params.token);
+    let found = await bookingByToken(req.params.token);
     if (!found) return next();
     if (String(req.params.token).endsWith('.ics')) {
       res
@@ -523,6 +536,11 @@ export function registerStorePages(router) {
           host: new URL(env.APP_URL).host,
         }),
       );
+    }
+    if (found.b.status === 'pending_deposit') {
+      const p = await pendingPaymentFor({ bookingId: found.b.id });
+      if (p && (await reconcilePayment(p)).status === 'succeeded')
+        found = await bookingByToken(req.params.token);
     }
     const { b, ws, service, staff } = found;
     const s = bookingSettings(ws);

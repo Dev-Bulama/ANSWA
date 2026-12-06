@@ -497,6 +497,67 @@ describe('commerce', () => {
     expect((await a.delete(W('/payments/accounts/paystack'))).status).toBe(204);
   });
 
+  it('marks an order paid when the customer returns, even if the webhook never arrives', async () => {
+    let gatewaySays = 'abandoned';
+    const calls = fakeProviders([
+      ['/balance', () => ok({ status: true, data: [] })],
+      [
+        '/transaction/initialize',
+        (u, body) =>
+          ok({
+            status: true,
+            data: { authorization_url: `https://checkout.paystack.com/${body.reference}` },
+          }),
+      ],
+      [
+        '/transaction/verify/',
+        () => ok({ status: true, data: { status: gatewaySays, amount: 300000, currency: 'NGN' } }),
+      ],
+    ]);
+    await a.put(W('/payments/accounts/paystack')).send({ secretKey: 'sk_test_1234567890abcdef' });
+    const item = await product({ name: 'Jollof tray', price: 300000 });
+
+    // Pay now on the order page redirects to Paystack, and the CSP lets that form redirect through.
+    const token = await shopCart([{ productId: item.id }]);
+    await pub
+      .post(S(`/api/cart/${token}/checkout`))
+      .send({ name: 'Ada', phone: '08037770000', fulfilment: 'pickup' });
+    const payment = await db('payments').orderBy('id', 'desc').first();
+    const order = await db('orders').where({ id: payment.order_id }).first();
+    const page = await pub.get(`/o/${order.token}`);
+    expect(page.headers['content-security-policy']).toMatch(
+      /form-action 'self' https:\/\/checkout\.paystack\.com/,
+    );
+    const pay = await pub.post(`/o/${order.token}/pay`);
+    expect(pay.status).toBe(303);
+    expect(pay.headers.location).toMatch(/^https:\/\/checkout\.paystack\.com\//);
+
+    // Not paid yet at Paystack: the order stays unpaid.
+    expect((await db('orders').where({ id: order.id }).first()).payment_status).toBe('unpaid');
+
+    // The customer pays and comes back (no webhook): the order page confirms with Paystack.
+    gatewaySays = 'success';
+    const back = await pub.get(`/o/${order.token}?trxref=${payment.reference}`);
+    expect(back.status).toBe(200);
+    expect((await db('orders').where({ id: order.id }).first()).payment_status).toBe('paid');
+    expect((await db('payments').where({ id: payment.id }).first()).status).toBe('succeeded');
+
+    // The background job catches payments whose customer never came back.
+    const t2 = await shopCart([{ productId: item.id }]);
+    await pub
+      .post(S(`/api/cart/${t2}/checkout`))
+      .send({ name: 'Ada', phone: '08037770000', fulfilment: 'pickup' });
+    const p2 = await db('payments').orderBy('id', 'desc').first();
+    await db('payments')
+      .where({ id: p2.id })
+      .update({ created_at: new Date(Date.now() - 10 * 60_000) });
+    const { getHandler } = await import('../../src/jobs/registry.js');
+    await getHandler('payments.reconcile')({});
+    expect((await db('orders').where({ id: p2.order_id }).first()).payment_status).toBe('paid');
+    expect(calls.some((c) => c.url.includes(`/transaction/verify/${p2.reference}`))).toBe(true);
+    expect((await a.delete(W('/payments/accounts/paystack'))).status).toBe(204);
+  });
+
   it('connects Stripe and creates its webhook automatically', async () => {
     const calls = fakeProviders([
       ['/balance', () => ok({ object: 'balance' })],

@@ -39,6 +39,16 @@ import { billingVoiceRouter } from './modules/billing/outreach.voice.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPA_INDEX = path.join(root, 'public/app/index.html');
 
+/** Hosted checkout pages of the payment gateways we redirect to (Paystack, Flutterwave, Stripe). */
+export const PAYMENT_CHECKOUT_ORIGINS = [
+  'https://checkout.paystack.com',
+  'https://*.paystack.com',
+  'https://checkout.flutterwave.com',
+  'https://*.flutterwave.com',
+  'https://checkout.stripe.com',
+  'https://*.stripe.com',
+];
+
 const baseDirectives = {
   'default-src': ["'self'"],
   'base-uri': ["'self'"],
@@ -47,7 +57,9 @@ const baseDirectives = {
   'img-src': ["'self'", 'data:', 'blob:', 'https:'],
   'connect-src': ["'self'"],
   'frame-ancestors': ["'none'"],
-  'form-action': ["'self'"],
+  // "Pay now" forms post to us and we redirect to the gateway's hosted checkout; browsers apply
+  // form-action to that redirect too, so the gateways' checkout domains are allowed here.
+  'form-action': ["'self'", ...PAYMENT_CHECKOUT_ORIGINS],
 };
 
 /** Marketing pages: nonce-based CSP (inline brand style + JSON-LD only). */

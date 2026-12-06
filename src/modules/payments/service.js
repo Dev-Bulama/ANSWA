@@ -14,6 +14,7 @@ import { newPublicId } from '../../lib/ids.js';
 import { logger } from '../../lib/logger.js';
 import { formatMoney } from '../../lib/money.js';
 import { getSetting } from '../platform/settings.service.js';
+import { registerJob } from '../../jobs/registry.js';
 import { paymentDriver, accountCredentials } from '../../adapters/payments/index.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
@@ -257,6 +258,48 @@ export async function settlePayment(payment, ev, { verified = false } = {}) {
   if (handler) await handler(fresh);
   return fresh;
 }
+
+/**
+ * Ask the gateway whether a pending payment went through, and settle it if so. Covers a missing or
+ * late webhook: used when the customer lands back on the order/booking page, and by the
+ * `payments.reconcile` job. Never throws (a gateway outage just leaves the payment pending).
+ */
+export async function reconcilePayment(payment) {
+  if (!payment || payment.status !== 'pending' || payment.provider === 'demo') return payment;
+  try {
+    // settlePayment verifies "succeeded" with the gateway before trusting it.
+    return await settlePayment(payment, { status: 'succeeded' });
+  } catch (err) {
+    logger.warn({ reference: payment.reference, err: err.message }, 'payment check failed');
+    return payment;
+  }
+}
+
+/** The newest pending payment for an order or booking, if it was started in the last 2 days. */
+export async function pendingPaymentFor({ orderId, bookingId }) {
+  return db('payments')
+    .where(orderId ? { order_id: orderId } : { booking_id: bookingId })
+    .where({ status: 'pending' })
+    .whereNot({ provider: 'demo' })
+    .where('created_at', '>=', new Date(Date.now() - 2 * 86400_000))
+    .orderBy('id', 'desc')
+    .first();
+}
+
+// Every 5 minutes: recheck payments started 2 minutes to 2 days ago that are still pending.
+registerJob('payments.reconcile', async () => {
+  const rows = await db('payments')
+    .where({ status: 'pending' })
+    .whereNot({ provider: 'demo' })
+    .whereNotNull('checkout_url')
+    .whereBetween('created_at', [
+      new Date(Date.now() - 2 * 86400_000),
+      new Date(Date.now() - 2 * 60_000),
+    ])
+    .orderBy('id', 'desc')
+    .limit(50);
+  for (const p of rows) await reconcilePayment(p);
+});
 
 /** Store a verified webhook event once, then settle each payment it mentions. */
 export async function handleWebhook(provider, account, body) {
