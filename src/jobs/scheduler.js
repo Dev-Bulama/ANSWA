@@ -20,6 +20,8 @@ export const TASKS = {
   'platformKeys.notices': { every: 60, job: 'platformKeys.notices' },
   'crm.reminders': { every: 1, job: 'crm.reminders' },
   'messaging.templates': { every: 15, job: 'messaging.template.sync' },
+  // Gupshup partner signups whose tab was closed: go live without the business coming back (D-085).
+  'messaging.partner': { every: 5, job: 'messaging.partner.sync' },
   'commerce.followups': { every: 15, job: 'commerce.followups' },
   'bookings.reminders': { every: 5, job: 'bookings.reminders' },
   'bookings.holds': { every: 5, job: 'bookings.holds' },

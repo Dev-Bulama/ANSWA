@@ -39,6 +39,7 @@ export function webhookUrl(ch) {
     case 'dialog360':
       return `${base()}/webhooks/360dialog/${ch.public_id}/${ch.webhook_secret}`;
     case 'gupshup':
+    case 'gupshup_partner':
       return `${base()}/webhooks/gupshup/${ch.public_id}/${ch.webhook_secret}`;
     case 'telegram':
       return `${base()}/webhooks/telegram/${ch.public_id}`;
@@ -50,7 +51,8 @@ export function webhookUrl(ch) {
 }
 
 export function serializeChannel(ch, extra = {}) {
-  const creds = ch.provider === 'manual' ? channelCredentials(ch) : {};
+  const creds = ['manual', 'gupshup_partner'].includes(ch.provider) ? channelCredentials(ch) : {};
+  const partner = ch.provider === 'gupshup_partner' ? (json(ch.config)?.partner ?? {}) : null;
   return {
     id: ch.public_id,
     type: ch.type,
@@ -63,13 +65,25 @@ export function serializeChannel(ch, extra = {}) {
     ...(ch.check_note ? { checkNote: ch.check_note } : {}),
     lastSeenAt: ch.last_seen_at,
     createdAt: ch.created_at,
-    isDemo: ch.provider === 'demo',
+    isDemo: ch.provider === 'demo' || Boolean(partner && creds.demo),
+    ...(partner
+      ? {
+          signup: {
+            startedAt: partner.startedAt ?? null,
+            liveAt: partner.liveAt ?? null,
+            testMode: Boolean(creds.demo),
+            enteredNumber: partner.connectedNumberDiffers ?? null,
+          },
+        }
+      : {}),
     config: json(ch.config) ?? {},
     webhook: {
       url: webhookUrl(ch),
       // Manual WhatsApp setup: they paste this into their own Meta app.
       verifyToken: ch.provider === 'manual' ? (creds.verifyToken ?? null) : null,
-      registered: ['dialog360', 'telegram', 'meta', 'demo'].includes(ch.provider),
+      registered: ['dialog360', 'telegram', 'meta', 'demo', 'gupshup_partner'].includes(
+        ch.provider,
+      ),
     },
     ...extra,
   };
@@ -90,9 +104,15 @@ export async function connectOptions() {
     cfg.providers.whatsapp.meta && cfg.meta.appId && cfg.meta.configId && appSecret,
   );
   const d360 = Boolean(cfg.providers.whatsapp.dialog360 && cfg.dialog360.partnerId && partnerKey);
+  const { partnerOption } = await import('./gupshup-partner.js');
+  const gupshupPartner = await partnerOption(cfg);
   return {
     providers: cfg.providers,
-    recommended: { whatsapp: recommendedWhatsApp(cfg, { embedded, d360 }) },
+    recommended: {
+      whatsapp: recommendedWhatsApp(cfg, { embedded, d360, partner: Boolean(gupshupPartner) }),
+    },
+    // "Enter your number": WhatsApp through the platform's Gupshup partner account (D-085).
+    gupshupPartner,
     demo: demoAllowed(),
     embeddedSignup:
       cfg.providers.whatsapp.meta && cfg.meta.appId && cfg.meta.configId && appSecret
@@ -108,10 +128,18 @@ export async function connectOptions() {
 }
 
 /** The option the wizard puts first: the admin's choice, or the best one that's ready. */
-export function recommendedWhatsApp(cfg, { embedded, d360 }) {
+export function recommendedWhatsApp(cfg, { embedded, d360, partner = false }) {
   const wa = cfg.providers.whatsapp;
   const choice = cfg.recommended?.whatsapp ?? 'auto';
-  if (choice !== 'auto' && wa[choice] && (choice !== 'meta' || embedded)) return choice;
+  if (
+    choice !== 'auto' &&
+    wa[choice] &&
+    (choice !== 'meta' || embedded) &&
+    (choice !== 'gupshup_partner' || partner)
+  )
+    return choice;
+  // The platform's own setup needs nothing from the business: it goes first when it's ready.
+  if (partner) return 'gupshup_partner';
   if (embedded) return 'meta';
   if (d360) return 'dialog360';
   if (wa.gupshup) return 'gupshup';
@@ -190,6 +218,8 @@ export async function registerDialog360Redirect() {
 
 function providerEnabled(cfg, type, provider) {
   if (provider === 'demo') return demoAllowed();
+  // Has its own flow (startPartnerSignup), never pasted credentials.
+  if (provider === 'gupshup_partner') return false;
   const p = cfg.providers[type];
   return typeof p === 'object'
     ? Boolean(p[provider])
@@ -393,6 +423,17 @@ export async function disconnectChannel(ch) {
 }
 
 export async function testChannel(ch) {
+  if (ch.provider === 'gupshup_partner' && ch.status === 'pending') {
+    const { checkPartnerSignup } = await import('./gupshup-partner.js');
+    try {
+      const after = await checkPartnerSignup(ch);
+      return after.status === 'active'
+        ? { ok: true, address: after.address }
+        : { ok: false, pending: true, error: 'WhatsApp signup isn’t finished yet.' };
+    } catch (err) {
+      return { ok: false, pending: true, error: err.message };
+    }
+  }
   try {
     const info = await (await channelDriver(ch)).check();
     await db('channels').where({ id: ch.id }).update({ last_error: null, status: 'active' });
@@ -407,7 +448,8 @@ export async function testChannel(ch) {
 
 /** Demo channels: pretend a customer messaged us (shows the whole pipeline without a provider). */
 export async function simulateInbound(ch, { from, name, text }) {
-  if (ch.provider !== 'demo')
+  const testPartner = ch.provider === 'gupshup_partner' && channelCredentials(ch).demo;
+  if (ch.provider !== 'demo' && !testPartner)
     throw new AppError('NOT_DEMO', 'The simulator only works on demo channels.', 422);
   const address =
     ch.type === 'telegram'

@@ -32,7 +32,10 @@ Paid plans start with a free trial. Billing (left menu) shows how many days are 
 **Channels** → Connect:
 
 - **Website chat:** customise colours, greeting, position, and which websites may show it.
-- **WhatsApp:** connect your WhatsApp Business number in a few clicks. Message templates (for
+- **WhatsApp:** connect your WhatsApp Business number in a few clicks. With **Enter your number**, type
+  the number, log in with Facebook in the window that opens and enter the code WhatsApp sends you; the
+  number goes live by itself (it shows as "Pending" until then). The number can't be in use on the
+  WhatsApp app at the same time. Message templates (for
   messaging people first) are under Channels → Templates.
 - **SMS:** Termii, Africa's Talking or Twilio with your account details.
 - **Telegram:** paste your bot token.

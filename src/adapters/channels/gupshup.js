@@ -113,6 +113,41 @@ export function parseGupshupWebhook(body) {
   return []; // user-event, billing-event, template-event…
 }
 
+/** Gupshup's template form fields (same for the self-serve and partner APIs) from our template. */
+export function gupshupTemplateForm(t) {
+  const body = t.components.find((c) => c.type === 'BODY');
+  const footer = t.components.find((c) => c.type === 'FOOTER');
+  const header = t.components.find((c) => c.type === 'HEADER');
+  const buttons = t.components.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
+  const examples = body?.example?.body_text?.[0] ?? [];
+  const example = body.text.replace(
+    /\{\{(\d+)\}\}/g,
+    (m, i) => `[${examples[Number(i) - 1] ?? m}]`,
+  );
+  return {
+    elementName: t.name,
+    languageCode: t.language,
+    category: t.category,
+    templateType: 'TEXT',
+    vertical: t.name.slice(0, 180),
+    content: body.text,
+    example,
+    header: header?.text,
+    footer: footer?.text,
+    buttons: buttons.length
+      ? JSON.stringify(
+          buttons.map((b) => ({
+            type: b.type,
+            text: b.text,
+            url: b.url,
+            phone_number: b.phone_number,
+          })),
+        )
+      : undefined,
+    enableSample: 'true',
+  };
+}
+
 /** Base URL without a trailing slash or a pasted `/wa/api/v1` / `/sm/api/v1` path. */
 export function gupshupBase(url) {
   return String(url || 'https://api.gupshup.io')
@@ -193,43 +228,9 @@ export function gupshupDriver(creds, cfg) {
         throw new Error(
           'Add your Gupshup App ID in the channel settings to create templates from here',
         );
-      const body = t.components.find((c) => c.type === 'BODY');
-      const footer = t.components.find((c) => c.type === 'FOOTER');
-      const header = t.components.find((c) => c.type === 'HEADER');
-      const buttons = t.components.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
-      const examples = body?.example?.body_text?.[0] ?? [];
-      const example = body.text.replace(
-        /\{\{(\d+)\}\}/g,
-        (m, i) => `[${examples[Number(i) - 1] ?? m}]`,
-      );
       const { json } = await providerFetch(
         `${base}/wa/app/${encodeURIComponent(creds.appId)}/template`,
-        {
-          method: 'POST',
-          headers,
-          body: formBody({
-            elementName: t.name,
-            languageCode: t.language,
-            category: t.category,
-            templateType: 'TEXT',
-            vertical: t.name.slice(0, 180),
-            content: body.text,
-            example,
-            header: header?.text,
-            footer: footer?.text,
-            buttons: buttons.length
-              ? JSON.stringify(
-                  buttons.map((b) => ({
-                    type: b.type,
-                    text: b.text,
-                    url: b.url,
-                    phone_number: b.phone_number,
-                  })),
-                )
-              : undefined,
-            enableSample: 'true',
-          }),
-        },
+        { method: 'POST', headers, body: formBody(gupshupTemplateForm(t)) },
       );
       return {
         externalId: json?.template?.id ?? null,

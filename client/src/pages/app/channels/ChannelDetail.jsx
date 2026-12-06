@@ -16,6 +16,7 @@ import { CHANNELS } from '@/pages/app/inbox/common';
 import { Snippet } from './common';
 import { PROVIDERS, STATUS_BADGE, TYPES } from './providers';
 import Templates from './Templates';
+import PartnerConnect from './PartnerConnect';
 import SmsRegistration from './SmsRegistration';
 
 export default function ChannelDetail() {
@@ -144,6 +145,35 @@ function Overview({ ch, canManage, queryKey }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <div className="min-w-0 space-y-4">
+        {ch.provider === 'gupshup_partner' && ch.status === 'pending' && canManage && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Finish your WhatsApp signup</CardTitle>
+              <CardDescription>
+                {ch.address} is waiting for the WhatsApp signup (Facebook login and number
+                verification). We connect it as soon as that’s done.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PartnerConnect
+                test={Boolean(ch.signup?.testMode)}
+                resume={{ channel: ch, link: null }}
+                onBack={() => {}}
+                onDone={() => {
+                  qc.invalidateQueries({ queryKey });
+                  qc.invalidateQueries({ queryKey: ['channels', workspace.id] });
+                  toast.success('WhatsApp is live');
+                }}
+              />
+            </CardContent>
+          </Card>
+        )}
+        {ch.signup?.enteredNumber && (
+          <Alert variant="warning" title="A different number was connected">
+            You entered {ch.signup.enteredNumber}, but the WhatsApp signup connected {ch.address}.
+            Customers should message {ch.address}.
+          </Alert>
+        )}
         {ch.lastError && (
           <Alert variant="danger" title="Last error from the provider">
             <span className="break-words">{ch.lastError}</span>
@@ -157,6 +187,13 @@ function Overview({ ch, canManage, queryKey }) {
             value={ch.lastSeenAt ? timeAgo(ch.lastSeenAt) : 'None yet'}
             className="col-span-2 sm:col-span-1"
           />
+          {ch.usage?.limit > 0 && (
+            <Stat
+              label="WhatsApp messages this month"
+              value={`${ch.usage.sent.toLocaleString()} / ${ch.usage.limit.toLocaleString()}`}
+              className="col-span-2 sm:col-span-3"
+            />
+          )}
         </div>
         <Card>
           <CardHeader>

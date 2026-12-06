@@ -73,6 +73,7 @@ function WorkspaceDetail({ id, onClose }) {
   const [plan, setPlan] = useState('');
   const [trial, setTrial] = useState('');
   const [cap, setCap] = useState(null);
+  const [waCap, setWaCap] = useState('');
   const [busy, setBusy] = useState(false);
   const w = data?.workspace;
   const save = async (body, msg) => {
@@ -237,6 +238,55 @@ function WorkspaceDetail({ id, onClose }) {
                   </Button>
                 )}
               </div>
+            </div>
+          )}
+          {data.whatsappPartner && (
+            <div className="space-y-3 border-t border-border pt-4">
+              <h3 className="text-sm font-semibold">WhatsApp through your Gupshup account</h3>
+              <p className="text-sm text-muted-foreground">
+                {data.whatsappPartner.sent.toLocaleString()} sent this month of{' '}
+                {data.whatsappPartner.limit
+                  ? data.whatsappPartner.limit.toLocaleString()
+                  : 'no limit'}
+                {data.whatsappPartner.custom ? ' (set for this business)' : ' (platform default)'}.
+              </p>
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (waCap === '') return;
+                  save({ whatsappCap: Number(waCap) }, 'WhatsApp limit saved').then(() =>
+                    setWaCap(''),
+                  );
+                }}
+              >
+                <Field label="Messages per month" hint="0 = no limit">
+                  {(a) => (
+                    <Input
+                      {...a}
+                      type="number"
+                      min={0}
+                      className="w-40"
+                      value={waCap}
+                      onChange={(e) => setWaCap(e.target.value)}
+                    />
+                  )}
+                </Field>
+                <Button type="submit" variant="outline" size="sm" loading={busy}>
+                  Set limit
+                </Button>
+                {data.whatsappPartner.custom && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    loading={busy}
+                    onClick={() => save({ whatsappCap: null }, 'Back to the platform default')}
+                  >
+                    Use platform default
+                  </Button>
+                )}
+              </form>
             </div>
           )}
           {data.ai && (

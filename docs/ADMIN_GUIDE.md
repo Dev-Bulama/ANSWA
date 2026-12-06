@@ -95,6 +95,13 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
 - **Messaging:** WhatsApp through Meta (Embedded Signup: app ID, secret, system user token,
   configuration ID, verify token) or 360dialog (partner key); SMS providers allowed; fee rates; opt-out
   keywords. The checklist shows what's missing.
+- **Gupshup partner (WhatsApp "enter your number"):** Messaging → Gupshup partner. Choose the mode
+  (off / platform setup / own keys / both), add the Partner Portal login email and client secret (optional:
+  partner ID, Universal Token, legacy Partner App Token), set the monthly messages per business, then
+  **Test connection** and Save. Businesses then just type their WhatsApp number and verify it in Gupshup's
+  signup window. Messages are billed to your partner wallet: raise or lower one business's limit in
+  Workspaces → open it → WhatsApp. **Test mode** (Demo Mode only) simulates Gupshup so you can try it
+  before your partner account is approved: turn it off before going live.
 - **Voice:** Telnyx and Signals (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
   Signals), **Test connection**, the realtime voice engine and gateway status.
 

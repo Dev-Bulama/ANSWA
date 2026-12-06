@@ -12,6 +12,7 @@ import { AppError, notFound } from '../../lib/errors.js';
 import { getBot } from '../bots/service.js';
 import { getConversation } from '../inbox/service.js';
 import * as svc from './channels.service.js';
+import * as partner from './gupshup-partner.js';
 import * as tpl from './templates.js';
 import * as reg from './sms-registration.js';
 
@@ -211,6 +212,101 @@ export function registerMessagingRoutes(r) {
     },
   );
 
+  /* WhatsApp through the platform's Gupshup partner account: the business enters its number (D-085). */
+  r.post(
+    '/channels/whatsapp/partner/start',
+    requirePermission('channels.manage'),
+    rateLimit({
+      name: 'partner-start',
+      limit: 10,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({
+      params: WS,
+      body: z.object({
+        phone: z
+          .string()
+          .trim()
+          .regex(/^\+?[0-9 ()-]{7,20}$/, 'Your WhatsApp number with country code'),
+        businessName: z.string().trim().max(100).optional(),
+        botId: ULID.optional(),
+      }),
+    }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const bot = b.botId ? await getBot(req.ctx.repo, b.botId) : null;
+      const { channel, link } = await partner.startPartnerSignup(req.ctx.workspace, {
+        ...b,
+        botId: bot?.id ?? null,
+      });
+      await audit(req, 'channel.partner_start', {
+        targetType: 'channel',
+        targetId: channel.public_id,
+        meta: { type: 'whatsapp', provider: 'gupshup_partner' },
+      });
+      res.status(201).json({ channel: svc.serializeChannel(channel), link });
+    },
+  );
+
+  const partnerChannel = async (req) => {
+    const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+    if (ch.provider !== 'gupshup_partner') throw notFound('Channel');
+    return ch;
+  };
+
+  r.post(
+    '/channels/:channelId/partner/link',
+    requirePermission('channels.manage'),
+    rateLimit({
+      name: 'partner-link',
+      limit: 10,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await partnerChannel(req);
+      if (ch.status !== 'pending')
+        throw new AppError('ALREADY_LIVE', 'This number has already finished signup.', 409);
+      res.json({ link: await partner.signupLinkFor(ch, { regenerate: true }) });
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/partner/check',
+    requirePermission('bots.read'),
+    rateLimit({
+      name: 'partner-check',
+      limit: 60,
+      windowSec: 300,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await partnerChannel(req);
+      let after;
+      try {
+        after = await partner.checkPartnerSignup(ch);
+      } catch (err) {
+        // Gupshup unreachable for a moment: keep waiting, the page asks again.
+        return res.json({ channel: svc.serializeChannel(ch), error: err.message });
+      }
+      res.json({ channel: svc.serializeChannel(after) });
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/partner/test-finish',
+    requirePermission('channels.manage'),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await partnerChannel(req);
+      const after = await partner.finishTestSignup(ch);
+      res.json({ channel: svc.serializeChannel(after) });
+    },
+  );
+
   r.get(
     '/channels/:channelId',
     requirePermission('bots.read'),
@@ -248,6 +344,9 @@ export function registerMessagingRoutes(r) {
           conversations30d: Number(convs?.n ?? 0),
           failed7d: Number(failed?.n ?? 0),
           templates: Object.fromEntries(templates.map((t) => [t.status, Number(t.n)])),
+          ...(ch.provider === 'gupshup_partner'
+            ? { usage: await partner.partnerUsage(ch.workspace_id) }
+            : {}),
         }),
       });
     },

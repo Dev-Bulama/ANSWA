@@ -644,3 +644,29 @@ change, so answers and cards always agree.
 - SMS/WhatsApp and voice telephony are not trial-gated: businesses already bring their own WhatsApp/SMS
   provider, and phone lines run on the platform's voice account as part of the plan. A shared platform SMS
   sender for businesses would be a separate feature.
+
+**D-085: WhatsApp "enter your number" through the platform's Gupshup partner account.**
+
+- Admin → Messaging → Gupshup partner picks the mode: off, platform setup (businesses only type their
+  number), own keys (businesses paste their Gupshup key, as before), or both. Stored as two switches:
+  `messaging.providers.whatsapp.gupshup_partner` and `.gupshup`.
+- Flow: the business enters number + business name → we create a Gupshup app under the partner account
+  (`POST /partner/app`, name = letters/digits + 6 random hex, retried once on 409) → Gupshup's embedded
+  signup link (`/onboarding/embed/link`) opens in a pop-up → the channel waits as `pending` → when
+  `/partner/app/:id/details` says `live`, we set callbacks (`/subscription`, version 2 so the existing
+  Gupshup parser handles them, secret in the URL path and in the `meta` header) and mark it active.
+  Gupshup sends no "signup finished" callback to an app without callbacks, so the dialog checks every 4 s
+  and a 5-minute job (`messaging.partner.sync`) covers businesses that closed the tab (7 days).
+- Auth (partner-docs.gupshup.io): partner calls use the login token (email + client secret, cached 23 h),
+  or a Universal Token. App calls try the Universal Token (`Bearer`, pasted or minted with the partner ID,
+  kept encrypted for 59 days), then the legacy Partner App Token, then the app's own token from
+  `/partner/app/:id/token/`. Sending uses `/partner/app/:id/v3/message` with Cloud API JSON (needs callback
+  billing on the app; Gupshup's error is shown if not). Templates use the partner template APIs.
+- Cost control: messages go out on the partner wallet, so every business has a monthly cap
+  (`gupshupPartner.monthlyMessageCap`, default 1000, 0 = none; per-business override `settings.whatsappCap`
+  from Admin → Workspaces). Over the cap the send fails with a clear reason and the owners are told once a
+  month (notification `whatsapp_status`). Pending numbers count toward the plan's channel limit.
+- One number can't be connected by two businesses. Pasted credentials can't use provider `gupshup_partner`.
+- Test mode (admin switch, Demo Mode only): no Gupshup calls; the "signup link" is our own page
+  (`/app/w/:ws/channels/whatsapp-signup/:id`) and messages go to the demo outbox, so the whole flow can be
+  tried and E2E-tested before the partner account is approved. Off by default.

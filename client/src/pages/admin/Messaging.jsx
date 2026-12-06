@@ -21,7 +21,8 @@ import { SecretField, useGroup } from './Settings';
 
 const PROVIDER_ROWS = [
   ['whatsapp.meta', 'WhatsApp · Embedded Signup (Meta Tech Provider)'],
-  ['whatsapp.gupshup', 'WhatsApp · Gupshup (pay as you go, cheapest)'],
+  ['whatsapp.gupshup_partner', 'WhatsApp · Enter your number (your Gupshup partner account)'],
+  ['whatsapp.gupshup', 'WhatsApp · Gupshup (business’s own keys)'],
   ['whatsapp.dialog360', 'WhatsApp · 360dialog'],
   ['whatsapp.twilio', 'WhatsApp · Twilio'],
   ['whatsapp.manual', 'WhatsApp · customer’s own Meta app'],
@@ -58,6 +59,7 @@ function Providers({ g }) {
                 <option value="auto">Auto</option>
                 <option value="meta">Official signup (Meta)</option>
                 <option value="dialog360">360dialog</option>
+                <option value="gupshup_partner">Gupshup: enter your number</option>
                 <option value="gupshup">Gupshup</option>
                 <option value="twilio">Twilio</option>
               </Select>
@@ -329,6 +331,178 @@ function Gateways({ g, secrets }) {
   );
 }
 
+const PARTNER_MODES = [
+  ['off', 'Off: businesses can’t use Gupshup'],
+  ['platform', 'Platform setup: businesses just enter their number'],
+  ['own', 'Own keys: businesses paste their own Gupshup API key'],
+  ['both', 'Both: number signup first, own keys as an option'],
+];
+
+/** The platform's Gupshup partner account: "enter your number" WhatsApp signup for businesses (D-085). */
+function GupshupPartner({ g, secrets }) {
+  const wa = g.values.providers?.whatsapp ?? {};
+  const mode = wa.gupshup_partner ? (wa.gupshup ? 'both' : 'platform') : wa.gupshup ? 'own' : 'off';
+  const setMode = (m) => {
+    g.setPath('providers.whatsapp.gupshup_partner', m === 'platform' || m === 'both');
+    g.setPath('providers.whatsapp.gupshup', m === 'own' || m === 'both');
+  };
+  const p = g.values.gupshupPartner ?? {};
+  const [testing, setTesting] = useState(false);
+  const ready =
+    secrets['messaging.gupshupPartner.universalToken']?.set ||
+    (p.email && secrets['messaging.gupshupPartner.clientSecret']?.set);
+  const test = async () => {
+    setTesting(true);
+    try {
+      const r = await api.post('/admin/messaging/gupshup-partner/test');
+      if (r.ok) toast.success('Gupshup accepted the partner credentials');
+      else toast.error('Gupshup refused the credentials', { description: r.error });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setTesting(false);
+    }
+  };
+  const field = (path, label, hint, props = {}) => (
+    <Field key={path} label={label} hint={hint} error={g.errors[path]}>
+      {(a) => <Input {...a} {...g.bind(path, props)} />}
+    </Field>
+  );
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>How businesses connect WhatsApp through Gupshup</CardTitle>
+          <CardDescription>
+            With the platform setup, a business types its WhatsApp number, logs in with Facebook in
+            Gupshup’s signup window and verifies the number. We create its Gupshup app under your
+            partner account, point the webhooks here and turn the AI on. Messages are billed to your
+            partner wallet, so each business has a monthly cap.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Field label="Mode">
+            {(a) => (
+              <Select {...a} value={mode} onChange={(e) => setMode(e.target.value)}>
+                {PARTNER_MODES.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          {(mode === 'platform' || mode === 'both') && !ready && !p.testMode && (
+            <Alert variant="warning" title="Not offered to businesses yet">
+              Add the partner login email and client secret (or a Universal Token) below, or turn on
+              test mode, then save.
+            </Alert>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field(
+              'gupshupPartner.email',
+              'Partner login email',
+              'The admin user of your Partner Portal',
+            )}
+            {field(
+              'gupshupPartner.partnerId',
+              'Partner ID',
+              'Lets us mint a Universal Token for you',
+            )}
+            {field(
+              'gupshupPartner.monthlyMessageCap',
+              'Messages per business per month',
+              '0 = no limit. You can raise it for one business in Admin → Workspaces.',
+              { type: 'number' },
+            )}
+            {field('gupshupPartner.walletId', 'Wallet ID', 'Optional: the wallet new apps bill to')}
+            {field(
+              'gupshupPartner.appPrefix',
+              'App name prefix',
+              'Optional, letters and digits: helps you spot your apps in Gupshup',
+            )}
+            {field('gupshupPartner.lang', 'Signup page language', 'e.g. en')}
+            {field('gupshupPartner.baseUrl', 'Partner API base URL')}
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+            <span className="min-w-0 text-sm">
+              <span className="block font-medium">Test mode</span>
+              <span className="block text-muted-foreground">
+                Simulates Gupshup (no calls, nothing sent to real phones) so you can try the whole
+                flow before your partner account is approved. Needs Demo Mode.
+              </span>
+            </span>
+            <Switch
+              label="Test mode"
+              checked={Boolean(p.testMode)}
+              onChange={(v) => g.setPath('gupshupPartner.testMode', v)}
+            />
+          </div>
+        </CardContent>
+        <CardFooter className="flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={test} loading={testing} disabled={!ready}>
+            Test connection
+          </Button>
+          <Button
+            onClick={(e) =>
+              g.save(e, (v) => ({ providers: v.providers, gupshupPartner: v.gupshupPartner }))
+            }
+            loading={g.saving}
+          >
+            Save
+          </Button>
+        </CardFooter>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Partner credentials</CardTitle>
+          <CardDescription>
+            From the Gupshup Partner Portal → Settings. Encrypted, never shown again.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <SecretField
+            secretKey="messaging.gupshupPartner.clientSecret"
+            label="Client secret"
+            hint="Security wizard → Client secret (renew at least every 90 days)"
+            status={secrets['messaging.gupshupPartner.clientSecret']}
+          />
+          <SecretField
+            secretKey="messaging.gupshupPartner.universalToken"
+            label="Universal Token"
+            hint="Optional: Universal Token Management. Leave empty to mint one automatically."
+            status={secrets['messaging.gupshupPartner.universalToken']}
+          />
+          <SecretField
+            secretKey="messaging.gupshupPartner.appToken"
+            label="Partner App Token (legacy)"
+            hint="Optional, older partner accounts only"
+            status={secrets['messaging.gupshupPartner.appToken']}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Before you switch it on</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+            <li>A Gupshup Partner account with embedded signup (Solution ID) approved.</li>
+            <li>
+              Your business verified with Meta (Gupshup guides you as a Tech Provider partner).
+            </li>
+            <li>Wallet funded: WhatsApp fees of every business’s messages come from it.</li>
+            <li>
+              Client secret saved above, and Universal Token minting enabled (or a token pasted).
+            </li>
+            <li>“Test connection” succeeds, then choose a mode and save.</li>
+          </ol>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function Fees({ g }) {
   const rates = g.values.feeRates;
   const [country, setCountry] = useState('');
@@ -483,6 +657,7 @@ function Body({ data }) {
         onChange={setTab}
         tabs={[
           { value: 'meta', label: 'WhatsApp (Meta)' },
+          { value: 'gupshup', label: 'Gupshup partner' },
           { value: 'providers', label: 'Providers' },
           { value: 'gateways', label: 'Gateways' },
           { value: 'fees', label: 'Fee rates' },
@@ -490,6 +665,7 @@ function Body({ data }) {
         ]}
       />
       {tab === 'meta' && <MetaSetup g={g} secrets={data.secrets} />}
+      {tab === 'gupshup' && <GupshupPartner g={g} secrets={data.secrets} />}
       {tab === 'providers' && <Providers g={g} />}
       {tab === 'gateways' && <Gateways g={g} secrets={data.secrets} />}
       {tab === 'fees' && <Fees g={g} />}

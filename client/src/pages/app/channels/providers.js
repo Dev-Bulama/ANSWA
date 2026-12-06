@@ -3,7 +3,7 @@ export const TYPES = {
   whatsapp: {
     label: 'WhatsApp',
     blurb: 'Answer customers on the app most of them already use.',
-    providers: ['meta', 'dialog360', 'gupshup', 'twilio', 'manual'],
+    providers: ['gupshup_partner', 'meta', 'dialog360', 'gupshup', 'twilio', 'manual'],
   },
   sms: {
     label: 'SMS',
@@ -87,8 +87,15 @@ export const PROVIDERS = {
       ['Paste the API key here. We set up the webhook for you'],
     ],
   },
+  'whatsapp:gupshup_partner': {
+    name: 'Enter your number',
+    blurb:
+      'The easiest way: type your WhatsApp number, log in with Facebook and verify it. No accounts or keys needed.',
+    signup: true,
+    partner: true,
+  },
   'whatsapp:gupshup': {
-    name: 'Gupshup',
+    name: 'Gupshup (your own account)',
     blurb:
       'Official WhatsApp partner. Lowest cost: pay as you go, no monthly fee. About 15 minutes to set up.',
     fields: [

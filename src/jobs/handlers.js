@@ -14,6 +14,7 @@ import '../modules/integrations/sheets.js';
 import '../modules/messaging/outbound.js';
 import '../modules/messaging/inbound.js';
 import '../modules/messaging/templates.js';
+import '../modules/messaging/gupshup-partner.js';
 import '../modules/messaging/sms-registration.js';
 import '../modules/commerce/orders.js';
 import '../modules/commerce/jobs.js';

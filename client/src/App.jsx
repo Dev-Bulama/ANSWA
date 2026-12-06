@@ -33,6 +33,7 @@ const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
 const ChannelDetail = lazy(() => import('@/pages/app/channels/ChannelDetail'));
 const Dialog360Callback = lazy(() => import('@/pages/app/channels/Dialog360Callback'));
+const TestSignup = lazy(() => import('@/pages/app/channels/TestSignup'));
 const Orders = lazy(() => import('@/pages/app/commerce/Orders'));
 const OrderDetail = lazy(() => import('@/pages/app/commerce/OrderDetail'));
 const Products = lazy(() => import('@/pages/app/commerce/Products'));
@@ -273,6 +274,7 @@ export default function App() {
           <Route path="integrations" element={lazyPage(<Integrations />)} />
           <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
           <Route path="channels/m/:channelId" element={lazyPage(<ChannelDetail />)} />
+          <Route path="channels/whatsapp-signup/:channelId" element={lazyPage(<TestSignup />)} />
           <Route path="orders" element={lazyPage(<Orders />)} />
           <Route path="orders/products" element={lazyPage(<Products />)} />
           <Route path="orders/products/:productId" element={lazyPage(<ProductEditor />)} />

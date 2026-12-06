@@ -187,7 +187,7 @@ webhooksRouter.post(
     const channel = await channelByPublicId(req.params.channel);
     if (
       !channel ||
-      channel.provider !== 'gupshup' ||
+      !['gupshup', 'gupshup_partner'].includes(channel.provider) ||
       !same(req.params.secret, channel.webhook_secret)
     )
       return res.sendStatus(404);

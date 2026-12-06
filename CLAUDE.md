@@ -225,6 +225,17 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - API: `/api/w/:ws/billing/alerts*` (owner's phone + switches), admin `/api/admin/billing/outreach(/test)`.
   SPA: `settings/BillingAlertsCard.jsx`, `pages/admin/BillingOutreach.jsx`.
 
+## Where things live (Gupshup partner, D-085)
+
+- Adapter `src/adapters/channels/gupshup-partner.js` (`gupshupPartner(cfg, secrets)` client: tokens, create
+  app, signup link, details, callbacks; `gupshupPartnerDriver`). Provider key `gupshup_partner`.
+- Service `src/modules/messaging/gupshup-partner.js` (`partnerOption`, `startPartnerSignup`,
+  `checkPartnerSignup`, `finishTestSignup`, caps `assertPartnerQuota`/`countPartnerSend`, job
+  `messaging.partner.sync`). Routes `/channels/whatsapp/partner/start`, `/channels/:id/partner/{link,check,test-finish}`.
+- Settings `messaging.gupshupPartner`, secrets `messaging.gupshupPartner.*`; admin tab in `pages/admin/Messaging.jsx`.
+  SPA `pages/app/channels/{PartnerConnect,TestSignup}.jsx`. Tests: `tests/api/gupshup-partner.test.js`,
+  `e2e/gupshup-partner.spec.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

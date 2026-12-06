@@ -11,6 +11,14 @@ the official button first.
 > Unofficial "WhatsApp Web" automation tools are deliberately **not** supported. They break WhatsApp's
 > terms, and numbers get banned, often after a business has built up its customer list.
 
+## Easiest for businesses: your Gupshup partner account ("enter your number")
+
+Once you have a Gupshup **Partner** account (embedded signup / Solution ID approved, wallet funded), set it
+up in **Admin → Messaging → Gupshup partner**. Businesses then only type their WhatsApp number, log in
+with Facebook in Gupshup's signup window and verify the number by code: the app creates their Gupshup app,
+sets the webhooks and turns the AI on. Messages are billed to your wallet, so each business has a monthly
+cap you control (D-085). Use **Test mode** to try the flow before approval.
+
 ## Which provider to recommend
 
 | Provider      | What the business pays the provider                                        | Setup for the business                                                         | Best for                                               |

@@ -50,6 +50,11 @@ export const EVENTS = [
     defaults: ['in_app', 'email'],
   },
   {
+    key: 'whatsapp_status',
+    label: 'Your WhatsApp number goes live or reaches its monthly message limit',
+    defaults: ['in_app', 'email'],
+  },
+  {
     key: 'restock',
     label: 'Customers are waiting for an out-of-stock product',
     defaults: ['in_app'],

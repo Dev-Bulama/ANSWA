@@ -135,6 +135,9 @@ Set automatically, nothing to paste:
 - **Businesses' own accounts** (their Paystack/Flutterwave for orders, Termii, Africa's Talking, Twilio
   SMS, 360dialog, Gupshup, Telegram): each channel or payment account shows its own webhook URL in the
   business's dashboard when they connect it (Stripe and Telegram are registered automatically).
+- **WhatsApp through your Gupshup partner account** ("enter your number"): the app sets each business's
+  Gupshup callbacks itself (`/webhooks/gupshup/…`) when its number goes live. Allow outbound HTTPS to
+  `partner.gupshup.io`.
 
 ## 11. Live chat and realtime voice (WebSockets)
 

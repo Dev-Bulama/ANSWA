@@ -4,6 +4,7 @@ import { getSetting } from '../../modules/platform/settings.service.js';
 import { metaWhatsAppDriver, metaMessengerDriver } from './meta.js';
 import { dialog360Driver } from './dialog360.js';
 import { gupshupDriver } from './gupshup.js';
+import { gupshupPartnerDriver } from './gupshup-partner.js';
 import { twilioDriver } from './twilio.js';
 import { termiiDriver, africasTalkingDriver } from './sms-africa.js';
 import { telegramDriver } from './telegram.js';
@@ -45,6 +46,11 @@ async function driverWith(type, provider, creds) {
       return metaWhatsAppDriver(creds, cfg.meta);
     case 'whatsapp:gupshup':
       return gupshupDriver(creds, cfg.gupshup);
+    case 'whatsapp:gupshup_partner': {
+      if (creds.demo) return gupshupPartnerDriver(creds, null);
+      const { partnerClient } = await import('../../modules/messaging/gupshup-partner.js');
+      return gupshupPartnerDriver(creds, await partnerClient());
+    }
     case 'whatsapp:dialog360':
       return dialog360Driver(creds, cfg.dialog360);
     case 'whatsapp:twilio':

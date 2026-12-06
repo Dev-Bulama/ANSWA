@@ -12,6 +12,7 @@ import { Alert, Badge } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
 import { TYPES, PROVIDERS, providerAllowed } from './providers';
 import { Snippet } from './common';
+import PartnerConnect from './PartnerConnect';
 
 /** Load Meta's JS SDK once (CSP allows connect.facebook.net on the dashboard). */
 function loadFacebookSdk({ appId, sdkVersion }) {
@@ -171,7 +172,8 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
         .filter(
           (p) =>
             providerAllowed(opts, type, p) &&
-            !(p === 'meta' && type === 'whatsapp' && !opts?.embeddedSignup),
+            !(p === 'meta' && type === 'whatsapp' && !opts?.embeddedSignup) &&
+            !(p === 'gupshup_partner' && !opts?.gupshupPartner),
         )
         // The admin's recommended option goes first.
         .sort((a, b) => (b === recommended) - (a === recommended))
@@ -362,6 +364,19 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
             I already have a 360dialog API key
           </button>
         </div>
+      ) : meta.partner ? (
+        <PartnerConnect
+          test={Boolean(opts?.gupshupPartner?.test)}
+          botId={botId}
+          botPicker={<BotPicker bots={bots.data?.bots} value={botId} onChange={setBotId} />}
+          onBack={back}
+          onDone={(channel) => {
+            qc.invalidateQueries({ queryKey: ['channels', workspace.id] });
+            toast.success(`WhatsApp is live on ${channel.address}`);
+            onClose();
+            navigate(wsPath(workspace, `channels/m/${channel.id}`));
+          }}
+        />
       ) : meta.signup ? (
         <div className="space-y-4 text-sm">
           <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">

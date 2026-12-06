@@ -157,7 +157,15 @@ export const SETTING_DEFAULTS = {
    */
   messaging: {
     providers: {
-      whatsapp: { meta: true, gupshup: true, dialog360: true, twilio: true, manual: true },
+      // gupshup_partner: businesses just enter their number (platform's Gupshup partner account, D-085).
+      whatsapp: {
+        meta: true,
+        gupshup: true,
+        gupshup_partner: false,
+        dialog360: true,
+        twilio: true,
+        manual: true,
+      },
       sms: { twilio: true, termii: true, africastalking: true },
       telegram: true,
       messenger: false,
@@ -182,6 +190,20 @@ export const SETTING_DEFAULTS = {
     /** Which WhatsApp option the connect wizard highlights: auto | meta | gupshup | dialog360 | twilio. */
     recommended: { whatsapp: 'auto' },
     gupshup: { baseUrl: 'https://api.gupshup.io', verify: true },
+    /** The platform's Gupshup partner account (D-085). Secrets: messaging.gupshupPartner.*. */
+    gupshupPartner: {
+      baseUrl: 'https://partner.gupshup.io',
+      email: '',
+      partnerId: '',
+      walletId: '',
+      appPrefix: '',
+      lang: 'en',
+      // Messages each business may send per calendar month through it (0 = no limit).
+      monthlyMessageCap: 1000,
+      // Demo Mode only: simulate Gupshup (no calls) so the flow can be tried end to end.
+      testMode: false,
+      verify: true,
+    },
     twilio: {
       apiBase: 'https://api.twilio.com/2010-04-01',
       messagingBase: 'https://messaging.twilio.com/v1',
@@ -491,6 +513,10 @@ export const SECRET_KEYS = [
   'messaging.meta.systemUserToken',
   'messaging.meta.webhookVerifyToken',
   'messaging.dialog360.partnerApiKey',
+  'messaging.gupshupPartner.clientSecret',
+  'messaging.gupshupPartner.universalToken',
+  'messaging.gupshupPartner.appToken',
+  'messaging.gupshupPartner.mintedToken',
   'messaging.twilio.isvAuthToken',
   'integrations.google.clientSecret',
   'voice.twilio.authToken',

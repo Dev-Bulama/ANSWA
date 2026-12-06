@@ -360,6 +360,11 @@ adminRouter.get(
         monthCostMicros: u.totals.costMicros,
       })),
       keyTrial: await keyTrialFor(w).then((t) => t && { ...t, until: w.platform_keys_until }),
+      whatsappPartner: await (async () => {
+        const { partnerUsage } = await import('../messaging/gupshup-partner.js');
+        const u = await partnerUsage(w.id);
+        return { ...u, custom: (json(w.settings) ?? {}).whatsappCap != null };
+      })(),
       audit: recentAudit,
     });
   },
@@ -379,6 +384,8 @@ adminRouter.patch(
       platformKeysUntil: z.coerce.date().nullable().optional(),
       platformKeysAddDays: z.int().min(-365).max(365).optional(),
       platformKeysEndNow: z.literal(true).optional(),
+      // WhatsApp messages per month through the platform's Gupshup partner account (null = platform default).
+      whatsappCap: z.int().min(0).max(10_000_000).nullable().optional(),
       overrides: z
         .record(z.string().max(64), z.enum(['force_on', 'force_off', 'inherit']))
         .optional(),
@@ -416,6 +423,12 @@ adminRouter.patch(
       const settings = json(w.settings) ?? {};
       settings.ai = { ...(settings.ai ?? {}), spendCapUsd: b.aiSpendCapUsd };
       if (b.aiSpendCapUsd === null) delete settings.ai.spendCapUsd;
+      patch.settings = JSON.stringify(settings);
+    }
+    if (b.whatsappCap !== undefined) {
+      const settings = patch.settings ? JSON.parse(patch.settings) : (json(w.settings) ?? {});
+      if (b.whatsappCap === null) delete settings.whatsappCap;
+      else settings.whatsappCap = b.whatsappCap;
       patch.settings = JSON.stringify(settings);
     }
     if (Object.keys(patch).length) await db('workspaces').where({ id: w.id }).update(patch);
@@ -492,6 +505,7 @@ const GROUP_SCHEMAS = {
             .object({
               meta: z.boolean(),
               gupshup: z.boolean(),
+              gupshup_partner: z.boolean(),
               dialog360: z.boolean(),
               twilio: z.boolean(),
               manual: z.boolean(),
@@ -531,9 +545,30 @@ const GROUP_SCHEMAS = {
         })
         .partial(),
       recommended: z
-        .object({ whatsapp: z.enum(['auto', 'meta', 'gupshup', 'dialog360', 'twilio']) })
+        .object({
+          whatsapp: z.enum(['auto', 'meta', 'gupshup', 'gupshup_partner', 'dialog360', 'twilio']),
+        })
         .partial(),
       gupshup: z.object({ baseUrl: httpsBase }).partial(),
+      gupshupPartner: z
+        .object({
+          baseUrl: httpsBase,
+          email: z.union([z.email().max(191), z.literal('')]),
+          partnerId: z.string().trim().max(64),
+          walletId: z.string().trim().max(64),
+          appPrefix: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9]*$/, 'Letters and digits only')
+            .max(20),
+          lang: z
+            .string()
+            .trim()
+            .regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'Like en or pt_BR'),
+          monthlyMessageCap: z.number().int().min(0).max(10_000_000),
+          testMode: z.boolean(),
+        })
+        .partial(),
       termii: z.object({ baseUrl: httpsBase, channel: z.enum(['generic', 'dnd']) }).partial(),
       africastalking: z.object({ baseUrl: httpsBase }).partial(),
       telegram: z.object({ apiBase: httpsBase }).partial(),
@@ -1618,6 +1653,30 @@ adminRouter.get(
       ],
       channels: counts.map((c) => ({ type: c.type, provider: c.provider, count: Number(c.n) })),
     });
+  },
+);
+
+// Gupshup partner account (D-085): check the saved credentials.
+adminRouter.post(
+  '/messaging/gupshup-partner/test',
+  requirePlatform('admin.settings.write'),
+  async (req, res) => {
+    const { partnerClient, partnerSecrets } = await import('../messaging/gupshup-partner.js');
+    const { partnerReady } = await import('../../adapters/channels/gupshup-partner.js');
+    const cfg = (await getSetting('messaging')).gupshupPartner ?? {};
+    if (!partnerReady(cfg, await partnerSecrets()))
+      throw new AppError(
+        'PARTNER_NOT_CONFIGURED',
+        'Add the partner login email and client secret (or a Universal Token) first.',
+        422,
+      );
+    try {
+      const r = await (await partnerClient()).verify();
+      await audit(req, 'admin.messaging.gupshup_partner_test', { meta: { ok: true } });
+      res.json(r);
+    } catch (err) {
+      res.json({ ok: false, error: String(err.message).slice(0, 300) });
+    }
   },
 );
 
