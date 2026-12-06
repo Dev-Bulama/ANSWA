@@ -679,3 +679,27 @@ change, so answers and cards always agree.
   error when recent local files are missing from disk (`storageCheck()`, sample of the newest 25).
 - The fix is configuration, not code: an S3-compatible bucket (already supported) or absolute
   `STORAGE_LOCAL_PATH` / `BACKUP_DIR` outside the app folder. Defaults stay relative for local development.
+
+**D-087: Payment alerts for the business (email, dashboard alarm, owner call).**
+
+- Every payment event raises an alert: `payment.started` (checkout link created), `payment.succeeded`
+  and `payment.failed` are emitted by `payments/service.js`; `payments/alerts.js` listens. Orders and
+  booking deposits both go through it.
+- Email (template `payment_alert`) to owners and admins with the amount, what it's for, items, customer
+  name/phone/email, gateway and reference. "Started" emails are skipped when the same order or booking
+  started another payment in the last 30 minutes (customers reopening the page).
+- Dashboard: Socket.IO `payment.alert` to the workspace room. Money received opens a dialog with a loud
+  Web Audio alarm (no audio file) that repeats until "Got it" (max 90 s), flashes the tab title and
+  vibrates phones; attempts and failures get a short chime and a toast. Browsers only allow sound after
+  an interaction, so the first click or key press unlocks it; each browser can mute itself (local).
+- Owner call: opt-in, reuses the billing-alert voice line and webhooks (`billing_outreach` reason
+  `payment_received`, `placePaymentCall`) because the owner's verified phone and the platform number
+  already live there. Once per payment, optional minimum amount, optional "not at night" (quiet hours
+  skip the call instead of deferring it: a call hours later is useless). The call reads who paid, how
+  much (spoken currency, e.g. "25,000 naira") and for what, can repeat, texts the customer's details on
+  request, and "stop calling" turns payment calls off. Unanswered calls fall back to a text. Admin can
+  turn payment calls off platform-wide (`billingOutreach.calls.paymentCalls`).
+- Idempotency: `payments.alerts` (JSON) is claimed atomically with `JSON_SET` per kind, so a webhook
+  and the reconcile job can't alert twice.
+- Also fixed: `settlePayment` without a new payload (reconcile path) wrote the stored `raw` back as an
+  object, which MariaDB rejects; it now leaves the column alone.

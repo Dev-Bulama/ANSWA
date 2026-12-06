@@ -129,6 +129,8 @@ const TEXT = {
     `${v.brand}: the free built-in AI for ${v.workspace} ended on ${v.date}, so AI replies are paused. Add your own AI key or choose a plan: ${v.url} Need help? ${v.contact}`,
   pay_link: (v) =>
     `${v.brand}: here's your payment link for ${v.workspace} (${v.total ?? v.plan}): ${v.url}`,
+  payment_received: (v) =>
+    `${v.workspace}: ${v.customer} just paid ${v.amount} for ${v.what}.${v.customerPhone ? ` Customer's number: ${v.customerPhone}.` : ''} Details: ${v.url}`,
 };
 
 /** WhatsApp template body variables, in order (Admin shows these next to each template name). */
@@ -141,6 +143,7 @@ export const TEMPLATE_PARAMS = {
   grace_ending: ['workspace', 'plan', 'total', 'graceUntil', 'url'],
   downgraded: ['workspace', 'url'],
   pay_link: ['workspace', 'total', 'url'],
+  payment_received: ['workspace', 'customer', 'amount', 'what', 'url'],
   keys_trial_ending: ['workspace', 'date', 'url'],
   keys_trial_ended: ['workspace', 'date', 'url'],
 };
@@ -195,6 +198,8 @@ export async function sendAlert(
   const owner = await ownerOf(ws);
   if (!owner?.phone_e164 || !owner.phone_verified_at) return { skipped: 'no_verified_phone' };
   const prefs = alertPrefs(owner);
+  // Sent during a call, or about a payment that just came in: never held back for quiet hours.
+  const waitsForMorning = !['pay_link', 'payment_received'].includes(reason);
   if (reason !== 'pay_link') {
     const dup = await db('billing_outreach')
       .where({ issue_key: issueKey, reason })
@@ -202,7 +207,7 @@ export async function sendAlert(
       .whereIn('status', ['sent', 'queued'])
       .first('id');
     if (dup) return { skipped: 'duplicate' };
-    const later = quietUntil(cfg, ws.timezone || 'Africa/Lagos', now);
+    const later = waitsForMorning ? quietUntil(cfg, ws.timezone || 'Africa/Lagos', now) : null;
     if (later) {
       await enqueue(
         'billing.outreach.send',
@@ -304,6 +309,11 @@ export async function placeCall(
     );
     return { deferred: later };
   }
+  return dial(ws, owner, cfg, { reason, vars, issueKey, invoiceId });
+}
+
+/** Place the call and log it (shared by billing calls and payment calls). */
+async function dial(ws, owner, cfg, { reason, vars, issueKey, invoiceId = null }) {
   const driver = await voiceDriver(cfg.calls.provider);
   const from = cfg.calls.from || (driver?.isMock ? '+15005550006' : '');
   if (!driver || !from) return { skipped: 'no_phone_line' };
@@ -341,6 +351,26 @@ export async function placeCall(
       .update({ status: 'failed', detail: String(err.message).slice(0, 300) });
   }
   return db('billing_outreach').where({ id: row.id }).first();
+}
+
+/**
+ * Ring the owner because a customer just paid (D-087): once per payment, only when the platform
+ * allows payment calls and the owner verified their phone. With `quiet`, nothing happens during
+ * quiet hours (a call about a payment is useless hours later; the email and dashboard alarm stay).
+ */
+export async function placePaymentCall(ws, vars, { issueKey, quiet = true, now = new Date() }) {
+  const cfg = await getSetting('billingOutreach');
+  if (!cfg.enabled || !cfg.calls.enabled || cfg.calls.paymentCalls === false)
+    return { skipped: 'disabled' };
+  const owner = await ownerOf(ws);
+  if (!owner?.phone_e164 || !owner.phone_verified_at) return { skipped: 'no_verified_phone' };
+  const made = await db('billing_outreach')
+    .where({ issue_key: issueKey, kind: 'call' })
+    .first('id');
+  if (made) return { skipped: 'duplicate' };
+  if (quiet && quietUntil(cfg, ws.timezone || 'Africa/Lagos', now))
+    return { skipped: 'quiet_hours' };
+  return dial(ws, owner, cfg, { reason: 'payment_received', vars, issueKey });
 }
 
 registerJob('billing.outreach.call', async ({ workspaceId, reason, vars, issueKey, invoiceId }) => {
@@ -384,8 +414,19 @@ const Q = [
   [/\b(who (is|are) (this|you)|what is this|is this real|scam)\b/i, 'who'],
 ];
 
+/** What the payment call says first (and again when the owner says "repeat"). */
+function paymentNews(v) {
+  const who = v.customer && v.customer !== 'A customer' ? v.customer : 'A customer';
+  const phone = v.customerPhone
+    ? ` Their number is ${String(v.customerPhone).replace(/\D/g, '').split('').join(' ')}.`
+    : '';
+  return `${who} just paid ${v.amountSpoken ?? v.amount} for ${v.whatSpoken ?? v.what}.${v.itemsSpoken ? ` ${v.itemsSpoken}.` : ''}${phone}`;
+}
+
 export function opening(row, brand) {
   const v = json(row.context, {});
+  if (row.reason === 'payment_received')
+    return `Hello${v.ownerName ? ` ${String(v.ownerName).split(' ')[0]}` : ''}, this is your AI assistant from ${brand}, with a payment alert for ${v.workspace}. ${paymentNews(v)} Say repeat to hear it again, or say text me to get the customer's details by text message.`;
   const hi = `Hello${v.ownerName ? ` ${String(v.ownerName).split(' ')[0]}` : ''}, this is the automated billing assistant from ${brand}, calling about ${v.workspace}.`;
   const offer =
     row.reason === 'trial_last_day'
@@ -464,6 +505,7 @@ async function sendLink(ws, row) {
  */
 export async function callTurn(row, text) {
   row = await db('billing_outreach').where({ id: row.id }).first();
+  if (row.reason === 'payment_received') return paymentCallTurn(row, text);
   const ws = await db('workspaces').where({ id: row.workspace_id }).first();
   const v = json(row.context, {});
   const done = json(row.actions, []);
@@ -542,7 +584,71 @@ export async function callTurn(row, text) {
   );
 }
 
+const REPEAT = /\b(repeat|again|say that|what did you say|pardon|sorry|come again|who|how much)\b/i;
+const TEXT_ME = /\b(text|sms|message|send|whatsapp|details|number|yes|yeah|please|ok(ay)?|sure)\b/i;
+
+/** One turn of a "a customer just paid" call: repeat, text the details, stop these calls, or bye. */
+async function paymentCallTurn(row, text) {
+  const ws = await db('workspaces').where({ id: row.workspace_id }).first();
+  const v = json(row.context, {});
+  const done = json(row.actions, []);
+  if (text) await addTo(row, 'transcript', { role: 'owner', text: String(text).slice(0, 500) });
+  const out = async (say, action = 'gather') => {
+    await addTo(row, 'transcript', { role: 'ai', text: say });
+    return { say, action };
+  };
+  const textDetails = async () => {
+    const r = await sendAlert(ws, 'payment_received', v, { issueKey: row.issue_key });
+    if (r?.status === 'sent') {
+      await addTo(row, 'actions', 'details_sent');
+      return r.kind;
+    }
+    return r?.skipped === 'duplicate' ? 'already' : null;
+  };
+  if (!text) {
+    if (done.includes('silence'))
+      return out('The details are in your email too. Goodbye!', 'hangup');
+    await addTo(row, 'actions', 'silence');
+    return out(`${paymentNews(v)} Say text me for the customer's details, or goodbye.`);
+  }
+  if (STOP.test(text)) {
+    const { savePaymentAlertSettings } = await import('../payments/alerts.js');
+    await savePaymentAlertSettings(ws, { call: false });
+    await addTo(row, 'actions', 'payment_calls_stopped');
+    return out(
+      'Okay, I won’t call you about payments again. You’ll still get the emails. Goodbye!',
+      'hangup',
+    );
+  }
+  if (NO.test(text) || BYE.test(text)) {
+    await addTo(row, 'actions', 'ended');
+    return out('Great. Goodbye!', 'hangup');
+  }
+  if (REPEAT.test(text)) {
+    await addTo(row, 'actions', 'repeated');
+    return out(`${paymentNews(v)} Would you like the customer's details by text?`);
+  }
+  if (TEXT_ME.test(text)) {
+    const kind = await textDetails();
+    if (!kind)
+      return out(
+        'Sorry, I couldn’t send a text just now. The details are in your email. Goodbye!',
+        'hangup',
+      );
+    return out(
+      kind === 'already'
+        ? 'I’ve already texted you the details. Goodbye!'
+        : `Done. I’ve sent the details by ${kind === 'whatsapp' ? 'WhatsApp' : 'text message'}. Goodbye!`,
+      'hangup',
+    );
+  }
+  return out('Say repeat to hear it again, or text me for the customer’s details.');
+}
+
 const SUMMARY = {
+  details_sent: 'texted the customer’s details',
+  repeated: 'asked to hear it again',
+  payment_calls_stopped: 'turned off payment calls',
   link_sent: 'sent the payment link',
   callback: 'asked for a call back',
   calls_stopped: 'asked us to stop calling',

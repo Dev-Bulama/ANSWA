@@ -20,6 +20,7 @@ import * as cartSvc from './cart.js';
 import * as orders from './orders.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as pay from '../payments/service.js';
+import * as alerts from '../payments/alerts.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -745,6 +746,36 @@ export function registerCommerceRoutes(r) {
         .set('content-type', 'application/pdf')
         .set('content-disposition', `inline; filename="order-${o.number}.pdf"`)
         .send(pdf);
+    },
+  );
+
+  // ---------------- payment alerts (D-087) ----------------
+  r.get('/payments/alerts', requirePermission('workspace.read'), async (req, res) => {
+    res.json(await alerts.alertsView(req.ctx.workspace));
+  });
+  r.put(
+    '/payments/alerts',
+    requirePermission('billing.manage'),
+    validate({ body: alerts.paymentAlertsSchema }),
+    async (req, res) => {
+      await alerts.savePaymentAlertSettings(req.ctx.workspace, req.valid.body);
+      await audit(req, 'payments.alerts.update', { meta: req.valid.body });
+      const ws = await db('workspaces').where({ id: req.ctx.workspace.id }).first();
+      res.json(await alerts.alertsView(ws));
+    },
+  );
+  r.post(
+    '/payments/alerts/test',
+    requirePermission('billing.manage'),
+    rateLimit({
+      name: 'pay-alert-test',
+      limit: 5,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    async (req, res) => {
+      const ws = await db('workspaces').where({ id: req.ctx.workspace.id }).first();
+      res.json(await alerts.testPaymentAlert(ws));
     },
   );
 

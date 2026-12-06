@@ -67,6 +67,11 @@ contact's page has the full history and a **GDPR export/erase** button.
 - **Payments:** Settings → Payments → connect _your own_ Paystack, Flutterwave or Stripe account.
   Customers pay you directly; we confirm payments with the gateway before marking them paid.
 - Orders move through paid → preparing → delivered; customers get updates automatically.
+- **Payment alerts** (Settings → Payments): an email for every payment (and, if you like, for payment
+  attempts and failures); a loud alarm on every open dashboard until someone clicks **Got it**; and an
+  optional AI phone call to your verified number (Settings → Notifications) telling you who paid, how
+  much and for what. Set a minimum amount for calls and whether to skip calls at night. **Send a test
+  alert** tries it all. Browsers only play sound after you've clicked somewhere on the page once.
 
 ## 7. Bookings
 

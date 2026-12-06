@@ -16,6 +16,9 @@ import { formatMoney } from '../../lib/money.js';
 import { getSetting } from '../platform/settings.service.js';
 import { registerJob } from '../../jobs/registry.js';
 import { paymentDriver, accountCredentials } from '../../adapters/payments/index.js';
+import { emit } from '../../lib/events.js';
+// Listens for payment.* events: email, dashboard alarm and owner call (D-087).
+import './alerts.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 export const demoPaymentsAllowed = () => env.DEMO_MODE !== 'off';
@@ -217,7 +220,10 @@ export async function startPayment(ws, p) {
   await db('payments')
     .where({ reference })
     .update({ checkout_url: out.url, provider_ref: out.providerRef });
-  return db('payments').where({ reference }).first();
+  const started = await db('payments').where({ reference }).first();
+  // Payment alerts (D-087): the business hears that a customer is paying.
+  await emit('payment.started', { workspaceId: ws.id, paymentId: started.id });
+  return started;
 }
 
 /**
@@ -251,11 +257,14 @@ export async function settlePayment(payment, ev, { verified = false } = {}) {
     .update({
       status,
       paid_at: status === 'succeeded' ? new Date() : null,
-      raw: ev.raw ? JSON.stringify(ev.raw).slice(0, 60000) : payment.raw,
+      // No new payload (reconcile): keep the stored one (undefined skips the column).
+      raw: ev.raw ? JSON.stringify(ev.raw).slice(0, 60000) : undefined,
     });
   const fresh = await db('payments').where({ id: payment.id }).first();
   const handler = handlers.get(payment.purpose);
   if (handler) await handler(fresh);
+  if (status === 'succeeded' || status === 'failed')
+    await emit(`payment.${status}`, { workspaceId: fresh.workspace_id, paymentId: fresh.id });
   return fresh;
 }
 

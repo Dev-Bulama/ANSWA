@@ -100,6 +100,14 @@ export const DEFAULT_TEMPLATES = [
     ],
   },
   {
+    key: 'payment_alert',
+    name: 'Payment alert (to the business)',
+    subject: '{{subject}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">{{headline}}</h1><p>Hi {{name}}, {{intro}}</p>{{{details}}}{{{button}}}<p style="color:#6b7280;font-size:13px">Sent by your AI assistant for {{business}}. Change these alerts in Settings → Payments.</p>',
+    variables: ['name', 'subject', 'headline', 'intro', 'details', 'business', 'buttonUrl'],
+  },
+  {
     key: 'order_update',
     name: 'Order status update (to customer)',
     subject: 'Order #{{number}}: {{status}}',

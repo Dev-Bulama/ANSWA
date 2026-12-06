@@ -705,6 +705,7 @@ const GROUP_SCHEMAS = {
               'trial_last_day',
               'downgraded',
               'pay_link',
+              'payment_received',
             ]),
             z
               .string()
@@ -723,6 +724,7 @@ const GROUP_SCHEMAS = {
           ]),
           appId: z.string().trim().max(80),
           maxPerIssue: z.number().int().min(0).max(5),
+          paymentCalls: z.boolean(),
           quietStart: z.number().int().min(0).max(23),
           quietEnd: z.number().int().min(0).max(23),
         })

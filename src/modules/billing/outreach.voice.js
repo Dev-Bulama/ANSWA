@@ -81,7 +81,9 @@ billingVoiceRouter.post(
       return xml(
         res,
         M.say(
-          `Hello, this is the billing assistant from ${await brandName()}. We’ve sent you a text about your account. Thank you.`,
+          row.reason === 'payment_received'
+            ? `Hello, this is your AI assistant from ${await brandName()}. A customer just made a payment. We’ve emailed and texted you the details. Thank you.`
+            : `Hello, this is the billing assistant from ${await brandName()}. We’ve sent you a text about your account. Thank you.`,
         ),
         M.hangup(),
       );

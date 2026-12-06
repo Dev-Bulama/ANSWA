@@ -61,6 +61,11 @@ the **retention offer** (Gateways & settings → Retention coupon code) shown wh
   these up) and this month's estimated spend.
 - Without senders, Demo Mode simulates everything; with Demo Mode off and nothing set up, owners get
   email and in-app alerts only.
+- The same phone line places **payment calls** for businesses that turn them on (Settings → Payments →
+  Payment alerts). Switch **Let businesses get a call when a customer pays** off to disable them
+  platform-wide. They appear in the log as "Customer payment". Optional WhatsApp template
+  `billing_payment_received` (variables: workspace, customer, amount, what, url); without it the
+  details go by SMS.
 
 ## Referral payouts
 

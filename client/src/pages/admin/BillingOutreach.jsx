@@ -19,6 +19,9 @@ const REASON = {
   grace_ending: 'Grace period ending',
   downgraded: 'Moved to Free',
   pay_link: 'Pay link (on a call)',
+  keys_trial_ending: 'AI trial ending',
+  keys_trial_ended: 'AI trial ended',
+  payment_received: 'Customer payment',
 };
 const KIND = { sms: 'SMS', whatsapp: 'WhatsApp', call: 'AI call' };
 const STATUS = {
@@ -329,6 +332,7 @@ export default function BillingOutreach({ settings, secrets }) {
           </CardHeader>
           <CardContent className="space-y-4">
             {sw('calls.enabled', 'AI billing calls')}
+            {sw('calls.paymentCalls', 'Let businesses get a call when a customer pays')}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Provider">
                 {(p) => (

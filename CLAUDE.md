@@ -236,6 +236,16 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   SPA `pages/app/channels/{PartnerConnect,TestSignup}.jsx`. Tests: `tests/api/gupshup-partner.test.js`,
   `e2e/gupshup-partner.spec.js`.
 
+## Where things live (payment alerts, D-087)
+
+- `src/modules/payments/alerts.js`: settings (`workspaces.settings.paymentAlerts`), `paymentAlert(payment,
+kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.call`), `testPaymentAlert`,
+  listeners on `payment.started|succeeded|failed` (emitted in `payments/service.js`). Tests swap the
+  realtime emit with `setAlertEmitter`.
+- Owner call: `placePaymentCall()` + `paymentCallTurn` in `billing/outreach.js` (reason `payment_received`).
+- API `/api/w/:ws/payments/alerts` (+ `/test`) in `commerce/routes.js`. SPA: `settings/PaymentAlertsCard.jsx`,
+  `components/layout/PaymentAlarm.jsx`, sounds in `lib/alarm.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

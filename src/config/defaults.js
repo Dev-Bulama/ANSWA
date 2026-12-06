@@ -455,6 +455,7 @@ export const SETTING_DEFAULTS = {
         trial_last_day: 'billing_trial_ending',
         downgraded: 'billing_downgraded',
         pay_link: 'billing_pay_link',
+        payment_received: 'billing_payment_received',
       },
     },
     calls: {
@@ -466,6 +467,8 @@ export const SETTING_DEFAULTS = {
       // Telnyx only: the TeXML application (Call Control app) ID the number belongs to.
       appId: '',
       maxPerIssue: 2,
+      // Businesses may also ask for a call when a customer pays (D-087).
+      paymentCalls: true,
       // Owner's local time (workspace time zone): no calls or texts outside these hours.
       quietStart: 20,
       quietEnd: 8,
