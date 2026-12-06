@@ -54,7 +54,6 @@ export async function overview(ctx) {
       label: 'Connect WhatsApp',
       done: done.has('whatsapp'),
       href: 'channels',
-      comingInPhase: 5,
     },
   ];
   const result = {

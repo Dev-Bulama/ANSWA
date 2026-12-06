@@ -20,6 +20,7 @@ import {
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
+import { useBootstrap } from '@/hooks/useSession';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
@@ -41,6 +42,8 @@ export default function Channels() {
   const { workspace } = useWorkspace();
   const canManage = ['owner', 'admin'].includes(workspace.role);
   const [connect, setConnect] = useState({ open: false, type: null });
+  const { data: boot } = useBootstrap();
+  const voiceOn = boot?.features?.voice?.enabled !== false;
   const q = useQuery({
     queryKey: ['channels', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/channels`),
@@ -219,6 +222,39 @@ export default function Channels() {
               );
             })}
         </div>
+      )}
+
+      {q.data && voiceOn && (
+        <>
+          <h2 className="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Phone calls
+          </h2>
+          <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <PhoneCall className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">AI phone receptionist</p>
+              <p className="text-sm text-muted-foreground">
+                {q.data.phoneLines?.length
+                  ? `Answering ${q.data.phoneLines.map((l) => l.number).join(', ')}`
+                  : 'Get a phone number or forward your line. Your AI answers calls, books jobs and texts back missed callers.'}
+              </p>
+            </div>
+            <Link
+              to={wsPath(
+                workspace,
+                q.data.phoneLines?.length ? 'receptionist' : 'receptionist/numbers',
+              )}
+              className={buttonVariants({
+                variant: q.data.phoneLines?.length ? 'outline' : 'default',
+                size: 'sm',
+              })}
+            >
+              {q.data.phoneLines?.length ? 'Open receptionist' : 'Set up a phone line'}
+            </Link>
+          </Card>
+        </>
       )}
 
       {(q.data?.upcoming ?? []).length > 0 && (

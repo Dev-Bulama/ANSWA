@@ -354,6 +354,28 @@ function Body({ data }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
+          {st.data?.gateway && (
+            <div className="md:col-span-2">
+              {st.data.gateway.mode === 'off' ? (
+                <Alert variant="warning" title="Real-time voice is off on this server">
+                  Calls are answered by the AI speech menu (it listens, answers and books, but turn
+                  by turn). For natural real-time conversations set{' '}
+                  <code>VOICE_GATEWAY_MODE=embedded</code> in hPanel → Node.js → Environment
+                  variables and restart the app (your host must allow WebSockets), or run the
+                  external gateway below and use <code>external</code>.
+                </Alert>
+              ) : st.data.gateway.url ? (
+                <Alert variant="success" title="Real-time voice is available">
+                  Calls stream to <code className="break-all">{st.data.gateway.url}</code>.
+                  Businesses need an OpenAI key (their own, or the platform key within their plan).
+                </Alert>
+              ) : (
+                <Alert variant="warning" title="External gateway URL missing">
+                  VOICE_GATEWAY_MODE is <code>external</code>: add the gateway URL below.
+                </Alert>
+              )}
+            </div>
+          )}
           <div className="min-w-0 space-y-3">
             <div className="flex items-center justify-between gap-4">
               <span className="text-sm">Real-time voice enabled</span>

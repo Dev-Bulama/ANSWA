@@ -977,7 +977,13 @@ const GROUP_SCHEMAS = {
 /** Voice providers: which are set up, and a live check of one. */
 adminRouter.get('/voice/providers', requirePlatform('admin.settings.read'), async (req, res) => {
   const { providerStatus } = await import('../../adapters/voice/index.js');
-  res.json({ providers: await providerStatus(), demoMode: env.DEMO_MODE });
+  const { gatewayUrl } = await import('../receptionist/gateway.js');
+  res.json({
+    providers: await providerStatus(),
+    demoMode: env.DEMO_MODE,
+    // Whether this server can stream calls to the realtime model (VOICE_GATEWAY_MODE).
+    gateway: { mode: env.VOICE_GATEWAY_MODE, url: await gatewayUrl() },
+  });
 });
 adminRouter.post(
   '/voice/providers/:provider/test',

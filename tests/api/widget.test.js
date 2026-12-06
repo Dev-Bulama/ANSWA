@@ -433,7 +433,9 @@ describe('widget settings, install tools and channels', () => {
     expect(r.status).toBe(200);
     const web = r.body.channels.find((c) => c.bot?.id === bot.id);
     expect(web).toMatchObject({ type: 'web', installedOn: 1 });
-    expect(r.body.upcoming.map((u) => u.type)).toContain('voice');
+    // Phone calls are live under AI Receptionist; only the email inbox is still to come.
+    expect(r.body.upcoming.map((u) => u.type)).toEqual(['email']);
+    expect(r.body.phoneLines).toEqual([]);
   });
 
   it('viewers can read but not change the widget', async () => {

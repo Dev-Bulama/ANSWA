@@ -23,11 +23,8 @@ import * as install from './install.js';
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const P = z.object({ ws: ULID, botId: ULID });
 
-/** Channels that arrive in later phases (shown as "coming soon" cards). */
-const UPCOMING = [
-  { type: 'voice', name: 'AI phone receptionist', phase: 6 },
-  { type: 'email', name: 'Email inbox', phase: 10 },
-];
+/** Channels not built yet (shown as "coming soon" cards). Phone calls live under AI Receptionist. */
+const UPCOMING = [{ type: 'email', name: 'Business email inbox', phase: '9B' }];
 
 async function planGates(workspace) {
   const { code } = await planLimits(workspace);
@@ -179,7 +176,7 @@ export function registerWidgetRoutes(r) {
   r.get('/channels', requirePermission('bots.read'), async (req, res) => {
     const bots = await req.ctx.repo.table('bots').whereNull('deleted_at').orderBy('created_at');
     for (const b of bots) await ensureWebChannel(req.ctx.workspace, b);
-    const [channels, pings, convs] = await Promise.all([
+    const [channels, pings, convs, lines] = await Promise.all([
       req.ctx.repo.table('channels').whereNot({ status: 'disconnected' }).orderBy('created_at'),
       req.ctx.repo
         .table('widget_installs')
@@ -193,6 +190,11 @@ export function registerWidgetRoutes(r) {
         .select('channel_id')
         .count({ n: '*' })
         .groupBy('channel_id'),
+      req.ctx.repo
+        .table('phone_numbers')
+        .where({ status: 'active' })
+        .orderBy('created_at')
+        .select('e164', 'forwarded_from'),
     ]);
     res.json({
       channels: channels.map((c) => {
@@ -213,6 +215,8 @@ export function registerWidgetRoutes(r) {
           conversations30d: Number(convs.find((x) => x.channel_id === c.id)?.n ?? 0),
         };
       }),
+      // AI receptionist lines (set up under AI Receptionist → Phone numbers).
+      phoneLines: lines.map((l) => ({ number: l.e164, forwardedFrom: l.forwarded_from ?? null })),
       upcoming: UPCOMING,
     });
   });

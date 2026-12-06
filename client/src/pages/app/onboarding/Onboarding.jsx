@@ -20,7 +20,7 @@ import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
-import { Alert, Badge, ErrorState, Skeleton } from '@/components/ui/misc';
+import { Alert, ErrorState, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '../channels/common';
 
 const STEPS = [
@@ -474,24 +474,28 @@ function InstallStep({ state, save, busy }) {
               MessageCircle,
               'Connect WhatsApp',
               'Answer WhatsApp messages with the same assistant.',
+              'channels',
             ],
             [
               PhoneCall,
               'Get an AI phone line',
               'Answer calls, book jobs and text back missed callers.',
+              'receptionist/numbers',
             ],
-          ].map(([Icon, title, body]) => (
-            <div key={title} className="flex gap-3 rounded-xl border border-border p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+          ].map(([Icon, title, body, path]) => (
+            <Link
+              key={title}
+              to={wsPath(workspace, path)}
+              className="flex gap-3 rounded-xl border border-border p-4 transition-colors hover:border-primary/40 hover:bg-primary/5"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                 <Icon className="size-4" aria-hidden />
               </span>
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  {title} <Badge variant="secondary">Coming soon</Badge>
-                </p>
+                <p className="text-sm font-medium">{title}</p>
                 <p className="text-xs text-muted-foreground">{body}</p>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </div>
