@@ -20,6 +20,7 @@ import { api } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
 import { WORKSPACE_NAV } from '@/lib/nav';
 import { getSocket, disconnectSocket } from '@/lib/socket';
+import { syncPush } from '@/lib/push';
 import { useBootstrap, useMe } from '@/hooks/useSession';
 import { useTheme } from '@/hooks/useTheme';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
@@ -306,6 +307,10 @@ export function AppShell() {
   const { workspace } = useWorkspace();
   const location = useLocation();
   useRealtime(workspace);
+  // Notifications already allowed: keep this device connected for the signed-in person.
+  useEffect(() => {
+    syncPush();
+  }, []);
   // The inbox and the pipeline board use the full width and height.
   const wide = /\/(inbox|pipeline)(\/|$)/.test(location.pathname);
   useEffect(() => {

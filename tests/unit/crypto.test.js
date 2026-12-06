@@ -10,7 +10,13 @@ import {
 } from '../../src/lib/crypto.js';
 
 const k1 = crypto.randomBytes(32);
-const k2 = crypto.randomBytes(32);
+// Key fingerprints are one byte: pick a second key whose fingerprint differs (1 in 256 would collide).
+const fp = (k) => {
+  _setKeys(k);
+  return encrypt('x')[1];
+};
+let k2 = crypto.randomBytes(32);
+while (fp(k2) === fp(k1)) k2 = crypto.randomBytes(32);
 
 describe('AES-256-GCM secrets', () => {
   afterAll(() => _setKeys(crypto.createHash('sha256').update('dev-only:insecure').digest()));

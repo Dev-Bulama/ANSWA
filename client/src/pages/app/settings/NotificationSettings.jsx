@@ -4,7 +4,14 @@ import { toast } from 'sonner';
 import { BellRing, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { currentSubscription, disablePush, enablePush, pushSupported } from '@/lib/push';
+import {
+  currentSubscription,
+  disablePush,
+  enablePush,
+  needsHomeScreen,
+  permissionState,
+  pushSupported,
+} from '@/lib/push';
 import {
   Card,
   CardContent,
@@ -35,10 +42,23 @@ export default function NotificationSettings() {
   useEffect(() => {
     if (q.data && !prefs) setPrefs(q.data.prefs);
   }, [q.data, prefs]);
+  const [permission, setPermission] = useState(permissionState());
+  const [pushError, setPushError] = useState(null);
   useEffect(() => {
-    currentSubscription()
-      .then((s) => setDevice(Boolean(s)))
-      .catch(() => setDevice(false));
+    // Already allowed in the browser: (re)connect this device silently instead of asking again.
+    (async () => {
+      try {
+        if (permissionState() === 'granted') {
+          const sub = await enablePush({ prompt: false });
+          setDevice(Boolean(sub));
+          qc.invalidateQueries({ queryKey: key });
+        } else setDevice(Boolean(await currentSubscription()));
+      } catch (err) {
+        setPushError(err.message);
+        setDevice(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const save = async () => {
     setSaving(true);
@@ -54,16 +74,19 @@ export default function NotificationSettings() {
   };
   const togglePush = async () => {
     setBusy(true);
+    setPushError(null);
     try {
       if (device) await disablePush();
       else await enablePush();
       setDevice(!device);
+      setPermission(permissionState());
       qc.invalidateQueries({ queryKey: key });
       toast.success(
         device ? 'Push turned off on this device' : 'Push notifications are on for this device',
       );
     } catch (err) {
-      toast.error(err.message);
+      setPermission(permissionState());
+      setPushError(err.message);
     } finally {
       setBusy(false);
     }
@@ -88,18 +111,50 @@ export default function NotificationSettings() {
         </CardHeader>
         <CardContent>
           {!pushSupported() ? (
-            <Alert variant="warning" title="This browser doesn’t support push notifications." />
+            <Alert
+              variant="warning"
+              title={
+                needsHomeScreen()
+                  ? 'On iPhone, add the dashboard to your Home Screen first'
+                  : 'This browser doesn’t support push notifications.'
+              }
+            >
+              {needsHomeScreen() &&
+                'Tap Share → “Add to Home Screen”, open the dashboard from that icon, then come back to this page.'}
+            </Alert>
           ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={togglePush} loading={busy} variant={device ? 'outline' : 'default'}>
-                <BellRing className="size-4" />{' '}
-                {device ? 'Turn off on this device' : 'Turn on push notifications'}
-              </Button>
-              {q.data && (
-                <span className="text-sm text-muted-foreground">
-                  {q.data.pushDevices} device{q.data.pushDevices === 1 ? '' : 's'} signed up
-                </span>
-              )}
+            <div className="space-y-3">
+              <p className="text-sm" data-testid="push-status">
+                {device === null
+                  ? 'Checking this device…'
+                  : device
+                    ? 'On: this device gets alerts, even when the dashboard is closed.'
+                    : permission === 'denied'
+                      ? 'Blocked: your browser blocks notifications from this site.'
+                      : permission === 'granted'
+                        ? 'Your browser allows notifications, but this device isn’t connected yet.'
+                        : 'Off on this device.'}
+              </p>
+              {pushError && <Alert variant="warning">{pushError}</Alert>}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  onClick={togglePush}
+                  loading={busy}
+                  variant={device ? 'outline' : 'default'}
+                >
+                  <BellRing className="size-4" />{' '}
+                  {device
+                    ? 'Turn off on this device'
+                    : permission === 'granted'
+                      ? 'Connect this device'
+                      : 'Turn on push notifications'}
+                </Button>
+                {q.data && (
+                  <span className="text-sm text-muted-foreground">
+                    {q.data.pushDevices} device{q.data.pushDevices === 1 ? '' : 's'} signed up
+                  </span>
+                )}
+              </div>
             </div>
           )}
         </CardContent>
