@@ -670,3 +670,12 @@ change, so answers and cards always agree.
 - Test mode (admin switch, Demo Mode only): no Gupshup calls; the "signup link" is our own page
   (`/app/w/:ws/channels/whatsapp-signup/:id`) and messages go to the demo outbox, so the whole flow can be
   tried and E2E-tested before the partner account is approved. Off by default.
+
+**D-086: Warn when uploads or backups sit inside the app folder.**
+
+- Seen in production: after a redeploy every logo and generated image broke. The local driver wrote to
+  `storage/files` inside the app folder, which the host replaces on deploy; the database rows survived.
+- Admin → System now shows a warning when local uploads or backups resolve inside the app folder, and an
+  error when recent local files are missing from disk (`storageCheck()`, sample of the newest 25).
+- The fix is configuration, not code: an S3-compatible bucket (already supported) or absolute
+  `STORAGE_LOCAL_PATH` / `BACKUP_DIR` outside the app folder. Defaults stay relative for local development.

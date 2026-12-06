@@ -8,7 +8,7 @@ import { useAdminList } from '@/hooks/useAdminList';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Switch, Textarea } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { Dialog } from '@/components/ui/dialog';
@@ -961,6 +961,7 @@ export function AdminSystem() {
         title="System"
         description="Health of this deployment. Refreshes every 15 seconds."
       />
+      <StorageWarning check={data.storage.check} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -1075,5 +1076,33 @@ export function AdminSystem() {
         <BackupsCard />
       </div>
     </div>
+  );
+}
+
+/** Uploads or backups that a redeploy would delete (D-086). */
+function StorageWarning({ check }) {
+  if (!check) return null;
+  const lost = check.missing > 0;
+  if (!lost && !check.filesInsideApp && !check.backupsInsideApp) return null;
+  return (
+    <Alert
+      variant={lost ? 'danger' : 'warning'}
+      title={
+        lost
+          ? `${check.missing} of the last ${check.checked} uploaded files are missing from disk`
+          : 'A redeploy will delete uploaded files'
+      }
+      className="mb-6"
+    >
+      <span className="block break-words">
+        {check.filesInsideApp &&
+          `Uploads (logos, product photos, generated images) are saved in ${check.localPath}, inside the app folder, which your host replaces on every deploy. `}
+        {check.backupsInsideApp &&
+          `Backups are in ${check.backupDir}, also inside the app folder. `}
+        Fix: in Admin → Settings → Storage switch to an S3-compatible bucket (e.g. Cloudflare R2),
+        or set STORAGE_LOCAL_PATH and BACKUP_DIR in your environment to folders outside the app
+        folder, then restart. Files already lost need to be uploaded or generated again.
+      </span>
+    </Alert>
   );
 }

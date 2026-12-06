@@ -189,6 +189,12 @@ describe('admin API', () => {
     const t = await a.post('/api/admin/settings/email/test').send({ to: 'me@test.example' });
     expect(t.body).toMatchObject({ ok: true, isMock: true });
     expect((await a.get('/api/admin/system')).body.database.skipLocked).toBe(true);
+    // Tests keep uploads in storage/files, inside the app folder: the System page warns (D-086).
+    expect((await a.get('/api/admin/system')).body.storage.check).toMatchObject({
+      filesInsideApp: true,
+      backupsInsideApp: true,
+      missing: expect.any(Number),
+    });
     expect((await a.get('/api/admin/logs/audit')).status).toBe(200);
   });
 });

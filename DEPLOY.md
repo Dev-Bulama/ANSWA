@@ -61,6 +61,12 @@ Upload your production `.env` into the application root (or enter each variable 
 - `DEMO_MODE=off` for real customers (`auto` while you're trying it out).
 - `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 10 characters, in quotes).
 - `LOG_MASK_PII=auto` (masks emails and phone numbers in logs).
+- **Uploads and backups must live outside the app folder.** Each deploy replaces the app folder, and with
+  it `storage/files` (logos, product photos, generated images) and `storage/backups`. Either use a bucket
+  (Admin → Settings → Storage → S3-compatible, e.g. Cloudflare R2: recommended), or set absolute paths
+  outside the app folder, e.g. `STORAGE_LOCAL_PATH=/home/<user>/zatai-data/files` and
+  `BACKUP_DIR=/home/<user>/zatai-data/backups` (create the folders first). Admin → System warns while
+  they're inside the app folder.
 
 The app **won't start** in production while `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `CRON_TOKEN` or
 `DB_PASSWORD` is missing. Your domain then shows a "The app is not running yet" page that names the missing

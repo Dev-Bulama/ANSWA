@@ -1493,6 +1493,8 @@ adminRouter.get('/system', requirePlatform('admin.logs.read'), async (req, res) 
       driver: (await getSetting('storage')).driver,
       files: Number(files.n),
       bytes: Number(files.bytes ?? 0),
+      // Files/backups inside the app folder vanish on redeploy (D-086).
+      check: await (await import('../system/storageCheck.js')).storageCheck(),
     },
     cron: cron.map((c) => ({
       task: c.task,
