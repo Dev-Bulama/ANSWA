@@ -51,7 +51,11 @@ test('connect a demo WhatsApp number and watch the assistant answer a customer',
   await expect(page.getByText('Message sent as the customer')).toBeVisible();
 
   await page.getByRole('link', { name: 'Open inbox' }).click();
-  await page.getByText(`Nkechi ${stamp}`).first().click();
+  // Toasts mention the same name: click the conversation in the list, not a toast.
+  await page
+    .locator('[data-conversation]', { hasText: `Nkechi ${stamp}` })
+    .first()
+    .click();
   const log = page.getByRole('log', { name: 'Messages' });
   await expect(log.getByText('Do you make custom aso-ebi for weddings?')).toBeVisible();
   await expect(log.getByText('AI assistant').first()).toBeVisible({ timeout: 20_000 });

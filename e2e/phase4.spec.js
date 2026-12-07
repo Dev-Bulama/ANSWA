@@ -53,6 +53,8 @@ test('visitor asks for a person; the owner replies from the inbox with a saved r
   const base = await signIn(owner);
   await owner.goto(`${base}/inbox?folder=handoff`);
   await owner.getByRole('textbox', { name: 'Search conversations' }).fill(stamp);
+  // The search is debounced: wait until only the matching conversation is listed.
+  await expect(owner.locator('[data-conversation]')).toHaveCount(1);
   await owner.locator('[data-conversation]').first().click();
   await expect(owner.getByText(`ref ${stamp}`)).toBeVisible();
   const box = owner.getByRole('textbox', { name: 'Reply' });
