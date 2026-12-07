@@ -126,10 +126,17 @@ export async function buyNumber(
     });
   } catch (err) {
     logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');
+    // Telnyx 85000/85001: the number came from our search moments ago, so its account can't order it.
+    const refused = /search for the number|don.t recognize the number|no longer available/i.test(
+      String(err.message),
+    );
     throw new AppError(
       'NUMBER_PURCHASE_FAILED',
-      `We couldn’t set up that number: ${err.message}`,
-      422,
+      refused
+        ? `The phone provider wouldn’t sell that number. Usually its account can’t buy numbers yet (it needs to be verified and have a balance). The platform admin can check by buying a number in the ${driver.provider === 'telnyx' ? 'Telnyx' : 'provider’s'} portal. (${err.message})`
+        : `We couldn’t set up that number: ${err.message}`,
+      502,
+      { details: { provider: String(err.message).slice(0, 300) } },
     );
   }
   const textable = driver.provider === 'twilio' || driver.isMock;

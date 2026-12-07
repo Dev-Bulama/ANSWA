@@ -145,13 +145,21 @@ export function registerReceptionistRoutes(r) {
     validate({
       params: WS,
       body: z.object({
-        e164: z.string().regex(/^\+[1-9]\d{6,14}$/),
+        // Provider results can be formatted ("+1 214-555-0142"): keep + and digits.
+        e164: z
+          .string()
+          .transform((v) => v.replace(/[^\d+]/g, ''))
+          .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, 'Not a full international number')),
         type: z.enum(['local', 'toll_free', 'mobile']).default('local'),
         country: z
           .string()
-          .regex(/^[A-Z]{2}$/)
+          .transform((v) => v.toUpperCase())
+          .pipe(z.string().regex(/^[A-Z]{2}$/))
           .default('US'),
-        locality: z.string().max(120).nullish(),
+        locality: z
+          .string()
+          .nullish()
+          .transform((v) => (v ? v.slice(0, 120) : null)),
         forwardedFrom: z
           .string()
           .regex(/^\+?[0-9 ()-]{7,20}$/)

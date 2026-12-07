@@ -52,7 +52,14 @@ function ConnectDialog({ open, onClose, workspace }) {
         locality: n.locality,
       }),
     onSuccess: finish,
-    onError: (err) => toast.error(err.message),
+    onError: (err) =>
+      toast.error(
+        err.fields && Object.keys(err.fields).length
+          ? `${err.message}: ${Object.entries(err.fields)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(', ')}`
+          : err.message,
+      ),
   });
   const search = async () => {
     try {
