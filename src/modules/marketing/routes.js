@@ -11,6 +11,7 @@ import { registerStorePages } from '../commerce/public.js';
 import { registerLeadFormPages } from '../receptionist/form.public.js';
 import { registerCampaignPages } from '../campaigns/public.js';
 import { registerReviewPages } from '../reviews/public.js';
+import { registerStatusPages } from '../toolkit/public.js';
 import { registerBioPages } from '../content/public.js';
 import { registerBillingPages } from '../billing/public.js';
 import { captureReferral } from '../referrals/service.js';
@@ -194,6 +195,7 @@ registerStorePages(marketingRouter);
 registerLeadFormPages(marketingRouter);
 registerCampaignPages(marketingRouter);
 registerReviewPages(marketingRouter);
+registerStatusPages(marketingRouter);
 registerBioPages(marketingRouter);
 registerBillingPages(marketingRouter);
 

@@ -185,6 +185,25 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - SPA: `pages/app/campaigns/*` (wizard, report, drips), `pages/app/reviews/*`, `pages/app/content/*`.
 - Seeds: `src/db/seeds/growth.js`.
 
+## Where things live (Phase 9)
+
+- Website Toolkit: `src/modules/toolkit/`:
+  - `sites.js`: add, verify, schedules.
+  - `seo.js`: robots, crawl, `analyzePage`, `buildIssues`, `scoreIssues`, `runAudit`.
+  - `fixes.js`: AI/demo fixes.
+  - `security.js`: passive checks, `headerFixes`, `scoreFindings`, `runScan`.
+  - `monitors.js`: `checkOnce`, `runCheck`, retries, incidents, alerts, escalation, rollups, `uptimeStats`.
+  - `service.js`: start audits/scans, jobs `toolkit.*`, serializers.
+  - `routes.js` (`registerToolkitRoutes`) and `public.js` (`/status/:slug`).
+  - `ai.js`: `aiText`, metered; returns null in demo.
+- Network: every website/Google call goes through `webDriver()` in `src/adapters/web/index.js`:
+  - tests swap it with `setWebDriver`;
+  - simulated demo sites run inside `withSiteDriver(site, fn)` against `simulated.js` (D-091);
+  - wrap any new code that touches a customer site the same way.
+- Settings group `toolkit`; secrets `toolkit.psi.apiKey` and `toolkit.safeBrowsing.apiKey`.
+- Monitors count against `assertWithinLimit('monitors')`, except widget monitors.
+- SPA: `pages/app/toolkit/*`; admin tab in `pages/admin/Settings.jsx`. Seeds: `src/db/seeds/toolkit.js`.
+
 ## Where things live (Phase 10)
 
 - Limits: `effectiveLimits()` / `usage()` in `src/modules/billing/limits.js` (plan + add-ons + month credits);

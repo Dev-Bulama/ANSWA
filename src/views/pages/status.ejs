@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: false }) %></head>
+<body>
+<%- include('../partials/store-top', {}) %>
+<main class="wrap sp">
+  <% if (page.logoUrl) { %><img class="sp-logo" src="<%= page.logoUrl %>" alt="<%= business %>"><% } %>
+  <h1><%= page.title %></h1>
+  <% if (page.description) { %><p class="muted"><%= page.description %></p><% } %>
+  <div class="notice <%= overall === 'down' ? 'bad' : 'ok' %> sp-overall" role="status">
+    <%= overall === 'down' ? 'Some services are having problems. We’re on it.' : 'All systems are working normally.' %>
+  </div>
+  <section class="card">
+    <% if (!items.length) { %><p class="muted">Nothing to show yet.</p><% } %>
+    <% items.forEach(function (it) { %>
+      <div class="sp-item">
+        <div class="sp-head">
+          <b class="sp-name"><%= it.name %></b>
+          <span class="tag <%= it.state === 'down' ? 'bad' : it.state === 'paused' ? 'warn' : 'ok' %>"><%= it.state === 'down' ? 'Down' : it.state === 'paused' ? 'Paused' : 'Working' %></span>
+        </div>
+        <div class="sp-bars" role="img" aria-label="Daily uptime for the last 90 days">
+          <% it.bars.forEach(function (d) { %><span class="sp-bar <%= d.state || 'none' %>" title="<%= d.day %>: <%= d.uptime == null ? 'no data' : d.uptime + '% up' %>"></span><% }) %>
+        </div>
+        <div class="sp-foot small muted"><span>90 days ago</span><span><%= it.uptime90 == null ? '' : it.uptime90 + '% uptime' %></span><span>Today</span></div>
+      </div>
+    <% }) %>
+  </section>
+  <section class="u9">
+    <h2>Recent incidents</h2>
+    <% if (!incidents.length) { %><p class="muted">No incidents in the last 14 days.</p><% } %>
+    <% incidents.forEach(function (i) { %>
+      <div class="line"><div class="name"><b><%= i.name %></b><div class="small muted"><%= fmt(i.startedAt) %></div></div>
+      <span class="tag <%= i.resolvedAt ? 'ok' : 'bad' %>"><%= i.resolvedAt ? 'Resolved after ' + i.minutes + ' min' : 'Ongoing' %></span></div>
+    <% }) %>
+  </section>
+</main>
+<footer class="foot"><%= business %></footer>
+</body>
+</html>

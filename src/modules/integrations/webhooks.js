@@ -133,7 +133,40 @@ export const WEBHOOK_EVENTS = {
     build: async (p) => ({ ...(await dealData(p.dealId)), from: p.from, to: p.to }),
   },
   'deal.won': { label: 'Deal won', build: async (p) => dealData(p.dealId) },
+  'monitor.down': { label: 'Website monitor down', build: async (p) => monitorData(p) },
+  'monitor.up': { label: 'Website monitor back up', build: async (p) => monitorData(p) },
+  'monitor.expiring': {
+    label: 'SSL certificate or domain expiring soon',
+    build: async (p) => monitorData(p),
+  },
 };
+
+async function monitorData(p) {
+  const m = await db('monitors').where({ id: p.monitorId }).first();
+  if (!m) return null;
+  const inc = p.incidentId ? await db('incidents').where({ id: p.incidentId }).first() : null;
+  return {
+    monitor: {
+      id: m.public_id,
+      name: m.name,
+      type: m.type,
+      url: m.url,
+      state: m.state,
+      lastError: m.last_error,
+      lastStatus: m.last_status,
+      responseMs: m.last_ms,
+      expiresAt: m.expires_at,
+    },
+    incident: inc
+      ? {
+          id: inc.public_id,
+          startedAt: inc.started_at,
+          resolvedAt: inc.resolved_at,
+          cause: inc.cause,
+        }
+      : null,
+  };
+}
 /** Triggers that arrive with later modules (shown as coming soon). */
 export const UPCOMING_EVENTS = [
   { key: 'booking.created', label: 'New booking' },

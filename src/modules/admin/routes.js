@@ -740,6 +740,45 @@ const GROUP_SCHEMAS = {
         .partial(),
     })
     .partial(),
+  toolkit: z
+    .object({
+      userAgent: z.string().trim().min(5).max(200),
+      maxSites: z.number().int().min(1).max(500),
+      crawl: z
+        .object({
+          maxPages: z.number().int().min(1).max(200),
+          linkChecks: z.number().int().min(0).max(500),
+          delayMs: z.number().int().min(0).max(5000),
+        })
+        .partial(),
+      manualGapMinutes: z
+        .object({
+          seo: z.number().int().min(0).max(1440),
+          security: z.number().int().min(0).max(1440),
+        })
+        .partial(),
+      psi: z
+        .object({
+          enabled: z.boolean(),
+          apiBase: httpsBase,
+          strategy: z.enum(['mobile', 'desktop']),
+        })
+        .partial(),
+      safeBrowsing: z.object({ enabled: z.boolean(), apiBase: httpsBase }).partial(),
+      rdapBase: httpsBase,
+      latestWordPress: z.union([z.string().regex(/^\d+\.\d+(\.\d+)?$/), z.literal('')]),
+      dkimSelectors: z
+        .array(
+          z
+            .string()
+            .trim()
+            .regex(/^[a-z0-9._-]{1,63}$/i),
+        )
+        .max(30),
+      retrySeconds: z.number().int().min(10).max(600),
+      expiryWarnDays: z.array(z.number().int().min(1).max(120)).min(1).max(6),
+    })
+    .partial(),
   content: z
     .object({
       imageModel: z.string().trim().min(1).max(80),

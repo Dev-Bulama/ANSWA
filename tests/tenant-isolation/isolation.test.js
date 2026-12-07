@@ -59,10 +59,28 @@ const FILLERS = {
   methodId: (b) => b.methodId,
   invoiceId: (b) => b.invoiceId,
   clientId: (b) => b.ws.public_id,
+  siteId: (b) => b.siteId,
+  auditId: (b) => b.auditId,
+  scanId: (b) => b.scanId,
+  monitorId: (b) => b.monitorId,
+  pageId: (b) => b.pageId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
 const BODIES = {
+  'POST /toolkit/sites': { url: 'pwned-site.example.org' },
+  'PATCH /toolkit/sites/:siteId': { seoSchedule: 'off' },
+  'POST /toolkit/sites/:siteId/verify': { method: 'dns' },
+  'POST /toolkit/sites/:siteId/fixes': { kind: 'local_business' },
+  'POST /toolkit/monitors': {
+    siteId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+    name: 'Pwned',
+    type: 'http',
+    url: 'https://pwned-site.example.org/',
+  },
+  'PATCH /toolkit/monitors/:monitorId': { paused: true, name: 'Pwned' },
+  'POST /toolkit/status-pages': { title: 'Pwned', slug: 'pwned-status' },
+  'PATCH /toolkit/status-pages/:pageId': { title: 'Pwned', enabled: false },
   'PATCH /': { name: 'Pwned' },
   'DELETE /': { confirm: 'B Co' },
   'PATCH /members/:userId': { role: 'viewer' },
@@ -336,6 +354,17 @@ async function snapshot(wsId) {
       .where({ workspace_id: wsId })
       .orderBy('id')
       .select('status', 'total', 'attempts'),
+    db('toolkit_sites')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('domain', 'verified_at', 'seo_schedule', 'verify_error'),
+    db('seo_audits').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('security_scans').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('monitors')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('name', 'state', 'last_checked_at'),
+    db('status_pages').where({ workspace_id: wsId }).orderBy('id').select('title', 'enabled'),
     db('billing_payments').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('subscriptions')
       .where({ workspace_id: wsId })
@@ -767,6 +796,42 @@ describe('tenant isolation', () => {
       lines: JSON.stringify([{ description: 'B plan', amount: 100000 }]),
       pay_token: newPublicId().toLowerCase(),
     });
+    const [siteRow] = await db('toolkit_sites').insert({
+      public_id: (b.siteId = newPublicId()),
+      workspace_id: b.ws.id,
+      domain: 'b-site.example.org',
+      home_url: 'https://b-site.example.org/',
+      verify_token: 'sv-b',
+      verified_at: new Date(),
+    });
+    await db('seo_audits').insert({
+      public_id: (b.auditId = newPublicId()),
+      workspace_id: b.ws.id,
+      site_id: siteRow,
+      status: 'done',
+    });
+    await db('security_scans').insert({
+      public_id: (b.scanId = newPublicId()),
+      workspace_id: b.ws.id,
+      site_id: siteRow,
+      status: 'done',
+    });
+    await db('monitors').insert({
+      public_id: (b.monitorId = newPublicId()),
+      workspace_id: b.ws.id,
+      site_id: siteRow,
+      name: 'B home',
+      type: 'http',
+      url: 'https://b-site.example.org/',
+      state: 'paused',
+    });
+    await db('status_pages').insert({
+      public_id: (b.pageId = newPublicId()),
+      workspace_id: b.ws.id,
+      slug: `b-status-${Date.now()}`,
+      title: 'B status',
+      monitor_ids: JSON.stringify([b.monitorId]),
+    });
     agentA = await loginAs(a);
   });
 
@@ -845,6 +910,26 @@ describe('tenant isolation', () => {
       ['get', `/orders/${b.orderId}/receipt.pdf`],
       ['post', `/orders/${b.orderId}/payment-link`],
       ['post', `/payments/${b.paymentId}/attend`],
+      ['get', `/toolkit/sites/${b.siteId}`],
+      ['post', `/toolkit/sites/${b.siteId}/audits`],
+      ['post', `/toolkit/sites/${b.siteId}/scans`],
+      ['get', `/toolkit/audits/${b.auditId}`],
+      ['get', `/toolkit/scans/${b.scanId}`],
+      ['get', `/toolkit/monitors/${b.monitorId}`],
+      ['patch', `/toolkit/monitors/${b.monitorId}`, { paused: false }],
+      ['delete', `/toolkit/monitors/${b.monitorId}`],
+      [
+        'post',
+        `/toolkit/monitors`,
+        { siteId: b.siteId, name: 'X', type: 'http', url: 'https://b-site.example.org/' },
+      ],
+      [
+        'post',
+        `/toolkit/status-pages`,
+        { title: 'Mine', slug: `a-steal-${Date.now()}`, monitorIds: [b.monitorId] },
+      ],
+      ['patch', `/toolkit/status-pages/${b.pageId}`, { enabled: false }],
+      ['delete', `/toolkit/status-pages/${b.pageId}`],
       ['put', `/services/${b.serviceId}`, { name: 'Pwned', durationMin: 30 }],
       ['get', `/services/${b.serviceId}/availability`],
       ['put', `/staff/${b.staffId}`, { name: 'Pwned' }],

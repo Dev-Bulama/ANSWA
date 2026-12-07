@@ -123,6 +123,28 @@ links. Replies to reviews can be drafted by AI.
 Create social images with your brand colours, logo and headline, write captions in 7 languages, plan a
 month of posts, and publish a link-in-bio page with a QR code. Images use your plan's image credits.
 
+## 11b. Website Toolkit
+
+**Add your website** (Website Toolkit → Add website). You get an SEO check of your homepage straight
+away. To check every page, watch for downtime and run a security check, **prove you own it**: paste a
+small HTML tag into your homepage, add a DNS record, or upload a file. The site page shows each way
+step by step. Then tap **Verify now**.
+
+- **SEO:** a score out of 100 and a to-do list, most important first, with a plain-English fix for
+  each problem. "Let AI write the fixes" writes meta descriptions, image alt text, and the code
+  Google reads for your business details and FAQs. Paste it into your website. Turn on weekly or
+  monthly re-checks and we'll tell you if the score drops.
+- **Security:** a grade from A to F and an action plan. It only looks at what any visitor can see;
+  we never try to break in. Fixes for missing security headers come ready for Hostinger, Apache,
+  Nginx and Cloudflare.
+- **Monitors:** we check your website every few minutes (how often depends on your plan). You can
+  also watch for a word disappearing from a page (like "Add to cart"), and get warnings before
+  your SSL certificate or domain expires. Before alerting, we re-check twice so a blip doesn't wake
+  you. Alerts go to your team and to anyone you add, by email, WhatsApp or SMS. If the site is still
+  down after 15 minutes, we alert them again on every channel.
+- **Status pages:** a public page (`/status/your-name`) your customers can check, with live status
+  and 90 days of history. It never shows technical details.
+
 ## 12. Team and settings
 
 - **Settings → Team:** invite people as admin, agent or viewer.

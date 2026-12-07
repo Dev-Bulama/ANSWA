@@ -108,6 +108,14 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'subject', 'headline', 'intro', 'details', 'business', 'buttonUrl'],
   },
   {
+    key: 'monitor_alert',
+    name: 'Website monitor alert (to escalation contacts)',
+    subject: '{{title}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">{{title}}</h1><p>Hi {{name}},</p><p>{{body}}</p><p style="color:#6b7280;font-size:13px">You get these because you’re an alert contact for {{site}}.</p>',
+    variables: ['name', 'title', 'body', 'site'],
+  },
+  {
     key: 'order_update',
     name: 'Order status update (to customer)',
     subject: 'Order #{{number}}: {{status}}',

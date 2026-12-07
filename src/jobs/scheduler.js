@@ -31,6 +31,10 @@ export const TASKS = {
   'billing.renewals': { every: 60, job: 'billing.renewals' },
   'privacy.retention': { every: 1440, job: 'privacy.retention' },
   'system.backup': { every: 1440, job: 'system.backup' },
+  // Website Toolkit (Phase 9): due monitor checks, scheduled audits/scans, old check pruning.
+  'toolkit.monitors': { every: 1, job: 'toolkit.monitors' },
+  'toolkit.schedules': { every: 15, job: 'toolkit.schedules' },
+  'toolkit.prune': { every: 1440, job: 'toolkit.prune' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

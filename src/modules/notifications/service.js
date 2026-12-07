@@ -39,6 +39,16 @@ export const EVENTS = [
     defaults: ['in_app', 'push'],
   },
   {
+    key: 'site_alert',
+    label: 'Your website goes down, or an SSL certificate or domain is about to expire',
+    defaults: ['in_app', 'email', 'push'],
+  },
+  {
+    key: 'site_report',
+    label: 'A scheduled SEO or security scan finds new problems',
+    defaults: ['in_app', 'email'],
+  },
+  {
     key: 'call_summary',
     label: 'A call to your AI receptionist ends (summary)',
     defaults: ['in_app', 'email', 'push'],

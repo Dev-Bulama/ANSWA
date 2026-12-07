@@ -1073,6 +1073,196 @@ function MaintenanceTab({ settings }) {
   );
 }
 
+/** Website Toolkit (Phase 9): crawler limits and the Google keys for PageSpeed and Safe Browsing. */
+function ToolkitTab({ settings, secrets }) {
+  const g = useGroup('toolkit', settings.toolkit);
+  const num = (v) => Number(v);
+  return (
+    <Card>
+      <form
+        onSubmit={(e) =>
+          g.save(e, (v) => ({
+            userAgent: v.userAgent,
+            maxSites: num(v.maxSites),
+            crawl: {
+              maxPages: num(v.crawl.maxPages),
+              linkChecks: num(v.crawl.linkChecks),
+              delayMs: num(v.crawl.delayMs),
+            },
+            manualGapMinutes: {
+              seo: num(v.manualGapMinutes.seo),
+              security: num(v.manualGapMinutes.security),
+            },
+            psi: {
+              enabled: Boolean(v.psi.enabled),
+              apiBase: v.psi.apiBase,
+              strategy: v.psi.strategy,
+            },
+            safeBrowsing: {
+              enabled: Boolean(v.safeBrowsing.enabled),
+              apiBase: v.safeBrowsing.apiBase,
+            },
+            rdapBase: v.rdapBase,
+            latestWordPress: v.latestWordPress ?? '',
+            retrySeconds: num(v.retrySeconds),
+          }))
+        }
+      >
+        <CardHeader>
+          <CardTitle>Website Toolkit</CardTitle>
+          <CardDescription>
+            SEO audits, uptime monitors and passive security scans. Without Google keys, speed
+            scores and blacklist checks use sample data (Demo Mode) or are skipped.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Crawler user agent" className="sm:col-span-2" error={g.errors.userAgent}>
+              {(a) => <Input {...a} {...g.bind('userAgent')} />}
+            </Field>
+            <Field label="Websites per business" error={g.errors.maxSites}>
+              {(a) => (
+                <Input {...a} {...g.bind('maxSites', { type: 'number' })} type="number" min={1} />
+              )}
+            </Field>
+            <Field label="Pages per SEO audit" error={g.errors['crawl.maxPages']}>
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('crawl.maxPages', { type: 'number' })}
+                  type="number"
+                  min={1}
+                />
+              )}
+            </Field>
+            <Field label="Links checked per audit" error={g.errors['crawl.linkChecks']}>
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('crawl.linkChecks', { type: 'number' })}
+                  type="number"
+                  min={0}
+                />
+              )}
+            </Field>
+            <Field label="Pause between pages (ms)" hint="Be gentle with customers’ servers">
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('crawl.delayMs', { type: 'number' })}
+                  type="number"
+                  min={0}
+                />
+              )}
+            </Field>
+            <Field label="Minutes between manual SEO audits">
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('manualGapMinutes.seo', { type: 'number' })}
+                  type="number"
+                  min={0}
+                />
+              )}
+            </Field>
+            <Field label="Minutes between manual security scans">
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('manualGapMinutes.security', { type: 'number' })}
+                  type="number"
+                  min={0}
+                />
+              )}
+            </Field>
+            <Field label="Seconds between confirmation re-checks" error={g.errors.retrySeconds}>
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('retrySeconds', { type: 'number' })}
+                  type="number"
+                  min={10}
+                />
+              )}
+            </Field>
+            <Field
+              label="Latest WordPress version"
+              optional
+              hint="Only used if the WordPress API can’t be reached"
+            >
+              {(a) => <Input {...a} {...g.bind('latestWordPress')} placeholder="6.8.1" />}
+            </Field>
+          </div>
+          <div className="space-y-3 rounded-lg border border-border p-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">PageSpeed Insights</p>
+                <p className="text-sm text-muted-foreground">Core Web Vitals in SEO audits.</p>
+              </div>
+              <Switch
+                checked={Boolean(g.values.psi?.enabled)}
+                onChange={(v) => g.setPath('psi.enabled', v)}
+                label="PageSpeed Insights"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="API endpoint" className="sm:col-span-2">
+                {(a) => <Input {...a} {...g.bind('psi.apiBase')} />}
+              </Field>
+              <Field label="Strategy">
+                {(a) => (
+                  <Select {...a} {...g.bind('psi.strategy')}>
+                    <option value="mobile">mobile</option>
+                    <option value="desktop">desktop</option>
+                  </Select>
+                )}
+              </Field>
+              <SecretField
+                secretKey="toolkit.psi.apiKey"
+                label="Google API key"
+                status={secrets['toolkit.psi.apiKey']}
+              />
+            </div>
+          </div>
+          <div className="space-y-3 rounded-lg border border-border p-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Google Safe Browsing</p>
+                <p className="text-sm text-muted-foreground">
+                  Malware and phishing blacklist check in security scans.
+                </p>
+              </div>
+              <Switch
+                checked={Boolean(g.values.safeBrowsing?.enabled)}
+                onChange={(v) => g.setPath('safeBrowsing.enabled', v)}
+                label="Google Safe Browsing"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="API endpoint" className="sm:col-span-2">
+                {(a) => <Input {...a} {...g.bind('safeBrowsing.apiBase')} />}
+              </Field>
+              <SecretField
+                secretKey="toolkit.safeBrowsing.apiKey"
+                label="Google API key"
+                status={secrets['toolkit.safeBrowsing.apiKey']}
+              />
+            </div>
+          </div>
+          <Field label="RDAP lookup base" hint="Domain expiry dates" error={g.errors.rdapBase}>
+            {(a) => <Input {...a} {...g.bind('rdapBase')} />}
+          </Field>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
 export default function AdminSettings() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['admin-settings'],
@@ -1095,6 +1285,7 @@ export default function AdminSettings() {
           { value: 'storage', label: 'Storage' },
           { value: 'security', label: 'Security' },
           { value: 'content', label: 'Content Studio' },
+          { value: 'toolkit', label: 'Website Toolkit' },
           { value: 'keys', label: 'Platform keys' },
           { value: 'site', label: 'Maintenance & site' },
         ]}
@@ -1112,6 +1303,7 @@ export default function AdminSettings() {
           {tab === 'storage' && <StorageTab settings={data.settings} secrets={data.secrets} />}
           {tab === 'security' && <SecurityTab settings={data.settings} />}
           {tab === 'content' && <ContentTab settings={data.settings} />}
+          {tab === 'toolkit' && <ToolkitTab settings={data.settings} secrets={data.secrets} />}
           {tab === 'keys' && <PlatformKeysTab settings={data.settings} />}
           {tab === 'site' && <MaintenanceTab settings={data.settings} />}
         </>

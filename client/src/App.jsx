@@ -53,6 +53,12 @@ const Drips = lazy(() => import('@/pages/app/campaigns/Drips'));
 const Reviews = lazy(() => import('@/pages/app/reviews/Reviews'));
 const ReviewRequests = lazy(() => import('@/pages/app/reviews/ReviewRequests'));
 const ReviewSettings = lazy(() => import('@/pages/app/reviews/ReviewSettings'));
+const Toolkit = lazy(() => import('@/pages/app/toolkit/Toolkit'));
+const ToolkitSite = lazy(() => import('@/pages/app/toolkit/SiteDetail'));
+const ToolkitMonitors = lazy(() => import('@/pages/app/toolkit/Monitors'));
+const ToolkitMonitor = lazy(() => import('@/pages/app/toolkit/MonitorDetail'));
+const ToolkitIncidents = lazy(() => import('@/pages/app/toolkit/Incidents'));
+const ToolkitStatusPages = lazy(() => import('@/pages/app/toolkit/StatusPages'));
 const Studio = lazy(() => import('@/pages/app/content/Studio'));
 const CopyStudio = lazy(() => import('@/pages/app/content/Copy'));
 const ContentCalendar = lazy(() => import('@/pages/app/content/Calendar'));
@@ -301,6 +307,12 @@ export default function App() {
           <Route path="reviews" element={lazyPage(<Reviews />)} />
           <Route path="reviews/requests" element={lazyPage(<ReviewRequests />)} />
           <Route path="reviews/settings" element={lazyPage(<ReviewSettings />)} />
+          <Route path="toolkit" element={lazyPage(<Toolkit />)} />
+          <Route path="toolkit/sites/:siteId/:tab?" element={lazyPage(<ToolkitSite />)} />
+          <Route path="toolkit/monitors" element={lazyPage(<ToolkitMonitors />)} />
+          <Route path="toolkit/monitors/:monitorId" element={lazyPage(<ToolkitMonitor />)} />
+          <Route path="toolkit/incidents" element={lazyPage(<ToolkitIncidents />)} />
+          <Route path="toolkit/status-pages" element={lazyPage(<ToolkitStatusPages />)} />
           <Route path="content" element={lazyPage(<Studio />)} />
           <Route path="content/copy" element={lazyPage(<CopyStudio />)} />
           <Route path="content/calendar" element={lazyPage(<ContentCalendar />)} />

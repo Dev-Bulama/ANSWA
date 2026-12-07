@@ -89,46 +89,59 @@ const count = async (q) => Number((await q.count({ n: '*' }).first()).n);
 export async function usage(workspace) {
   const ws = workspace.id;
   const period = monthKey();
-  const [bots, members, pending, channels, numbers, files, pages, ai, images, voice, clients] =
-    await Promise.all([
-      count(db('bots').where({ workspace_id: ws }).whereNull('deleted_at')),
-      count(db('workspace_members').where({ workspace_id: ws, via_agency: false })),
-      count(
-        db('invitations')
-          .where({ workspace_id: ws })
-          .whereNull('accepted_at')
-          .where('expires_at', '>', new Date()),
-      ),
-      count(
-        db('channels')
-          .where({ workspace_id: ws })
-          .whereNot('status', 'disconnected')
-          .whereNotIn('type', ['web', 'voice']),
-      ),
-      count(db('phone_numbers').where({ workspace_id: ws, status: 'active' })),
-      count(
-        db('kb_sources')
-          .where({ workspace_id: ws })
-          .whereIn('type', ['file', 'catalog'])
-          .whereNotNull('file_id')
-          .whereNull('deleted_at'),
-      ),
-      count(
-        db('kb_documents as d')
-          .join('kb_sources as s', 's.id', 'd.source_id')
-          .where('d.workspace_id', ws)
-          .whereIn('s.type', ['url', 'sitemap', 'crawl'])
-          .whereNull('s.deleted_at'),
-      ),
-      db('usage_counters')
-        .where({ workspace_id: ws, period, metric: 'global_messages' })
-        .first('value'),
-      db('usage_counters')
-        .where({ workspace_id: ws, period, metric: 'image_credits' })
-        .first('value'),
-      voiceMinutesUsed(ws, period),
-      clientCount(workspace),
-    ]);
+  const [
+    bots,
+    members,
+    pending,
+    channels,
+    numbers,
+    files,
+    pages,
+    ai,
+    images,
+    voice,
+    clients,
+    monitors,
+  ] = await Promise.all([
+    count(db('bots').where({ workspace_id: ws }).whereNull('deleted_at')),
+    count(db('workspace_members').where({ workspace_id: ws, via_agency: false })),
+    count(
+      db('invitations')
+        .where({ workspace_id: ws })
+        .whereNull('accepted_at')
+        .where('expires_at', '>', new Date()),
+    ),
+    count(
+      db('channels')
+        .where({ workspace_id: ws })
+        .whereNot('status', 'disconnected')
+        .whereNotIn('type', ['web', 'voice']),
+    ),
+    count(db('phone_numbers').where({ workspace_id: ws, status: 'active' })),
+    count(
+      db('kb_sources')
+        .where({ workspace_id: ws })
+        .whereIn('type', ['file', 'catalog'])
+        .whereNotNull('file_id')
+        .whereNull('deleted_at'),
+    ),
+    count(
+      db('kb_documents as d')
+        .join('kb_sources as s', 's.id', 'd.source_id')
+        .where('d.workspace_id', ws)
+        .whereIn('s.type', ['url', 'sitemap', 'crawl'])
+        .whereNull('s.deleted_at'),
+    ),
+    db('usage_counters')
+      .where({ workspace_id: ws, period, metric: 'global_messages' })
+      .first('value'),
+    db('usage_counters')
+      .where({ workspace_id: ws, period, metric: 'image_credits' })
+      .first('value'),
+    voiceMinutesUsed(ws, period),
+    clientCount(workspace),
+    count(db('monitors').where({ workspace_id: ws }).whereNot('type', 'widget')),
+  ]);
   return {
     bots,
     seats: members + pending,
@@ -140,6 +153,7 @@ export async function usage(workspace) {
     image_credits: Number(images?.value ?? 0),
     voice_minutes: voice,
     client_workspaces: clients,
+    monitors,
   };
 }
 

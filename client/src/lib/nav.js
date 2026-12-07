@@ -129,7 +129,6 @@ export const WORKSPACE_NAV = [
     label: 'Website Toolkit',
     icon: ShieldCheck,
     path: 'toolkit',
-    phase: 9,
     flag: 'toolkit',
     blurb: 'SEO audits with AI fixes, uptime and SSL monitoring and passive security checks.',
   },

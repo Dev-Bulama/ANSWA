@@ -112,6 +112,25 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
 - **Voice:** Telnyx and Signals (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
   Signals), **Test connection**, the realtime voice engine and gateway status.
 
+## Website Toolkit
+
+**Settings → Website Toolkit:**
+
+- crawler user agent;
+- pages per audit and links checked per audit;
+- pause between pages;
+- minimum gap between manual audits and scans;
+- re-check delay before a monitor is marked down;
+- RDAP endpoint.
+
+Add Google API keys (Google Cloud Console → enable "PageSpeed Insights API" and "Safe Browsing API" →
+Credentials → API key). Keys are stored encrypted. Without keys, Demo Mode shows sample speed data
+and a sample blacklist check, and production skips both checks. If Google moves an endpoint, change
+it here; no redeploy needed.
+
+Plan limits: `monitors` (widget health monitors don't count) and `scan_interval_min`, the shortest
+check interval.
+
 ## Content and communication
 
 - **Email templates:** edit any system email (verification, receipts, billing reminders…).

@@ -725,3 +725,50 @@ change, so answers and cards always agree.
 - Push: every payment (orders and deposits) sends an urgent push (`urgency: high`,
   `requireInteraction`, strong vibration) to owners/admins; push subscriptions survive logout. The
   orders module no longer sends its own "order paid" notification (payment alerts do it).
+
+**D-089: Website Toolkit ownership and scope.**
+
+- Anyone can add a website and get a **basic SEO audit** (homepage only, the same thing any visitor or
+  search engine sees). The full crawl, monitors and security scans need **ownership verification**
+  by an HTML meta tag, a DNS TXT record or a file at `/.well-known/site-verification.txt`. Scanning
+  sites you don't own is off the table, even passively.
+- Verification names are brand-free (`site-verification`, `sv-…` tokens), so white-label agencies
+  can use them without showing our name in their clients' HTML.
+- Security checks are **passive only**: normal page loads, `HEAD` requests for well-known sensitive
+  paths (compared with a random-path "soft 404" probe so catch-all sites don't false-alarm), the
+  first 4 KB of a directory for "Index of", TLS handshake, DNS TXT records. No payloads, no
+  brute force, no port scans. Crawls respect robots.txt, pause between pages, and manual runs are
+  rate-limited per site (`toolkit.manualGapMinutes`).
+- Google APIs: PageSpeed Insights v5 and Safe Browsing Lookup v4 (`threatMatches:find`; v5
+  `urls:search` exists, so the endpoint is a setting). Both need an admin key. Without one, Demo
+  Mode shows deterministic sample data marked "Sample data", and production skips the check.
+- Domain expiry uses RDAP (`rdap.org` bootstrap, configurable), not WHOIS scraping.
+- Widget monitors (created automatically when a verified site has the chat widget installed) don't
+  count towards the plan's monitor limit; everything else does, and the check interval floor is
+  the plan's `scan_interval_min`.
+- Status pages live at `/status/:slug` on the main domain (slugs are globally unique). A custom
+  subdomain per business can come with Phase 11's domains work. Pages show names, state and daily
+  bars only: never URLs, error messages or response times.
+- Rank tracking and Google Search Console are not built (they need OAuth review and paid data);
+  they stay on the "coming soon" list.
+
+**D-090: SEO score weighting.**
+
+- Each category (content, technical, links, structured data, social, mobile, speed) starts at 100
+  and loses 25/12/5 points per high/medium/low issue, scaled by the share of pages affected
+  (minimum 40 %).
+- The overall score is 60 % a weighted average (content and technical ×3; links, speed and mobile
+  ×2; structured data and social ×1) and 40 % the weakest category. A plain average let one bad
+  area hide behind six good ones: a shop with broken links, duplicate titles and missing
+  descriptions scored 93.
+
+**D-091: Simulated demo websites.**
+
+- Seeded demo businesses use real-looking domains (e.g. `greenbasket.ng`) that we don't own. Their
+  toolkit sites are flagged `toolkit_sites.simulated`, and every audit, scan, verification and
+  monitor check for them runs inside `withSiteDriver(site, fn)` (an `AsyncLocalStorage` scope in
+  `src/adapters/web/index.js`) against the fixture in `src/adapters/web/simulated.js`. The
+  scheduler, the dashboard's "Run again" and "Check now", and the seed itself never contact the real
+  domains. The dashboard shows a "Sample website" badge. Users can't set the flag through the API.
+- The seed runs the real crawler, issue builder and scanner against the fixture, so demo titles,
+  fixes and scores are exactly what customers would see.

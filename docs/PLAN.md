@@ -114,10 +114,10 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 9: Website Toolkit
 
-- [ ] Domain verification (meta/DNS/file)
-- [ ] SEO audit (on-page, links, sitemap/robots, JSON-LD, OG, PSI/CWV) + AI fixes + scheduled re-audits + history; rank tracking/GSC _(CS)_
-- [ ] Uptime/keyword/SSL/domain (RDAP) monitors, retries, incidents, alerts (email/SMS/WA/webhook), public status pages, widget health
-- [ ] Passive security: headers (+ per-server fixes), TLS, mixed content, exposed paths (HEAD/status only), CMS fingerprint, Safe Browsing, SPF/DKIM/DMARC, score + AI remediation
+- [x] Domain verification (meta/DNS/file)
+- [x] SEO audit (on-page, links, sitemap/robots, JSON-LD, OG, PSI/CWV) + AI fixes + scheduled re-audits + history; rank tracking/GSC _(CS, not built: D-089)_
+- [x] Uptime/keyword/SSL/domain (RDAP) monitors, retries, incidents, alerts (email/SMS/WA/webhook), public status pages, widget health
+- [x] Passive security: headers (+ per-server fixes), TLS, mixed content, exposed paths (HEAD/status only), CMS fingerprint, Safe Browsing, SPF/DKIM/DMARC, score + AI remediation
 
 ## Phase 9B: Professional Business Email
 

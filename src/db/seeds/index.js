@@ -239,6 +239,8 @@ export async function runSeeds(
     await seedReceptionist(knex, { log });
     const { seedGrowth } = await import('./growth.js');
     await seedGrowth(knex, { log });
+    const { seedToolkit } = await import('./toolkit.js');
+    await seedToolkit(knex, { log });
     const { seedBilling } = await import('./billing.js');
     await seedBilling(knex, { log });
     await writeDemoAccounts(staff);

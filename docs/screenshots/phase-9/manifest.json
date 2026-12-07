@@ -1,0 +1,192 @@
+[
+  {
+    "file": "toolkit-overview-desktop.png",
+    "area": "toolkit",
+    "caption": "Website Toolkit: websites with SEO, security and uptime at a glance (desktop)"
+  },
+  {
+    "file": "toolkit-site-desktop.png",
+    "area": "toolkit",
+    "caption": "A verified website: scores, monitors and re-check schedules (desktop)"
+  },
+  {
+    "file": "toolkit-seo-desktop.png",
+    "area": "toolkit",
+    "caption": "SEO audit: category scores, phone speed, issues with fixes, score history (desktop)"
+  },
+  {
+    "file": "toolkit-security-desktop.png",
+    "area": "toolkit",
+    "caption": "Security scan: grade, action plan, findings with server-specific fixes (desktop)"
+  },
+  {
+    "file": "toolkit-monitors-desktop.png",
+    "area": "toolkit",
+    "caption": "Monitors: uptime, keyword, SSL and domain expiry (desktop)"
+  },
+  {
+    "file": "toolkit-monitor-detail-desktop.png",
+    "area": "toolkit",
+    "caption": "Monitor: uptime 24h–90d, response time, 90-day bars, incidents, latest checks (desktop)"
+  },
+  {
+    "file": "toolkit-incidents-desktop.png",
+    "area": "toolkit",
+    "caption": "Incidents with duration, cause and who was alerted (desktop)"
+  },
+  {
+    "file": "toolkit-status-pages-desktop.png",
+    "area": "toolkit",
+    "caption": "Status pages (desktop)"
+  },
+  {
+    "file": "toolkit-monitor-ssl-desktop.png",
+    "area": "toolkit",
+    "caption": "SSL monitor: expiry date and warning schedule (desktop)"
+  },
+  {
+    "file": "toolkit-fix-meta-desktop.png",
+    "area": "toolkit",
+    "caption": "AI fix: a ready-to-paste meta description for a page (desktop)"
+  },
+  {
+    "file": "toolkit-add-monitor-desktop.png",
+    "area": "toolkit",
+    "caption": "Add a monitor: what to watch, how often, who to alert (desktop)"
+  },
+  {
+    "file": "toolkit-status-page-editor-desktop.png",
+    "area": "toolkit",
+    "caption": "Status page editor: link, monitors, colour, logo (desktop)"
+  },
+  {
+    "file": "toolkit-verify-desktop.png",
+    "area": "toolkit",
+    "caption": "Ownership verification: HTML tag, DNS record or file (desktop)"
+  },
+  {
+    "file": "toolkit-overview-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "Website Toolkit: websites with SEO, security and uptime at a glance · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-site-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "A verified website: scores, monitors and re-check schedules · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-seo-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "SEO audit: category scores, phone speed, issues with fixes, score history · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-security-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "Security scan: grade, action plan, findings with server-specific fixes · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-monitors-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "Monitors: uptime, keyword, SSL and domain expiry · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-monitor-detail-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "Monitor: uptime 24h–90d, response time, 90-day bars, incidents, latest checks · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-incidents-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "Incidents with duration, cause and who was alerted · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-status-pages-desktop-dark.png",
+    "area": "toolkit",
+    "caption": "Status pages · dark mode (desktop-dark)"
+  },
+  {
+    "file": "toolkit-overview-mobile.png",
+    "area": "toolkit",
+    "caption": "Website Toolkit: websites with SEO, security and uptime at a glance (mobile)"
+  },
+  {
+    "file": "toolkit-site-mobile.png",
+    "area": "toolkit",
+    "caption": "A verified website: scores, monitors and re-check schedules (mobile)"
+  },
+  {
+    "file": "toolkit-seo-mobile.png",
+    "area": "toolkit",
+    "caption": "SEO audit: category scores, phone speed, issues with fixes, score history (mobile)"
+  },
+  {
+    "file": "toolkit-security-mobile.png",
+    "area": "toolkit",
+    "caption": "Security scan: grade, action plan, findings with server-specific fixes (mobile)"
+  },
+  {
+    "file": "toolkit-monitors-mobile.png",
+    "area": "toolkit",
+    "caption": "Monitors: uptime, keyword, SSL and domain expiry (mobile)"
+  },
+  {
+    "file": "toolkit-monitor-detail-mobile.png",
+    "area": "toolkit",
+    "caption": "Monitor: uptime 24h–90d, response time, 90-day bars, incidents, latest checks (mobile)"
+  },
+  {
+    "file": "toolkit-incidents-mobile.png",
+    "area": "toolkit",
+    "caption": "Incidents with duration, cause and who was alerted (mobile)"
+  },
+  {
+    "file": "toolkit-status-pages-mobile.png",
+    "area": "toolkit",
+    "caption": "Status pages (mobile)"
+  },
+  {
+    "file": "toolkit-monitor-ssl-mobile.png",
+    "area": "toolkit",
+    "caption": "SSL monitor: expiry date and warning schedule (mobile)"
+  },
+  {
+    "file": "toolkit-fix-meta-mobile.png",
+    "area": "toolkit",
+    "caption": "AI fix: a ready-to-paste meta description for a page (mobile)"
+  },
+  {
+    "file": "toolkit-add-monitor-mobile.png",
+    "area": "toolkit",
+    "caption": "Add a monitor: what to watch, how often, who to alert (mobile)"
+  },
+  {
+    "file": "toolkit-status-page-editor-mobile.png",
+    "area": "toolkit",
+    "caption": "Status page editor: link, monitors, colour, logo (mobile)"
+  },
+  {
+    "file": "toolkit-verify-mobile.png",
+    "area": "toolkit",
+    "caption": "Ownership verification: HTML tag, DNS record or file (mobile)"
+  },
+  {
+    "file": "public-status-page-desktop.png",
+    "area": "public",
+    "caption": "Public status page: live state, 90-day bars, recent incidents (desktop)"
+  },
+  {
+    "file": "public-status-page-mobile.png",
+    "area": "public",
+    "caption": "Public status page: live state, 90-day bars, recent incidents (mobile)"
+  },
+  {
+    "file": "admin-toolkit-settings-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Settings → Website Toolkit: crawler limits, Google keys (desktop)"
+  },
+  {
+    "file": "admin-toolkit-settings-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Settings → Website Toolkit: crawler limits, Google keys (mobile)"
+  }
+]

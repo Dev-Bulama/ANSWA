@@ -486,6 +486,44 @@ export const SETTING_DEFAULTS = {
   // Platform-key trial (D-084): businesses without a paid plan may use the platform's AI keys (chat,
   // knowledge base, images, voice AI) for `days` days, then need their own key or a paid plan.
   // `startedAt` is set by the server when the admin turns the trial on.
+  // Website Toolkit (Phase 9): scanner limits and the Google APIs used for page speed and blacklists.
+  toolkit: {
+    userAgent: 'Mozilla/5.0 (compatible; SiteCheck/1.0; +passive scan)',
+    maxSites: 20,
+    crawl: { maxPages: 25, linkChecks: 60, delayMs: 250 },
+    // Minimum minutes between manual runs per site (scanners are rate limited).
+    manualGapMinutes: { seo: 5, security: 30 },
+    psi: {
+      enabled: true,
+      apiBase: 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed',
+      strategy: 'mobile',
+    },
+    safeBrowsing: {
+      enabled: true,
+      apiBase: 'https://safebrowsing.googleapis.com/v4/threatMatches:find',
+    },
+    rdapBase: 'https://rdap.org/domain/',
+    wordpressVersionUrl: 'https://api.wordpress.org/core/version-check/1.7/',
+    // Used when the WordPress version API can't be reached.
+    latestWordPress: '',
+    dkimSelectors: [
+      'default',
+      'google',
+      'selector1',
+      'selector2',
+      'k1',
+      's1',
+      's2',
+      'mail',
+      'dkim',
+      'resend',
+      'zoho',
+    ],
+    retrySeconds: 30,
+    expiryWarnDays: [30, 14, 7, 1],
+    checkRetentionDays: 7,
+    rollupRetentionDays: 90,
+  },
   platformKeys: {
     trial: { enabled: false, days: 7, noticeDaysBefore: 2, startedAt: null },
   },
@@ -536,6 +574,8 @@ export const SECRET_KEYS = [
   'billing.stripe.webhookSecret',
   'billingOutreach.sms.apiKey',
   'billingOutreach.whatsapp.accessToken',
+  'toolkit.psi.apiKey',
+  'toolkit.safeBrowsing.apiKey',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */
