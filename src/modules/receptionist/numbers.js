@@ -18,7 +18,7 @@ import { assertWithinLimit } from '../../lib/planLimits.js';
 import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
-import { voiceDriver } from '../../adapters/voice/index.js';
+import { voiceDriver, providerStatus } from '../../adapters/voice/index.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 export const voiceUrls = (n) => ({
@@ -233,6 +233,19 @@ export function lineError(err, country) {
 
 export async function connectLine(ws, params = {}, opts = {}) {
   const c = params.country ?? ws.country ?? (await getSetting('voice')).defaultCountry;
+  // The admin routes this country to a provider that has no keys yet: the fallback would fail confusingly.
+  const rule = (await getSetting('voice')).countryProviders?.[c];
+  if (
+    rule &&
+    rule !== 'default' &&
+    !(await providerStatus())[rule]?.configured &&
+    env.DEMO_MODE !== 'on'
+  )
+    throw new AppError(
+      'VOICE_NOT_CONFIGURED',
+      `Phone lines in this country come from ${rule === 'signals' ? 'Signals (PressOne)' : rule}, which isn’t connected yet. The platform admin can add its keys in Admin → Voice.`,
+      503,
+    );
   try {
     return await connectLineIn(ws, { ...params, country: c }, opts);
   } catch (err) {
