@@ -26,6 +26,9 @@ const LIMIT_LABELS = {
   image_credits: 'Image credits',
   monitors: 'Monitors',
   email_domains: 'Email domains',
+  email_addresses: 'Email addresses',
+  emails_per_day: 'Emails a day',
+  email_storage_mb: 'Email storage (MB)',
   client_workspaces: 'Client workspaces',
 };
 

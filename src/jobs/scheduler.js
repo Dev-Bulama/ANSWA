@@ -35,6 +35,8 @@ export const TASKS = {
   'toolkit.monitors': { every: 1, job: 'toolkit.monitors' },
   'toolkit.schedules': { every: 15, job: 'toolkit.schedules' },
   'toolkit.prune': { every: 1440, job: 'toolkit.prune' },
+  'email.dns_check': { every: 5, job: 'email.dns_check' },
+  'email.health': { every: 60, job: 'email.health' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

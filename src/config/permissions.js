@@ -22,6 +22,7 @@ const ADMIN = [
   'commerce.manage',
   'campaigns.manage',
   'toolkit.manage',
+  'email.manage',
 ];
 const OWNER = [...ADMIN, 'billing.manage', 'workspace.delete', 'members.manage_admins'];
 

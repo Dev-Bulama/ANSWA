@@ -44,6 +44,16 @@ export const EVENTS = [
     defaults: ['in_app', 'email', 'push'],
   },
   {
+    key: 'email_received',
+    label: 'A new email arrives (or the AI drafts a reply for you to approve)',
+    defaults: ['in_app', 'push'],
+  },
+  {
+    key: 'email_ready',
+    label: 'Business email setup and sending alerts (DNS ready, sending paused)',
+    defaults: ['in_app', 'email'],
+  },
+  {
     key: 'site_report',
     label: 'A scheduled SEO or security scan finds new problems',
     defaults: ['in_app', 'email'],

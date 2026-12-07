@@ -23,6 +23,9 @@ export const LIMIT_LABELS = {
   image_credits: ['image credit', 'image credits'],
   monitors: ['monitor', 'monitors'],
   email_domains: ['email domain', 'email domains'],
+  email_addresses: ['email address', 'email addresses'],
+  emails_per_day: ['email a day', 'emails a day'],
+  email_storage_mb: ['MB of email storage', 'MB of email storage'],
   client_workspaces: ['client workspace', 'client workspaces'],
 };
 
@@ -102,6 +105,10 @@ export async function usage(workspace) {
     voice,
     clients,
     monitors,
+    emailDomains,
+    emailAddresses,
+    emailBytes,
+    emailsToday,
   ] = await Promise.all([
     count(db('bots').where({ workspace_id: ws }).whereNull('deleted_at')),
     count(db('workspace_members').where({ workspace_id: ws, via_agency: false })),
@@ -115,7 +122,7 @@ export async function usage(workspace) {
       db('channels')
         .where({ workspace_id: ws })
         .whereNot('status', 'disconnected')
-        .whereNotIn('type', ['web', 'voice']),
+        .whereNotIn('type', ['web', 'voice', 'email']),
     ),
     count(db('phone_numbers').where({ workspace_id: ws, status: 'active' })),
     count(
@@ -141,6 +148,15 @@ export async function usage(workspace) {
     voiceMinutesUsed(ws, period),
     clientCount(workspace),
     count(db('monitors').where({ workspace_id: ws }).whereNot('type', 'widget')),
+    count(db('email_domains').where({ workspace_id: ws })),
+    count(db('email_addresses').where({ workspace_id: ws }).whereNull('deleted_at')),
+    db('files').where({ workspace_id: ws, purpose: 'email' }).sum({ n: 'size' }).first(),
+    count(
+      db('email_messages')
+        .where({ workspace_id: ws, direction: 'out' })
+        .whereIn('status', ['queued', 'sent', 'delivered', 'bounced', 'complained'])
+        .where('sent_at', '>=', new Date(Date.now() - 86_400_000)),
+    ),
   ]);
   return {
     bots,
@@ -154,6 +170,10 @@ export async function usage(workspace) {
     voice_minutes: voice,
     client_workspaces: clients,
     monitors,
+    email_domains: emailDomains,
+    email_addresses: emailAddresses,
+    email_storage_mb: Math.ceil(Number(emailBytes?.n ?? 0) / 1_048_576),
+    emails_per_day: emailsToday,
   };
 }
 

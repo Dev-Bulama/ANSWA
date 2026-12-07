@@ -524,6 +524,75 @@ export const SETTING_DEFAULTS = {
     checkRetentionDays: 7,
     rollupRetentionDays: 90,
   },
+  // Phase 9B: Professional Business Email (D-092…D-097).
+  businessEmail: {
+    // Which provider sends and which receives for every business domain. 'mock' = Demo Mode.
+    sendingProvider: 'mock',
+    inboundProvider: 'mock',
+    providers: {
+      resend: {
+        baseUrl: 'https://api.resend.com',
+        inboundMx: 'inbound-smtp.us-east-1.amazonaws.com',
+      },
+      mailgun: {
+        baseUrl: 'https://api.mailgun.net',
+        inboundMx: ['mxa.mailgun.org', 'mxb.mailgun.org'],
+      },
+      postmark: { baseUrl: 'https://api.postmarkapp.com', inboundMx: 'inbound.postmarkapp.com' },
+      ses: { region: 'us-east-1', accessKeyId: '' },
+      brevo: { baseUrl: 'https://api.brevo.com/v3' },
+      cloudflare: { baseUrl: 'https://api.cloudflare.com/client/v4' },
+    },
+    // Reports for every DMARC record we suggest; empty → dmarc-reports@<APP_URL host>.
+    dmarcReportAddress: '',
+    checkIntervalMinutes: 5,
+    // Daily send caps for a new domain, day by day; after the list ends the plan's cap applies.
+    warmup: [50, 100, 200, 400, 800, 1500],
+    hourlyShare: 0.3,
+    abuse: {
+      minSample: 20,
+      bounceRate: 0.05,
+      complaintRate: 0.003,
+      spikeFactor: 5,
+      spikeMin: 60,
+      spamScore: 6,
+    },
+    inboundSpamScore: 5,
+    attachments: {
+      maxMb: 20,
+      blockedExtensions: [
+        'exe',
+        'bat',
+        'cmd',
+        'com',
+        'scr',
+        'pif',
+        'js',
+        'jse',
+        'vbs',
+        'vbe',
+        'wsf',
+        'msi',
+        'jar',
+        'ps1',
+        'hta',
+        'cpl',
+        'reg',
+        'lnk',
+        'iso',
+        'dll',
+      ],
+    },
+    autoReplyEveryDays: 4,
+    domainConnect: { enabled: false, providerId: '', serviceId: '', keyHost: '_dcpubkeyv1' },
+    imapConnect: { enabled: false, pollMinutes: 5 },
+    reseller: {
+      zoho: { costMinor: 0, markupPercent: 30, currency: 'USD' },
+      titan: { costMinor: 0, markupPercent: 30, currency: 'USD' },
+      google: { costMinor: 0, markupPercent: 20, currency: 'USD' },
+      microsoft: { costMinor: 0, markupPercent: 20, currency: 'USD' },
+    },
+  },
   platformKeys: {
     trial: { enabled: false, days: 7, noticeDaysBefore: 2, startedAt: null },
   },
@@ -576,6 +645,16 @@ export const SECRET_KEYS = [
   'billingOutreach.whatsapp.accessToken',
   'toolkit.psi.apiKey',
   'toolkit.safeBrowsing.apiKey',
+  'businessEmail.resend.apiKey',
+  'businessEmail.resend.webhookSecret',
+  'businessEmail.mailgun.apiKey',
+  'businessEmail.mailgun.webhookKey',
+  'businessEmail.postmark.accountToken',
+  'businessEmail.postmark.serverToken',
+  'businessEmail.postmark.inboundPassword',
+  'businessEmail.ses.secretAccessKey',
+  'businessEmail.brevo.apiKey',
+  'businessEmail.domainConnect.privateKey',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

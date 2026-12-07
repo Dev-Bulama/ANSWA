@@ -75,13 +75,20 @@ function heuristicTone(text, tone) {
   return t;
 }
 
-export async function copilot(ctx, conv, { action, text, language = 'en', tone = 'friendly' }) {
+export async function copilot(
+  ctx,
+  conv,
+  { action, text, language = 'en', tone = 'friendly', rows: given = null },
+) {
   const ai = await getSetting('ai');
   const bot =
     (conv.bot_id && (await db('bots').where({ id: conv.bot_id }).first())) ??
     (await ctx.repo.table('bots').whereNull('deleted_at').orderBy('id').first());
-  const rows = await transcript(conv);
-  const contact = await db('contacts').where({ id: conv.contact_id }).first('name');
+  // Email threads pass their own transcript (personal threads have no conversation).
+  const rows = given ?? (await transcript(conv));
+  const contact = conv.contact_id
+    ? await db('contacts').where({ id: conv.contact_id }).first('name')
+    : null;
   const provider = bot?.provider ?? ai.defaults.provider;
   const model = bot?.model ?? ai.defaults.model;
   if ((action === 'translate' || action === 'tone') && !String(text ?? '').trim())
@@ -167,12 +174,13 @@ export async function copilot(ctx, conv, { action, text, language = 'en', tone =
     maxTokens: 800,
   });
   let out = clean(result.text);
+  const grounded = action === 'suggest' && context.length > 0 && !out.startsWith(NO_ANSWER) && !!out;
   if (out.startsWith(NO_ANSWER) || !out) {
     out =
       clean(out.replace(NO_ANSWER, '')) ||
       'Thanks for your message! Let me check that for you and get right back to you.';
   }
-  return finish(out, resolved, bot, result.usage, ai, ctx);
+  return { ...(await finish(out, resolved, bot, result.usage, ai, ctx)), grounded };
 }
 
 async function finish(text, resolved, bot, usage, ai, ctx) {

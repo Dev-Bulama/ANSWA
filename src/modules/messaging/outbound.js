@@ -42,6 +42,10 @@ async function contactAddress(conv, channel) {
     const c = await db('contacts').where({ id: conv.contact_id }).first('phone_e164');
     if (c?.phone_e164) return { address: c.phone_e164, opted_out_at: null };
   }
+  if (channel.type === 'email') {
+    const c = await db('contacts').where({ id: conv.contact_id }).first('email');
+    if (c?.email) return { address: c.email, opted_out_at: null };
+  }
   return null;
 }
 
@@ -116,6 +120,11 @@ registerJob('messaging.send', async ({ messageId }, job) => {
   if (!m || m.status === 'sent' || m.status === 'delivered' || m.status === 'read') return;
   const conv = await db('conversations').where({ id: m.conversation_id }).first();
   const channel = await channelOf(conv);
+  // Business email (Phase 9B): replies typed in the inbox become real emails in the thread.
+  if (channel?.type === 'email') {
+    const { deliverInboxReply } = await import('../email/send.js');
+    return deliverInboxReply(m, conv);
+  }
   const to = await contactAddress(conv, channel);
   const payload = json(m.payload) ?? {};
   const fail = async (reason) => {

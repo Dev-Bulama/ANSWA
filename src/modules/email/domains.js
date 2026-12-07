@@ -1,0 +1,463 @@
+/**
+ * Business email domains and the setup wizard (Phase 9B, D-092).
+ *
+ *   1 domain   → add the domain; ownership reuses the Website Toolkit verification (D-089)
+ *   2 option   → A Business Inbox, B forwarding (Cloudflare Email Routing or built-in), C full mailbox
+ *   3 DNS      → records from the providers + SPF merge + DMARC; Cloudflare one-click, Domain Connect
+ *                (flag) or the manual table; checked live every few minutes
+ *   4 addresses→ mailboxes and aliases (option A/B)
+ *   5 test     → send a test both ways; ✅ when SPF, DKIM, DMARC and delivery pass
+ */
+import crypto from 'node:crypto';
+import { db } from '../../db/knex.js';
+import { emailLink } from './links.js';
+import { env } from '../../config/env.js';
+import { AppError, notFound } from '../../lib/errors.js';
+import { newPublicId } from '../../lib/ids.js';
+import { encrypt, decrypt } from '../../lib/crypto.js';
+import { logger } from '../../lib/logger.js';
+import { assertWithinLimit } from '../../lib/planLimits.js';
+import { getSetting, getSecret } from '../platform/settings.service.js';
+import { notifyWorkspace } from '../notifications/service.js';
+import { mailDriver, currentProviders } from '../../adapters/mail/index.js';
+import { cloudflare } from '../../adapters/dns/cloudflare.js';
+import { discover, applyUrl } from '../../adapters/dns/domainconnect.js';
+import { withDomainDns } from '../../adapters/dns/index.js';
+import { normalizeSite, mailDomain } from '../toolkit/sites.js';
+import { MAILBOX_PROVIDERS } from './mailboxes.js';
+import {
+  currentState,
+  desiredRecords,
+  saveRecords,
+  runDnsCheck,
+  fqdn,
+  mergeSpf,
+  spfIncludes,
+} from './dns.js';
+
+export const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
+const minutes = (n) => new Date(Date.now() + n * 60_000);
+
+export async function domainBy(repo, publicId) {
+  const d = await repo.table('email_domains').where({ public_id: publicId }).first();
+  if (!d) throw notFound('Email domain');
+  return d;
+}
+
+/** Inbound webhook URL for this domain's provider (shown in admin docs; used for routes/hooks). */
+export function inboundUrl(d, provider = d.inbound_provider) {
+  if (provider === 'cloudflare') return `${env.APP_URL}/webhooks/email/cloudflare/${d.public_id}`;
+  return `${env.APP_URL}/webhooks/email/${provider}`;
+}
+
+// ---------------------------------------------------------------- step 1: the domain
+
+export async function startDomain(ctx, input) {
+  const { domain: host } = normalizeSite(input);
+  const domain = mailDomain(host);
+  const n = Number((await ctx.repo.table('email_domains').count({ n: '*' }).first()).n);
+  await assertWithinLimit(ctx.workspace, 'email_domains', n);
+  const taken = await db('email_domains').where({ domain }).first('workspace_id');
+  if (taken)
+    throw new AppError(
+      'DOMAIN_TAKEN',
+      Number(taken.workspace_id) === Number(ctx.workspace.id)
+        ? `${domain} is already set up here.`
+        : `${domain} is already connected to another account. If it’s yours, contact support.`,
+      409,
+    );
+  // Ownership: reuse (or start) the Website Toolkit verification for this domain.
+  let site = await ctx.repo
+    .table('toolkit_sites')
+    .whereIn('domain', [domain, `www.${domain}`])
+    .orderByRaw('verified_at IS NULL')
+    .first();
+  if (!site) {
+    const id = newPublicId();
+    await ctx.repo.insert('toolkit_sites', {
+      public_id: id,
+      domain,
+      home_url: `https://${domain}/`,
+      verify_token: `sv-${crypto.randomBytes(12).toString('hex')}`,
+    });
+    site = await ctx.repo.table('toolkit_sites').where({ public_id: id }).first();
+  }
+  const public_id = newPublicId();
+  await ctx.repo.insert('email_domains', {
+    public_id,
+    domain,
+    site_id: site.id,
+    ownership_verified_at: site.verified_at ?? null,
+    setup_step: 2,
+    inbound_secret: crypto.randomBytes(24).toString('hex'),
+  });
+  return ctx.repo.table('email_domains').where({ public_id }).first();
+}
+
+// ---------------------------------------------------------------- step 2: the option
+
+async function ensureChannel(d) {
+  if (d.channel_id) return d.channel_id;
+  const existing = await db('channels')
+    .where({ workspace_id: d.workspace_id, type: 'email', external_id: d.domain })
+    .first('id');
+  let id = existing?.id;
+  if (id) await db('channels').where({ id }).update({ status: 'active' });
+  else
+    [id] = await db('channels').insert({
+      public_id: newPublicId(),
+      workspace_id: d.workspace_id,
+      type: 'email',
+      provider: 'business_email',
+      name: d.domain,
+      external_id: d.domain,
+      address: d.domain,
+      status: 'active',
+    });
+  await db('email_domains').where({ id: d.id }).update({ channel_id: id });
+  return id;
+}
+
+/** Rebuild the DNS table from what the providers asked for and what's published now. */
+export async function rebuildRecords(d) {
+  const site = d.site_id ? await db('toolkit_sites').where({ id: d.site_id }).first() : null;
+  const state = await withDomainDns(d, () => currentState(d.domain)).catch(() => ({
+    spf: null,
+    mx: [],
+  }));
+  const parts = json(d.provider_records) ?? {};
+  const records = await desiredRecords(d, {
+    ownershipToken: d.ownership_verified_at ? null : (site?.verify_token ?? null),
+    sending: parts.sending ?? null,
+    inbound: parts.inbound ?? null,
+    existingSpf: state.spf,
+  });
+  await saveRecords(d, records);
+  return state;
+}
+
+export async function chooseOption(
+  ctx,
+  d,
+  { option, mailboxProvider, forwardMode, mailboxValues },
+) {
+  if (option === 'mailbox' && !MAILBOX_PROVIDERS[mailboxProvider])
+    throw new AppError('VALIDATION_FAILED', 'Choose your mailbox provider', 422, {
+      details: { fields: { mailboxProvider: 'Choose your mailbox provider' } },
+    });
+  const patch = {
+    option,
+    mailbox_provider: option === 'mailbox' ? mailboxProvider : null,
+    mailbox_values: option === 'mailbox' ? JSON.stringify(mailboxValues ?? {}) : null,
+    forward_mode: option === 'forward' ? (forwardMode ?? 'builtin') : null,
+    setup_step: Math.max(d.setup_step, 3),
+    status: d.status === 'active' ? 'active' : 'verifying',
+    next_check_at: new Date(),
+  };
+  if (option !== 'mailbox') {
+    const plan = await (await import('../billing/limits.js')).effectiveLimits(ctx.workspace);
+    if (!plan.limits.email_addresses)
+      throw new AppError(
+        'PLAN_LIMIT',
+        `The Business Inbox and forwarding aren’t included in your ${plan.name} plan. Upgrade, or connect a full mailbox provider instead.`,
+        402,
+        { cta: ['upgrade'], details: { limit: 'email_addresses', max: 0, current: 0 } },
+      );
+    const providers = await currentProviders();
+    const parts = json(d.provider_records) ?? {};
+    // Register with the sending provider once (DKIM keys are created by the provider).
+    if (!parts.sending || d.sending_provider !== providers.sending) {
+      const sender = await mailDriver(providers.sending);
+      const reg = await sender.createDomain(d.domain);
+      parts.sending = { records: reg.records, spfInclude: reg.spfInclude ?? null };
+      patch.sending_provider = providers.sending;
+      patch.sending_provider_id = reg.id;
+      patch.sending_verified_at = null;
+    }
+    const inboundName =
+      option === 'forward' && forwardMode === 'cloudflare' ? 'cloudflare' : providers.inbound;
+    if (inboundName !== 'cloudflare' && (!parts.inbound || d.inbound_provider !== inboundName)) {
+      const inbound = await mailDriver(inboundName);
+      if (!inbound.inbound)
+        throw new AppError(
+          'EMAIL_PROVIDER_NOT_CONFIGURED',
+          'Receiving email isn’t available on this platform yet.',
+          503,
+        );
+      const r = await inbound.setupInbound({ domain: d.domain, url: inboundUrl(d, inboundName) });
+      parts.inbound = { records: r.records };
+      patch.inbound_route_id = r.routeId ?? null;
+    }
+    patch.inbound_provider = inboundName;
+    patch.provider_records = JSON.stringify(parts);
+  }
+  await ctx.repo.table('email_domains').where({ id: d.id }).update(patch);
+  const fresh = await ctx.repo.table('email_domains').where({ id: d.id }).first();
+  if (option === 'inbox' || option === 'forward') await ensureChannel(fresh);
+  await rebuildRecords(fresh);
+  await checkDomain(fresh);
+  return ctx.repo.table('email_domains').where({ id: d.id }).first();
+}
+
+export async function updateMailboxValues(ctx, d, values) {
+  await ctx.repo
+    .table('email_domains')
+    .where({ id: d.id })
+    .update({ mailbox_values: JSON.stringify({ ...json(d.mailbox_values), ...values }) });
+  const fresh = await ctx.repo.table('email_domains').where({ id: d.id }).first();
+  await rebuildRecords(fresh);
+  await checkDomain(fresh);
+}
+
+// ---------------------------------------------------------------- step 3: DNS + checker
+
+/** MX records that already point somewhere else (the wizard warns before replacing them). */
+export async function mxConflict(d) {
+  const recs = await db('email_dns_records').where({ domain_id: d.id, type: 'MX' });
+  if (!recs.length) return [];
+  const want = new Set(recs.map((r) => r.value.toLowerCase()));
+  const state = await withDomainDns(d, () => currentState(d.domain)).catch(() => ({ mx: [] }));
+  return state.mx.filter((m) => !want.has(m.host));
+}
+
+/** Run the live checker for one domain and move it forward when everything passes. */
+export async function checkDomain(d) {
+  const { allOk, records } = await runDnsCheck(d);
+  const patch = { last_checked_at: new Date() };
+  const ownership = records.find((r) => r.purpose === 'ownership');
+  if (!d.ownership_verified_at && ownership?.status === 'ok') {
+    patch.ownership_verified_at = new Date();
+    if (d.site_id)
+      await db('toolkit_sites')
+        .where({ id: d.site_id })
+        .whereNull('verified_at')
+        .update({ verified_at: new Date(), verify_method: 'dns', verify_error: null });
+  }
+  // Ask the sending provider to verify once its own records (DKIM etc.) are visible.
+  const providerRecs = records.filter((r) =>
+    ['dkim', 'return_path', 'provider'].includes(r.purpose),
+  );
+  if (
+    d.option !== 'mailbox' &&
+    d.sending_provider &&
+    !d.sending_verified_at &&
+    providerRecs.every((r) => r.status === 'ok' || r.status === 'propagating')
+  ) {
+    try {
+      const st = await (
+        await mailDriver(d.sending_provider)
+      ).domainStatus(d.sending_provider_id, d.domain);
+      if (st.verified) {
+        patch.sending_verified_at = new Date();
+        patch.warmup_started_at = d.warmup_started_at ?? new Date();
+      }
+    } catch (err) {
+      logger.warn({ err: err.message, domain: d.public_id }, 'email provider verification failed');
+    }
+  }
+  const owned = Boolean(d.ownership_verified_at || patch.ownership_verified_at);
+  const sending =
+    d.option === 'mailbox' || Boolean(d.sending_verified_at || patch.sending_verified_at);
+  const ready = allOk && owned && sending;
+  if (ready && !d.dns_ok_at) {
+    patch.dns_ok_at = new Date();
+    if (d.status !== 'paused') patch.status = 'active';
+    patch.setup_step = Math.max(d.setup_step, 4);
+    await notifyWorkspace(d.workspace_id, ['owner', 'admin'], {
+      type: 'email_ready',
+      title: `${d.domain} is ready for email`,
+      body: 'All DNS records pass: SPF, DKIM and DMARC are set up.',
+      link: await emailLink(d.workspace_id, `domains/${d.public_id}`),
+    });
+  } else if (!ready && d.dns_ok_at && d.status === 'active') {
+    // A record broke after setup (someone edited DNS): tell the owner once.
+    patch.dns_ok_at = null;
+    await notifyWorkspace(d.workspace_id, ['owner', 'admin'], {
+      type: 'email_ready',
+      title: `Check the DNS records for ${d.domain}`,
+      body: 'One of your email records changed or disappeared. Email may stop working until it’s fixed.',
+      link: await emailLink(d.workspace_id, `domains/${d.public_id}`),
+    });
+  }
+  const cfg = await getSetting('businessEmail');
+  patch.next_check_at = minutes(ready ? 24 * 60 : cfg.checkIntervalMinutes);
+  await db('email_domains').where({ id: d.id }).update(patch);
+  return { ...d, ...patch, records };
+}
+
+/** Use the customer's Cloudflare token to add every record that isn't there yet. */
+export async function connectCloudflare(ctx, d, token) {
+  const cfg = await getSetting('businessEmail');
+  const cf = cloudflare({ token, baseUrl: cfg.providers.cloudflare.baseUrl });
+  await cf.verifyToken();
+  const zone = await cf.zone(d.domain);
+  if (!zone)
+    throw new AppError(
+      'CLOUDFLARE_ZONE_NOT_FOUND',
+      `That token can’t see ${d.domain}. Make sure the domain is in this Cloudflare account and the token includes Zone → DNS → Edit for it.`,
+      422,
+    );
+  await ctx.repo
+    .table('email_domains')
+    .where({ id: d.id })
+    .update({
+      dns_mode: 'cloudflare',
+      cloudflare_token_enc: encrypt(token),
+      cloudflare_zone_id: zone.id,
+      cloudflare_account_id: zone.account?.id ?? null,
+    });
+  return addCloudflareRecords(await ctx.repo.table('email_domains').where({ id: d.id }).first());
+}
+
+function cfClient(d, cfg) {
+  return cloudflare({
+    token: decrypt(d.cloudflare_token_enc),
+    baseUrl: cfg.providers.cloudflare.baseUrl,
+  });
+}
+
+export async function addCloudflareRecords(d) {
+  const cfg = await getSetting('businessEmail');
+  const cf = cfClient(d, cfg);
+  const zoneId = d.cloudflare_zone_id;
+  const recs = await db('email_dns_records').where({ domain_id: d.id }).orderBy('sort');
+  const result = { added: [], updated: [], skipped: [] };
+  if (d.option === 'forward' && d.forward_mode === 'cloudflare')
+    await cf.enableRouting(zoneId).catch(() => null);
+  for (const r of recs) {
+    if (r.status === 'ok') continue;
+    const name = fqdn(r.host, d.domain);
+    if (r.type === 'MX' && d.forward_mode === 'cloudflare') continue; // routing adds its own MX
+    const existing = await cf.listRecords(zoneId, { type: r.type, name });
+    if (r.type === 'MX') {
+      const foreign = existing.filter((x) => x.content.toLowerCase() !== r.value.toLowerCase());
+      if (foreign.length && !d.mx_confirmed) {
+        result.skipped.push({ host: r.host, type: r.type, reason: 'mx_guard' });
+        continue;
+      }
+    }
+    if (r.purpose === 'spf') {
+      const spf = existing.find((x) => /^"?v=spf1/i.test(x.content));
+      if (spf) {
+        const merged = mergeSpf(spf.content.replace(/^"|"$/g, ''), spfIncludes(r.value));
+        await cf.updateRecord(zoneId, spf.id, { content: merged });
+        result.updated.push({ host: r.host, type: r.type });
+        await db('email_dns_records').where({ id: r.id }).update({ auto_added: true });
+        continue;
+      }
+    }
+    if (r.purpose === 'dmarc' && existing.some((x) => /v=DMARC1/i.test(x.content))) continue;
+    if (r.type === 'CNAME' && existing.length) {
+      result.skipped.push({ host: r.host, type: r.type, reason: 'exists' });
+      continue;
+    }
+    if (existing.some((x) => x.content.replace(/^"|"$/g, '') === r.value)) continue;
+    await cf.createRecord(zoneId, { type: r.type, name, content: r.value, priority: r.priority });
+    await db('email_dns_records').where({ id: r.id }).update({ auto_added: true });
+    result.added.push({ host: r.host, type: r.type });
+  }
+  await db('email_domains').where({ id: d.id }).update({ next_check_at: new Date() });
+  return result;
+}
+
+/** Option B with Cloudflare: one forward rule per address (destination must be verified by email). */
+export async function syncCloudflareForwards(d) {
+  if (!(d.option === 'forward' && d.forward_mode === 'cloudflare' && d.cloudflare_token_enc))
+    return null;
+  const cfg = await getSetting('businessEmail');
+  const cf = cfClient(d, cfg);
+  const addrs = await db('email_addresses')
+    .where({ domain_id: d.id })
+    .whereNull('deleted_at')
+    .whereNotNull('forward_to');
+  const dests =
+    (d.cloudflare_account_id ? await cf.listDestinations(d.cloudflare_account_id) : []) ?? [];
+  const rules = (await cf.listRules(d.cloudflare_zone_id)) ?? [];
+  const out = [];
+  for (const a of addrs) {
+    const from = `${a.local_part}@${d.domain}`;
+    let dest = dests.find((x) => x.email?.toLowerCase() === a.forward_to.toLowerCase());
+    if (!dest && d.cloudflare_account_id)
+      dest = await cf.addDestination(d.cloudflare_account_id, a.forward_to);
+    if (!rules.some((r) => r.matchers?.some((m) => m.value === from)))
+      await cf.addForwardRule(d.cloudflare_zone_id, from, a.forward_to);
+    out.push({ address: from, to: a.forward_to, verified: Boolean(dest?.verified) });
+  }
+  return out;
+}
+
+/** Domain Connect: a provider-hosted "apply these records" link (flagged, D-094). */
+export async function domainConnectLink(d, returnUrl) {
+  const cfg = (await getSetting('businessEmail')).domainConnect;
+  if (!cfg.enabled || !cfg.providerId || !cfg.serviceId) return null;
+  const settings = await withDomainDns(d, () => discover(d.domain));
+  if (!settings?.urlSyncUX) return null;
+  const recs = await db('email_dns_records').where({ domain_id: d.id });
+  const dkim = recs.find((r) => r.purpose === 'dkim');
+  const privateKey = await getSecret('businessEmail.domainConnect.privateKey');
+  return {
+    providerName: settings.providerName,
+    url: applyUrl(settings, {
+      providerId: cfg.providerId,
+      serviceId: cfg.serviceId,
+      domain: d.domain,
+      vars: { dkimhost: dkim?.host ?? '', dkimvalue: dkim?.value ?? '' },
+      redirectUri: returnUrl,
+      state: d.public_id,
+      privateKey,
+      keyHost: cfg.keyHost,
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- serialisation
+
+export async function serializeDomain(d, { full = false } = {}) {
+  const out = {
+    id: d.public_id,
+    domain: d.domain,
+    option: d.option,
+    mailboxProvider: d.mailbox_provider,
+    mailboxValues: json(d.mailbox_values) ?? {},
+    forwardMode: d.forward_mode,
+    status: d.status,
+    step: d.setup_step,
+    ownershipVerified: Boolean(d.ownership_verified_at),
+    sendingVerified: Boolean(d.sending_verified_at),
+    dnsOk: Boolean(d.dns_ok_at),
+    dnsMode: d.dns_mode,
+    catchAll: Boolean(d.catch_all),
+    mxConfirmed: Boolean(d.mx_confirmed),
+    dmarcPolicy: d.dmarc_policy,
+    lastCheckedAt: d.last_checked_at,
+    paused: Boolean(d.sending_paused_at),
+    pauseReason: d.pause_reason,
+    reviewStatus: d.review_status,
+    testSentAt: d.test_sent_at,
+    testReceivedAt: d.test_received_at,
+    simulated: Boolean(d.simulated),
+    createdAt: d.created_at,
+  };
+  if (!full) return out;
+  const records = await db('email_dns_records').where({ domain_id: d.id }).orderBy('sort');
+  out.records = records.map((r) => ({
+    purpose: r.purpose,
+    type: r.type,
+    host: r.host,
+    fqdn: fqdn(r.host, d.domain),
+    value: r.value,
+    priority: r.priority,
+    status: r.status,
+    found: json(r.found) ?? [],
+    note: r.note,
+    autoAdded: Boolean(r.auto_added),
+    checkedAt: r.checked_at,
+  }));
+  out.mxConflict =
+    d.option === 'mailbox' || d.forward_mode === 'cloudflare' || d.mx_confirmed
+      ? []
+      : await mxConflict(d);
+  out.cloudflare = Boolean(d.cloudflare_token_enc);
+  out.inboundWorkerUrl = d.inbound_provider === 'cloudflare' ? inboundUrl(d) : null;
+  return out;
+}

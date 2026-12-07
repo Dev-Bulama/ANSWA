@@ -36,6 +36,9 @@ const LIMIT_KEYS = [
   'monitors',
   'scan_interval_min',
   'email_domains',
+  'email_addresses',
+  'emails_per_day',
+  'email_storage_mb',
   'client_workspaces',
 ];
 const planSchema = z.object({

@@ -1,0 +1,621 @@
+/** Phase 9B: Professional Business Email: wizard, DNS checker, addresses, inbound, webmail, deliverability. */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { makeUser, loginAs, getApp, db, drainJobs } from '../helpers/index.js';
+import { setDnsLookup, RESOLVERS } from '../../src/adapters/dns/index.js';
+import { setMailDriverFactory } from '../../src/adapters/mail/index.js';
+import { mockMailDriver } from '../../src/adapters/mail/providers.js';
+import { signWorker, parsePostmark } from '../../src/adapters/mail/inbound.js';
+import { mergeSpf, checkRecord } from '../../src/modules/email/dns.js';
+import { sanitizeEmailHtml, stripQuoted } from '../../src/modules/email/sanitize.js';
+import { recordDeliveryEvent } from '../../src/modules/email/deliverability.js';
+import { receiveEmail } from '../../src/modules/email/receive.js';
+
+const DOMAIN = 'crumbs-mail.example.org';
+
+/** Fake DNS: "TYPE fqdn" → answers; `partial` keys are only visible to the first resolver. */
+const zone = {};
+const partial = new Set();
+const lookup = async (type, fqdn) =>
+  RESOLVERS.map((server, i) => {
+    const key = `${type} ${fqdn}`;
+    return { server, answers: partial.has(key) && i > 0 ? [] : (zone[key] ?? []) };
+  });
+
+/** Publish what the wizard asks for (TXT value, MX "prio host", CNAME target). */
+function publish(records, { skip = [] } = {}) {
+  for (const r of records) {
+    if (skip.includes(r.purpose)) continue;
+    const key = `${r.type} ${r.fqdn}`;
+    const v = r.type === 'MX' ? `${r.priority ?? 10} ${r.value}` : r.value;
+    zone[key] = [
+      ...new Set([
+        ...(zone[key] ?? []).filter((x) => !(r.purpose === 'spf' && /^v=spf1/.test(x))),
+        v,
+      ]),
+    ];
+  }
+}
+
+const sent = [];
+function capturingDriver() {
+  const base = mockMailDriver();
+  return {
+    ...base,
+    async send(msg) {
+      sent.push(msg);
+      return base.send(msg);
+    },
+  };
+}
+
+describe('business email', () => {
+  let owner;
+  let a;
+  let agentUser;
+  let b;
+  let domainId;
+  let infoId;
+  const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+  const runJobs = async () => {
+    await db('jobs')
+      .where({ status: 'pending' })
+      .update({ run_at: new Date(Date.now() - 1000) });
+    await drainJobs();
+  };
+
+  beforeAll(async () => {
+    setDnsLookup(lookup);
+    setMailDriverFactory(() => capturingDriver());
+    owner = await makeUser({ name: 'Crumbs Mail', plan: 'growth' });
+    agentUser = await makeUser({ name: 'Tola Agent', workspace: false });
+    await db('workspace_members').insert({
+      workspace_id: owner.ws.id,
+      user_id: agentUser.user.id,
+      role: 'agent',
+    });
+    a = await loginAs(owner);
+    b = await loginAs(agentUser);
+  });
+
+  afterAll(() => {
+    setDnsLookup();
+    setMailDriverFactory();
+  });
+
+  it('merges SPF records and checks records across resolvers', async () => {
+    expect(mergeSpf('v=spf1 include:_spf.google.com ~all', ['_spf.demo-mail.invalid'])).toBe(
+      'v=spf1 include:_spf.google.com include:_spf.demo-mail.invalid ~all',
+    );
+    expect(mergeSpf(null, ['a.test'])).toMatch(/^v=spf1 include:a\.test ~all$/);
+    zone['TXT x.example.org'] = ['v=spf1 include:a.test ~all'];
+    expect(
+      (
+        await checkRecord(
+          { purpose: 'spf', type: 'TXT', host: '@', value: 'v=spf1 include:a.test ~all' },
+          'x.example.org',
+        )
+      ).status,
+    ).toBe('ok');
+    partial.add('TXT _dmarc.x.example.org');
+    zone['TXT _dmarc.x.example.org'] = ['v=DMARC1; p=none'];
+    expect(
+      (
+        await checkRecord(
+          { purpose: 'dmarc', type: 'TXT', host: '_dmarc', value: 'v=DMARC1; p=none' },
+          'x.example.org',
+        )
+      ).status,
+    ).toBe('propagating');
+    zone['TXT x.example.org'].push('v=spf1 include:other ~all');
+    expect(
+      (
+        await checkRecord(
+          { purpose: 'spf', type: 'TXT', host: '@', value: 'v=spf1 include:a.test ~all' },
+          'x.example.org',
+        )
+      ).status,
+    ).toBe('wrong');
+    expect(
+      (
+        await checkRecord(
+          { purpose: 'dkim', type: 'TXT', host: 'mail._domainkey', value: 'v=DKIM1; p=abc' },
+          'x.example.org',
+        )
+      ).status,
+    ).toBe('missing');
+  });
+
+  it('sanitises email HTML and strips quoted text', () => {
+    const { html, remoteImages } = sanitizeEmailHtml(
+      '<p onclick="x()">Hi<script>alert(1)</script></p><img src="https://track.example.net/p.gif"><a href="https://ok.test">ok</a><form><input></form>',
+    );
+    expect(html).not.toMatch(/script|onclick|<form|<input/);
+    expect(html).toContain('data-remote-src');
+    expect(html).toContain('rel="noopener noreferrer nofollow"');
+    expect(remoteImages).toBe(true);
+    expect(stripQuoted('Thanks!\n\nOn Mon, 1 Dec 2026, Ada wrote:\n> old text')).toBe('Thanks!');
+  });
+
+  it('runs the setup wizard: domain → option → DNS → addresses → test', async () => {
+    let r = await a.post(W('/email/domains')).send({ domain: `https://www.${DOMAIN}/about` });
+    expect(r.status).toBe(201);
+    expect(r.body.domain.domain).toBe(DOMAIN);
+    domainId = r.body.domain.id;
+    // The same domain can't be added twice (here or by anyone else).
+    expect((await a.post(W('/email/domains')).send({ domain: DOMAIN })).status).toBe(409);
+    // Agents can't run the wizard.
+    expect(
+      (await b.post(W(`/email/domains/${domainId}/option`)).send({ option: 'inbox' })).status,
+    ).toBe(403);
+
+    // Existing SPF and a foreign MX: the wizard merges SPF and warns about MX.
+    zone[`TXT ${DOMAIN}`] = ['v=spf1 include:_spf.google.com ~all'];
+    zone[`MX ${DOMAIN}`] = ['1 aspmx.l.google.com'];
+    r = await a.post(W(`/email/domains/${domainId}/option`)).send({ option: 'inbox' });
+    expect(r.status).toBe(200);
+    const recs = r.body.domain.records;
+    const purposes = recs.map((x) => x.purpose);
+    expect(purposes).toEqual(expect.arrayContaining(['ownership', 'dkim', 'mx', 'spf', 'dmarc']));
+    const spf = recs.find((x) => x.purpose === 'spf');
+    expect(spf.value).toContain('include:_spf.google.com');
+    expect(spf.value).toContain('include:_spf.demo-mail.invalid');
+    expect(spf.note).toMatch(/Never add a second SPF record/);
+    expect(recs.find((x) => x.purpose === 'dkim').status).toBe('missing');
+    expect(recs.find((x) => x.purpose === 'mx').status).toBe('wrong');
+    expect(r.body.domain.mxConflict).toEqual([
+      expect.objectContaining({ host: 'aspmx.l.google.com' }),
+    ]);
+
+    // Publish everything but DMARC; DKIM is still propagating.
+    publish(recs, { skip: ['dmarc'] });
+    zone[`MX ${DOMAIN}`] = ['10 inbound.demo-mail.invalid'];
+    partial.add(`TXT mail._domainkey.${DOMAIN}`);
+    r = await a.post(W(`/email/domains/${domainId}/check`));
+    const by = (p) => r.body.domain.records.find((x) => x.purpose === p);
+    expect(r.body.domain.ownershipVerified).toBe(true);
+    expect(by('dkim').status).toBe('propagating');
+    expect(by('dmarc').status).toBe('missing');
+    expect(r.body.domain.dnsOk).toBe(false);
+
+    partial.delete(`TXT mail._domainkey.${DOMAIN}`);
+    publish(r.body.domain.records);
+    r = await a.post(W(`/email/domains/${domainId}/check`));
+    expect(r.body.domain.records.every((x) => x.status === 'ok')).toBe(true);
+    expect(r.body.domain.dnsOk).toBe(true);
+    expect(r.body.domain.sendingVerified).toBe(true);
+    expect(r.body.domain.status).toBe('active');
+    const note = await db('notifications')
+      .where({ user_id: owner.user.id, type: 'email_ready' })
+      .first();
+    expect(note.link).toBe(`/app/w/${owner.ws.public_id}/email/domains/${domainId}`);
+
+    // Addresses
+    r = await a
+      .post(W(`/email/domains/${domainId}/addresses`))
+      .send({ localPart: 'Info', displayName: 'Crumbs Bakery' });
+    expect(r.status).toBe(201);
+    expect(r.body.address).toMatchObject({
+      address: `info@${DOMAIN}`,
+      kind: 'shared',
+      isDefault: true,
+    });
+    infoId = r.body.address.id;
+    expect(
+      (await a.post(W(`/email/domains/${domainId}/addresses`)).send({ localPart: 'info' })).status,
+    ).toBe(409);
+    expect(
+      (await a.post(W(`/email/domains/${domainId}/addresses`)).send({ localPart: '-bad' })).status,
+    ).toBe(422);
+    r = await a
+      .post(W(`/email/domains/${domainId}/addresses`))
+      .send({
+        localPart: 'tola',
+        kind: 'personal',
+        userId: agentUser.user.public_id,
+        displayName: 'Tola',
+      });
+    expect(r.status).toBe(201);
+    r = await a
+      .post(W(`/email/domains/${domainId}/addresses`))
+      .send({ localPart: 'hello', kind: 'alias', aliasOf: infoId });
+    expect(r.body.address.aliasOf).toMatchObject({ address: `info@${DOMAIN}` });
+
+    // Test email both ways
+    r = await a.post(W(`/email/domains/${domainId}/test`));
+    expect(r.body.sentTo).toBe(owner.email);
+    expect(sent.at(-1).from.address).toBe(`info@${DOMAIN}`);
+    expect(sent.at(-1).headers['Auto-Submitted']).toBe('auto-generated');
+  });
+
+  it('receives email through the signed Cloudflare worker and Postmark webhooks', async () => {
+    const d = await db('email_domains').where({ public_id: domainId }).first();
+    const app = request(await getApp());
+    const mime = Buffer.from(
+      [
+        'From: Ada Obi <ada@customer.example.net>',
+        `To: hello@${DOMAIN}`,
+        'Subject: Wedding cake for Saturday',
+        'Message-ID: <first-1@customer.example.net>',
+        'Date: Mon, 07 Dec 2026 09:00:00 +0000',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        'Hi, can you do a three-tier wedding cake for Saturday?',
+      ].join('\r\n'),
+    );
+    const bad = await app
+      .post(`/webhooks/email/cloudflare/${domainId}`)
+      .set('content-type', 'message/rfc822')
+      .set('x-mail-timestamp', '1')
+      .set('x-mail-signature', 'nope')
+      .send(mime);
+    expect(bad.status).toBe(401);
+    const sig = signWorker(mime, d.inbound_secret);
+    const ok = await app
+      .post(`/webhooks/email/cloudflare/${domainId}`)
+      .set('content-type', 'message/rfc822')
+      .set('x-mail-timestamp', sig.timestamp)
+      .set('x-mail-signature', sig.signature)
+      .set('x-envelope-to', `hello@${DOMAIN}`)
+      .send(mime);
+    expect(ok.status).toBe(200);
+    // Retried delivery is idempotent.
+    await app
+      .post(`/webhooks/email/cloudflare/${domainId}`)
+      .set('content-type', 'message/rfc822')
+      .set('x-mail-timestamp', sig.timestamp)
+      .set('x-mail-signature', sig.signature)
+      .send(mime);
+
+    let r = await a.get(W('/email/threads'));
+    const t = r.body.threads.find((x) => x.subject === 'Wedding cake for Saturday');
+    expect(t).toMatchObject({
+      counterpart: 'ada@customer.example.net',
+      unread: 1,
+      address: `info@${DOMAIN}`,
+    });
+    expect(t.conversationId).toBeTruthy();
+    r = await a.get(W(`/email/threads/${t.id}`));
+    expect(r.body.messages).toHaveLength(1);
+    expect(r.body.thread.contact.email).toBe('ada@customer.example.net');
+    // Shared threads appear in the unified inbox.
+    const conv = await db('conversations').where({ public_id: t.conversationId }).first();
+    const msgs = await db('messages').where({ conversation_id: conv.id });
+    expect(msgs[0].body).toContain('three-tier');
+
+    // Postmark JSON parser + reply threading by In-Reply-To.
+    const inbound = parsePostmark({
+      FromFull: { Email: 'ada@customer.example.net', Name: 'Ada Obi' },
+      ToFull: [{ Email: `info@${DOMAIN}`, Name: '' }],
+      OriginalRecipient: `info@${DOMAIN}`,
+      Subject: 'Re: Wedding cake for Saturday',
+      MessageID: 'pm-1',
+      TextBody: 'Also, chocolate please.',
+      Headers: [
+        { Name: 'Message-ID', Value: '<second-2@customer.example.net>' },
+        { Name: 'In-Reply-To', Value: '<first-1@customer.example.net>' },
+      ],
+      Attachments: [],
+    });
+    const res = await receiveEmail(inbound);
+    expect(res.status ?? 'stored').toBeTruthy();
+    r = await a.get(W(`/email/threads/${t.id}`));
+    expect(r.body.messages).toHaveLength(2);
+  });
+
+  it('replies with threading headers, from the webmail and from the unified inbox', async () => {
+    const t = (await a.get(W('/email/threads'))).body.threads.find(
+      (x) => x.subject === 'Wedding cake for Saturday',
+    );
+    let r = await a
+      .post(W('/email/send'))
+      .send({ from: infoId, threadId: t.id, mode: 'reply', html: '<p>Yes, we can!</p>' });
+    expect(r.status).toBe(201);
+    await runJobs();
+    const out = sent.at(-1);
+    expect(out.to[0].address).toBe('ada@customer.example.net');
+    expect(out.subject).toBe('Re: Wedding cake for Saturday');
+    expect(out.headers['In-Reply-To']).toBe('<second-2@customer.example.net>');
+    expect(out.headers.References).toContain('<first-1@customer.example.net>');
+    const em = await db('email_messages').where({ public_id: r.body.email.id }).first();
+    expect(em.status).toBe('sent');
+
+    // An agent replying in the unified inbox sends a real email in the same thread.
+    const conv = await db('conversations').where({ public_id: t.conversationId }).first();
+    r = await b
+      .post(W(`/inbox/conversations/${conv.public_id}/messages`))
+      .send({ body: 'Delivery is free on Saturday.' });
+    expect(r.status).toBe(201);
+    await runJobs();
+    expect(sent.at(-1).text).toContain('Delivery is free');
+    expect(sent.at(-1).headers['In-Reply-To']).toBeTruthy();
+    const thread = await a.get(W(`/email/threads/${t.id}`));
+    expect(thread.body.messages.filter((m) => m.direction === 'out')).toHaveLength(2);
+  });
+
+  it('keeps personal addresses private to their owner', async () => {
+    await receiveEmail({
+      provider: 'mock',
+      providerId: null,
+      envelopeTo: [`tola@${DOMAIN}`],
+      from: { address: 'friend@personal.example.net', name: 'Friend' },
+      to: [{ address: `tola@${DOMAIN}`, name: '' }],
+      cc: [],
+      replyTo: null,
+      subject: 'Private note',
+      messageId: 'private-1@personal.example.net',
+      inReplyTo: null,
+      references: [],
+      date: new Date(),
+      text: 'Just for you.',
+      html: null,
+      headers: {},
+      attachments: [],
+      spamScore: 0,
+      auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    });
+    const mine = (await b.get(W('/email/threads'))).body.threads.map((x) => x.subject);
+    const owners = (await a.get(W('/email/threads'))).body.threads.map((x) => x.subject);
+    expect(mine).toContain('Private note');
+    expect(owners).not.toContain('Private note');
+    const tola = (await a.get(W('/email'))).body.addresses.find((x) => x.localPart === 'tola');
+    expect(
+      (
+        await a
+          .post(W('/email/send'))
+          .send({ from: tola.id, to: [{ address: 'x@y.example.net' }], subject: 'x', html: 'x' })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('filters spam, honours block/allow rules and marks not-spam', async () => {
+    await a.post(W('/email/rules')).send({ kind: 'block', pattern: 'spammer.example.net' });
+    const base = {
+      provider: 'mock',
+      providerId: null,
+      envelopeTo: [`info@${DOMAIN}`],
+      to: [{ address: `info@${DOMAIN}`, name: '' }],
+      cc: [],
+      replyTo: null,
+      inReplyTo: null,
+      references: [],
+      date: new Date(),
+      html: null,
+      headers: {},
+      attachments: [],
+      spamScore: 0,
+      auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    };
+    expect(
+      await receiveEmail({
+        ...base,
+        from: { address: 'x@spammer.example.net', name: '' },
+        subject: 'hi',
+        messageId: 's1@x',
+        text: 'hi',
+      }),
+    ).toEqual({ dropped: 'blocked' });
+    await receiveEmail({
+      ...base,
+      from: { address: 'promo@deals.example.net', name: 'Deals' },
+      subject: 'You won!',
+      messageId: 's2@x',
+      text: 'Claim now',
+      spamScore: 9,
+    });
+    let r = await a.get(W('/email/threads?folder=spam'));
+    const s = r.body.threads.find((x) => x.subject === 'You won!');
+    expect(s.spamReason).toMatch(/Spam score/);
+    await a.post(W(`/email/threads/${s.id}/spam`)).send({ spam: false, rule: true });
+    r = await a.get(W('/email/threads'));
+    expect(r.body.threads.some((x) => x.id === s.id)).toBe(true);
+    const rules = (await a.get(W('/email/rules'))).body.rules;
+    expect(rules).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'allow', pattern: 'promo@deals.example.net' }),
+      ]),
+    );
+  });
+
+  it('drafts, schedules, labels, search and folders', async () => {
+    let r = await a
+      .post(W('/email/drafts'))
+      .send({
+        from: infoId,
+        to: [{ address: 'chef@supplier.example.net' }],
+        subject: 'Flour order',
+        html: '<p>Draft</p>',
+      });
+    expect(r.status).toBe(201);
+    const draftId = r.body.email.id;
+    r = await a.get(W('/email/threads?folder=drafts'));
+    expect(r.body.threads.map((x) => x.subject)).toContain('Flour order');
+    // Agents don't see the owner's drafts.
+    expect(
+      (await b.get(W('/email/threads?folder=drafts'))).body.threads.map((x) => x.subject),
+    ).not.toContain('Flour order');
+    r = await a
+      .post(W('/email/send'))
+      .send({
+        draftId,
+        from: infoId,
+        to: [{ address: 'chef@supplier.example.net' }],
+        subject: 'Flour order',
+        html: '<p>20 bags please</p>',
+        scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
+      });
+    expect(r.status).toBe(201);
+    expect(r.body.email.status).toBe('scheduled');
+    r = await a.get(W('/email/threads?folder=scheduled'));
+    const sch = r.body.threads.find((x) => x.subject === 'Flour order');
+    expect(sch).toBeTruthy();
+    await a.post(W(`/email/messages/${draftId}/cancel`));
+    expect((await db('email_messages').where({ public_id: draftId }).first()).status).toBe('draft');
+
+    const t = (await a.get(W('/email/threads'))).body.threads.find(
+      (x) => x.subject === 'Wedding cake for Saturday',
+    );
+    await a.patch(W(`/email/threads/${t.id}`)).send({ labels: ['Orders'], starred: true });
+    expect((await a.get(W('/email/threads?label=Orders'))).body.threads.map((x) => x.id)).toEqual([
+      t.id,
+    ]);
+    expect(
+      (await a.get(W('/email/threads?folder=starred'))).body.threads.map((x) => x.id),
+    ).toContain(t.id);
+    expect((await a.get(W('/email/threads?q=chocolate'))).body.threads.map((x) => x.id)).toContain(
+      t.id,
+    );
+    await a.patch(W(`/email/threads/${t.id}`)).send({ folder: 'archive' });
+    expect(
+      (await a.get(W('/email/threads?folder=archive'))).body.threads.map((x) => x.id),
+    ).toContain(t.id);
+    const overview = (await a.get(W('/email'))).body;
+    expect(overview.labels).toContain('Orders');
+    expect(overview.plan.addresses).toBe(20);
+  });
+
+  it('AI drafts wait for approval, then send', async () => {
+    const info = await db('email_addresses').where({ public_id: infoId }).first();
+    await db('email_addresses').where({ id: info.id }).update({ ai_mode: 'approve' });
+    await receiveEmail({
+      provider: 'mock',
+      providerId: null,
+      envelopeTo: [`info@${DOMAIN}`],
+      from: { address: 'bola@customer.example.net', name: 'Bola' },
+      to: [{ address: `info@${DOMAIN}`, name: '' }],
+      cc: [],
+      replyTo: null,
+      subject: 'Opening hours?',
+      messageId: 'ai-1@customer.example.net',
+      inReplyTo: null,
+      references: [],
+      date: new Date(),
+      text: 'What time do you open on Sunday?',
+      html: null,
+      headers: {},
+      attachments: [],
+      spamScore: 0,
+      auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    });
+    await runJobs();
+    const r = await a.get(W('/email/threads?folder=approval'));
+    const t = r.body.threads.find((x) => x.subject === 'Opening hours?');
+    expect(t.needsApproval).toBe(true);
+    const detail = await a.get(W(`/email/threads/${t.id}`));
+    const draft = detail.body.messages.find((m) => m.status === 'pending_approval');
+    expect(draft.aiGenerated).toBe(true);
+    const before = sent.length;
+    const ap = await a
+      .post(W(`/email/messages/${draft.id}/approve`))
+      .send({ html: '<p>We open at 10am on Sundays.</p>' });
+    expect(ap.status).toBe(200);
+    await runJobs();
+    expect(sent.length).toBe(before + 1);
+    expect(sent.at(-1).html).toContain('10am');
+    await db('email_addresses').where({ id: info.id }).update({ ai_mode: 'off' });
+  });
+
+  it('suppresses bounced addresses and pauses sending on abuse', async () => {
+    const em = await db('email_messages')
+      .where({ direction: 'out', status: 'sent' })
+      .whereNotNull('provider_id')
+      .first();
+    await recordDeliveryEvent({
+      providerId: em.provider_id,
+      type: 'bounce',
+      recipient: 'ada@customer.example.net',
+      detail: 'Mailbox does not exist',
+    });
+    expect((await db('email_messages').where({ id: em.id }).first()).status).toBe('bounced');
+    const sup = (await a.get(W('/email/suppressions'))).body.suppressions;
+    expect(sup.map((x) => x.address)).toContain('ada@customer.example.net');
+    let r = await a
+      .post(W('/email/send'))
+      .send({
+        from: infoId,
+        to: [{ address: 'ada@customer.example.net' }],
+        subject: 'Hi',
+        html: 'Hi',
+      });
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe('EMAIL_SUPPRESSED');
+
+    // Spammy content is held and the domain is paused for review.
+    r = await a.post(W('/email/send')).send({
+      from: infoId,
+      to: [{ address: 'someone@else.example.net' }],
+      subject: 'FREE MONEY!!! Act now, limited time, 100% guaranteed winner',
+      html: '<p>Click here to claim your prize! Viagra casino bitcoin investment, risk-free, double your money, wire transfer now!!!</p>',
+    });
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe('EMAIL_LOOKS_LIKE_SPAM');
+    const d = (await a.get(W(`/email/domains/${domainId}`))).body.domain;
+    expect(d.paused).toBe(true);
+    expect(d.reviewStatus).toBe('pending');
+    r = await a
+      .post(W('/email/send'))
+      .send({
+        from: infoId,
+        to: [{ address: 'ok@else.example.net' }],
+        subject: 'Hello',
+        html: 'Hello',
+      });
+    expect(r.status).toBe(423);
+  });
+
+  it('enforces plan limits for addresses and inbox options', async () => {
+    const free = await makeUser({ name: 'Free Mail', plan: 'free' });
+    const fa = await loginAs(free);
+    const FW = (p) => `/api/w/${free.ws.public_id}${p}`;
+    const r = await fa.post(FW('/email/domains')).send({ domain: 'free-mail.example.org' });
+    expect(r.status).toBe(402);
+    expect(r.body.error.code).toBe('PLAN_LIMIT');
+    // A full mailbox provider (option C) doesn't use our addresses or sending.
+    const d2 = await a.post(W('/email/domains')).send({ domain: 'crumbs-zoho.example.org' });
+    expect(d2.status).toBe(201);
+    const bad = await a
+      .patch(W(`/email/domains/${d2.body.domain.id}`))
+      .send({ mailboxValues: { verification: 'x' } });
+    expect(bad.status).toBe(409);
+    const c = await a
+      .post(W(`/email/domains/${d2.body.domain.id}/option`))
+      .send({
+        option: 'mailbox',
+        mailboxProvider: 'zoho',
+        mailboxValues: { verification: 'zoho-verification=zb123.zmverify.zoho.com' },
+      });
+    expect(c.status).toBe(200);
+    expect(c.body.domain.records.map((x) => x.value)).toEqual(
+      expect.arrayContaining(['mx.zoho.com']),
+    );
+    const wrong = await a
+      .patch(W(`/email/domains/${d2.body.domain.id}`))
+      .send({ mailboxValues: { verification: 'nope' } });
+    expect(wrong.status).toBe(422);
+    // Domain limit (growth: 2).
+    expect((await a.post(W('/email/domains')).send({ domain: 'third.example.org' })).status).toBe(
+      402,
+    );
+  });
+
+  it('lets staff review paused domains and see the waitlist', async () => {
+    await a.post(W('/email/waitlist')).send({ provider: 'google', note: 'Need 3 Workspace seats' });
+    const staff = await makeUser({ platformRole: 'admin', workspace: false, twoFactor: true });
+    const s = await loginAs(staff);
+    let r = await s.get('/api/admin/email');
+    expect(r.status).toBe(200);
+    const q = r.body.queue.find((x) => x.id === domainId);
+    expect(q.status).toBe('pending');
+    expect(q.reason).toMatch(/spam/);
+    expect(r.body.waitlist.some((w) => w.note?.includes('3 Workspace seats'))).toBe(true);
+    r = await s
+      .post(`/api/admin/email/domains/${domainId}/review`)
+      .send({ action: 'clear', note: 'False alarm' });
+    expect(r.status).toBe(200);
+    const d = (await a.get(W(`/email/domains/${domainId}`))).body.domain;
+    expect(d.paused).toBe(false);
+    expect(d.reviewStatus).toBe('cleared');
+    expect((await s.post('/api/admin/email/providers/mock/test')).body.ok).toBe(true);
+    expect((await a.get('/api/admin/email')).status).toBe(403);
+  });
+});

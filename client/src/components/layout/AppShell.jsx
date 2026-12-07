@@ -149,7 +149,8 @@ function NotificationsBell() {
       await api.post(`/w/${workspace.id}/notifications/read`, { id: n.id });
       qc.invalidateQueries({ queryKey: key });
     }
-    if (n.link) navigate(wsPath(workspace, n.link));
+    // Links are stored as full app paths; older ones may be workspace-relative.
+    if (n.link) navigate(n.link.startsWith('/app/') ? n.link : wsPath(workspace, n.link.replace(/^\//, '')));
   };
   const unread = data?.unread ?? 0;
   return (

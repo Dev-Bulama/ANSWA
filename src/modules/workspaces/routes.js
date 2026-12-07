@@ -27,6 +27,7 @@ import { registerContentRoutes } from '../content/routes.js';
 import { registerBillingRoutes } from '../billing/routes.js';
 import { registerAgencyRoutes } from '../agency/routes.js';
 import { registerToolkitRoutes } from '../toolkit/routes.js';
+import { registerEmailRoutes } from '../email/routes.js';
 import { retentionOf, retentionSchema, saveRetention } from '../privacy/retention.js';
 import { streamExport } from '../privacy/export.js';
 
@@ -298,6 +299,7 @@ tenantRouter.put(
 );
 registerAgencyRoutes(tenantRouter);
 registerToolkitRoutes(tenantRouter);
+registerEmailRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
 export const TENANT_ROUTES = tenantRouter.stack

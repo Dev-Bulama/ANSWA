@@ -115,6 +115,25 @@ export const WEBHOOK_EVENTS = {
       };
     },
   },
+  'email.received': {
+    label: 'New business email received',
+    build: async (p) => {
+      const m = await db('email_messages').where({ id: p.emailId }).first();
+      const t = m && (await db('email_threads').where({ id: m.thread_id }).first());
+      if (!m || !t) return null;
+      return {
+        email: {
+          id: m.public_id,
+          threadId: t.public_id,
+          from: { address: m.from_addr, name: m.from_name },
+          to: typeof m.to === 'string' ? JSON.parse(m.to) : m.to,
+          subject: m.subject,
+          text: String(m.text ?? '').slice(0, 10_000),
+          receivedAt: m.received_at,
+        },
+      };
+    },
+  },
   'conversation.handoff': {
     label: 'Customer needs a person',
     build: async (p) => ({ ...(await conversationData(p.conversationId)), reason: p.reason }),

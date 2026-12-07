@@ -1,0 +1,263 @@
+/**
+ * Business email webhooks, mounted at /webhooks/email (outside session/CSRF, raw bodies).
+ * Each endpoint authenticates the sender before reading anything (D-097):
+ *
+ *   POST /resend                 Svix signature (businessEmail.resend.webhookSecret)
+ *   POST /mailgun                HMAC of timestamp+token (businessEmail.mailgun.webhookKey)
+ *   POST /postmark               basic auth postmark:<businessEmail.postmark.inboundPassword>
+ *   POST /cloudflare/:domainId   our Email Worker's HMAC with the domain's own secret
+ *   POST /events/brevo/:token    delivery events (token derived from the server secret)
+ *
+ * Inbound mail is processed inline (idempotent by Message-ID), so a failure returns 5xx and the
+ * provider retries.
+ */
+import express from 'express';
+import { db } from '../../db/knex.js';
+import { env } from '../../config/env.js';
+import { hmac, safeEqual } from '../../lib/crypto.js';
+import { logger } from '../../lib/logger.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { getSecret } from '../platform/settings.service.js';
+import { mailDriver } from '../../adapters/mail/index.js';
+import { getProviderFetch } from '../../adapters/http.js';
+import {
+  verifySvix,
+  verifyMailgun,
+  verifyBasic,
+  verifyWorker,
+  parseMime,
+  parsePostmark,
+  parseResendEmail,
+  readBody,
+} from '../../adapters/mail/inbound.js';
+import { receiveEmail } from './receive.js';
+import { recordDeliveryEvent } from './deliverability.js';
+
+export const emailWebhooksRouter = express.Router();
+const raw = express.raw({ type: '*/*', limit: '30mb' });
+emailWebhooksRouter.use(rateLimit({ name: 'email-webhooks', limit: 600, windowSec: 60 }));
+
+export const eventsToken = () =>
+  hmac(`email-events:${env.SESSION_SECRET || 'dev'}`, 'events').slice(0, 32);
+
+const deny = (res) =>
+  res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Bad signature' } });
+
+async function handle(res, fn) {
+  try {
+    const out = await fn();
+    res.json({
+      ok: true,
+      ...(out && typeof out === 'object'
+        ? { result: out.status ?? out.dropped ?? (out.duplicate ? 'duplicate' : 'ok') }
+        : {}),
+    });
+  } catch (err) {
+    logger.error({ err: err.message }, 'email webhook failed');
+    res.status(500).json({ error: { code: 'EMAIL_WEBHOOK_FAILED', message: 'Try again' } });
+  }
+}
+
+// ---------------------------------------------------------------- Resend
+
+async function resendAttachments(list) {
+  const out = [];
+  for (const a of list) {
+    let content = a.content ? Buffer.from(a.content, 'base64') : null;
+    if (!content && a.download_url) {
+      const r = await getProviderFetch()(a.download_url, { signal: AbortSignal.timeout(20_000) });
+      if (r.ok) content = Buffer.from(await r.arrayBuffer());
+    }
+    if (content)
+      out.push({
+        filename: a.filename || 'attachment',
+        contentType: a.content_type || 'application/octet-stream',
+        size: a.size ?? content.length,
+        content,
+        contentId: a.content_id ?? null,
+        inline: a.content_disposition === 'inline',
+      });
+  }
+  return out;
+}
+
+emailWebhooksRouter.post('/resend', raw, async (req, res) => {
+  const secret = await getSecret('businessEmail.resend.webhookSecret');
+  if (!verifySvix(req.body, req.headers, secret)) return deny(res);
+  const ev = JSON.parse(req.body.toString('utf8') || '{}');
+  const data = ev.data ?? {};
+  return handle(res, async () => {
+    if (ev.type === 'email.received') {
+      const driver = await mailDriver('resend');
+      const full = await driver.fetchInbound(data.email_id ?? data.id);
+      const email = parseResendEmail(full, await resendAttachments(full.attachments ?? []));
+      if (data.to)
+        email.envelopeTo = [
+          ...new Set([
+            ...email.envelopeTo,
+            ...[].concat(data.to).map((x) => String(x).toLowerCase()),
+          ]),
+        ];
+      return receiveEmail(email);
+    }
+    const type = {
+      'email.delivered': 'delivered',
+      'email.bounced': 'bounce',
+      'email.complained': 'complaint',
+    }[ev.type];
+    if (type)
+      await recordDeliveryEvent({
+        providerId: data.email_id,
+        type,
+        recipient: [].concat(data.to ?? [])[0],
+        detail: data.bounce?.message ?? null,
+      });
+    return null;
+  });
+});
+
+// ---------------------------------------------------------------- Mailgun
+
+emailWebhooksRouter.post('/mailgun', raw, async (req, res) => {
+  const key = await getSecret('businessEmail.mailgun.webhookKey');
+  const body = await readBody(req.body, req.headers['content-type']);
+  const sig = body.signature && typeof body.signature === 'object' ? body.signature : body;
+  if (!verifyMailgun({ timestamp: sig.timestamp, token: sig.token, signature: sig.signature }, key))
+    return deny(res);
+  return handle(res, async () => {
+    if (body['event-data']) {
+      const e = body['event-data'];
+      const type =
+        e.event === 'delivered'
+          ? 'delivered'
+          : e.event === 'complained'
+            ? 'complaint'
+            : e.event === 'failed' && e.severity === 'permanent'
+              ? 'bounce'
+              : null;
+      if (type)
+        await recordDeliveryEvent({
+          providerId: e.message?.headers?.['message-id'],
+          type,
+          recipient: e.recipient,
+          detail: e['delivery-status']?.description || e['delivery-status']?.message || null,
+        });
+      return null;
+    }
+    const driver = await mailDriver('mailgun');
+    const mime = await driver.fetchStored(body['message-url']);
+    const email = await parseMime(mime, {
+      provider: 'mailgun',
+      providerId: body['Message-Id'] ?? null,
+      envelopeTo: [body.recipient].filter(Boolean),
+    });
+    return receiveEmail(email);
+  });
+});
+
+// ---------------------------------------------------------------- Postmark
+
+emailWebhooksRouter.post('/postmark', raw, async (req, res) => {
+  const password = await getSecret('businessEmail.postmark.inboundPassword');
+  if (!verifyBasic(req.headers.authorization, 'postmark', password)) return deny(res);
+  const j = JSON.parse(req.body.toString('utf8') || '{}');
+  return handle(res, async () => {
+    if (
+      j.RecordType === 'Bounce' &&
+      ['HardBounce', 'BadEmailAddress', 'ManuallyDeactivated'].includes(j.Type)
+    )
+      return recordDeliveryEvent({
+        providerId: j.MessageID,
+        type: 'bounce',
+        recipient: j.Email,
+        detail: j.Description,
+      });
+    if (j.RecordType === 'SpamComplaint')
+      return recordDeliveryEvent({
+        providerId: j.MessageID,
+        type: 'complaint',
+        recipient: j.Email,
+      });
+    if (j.RecordType === 'Delivery')
+      return recordDeliveryEvent({
+        providerId: j.MessageID,
+        type: 'delivered',
+        recipient: j.Recipient,
+      });
+    if (j.RecordType) return null;
+    return receiveEmail(parsePostmark(j));
+  });
+});
+
+// ---------------------------------------------------------------- Cloudflare Email Worker
+
+emailWebhooksRouter.post('/cloudflare/:domainId', raw, async (req, res) => {
+  const d = await db('email_domains')
+    .where({ public_id: String(req.params.domainId) })
+    .first();
+  if (!d || !verifyWorker(req.body, req.headers, d.inbound_secret)) return deny(res);
+  return handle(res, async () => {
+    const email = await parseMime(req.body, {
+      provider: 'cloudflare',
+      envelopeTo: [req.headers['x-envelope-to']].filter(Boolean).map(String),
+    });
+    return receiveEmail(email);
+  });
+});
+
+// ---------------------------------------------------------------- Brevo events
+
+emailWebhooksRouter.post('/events/brevo/:token', raw, async (req, res) => {
+  if (!safeEqual(String(req.params.token), eventsToken())) return deny(res);
+  const j = JSON.parse(req.body.toString('utf8') || '{}');
+  const type = {
+    hard_bounce: 'bounce',
+    spam: 'complaint',
+    complaint: 'complaint',
+    delivered: 'delivered',
+  }[j.event];
+  return handle(res, async () =>
+    type
+      ? recordDeliveryEvent({
+          providerId: j['message-id'],
+          type,
+          recipient: j.email,
+          detail: j.reason ?? null,
+        })
+      : null,
+  );
+});
+
+/** The Email Worker a business pastes into Cloudflare (Workers → Email Workers) for inbound mail. */
+export function workerScript() {
+  return `// Forwards every email for your domain to your team inbox.
+// Settings → Variables: WEBHOOK_URL and SECRET (copy both from your dashboard).
+export default {
+  async email(message, env) {
+    const raw = new Uint8Array(await new Response(message.raw).arrayBuffer());
+    const ts = String(Math.floor(Date.now() / 1000));
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode(env.SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const prefix = enc.encode(ts + '.');
+    const data = new Uint8Array(prefix.length + raw.length);
+    data.set(prefix);
+    data.set(raw, prefix.length);
+    const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, data))]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const res = await fetch(env.WEBHOOK_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'message/rfc822',
+        'x-mail-timestamp': ts,
+        'x-mail-signature': sig,
+        'x-envelope-to': message.to,
+        'x-envelope-from': message.from,
+      },
+      body: raw,
+    });
+    if (!res.ok) message.setReject('Temporary problem, please try again later');
+  },
+};
+`;
+}

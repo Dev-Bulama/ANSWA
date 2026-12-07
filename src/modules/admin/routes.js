@@ -25,6 +25,7 @@ import { realtimeHealth } from '../../realtime/io.js';
 import { deliver, renderTemplate } from '../mail/mailer.js';
 import { resolveEmailSender, EMAIL_DRIVERS } from '../../adapters/email/index.js';
 import { registerAdminBillingRoutes, syncAdminPlanChange, mrr } from '../billing/admin.routes.js';
+import { registerAdminEmailRoutes } from '../email/admin.routes.js';
 import { resolveStorage } from '../../adapters/storage/index.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import { publicUser } from '../auth/service.js';
@@ -41,6 +42,7 @@ import { keyTrialFor } from '../ai/keyTrial.js';
 
 export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
+registerAdminEmailRoutes(adminRouter);
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -1047,6 +1049,72 @@ const GROUP_SCHEMAS = {
             )
             .max(20),
         })
+        .partial(),
+    })
+    .partial(),
+  businessEmail: z
+    .object({
+      sendingProvider: z.enum(['mock', 'resend', 'mailgun', 'postmark', 'ses', 'brevo']),
+      inboundProvider: z.enum(['mock', 'resend', 'mailgun', 'postmark']),
+      providers: z
+        .object({
+          resend: z.object({ baseUrl: httpsBase, inboundMx: z.string().trim().max(200) }).partial(),
+          mailgun: z
+            .object({ baseUrl: httpsBase, inboundMx: z.array(z.string().trim().max(200)).max(4) })
+            .partial(),
+          postmark: z
+            .object({ baseUrl: httpsBase, inboundMx: z.string().trim().max(200) })
+            .partial(),
+          ses: z
+            .object({
+              region: z.string().regex(/^[a-z]{2}-[a-z]+-\d$/),
+              accessKeyId: z.string().trim().max(128),
+            })
+            .partial(),
+          brevo: z.object({ baseUrl: httpsBase }).partial(),
+          cloudflare: z.object({ baseUrl: httpsBase }).partial(),
+        })
+        .partial(),
+      dmarcReportAddress: z.union([z.email().max(190), z.literal('')]),
+      checkIntervalMinutes: z.number().int().min(1).max(60),
+      warmup: z.array(z.number().int().min(1).max(1_000_000)).max(30),
+      hourlyShare: z.number().min(0.01).max(1),
+      abuse: z
+        .object({
+          minSample: z.number().int().min(1).max(10_000),
+          bounceRate: z.number().min(0).max(1),
+          complaintRate: z.number().min(0).max(1),
+          spikeFactor: z.number().min(1).max(100),
+          spikeMin: z.number().int().min(1).max(100_000),
+          spamScore: z.number().min(1).max(50),
+        })
+        .partial(),
+      inboundSpamScore: z.number().min(1).max(50),
+      attachments: z
+        .object({
+          maxMb: z.number().int().min(1).max(40),
+          blockedExtensions: z
+            .array(
+              z
+                .string()
+                .trim()
+                .toLowerCase()
+                .regex(/^[a-z0-9]{1,8}$/),
+            )
+            .max(100),
+        })
+        .partial(),
+      autoReplyEveryDays: z.number().int().min(1).max(30),
+      domainConnect: z
+        .object({
+          enabled: z.boolean(),
+          providerId: z.string().trim().max(120),
+          serviceId: z.string().trim().max(120),
+          keyHost: z.string().trim().max(63),
+        })
+        .partial(),
+      imapConnect: z
+        .object({ enabled: z.boolean(), pollMinutes: z.number().int().min(1).max(60) })
         .partial(),
     })
     .partial(),

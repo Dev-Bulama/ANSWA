@@ -64,6 +64,11 @@ const FILLERS = {
   scanId: (b) => b.scanId,
   monitorId: (b) => b.monitorId,
   pageId: (b) => b.pageId,
+  domainId: (b) => b.domainId,
+  addressId: (b) => b.addressId,
+  threadId: (b) => b.threadId,
+  emailId: (b) => b.emailId,
+  ruleId: (b) => b.ruleId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -365,6 +370,29 @@ async function snapshot(wsId) {
       .orderBy('id')
       .select('name', 'state', 'last_checked_at'),
     db('status_pages').where({ workspace_id: wsId }).orderBy('id').select('title', 'enabled'),
+    db('email_domains')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('domain', 'option', 'status', 'catch_all', 'sending_paused_at', 'dmarc_policy'),
+    db('email_addresses')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select(
+        'local_part',
+        'display_name',
+        'signature_html',
+        'deleted_at',
+        'ai_mode',
+        'forward_to',
+      ),
+    db('email_threads')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('folder', 'starred', 'labels', 'unread', 'needs_approval'),
+    db('email_messages').where({ workspace_id: wsId }).orderBy('id').select('status', 'html'),
+    db('email_sender_rules').where({ workspace_id: wsId }).orderBy('id').select('kind', 'pattern'),
+    db('email_suppressions').where({ workspace_id: wsId }).orderBy('address').select('address'),
+    db('feature_waitlist').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('billing_payments').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('subscriptions')
       .where({ workspace_id: wsId })
@@ -832,6 +860,71 @@ describe('tenant isolation', () => {
       title: 'B status',
       monitor_ids: JSON.stringify([b.monitorId]),
     });
+    const [domRow] = await db('email_domains').insert({
+      public_id: (b.domainId = newPublicId()),
+      workspace_id: b.ws.id,
+      domain: `b-mail-${Date.now()}.example.org`,
+      option: 'inbox',
+      status: 'active',
+      setup_step: 5,
+      sending_provider: 'mock',
+      inbound_provider: 'mock',
+      sending_verified_at: new Date(),
+      ownership_verified_at: new Date(),
+      inbound_secret: 'b-secret',
+      simulated: true,
+    });
+    const [addrRow] = await db('email_addresses').insert({
+      public_id: (b.addressId = newPublicId()),
+      workspace_id: b.ws.id,
+      domain_id: domRow,
+      local_part: 'info',
+      kind: 'shared',
+      ai_mode: 'off',
+      is_default: true,
+    });
+    const [thrRow] = await db('email_threads').insert({
+      public_id: (b.threadId = newPublicId()),
+      workspace_id: b.ws.id,
+      domain_id: domRow,
+      address_id: addrRow,
+      subject: 'B secret thread',
+      counterpart: 'customer@b.example.org',
+      message_count: 2,
+      unread: 1,
+      last_message_at: new Date(),
+    });
+    await db('email_messages').insert({
+      public_id: newPublicId(),
+      workspace_id: b.ws.id,
+      thread_id: thrRow,
+      direction: 'in',
+      status: 'received',
+      from_addr: 'customer@b.example.org',
+      to: '[]',
+      subject: 'B secret thread',
+      text: 'secret',
+      html: '<p>secret</p>',
+      received_at: new Date(),
+    });
+    await db('email_messages').insert({
+      public_id: (b.emailId = newPublicId()),
+      workspace_id: b.ws.id,
+      thread_id: thrRow,
+      direction: 'out',
+      status: 'pending_approval',
+      from_addr: 'info@b.example.org',
+      to: '[]',
+      subject: 'Re: B secret thread',
+      text: 'draft',
+      html: '<p>draft</p>',
+      created_by: b.user.id,
+    });
+    [b.ruleId] = await db('email_sender_rules').insert({
+      workspace_id: b.ws.id,
+      kind: 'block',
+      pattern: '@blocked-by-b.example.org',
+    });
     agentA = await loginAs(a);
   });
 
@@ -910,6 +1003,33 @@ describe('tenant isolation', () => {
       ['get', `/orders/${b.orderId}/receipt.pdf`],
       ['post', `/orders/${b.orderId}/payment-link`],
       ['post', `/payments/${b.paymentId}/attend`],
+      ['get', `/email/domains/${b.domainId}`],
+      ['patch', `/email/domains/${b.domainId}`, { catchAll: true }],
+      ['delete', `/email/domains/${b.domainId}`],
+      ['post', `/email/domains/${b.domainId}/check`],
+      ['post', `/email/domains/${b.domainId}/test`],
+      ['post', `/email/domains/${b.domainId}/addresses`, { localPart: 'pwned' }],
+      [
+        'post',
+        `/email/domains/${b.domainId}/simulate`,
+        { to: 'info', from: { address: 'x@evil.example' }, subject: 'x', text: 'x' },
+      ],
+      ['patch', `/email/addresses/${b.addressId}`, { signatureHtml: 'pwned' }],
+      ['delete', `/email/addresses/${b.addressId}`],
+      ['get', `/email/threads/${b.threadId}`],
+      ['patch', `/email/threads/${b.threadId}`, { folder: 'trash' }],
+      ['post', `/email/threads/${b.threadId}/spam`, { spam: true, rule: true }],
+      ['post', `/email/threads/${b.threadId}/ai`, { action: 'summarise' }],
+      [
+        'post',
+        `/email/send`,
+        { from: b.addressId, to: [{ address: 'x@evil.example' }], subject: 'x', html: 'x' },
+      ],
+      ['post', `/email/drafts`, { from: b.addressId, threadId: b.threadId, mode: 'reply' }],
+      ['post', `/email/messages/${b.emailId}/approve`, { html: '<p>pwned</p>' }],
+      ['post', `/email/messages/${b.emailId}/cancel`],
+      ['delete', `/email/drafts/${b.emailId}`],
+      ['delete', `/email/rules/${b.ruleId}`],
       ['get', `/toolkit/sites/${b.siteId}`],
       ['post', `/toolkit/sites/${b.siteId}/audits`],
       ['post', `/toolkit/sites/${b.siteId}/scans`],
