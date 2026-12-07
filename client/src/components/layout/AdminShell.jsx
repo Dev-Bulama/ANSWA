@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  AtSign,
   ArrowLeft,
   Bot,
   Building2,
@@ -42,6 +43,7 @@ export const ADMIN_NAV = [
   { to: '/app/admin/ai', label: 'AI', icon: Bot },
   { to: '/app/admin/messaging', label: 'Messaging', icon: MessageCircle },
   { to: '/app/admin/voice', label: 'Voice', icon: PhoneCall },
+  { to: '/app/admin/email', label: 'Business Email', icon: AtSign },
   { to: '/app/admin/settings', label: 'Settings', icon: Settings },
   { to: '/app/admin/flags', label: 'Feature flags', icon: Flag },
   { to: '/app/admin/email-templates', label: 'Email templates', icon: Mail },

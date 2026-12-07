@@ -53,6 +53,11 @@ const Drips = lazy(() => import('@/pages/app/campaigns/Drips'));
 const Reviews = lazy(() => import('@/pages/app/reviews/Reviews'));
 const ReviewRequests = lazy(() => import('@/pages/app/reviews/ReviewRequests'));
 const ReviewSettings = lazy(() => import('@/pages/app/reviews/ReviewSettings'));
+const Email = lazy(() => import('@/pages/app/email/Email'));
+const EmailSetup = lazy(() => import('@/pages/app/email/Setup'));
+const EmailDomains = lazy(() => import('@/pages/app/email/Setup').then((m) => ({ default: m.Domains })));
+const EmailNewDomain = lazy(() => import('@/pages/app/email/Setup').then((m) => ({ default: m.NewDomain })));
+const EmailSettings = lazy(() => import('@/pages/app/email/Settings'));
 const Toolkit = lazy(() => import('@/pages/app/toolkit/Toolkit'));
 const ToolkitSite = lazy(() => import('@/pages/app/toolkit/SiteDetail'));
 const ToolkitMonitors = lazy(() => import('@/pages/app/toolkit/Monitors'));
@@ -108,6 +113,7 @@ const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
 const AdminAi = lazy(() => import('@/pages/admin/Ai'));
 const AdminMessaging = lazy(() => import('@/pages/admin/Messaging'));
 const AdminVoice = lazy(() => import('@/pages/admin/Voice'));
+const AdminBusinessEmail = lazy(() => import('@/pages/admin/BusinessEmail'));
 const lazyMisc = (name) =>
   lazy(() => import('@/pages/admin/Misc').then((m) => ({ default: m[name] })));
 const AdminPlans = lazyMisc('AdminPlans');
@@ -307,6 +313,12 @@ export default function App() {
           <Route path="reviews" element={lazyPage(<Reviews />)} />
           <Route path="reviews/requests" element={lazyPage(<ReviewRequests />)} />
           <Route path="reviews/settings" element={lazyPage(<ReviewSettings />)} />
+          <Route path="email" element={lazyPage(<Email />)} />
+          <Route path="email/t/:threadId" element={lazyPage(<Email />)} />
+          <Route path="email/domains" element={lazyPage(<EmailDomains />)} />
+          <Route path="email/domains/new" element={lazyPage(<EmailNewDomain />)} />
+          <Route path="email/domains/:domainId" element={lazyPage(<EmailSetup />)} />
+          <Route path="email/settings" element={lazyPage(<EmailSettings />)} />
           <Route path="toolkit" element={lazyPage(<Toolkit />)} />
           <Route path="toolkit/sites/:siteId/:tab?" element={lazyPage(<ToolkitSite />)} />
           <Route path="toolkit/monitors" element={lazyPage(<ToolkitMonitors />)} />
@@ -338,6 +350,7 @@ export default function App() {
           <Route path="ai" element={lazyPage(<AdminAi />)} />
           <Route path="messaging" element={lazyPage(<AdminMessaging />)} />
           <Route path="voice" element={lazyPage(<AdminVoice />)} />
+          <Route path="email" element={lazyPage(<AdminBusinessEmail />)} />
           <Route path="flags" element={lazyPage(<AdminFlags />)} />
           <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />
           <Route path="jobs" element={lazyPage(<AdminJobs />)} />

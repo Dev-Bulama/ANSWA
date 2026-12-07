@@ -313,7 +313,7 @@ export function AppShell() {
     syncPush();
   }, []);
   // The inbox and the pipeline board use the full width and height.
-  const wide = /\/(inbox|pipeline)(\/|$)/.test(location.pathname);
+  const wide = /\/(inbox|pipeline)(\/|$)|\/email(\/t\/[^/]+)?$/.test(location.pathname);
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);

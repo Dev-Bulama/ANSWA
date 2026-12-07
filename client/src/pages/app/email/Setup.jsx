@@ -1,0 +1,822 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  ArrowRight,
+  Check,
+  Cloud,
+  ExternalLink,
+  Forward,
+  Inbox,
+  Mail,
+  RefreshCw,
+  Send,
+  ServerCog,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
+import { Card } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { Field, Input, Select } from '@/components/ui/form';
+import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { cn, timeAgo } from '@/lib/utils';
+import { AddressList } from './Addresses';
+import { CopyValue, DomainStatus, EmailTabs, PURPOSE_LABEL, RecordStatus } from './common';
+
+const STEPS = ['Domain', 'Option', 'DNS records', 'Addresses', 'Test'];
+
+function Stepper({ step, max, onPick, option }) {
+  return (
+    <ol className="mb-6 flex gap-1 overflow-x-auto pb-1" aria-label="Setup steps">
+      {STEPS.map((label, i) => {
+        const n = i + 1;
+        const done = n < max;
+        const skip = n === 4 && option === 'mailbox';
+        const current = n === step;
+        return (
+          <li key={label} className="min-w-0 flex-1">
+            <button
+              type="button"
+              disabled={n > max || n === 1 || skip}
+              onClick={() => onPick(n)}
+              aria-current={current ? 'step' : undefined}
+              className={cn(
+                'flex w-full min-w-[6.5rem] items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm disabled:cursor-default',
+                current ? 'border-primary bg-primary/5 font-medium' : 'border-border',
+                skip && 'opacity-50',
+              )}
+            >
+              <span
+                className={cn(
+                  'grid size-6 shrink-0 place-items-center rounded-full text-xs',
+                  done || n < step ? 'bg-success text-white' : current ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                )}
+                aria-hidden
+              >
+                {done || n < step ? <Check className="size-3.5" /> : n}
+              </span>
+              <span className="truncate">{label}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// ---------------------------------------------------------------- step 1
+
+export function NewDomain() {
+  const { workspace } = useWorkspace();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const [domain, setDomain] = useState(workspace.websiteUrl ?? '');
+  const [error, setError] = useState(null);
+  const add = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains`, { domain }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['email', workspace.id] });
+      nav(wsPath(workspace, `email/domains/${r.domain.id}`));
+    },
+    onError: (e) => setError(e.fields?.domain ?? e.message),
+  });
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Set up business email" description="Five short steps. You can stop at any time and come back." />
+      <Stepper step={1} max={1} onPick={() => {}} />
+      <Card className="p-5">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.mutate();
+          }}
+        >
+          <Field label="Your domain" error={error} hint="The part after @ in your email, like yourbusiness.com. You need to own it.">
+            {(p) => (
+              <Input {...p} autoFocus inputMode="url" placeholder="yourbusiness.com" value={domain} onChange={(e) => setDomain(e.target.value)} />
+            )}
+          </Field>
+          <p className="text-sm text-muted-foreground">
+            Don’t have a domain yet? Buy one from a registrar like Namecheap, Whogohost or Hostinger first, then come back.
+          </p>
+          <Button type="submit" loading={add.isPending} disabled={!domain.trim()}>
+            Continue <ArrowRight />
+          </Button>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- step 2
+
+const OPTIONS = [
+  {
+    key: 'inbox',
+    icon: Inbox,
+    title: 'Business Inbox',
+    badge: 'Recommended',
+    text: 'Send and receive as info@yourbusiness.com right here, next to WhatsApp and chat. Shared inboxes, personal addresses, AI replies.',
+    note: 'Included in your plan.',
+  },
+  {
+    key: 'forward',
+    icon: Forward,
+    title: 'Forward to my inbox',
+    text: 'Emails to your addresses are forwarded to an inbox you already use, like Gmail. Replies can go out as your domain with “Send mail as”.',
+    note: 'Simplest. Nothing new to check.',
+  },
+  {
+    key: 'mailbox',
+    icon: ServerCog,
+    title: 'Full mailbox provider',
+    text: 'Use Zoho Mail, Google Workspace, Microsoft 365 or another provider for mailboxes and phone apps. We generate the DNS records and check them for you.',
+    note: 'Paid at the provider (Zoho has a free plan).',
+  },
+];
+
+function OptionStep({ d, overview, onSaved }) {
+  const { workspace } = useWorkspace();
+  const [option, setOption] = useState(d.option ?? 'inbox');
+  const [forwardMode, setForwardMode] = useState(d.forwardMode ?? 'builtin');
+  const [provider, setProvider] = useState(d.mailboxProvider ?? 'zoho');
+  const waitlist = useMutation({
+    mutationFn: (p) => api.post(`/w/${workspace.id}/email/waitlist`, { provider: p }),
+    onSuccess: () => toast.success('Thanks! We’ll tell you when it’s ready.'),
+  });
+  const save = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/email/domains/${d.id}/option`, {
+        option,
+        ...(option === 'forward' ? { forwardMode } : {}),
+        ...(option === 'mailbox' ? { mailboxProvider: provider } : {}),
+      }),
+    onSuccess: (r) => onSaved(r.domain, 3),
+    onError: (e) => toast.error(e.message),
+  });
+  const mp = overview.mailboxProviders.find((p) => p.key === provider);
+  return (
+    <div className="space-y-4">
+      <fieldset className="grid min-w-0 gap-3 md:grid-cols-3">
+        <legend className="sr-only">How do you want to use email?</legend>
+        {OPTIONS.map((o) => (
+          <label
+            key={o.key}
+            className="flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border border-border bg-card p-4 has-[:checked]:border-primary has-[:checked]:ring-2 has-[:checked]:ring-primary/20"
+          >
+            <span className="flex items-center gap-2">
+              <input type="radio" name="option" value={o.key} checked={option === o.key} onChange={() => setOption(o.key)} />
+              <o.icon className="size-5 text-primary" aria-hidden />
+              <span className="font-semibold">{o.title}</span>
+              {o.badge && <Badge>{o.badge}</Badge>}
+            </span>
+            <span className="text-sm text-muted-foreground">{o.text}</span>
+            <span className="mt-auto text-xs text-muted-foreground">{o.note}</span>
+          </label>
+        ))}
+      </fieldset>
+      {option === 'inbox' && (
+        <Alert variant="info" title="Good to know">
+          This is a team inbox in your dashboard, not a mailbox for phone mail apps (there’s no IMAP). You can still
+          send as your domain from Gmail with “Send mail as”, and forward a copy of every email to any inbox.
+          {overview.plan.addresses > 0 && ` Your ${overview.plan.name} plan includes ${overview.plan.addresses} addresses and ${overview.plan.perDay} emails a day.`}
+        </Alert>
+      )}
+      {option === 'forward' && (
+        <Card className="space-y-3 p-4">
+          <p className="text-sm font-medium">How should we forward?</p>
+          <label className="flex gap-3 text-sm">
+            <input type="radio" name="fm" checked={forwardMode === 'builtin'} onChange={() => setForwardMode('builtin')} className="mt-1" />
+            <span>
+              <span className="font-medium">We forward it</span> (works with any DNS provider)
+            </span>
+          </label>
+          <label className="flex gap-3 text-sm">
+            <input type="radio" name="fm" checked={forwardMode === 'cloudflare'} onChange={() => setForwardMode('cloudflare')} className="mt-1" />
+            <span>
+              <span className="font-medium">Cloudflare Email Routing</span> (free, if your domain’s DNS is on Cloudflare)
+            </span>
+          </label>
+        </Card>
+      )}
+      {option === 'mailbox' && (
+        <Card className="space-y-3 p-4">
+          <Field label="Mailbox provider">
+            {(p) => (
+              <Select {...p} value={provider} onChange={(e) => setProvider(e.target.value)}>
+                {overview.mailboxProviders.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          {mp && (
+            <>
+              <p className="text-sm text-muted-foreground">{mp.price}</p>
+              <ol className="list-decimal space-y-1 pl-5 text-sm">
+                {mp.steps.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+              <a href={mp.signup} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                Open {mp.label} <ExternalLink />
+              </a>
+            </>
+          )}
+        </Card>
+      )}
+      <Card className="flex flex-wrap items-center gap-3 border-dashed p-4">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            Buy mailboxes through us <Badge variant="secondary">Coming soon</Badge>
+          </p>
+          <p className="text-xs text-muted-foreground">Google Workspace, Microsoft 365, Zoho or Titan, billed with your plan.</p>
+        </div>
+        <Button size="sm" variant="outline" disabled={overview.waitlisted || waitlist.isSuccess} loading={waitlist.isPending} onClick={() => waitlist.mutate(undefined)}>
+          {overview.waitlisted || waitlist.isSuccess ? 'On the waitlist' : 'Tell me when it’s ready'}
+        </Button>
+      </Card>
+      <Button onClick={() => save.mutate()} loading={save.isPending}>
+        Continue <ArrowRight />
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- step 3
+
+function MailboxValues({ d, overview, onSaved }) {
+  const { workspace } = useWorkspace();
+  const mp = overview.mailboxProviders.find((p) => p.key === d.mailboxProvider);
+  const [vals, setVals] = useState(d.mailboxValues ?? {});
+  const [errors, setErrors] = useState({});
+  const save = useMutation({
+    mutationFn: () => api.patch(`/w/${workspace.id}/email/domains/${d.id}`, { mailboxValues: vals }),
+    onSuccess: (r) => {
+      setErrors({});
+      onSaved(r.domain);
+      toast.success('Saved. Records updated below.');
+    },
+    onError: (e) => setErrors(e.fields ?? { _: e.message }),
+  });
+  if (!mp) return null;
+  return (
+    <Card className="space-y-3 p-4">
+      <p className="text-sm font-medium">Paste the values {mp.label} gave you</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {mp.fields.map((f) => (
+          <Field key={f.key} label={f.label} optional={f.optional} error={errors[f.key]}>
+            {(p) => (
+              <Input {...p} value={vals[f.key] ?? ''} placeholder={f.placeholder} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value.trim() }))} />
+            )}
+          </Field>
+        ))}
+      </div>
+      {errors._ && <p className="text-sm text-danger">{errors._}</p>}
+      <Button size="sm" onClick={() => save.mutate()} loading={save.isPending}>
+        Save values
+      </Button>
+    </Card>
+  );
+}
+
+function CloudflareConnect({ d, onSaved }) {
+  const { workspace } = useWorkspace();
+  const [token, setToken] = useState('');
+  const [error, setError] = useState(null);
+  const connect = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/cloudflare`, { token }),
+    onSuccess: (r) => {
+      const { added, updated, skipped } = r.result;
+      toast.success(`Cloudflare: ${added.length} added, ${updated.length} updated${skipped.length ? `, ${skipped.length} skipped` : ''}`);
+      setToken('');
+      onSaved(r.domain);
+    },
+    onError: (e) => setError(e.fields?.token ?? e.message),
+  });
+  const sync = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/cloudflare/sync`),
+    onSuccess: () => {
+      toast.success('Records sent to Cloudflare');
+      onSaved();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  if (d.cloudflare)
+    return (
+      <Alert
+        variant="success"
+        title="Connected to Cloudflare"
+        action={
+          <Button size="sm" variant="outline" loading={sync.isPending} onClick={() => sync.mutate()}>
+            Add missing records
+          </Button>
+        }
+      >
+        We add records for you. You can delete the API token in Cloudflare once everything is ✅.
+      </Alert>
+    );
+  return (
+    <details className="rounded-xl border border-border bg-card p-4">
+      <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+        <Cloud className="size-4 text-primary" aria-hidden /> DNS on Cloudflare? Add every record in one click
+      </summary>
+      <div className="mt-3 space-y-3 text-sm">
+        <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+          <li>In Cloudflare open My Profile → API Tokens → Create Token → “Edit zone DNS”.</li>
+          <li>Under Zone Resources choose {d.domain}. Create the token and copy it.</li>
+          <li>Paste it here. We store it encrypted and only use it for these records.</li>
+        </ol>
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            connect.mutate();
+          }}
+        >
+          <Field label="Cloudflare API token" error={error} className="min-w-0 flex-1">
+            {(p) => <Input {...p} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />}
+          </Field>
+          <Button type="submit" loading={connect.isPending} disabled={token.trim().length < 20}>
+            Connect
+          </Button>
+        </form>
+      </div>
+    </details>
+  );
+}
+
+function DnsStep({ d, overview, onSaved, onNext }) {
+  const { workspace } = useWorkspace();
+  const [registrar, setRegistrar] = useState('');
+  const check = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/check`),
+    onSuccess: (r) => onSaved(r.domain),
+  });
+  const patch = useMutation({
+    mutationFn: (body) => api.patch(`/w/${workspace.id}/email/domains/${d.id}`, body),
+    onSuccess: (r) => onSaved(r.domain),
+    onError: (e) => toast.error(e.message),
+  });
+  // Live checker while records are missing: every 20 seconds while the page is open.
+  useEffect(() => {
+    if (d.dnsOk) return undefined;
+    const t = setInterval(() => {
+      if (!document.hidden && !check.isPending) check.mutate();
+    }, 20_000);
+    return () => clearInterval(t);
+  }, [d.dnsOk, d.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const records = d.records ?? [];
+  const ok = records.filter((r) => r.status === 'ok').length;
+  const guide = overview.registrars.find((g) => g.key === registrar);
+  return (
+    <div className="space-y-4">
+      {d.dnsOk ? (
+        <Alert
+          variant="success"
+          title="All records found"
+          action={
+            <Button size="sm" onClick={onNext}>
+              Continue <ArrowRight />
+            </Button>
+          }
+        >
+          SPF, DKIM and DMARC are set up. Your emails will reach inboxes, not spam.
+        </Alert>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">
+              {ok} of {records.length} records found
+            </p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={records.length} aria-valuenow={ok} aria-label="DNS records found">
+              <div className="h-full bg-success transition-all" style={{ width: `${records.length ? (ok / records.length) * 100 : 0}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              We check automatically every few minutes{d.lastCheckedAt ? `, last ${timeAgo(d.lastCheckedAt)}` : ''}. New records usually show within an hour, sometimes up to 48 hours. We’ll notify you when everything passes.
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => check.mutate()} loading={check.isPending}>
+            <RefreshCw /> Check now
+          </Button>
+        </div>
+      )}
+
+      {d.option === 'mailbox' && <MailboxValues d={d} overview={overview} onSaved={onSaved} />}
+
+      {d.mxConflict?.length > 0 && (
+        <Alert variant="warning" title="Your domain already receives email somewhere else">
+          <p>
+            Its MX records point to {d.mxConflict.map((m) => m.host).join(', ')}. Replacing them moves all incoming
+            email for {d.domain} here, and the old mailbox stops getting new mail. If you still use it, choose
+            “Forward to my inbox” or a mailbox provider instead.
+          </p>
+          <label className="mt-2 flex items-center gap-2 text-foreground">
+            <input type="checkbox" checked={d.mxConfirmed} onChange={(e) => patch.mutate({ mxConfirmed: e.target.checked })} />
+            I understand, replace the MX records
+          </label>
+        </Alert>
+      )}
+
+      <CloudflareConnect d={d} onSaved={onSaved} />
+
+      <Card className="min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+          <h3 className="flex-1 font-semibold">Add these records at your DNS provider</h3>
+          <Select aria-label="Show steps for" value={registrar} onChange={(e) => setRegistrar(e.target.value)} className="w-auto">
+            <option value="">Where is your domain? (steps)</option>
+            {overview.registrars.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {guide && (
+          <ol className="list-decimal space-y-1 border-b border-border bg-muted/40 px-9 py-3 text-sm">
+            {guide.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        )}
+        {/* Desktop table */}
+        <div className="hidden md:block">
+          <Table>
+            <THead>
+              <TR>
+                <TH>Type</TH>
+                <TH>Host / Name</TH>
+                <TH>Value</TH>
+                <TH>Status</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {records.map((r, i) => (
+                <TR key={`${r.type}-${r.host}-${i}`}>
+                  <TD className="align-top">
+                    <span className="font-mono text-xs">{r.type}</span>
+                    {r.priority != null && <span className="block text-xs text-muted-foreground">Priority {r.priority}</span>}
+                    <span className="block text-xs text-muted-foreground">{PURPOSE_LABEL[r.purpose] ?? r.purpose}</span>
+                  </TD>
+                  <TD className="max-w-[12rem] align-top">
+                    <CopyValue value={r.host} label={`host for ${r.type} ${r.purpose}`} />
+                  </TD>
+                  <TD className="max-w-md align-top">
+                    <CopyValue value={r.value} label={`value for ${r.type} ${r.purpose}`} />
+                    {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
+                    {r.status === 'wrong' && r.found.length > 0 && (
+                      <p className="mt-1 break-all text-xs text-danger">Found instead: {r.found.join(' | ')}</p>
+                    )}
+                  </TD>
+                  <TD className="align-top">
+                    <RecordStatus status={r.status} />
+                    {r.autoAdded && <span className="mt-1 block text-xs text-muted-foreground">Added via Cloudflare</span>}
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
+        {/* Phone cards */}
+        <ul className="divide-y divide-border md:hidden">
+          {records.map((r, i) => (
+            <li key={`${r.type}-${r.host}-${i}`} className="space-y-2 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium">
+                  {r.type} · {PURPOSE_LABEL[r.purpose] ?? r.purpose}
+                </span>
+                <RecordStatus status={r.status} />
+              </div>
+              <div className="text-xs text-muted-foreground">Host</div>
+              <CopyValue value={r.host} label={`host for ${r.type} ${r.purpose}`} />
+              <div className="text-xs text-muted-foreground">Value{r.priority != null ? ` (priority ${r.priority})` : ''}</div>
+              <CopyValue value={r.value} label={`value for ${r.type} ${r.purpose}`} />
+              {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
+              {r.status === 'wrong' && r.found.length > 0 && <p className="break-all text-xs text-danger">Found instead: {r.found.join(' | ')}</p>}
+            </li>
+          ))}
+        </ul>
+        <p className="border-t border-border p-4 text-xs text-muted-foreground">
+          “@” means the domain itself ({d.domain}); some providers want it left empty. If your provider adds the domain
+          automatically, enter only the host part, like <code>_dmarc</code>.
+        </p>
+      </Card>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="DMARC policy" hint="Start with monitoring; tighten later once all your senders pass." className="w-64">
+          {(p) => (
+            <Select {...p} value={d.dmarcPolicy ?? 'none'} onChange={(e) => patch.mutate({ dmarcPolicy: e.target.value })}>
+              <option value="none">Monitor only (p=none)</option>
+              <option value="quarantine">Send failures to spam</option>
+              <option value="reject">Reject failures</option>
+            </Select>
+          )}
+        </Field>
+        {!d.dnsOk && (
+          <Button variant="ghost" onClick={onNext} disabled={d.option === 'mailbox'}>
+            Skip for now, add addresses
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- step 5
+
+function TestStep({ d, addresses, onSaved }) {
+  const { workspace } = useWorkspace();
+  const nav = useNavigate();
+  const [sim, setSim] = useState({ to: addresses.find((a) => a.isDefault)?.localPart ?? 'info', from: 'test.customer@example.net', subject: 'Hello from a customer', text: 'Hi! Do you deliver on Saturdays?' });
+  const test = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/test`),
+    onSuccess: (r) => {
+      toast.success(`Test sent to ${r.sentTo}`);
+      onSaved();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const simulate = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/simulate`, { ...sim, from: { address: sim.from } }),
+    onSuccess: () => {
+      toast.success('Email delivered to your inbox');
+      onSaved();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const rec = (p) => (d.records ?? []).filter((r) => r.purpose === p);
+  const pass = (p) => rec(p).length > 0 && rec(p).every((r) => r.status === 'ok');
+  const items = [
+    ['SPF', pass('spf')],
+    ['DKIM', d.option === 'mailbox' ? pass('dkim') || !rec('dkim').length : pass('dkim')],
+    ['DMARC', pass('dmarc')],
+    ['Receiving (MX)', pass('mx') || d.forwardMode === 'cloudflare'],
+    ['Test email sent', Boolean(d.testSentAt)],
+    ['Test email received', Boolean(d.testReceivedAt)],
+  ];
+  const all = items.every(([, ok]) => ok);
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <ul className="grid gap-2 sm:grid-cols-2" aria-label="Checks">
+          {items.map(([label, ok]) => (
+            <li key={label} className="flex items-center gap-2 text-sm">
+              <span className={cn('grid size-5 place-items-center rounded-full', ok ? 'bg-success text-white' : 'bg-muted text-muted-foreground')} aria-hidden>
+                {ok ? <Check className="size-3.5" /> : '·'}
+              </span>
+              {label}
+              <span className="sr-only">{ok ? 'passed' : 'not yet'}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {all && (
+        <Alert
+          variant="success"
+          title="You’re all set"
+          action={
+            <Button size="sm" onClick={() => nav(wsPath(workspace, 'email'))}>
+              Open your inbox
+            </Button>
+          }
+        >
+          Email to and from {d.domain} works.
+        </Alert>
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="space-y-3 p-4">
+          <h3 className="font-semibold">1. Send a test</h3>
+          <p className="text-sm text-muted-foreground">We send an email from your default address to your login email.</p>
+          <Button onClick={() => test.mutate()} loading={test.isPending} disabled={d.option === 'mailbox'}>
+            <Send /> Send test email
+          </Button>
+          {d.testSentAt && <p className="text-xs text-muted-foreground">Last sent {timeAgo(d.testSentAt)}</p>}
+        </Card>
+        <Card className="space-y-3 p-4">
+          <h3 className="font-semibold">2. Reply to it</h3>
+          <p className="text-sm text-muted-foreground">
+            Reply to the test (or email any of your addresses from another account). When it arrives, this step turns green.
+          </p>
+          {d.testReceivedAt ? (
+            <Badge variant="success">Received {timeAgo(d.testReceivedAt)}</Badge>
+          ) : (
+            <Badge variant="secondary">Waiting for an email…</Badge>
+          )}
+        </Card>
+      </div>
+      {(d.simulated || overview_demo(d)) && (
+        <Card className="space-y-3 p-4">
+          <h3 className="font-semibold">Demo: deliver a pretend email</h3>
+          <p className="text-sm text-muted-foreground">Demo Mode doesn’t receive real email, so try the inbox with a simulated one.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="To">
+              {(p) => (
+                <Select {...p} value={sim.to} onChange={(e) => setSim((s) => ({ ...s, to: e.target.value }))}>
+                  {addresses.map((a) => (
+                    <option key={a.id} value={a.localPart}>
+                      {a.address}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="From">{(p) => <Input {...p} value={sim.from} onChange={(e) => setSim((s) => ({ ...s, from: e.target.value }))} />}</Field>
+            <Field label="Subject">{(p) => <Input {...p} value={sim.subject} onChange={(e) => setSim((s) => ({ ...s, subject: e.target.value }))} />}</Field>
+            <Field label="Message">{(p) => <Input {...p} value={sim.text} onChange={(e) => setSim((s) => ({ ...s, text: e.target.value }))} />}</Field>
+          </div>
+          <Button variant="outline" onClick={() => simulate.mutate()} loading={simulate.isPending} disabled={!addresses.length}>
+            <Mail /> Deliver it
+          </Button>
+        </Card>
+      )}
+    </div>
+  );
+}
+const overview_demo = (d) => d.demo === true;
+
+// ---------------------------------------------------------------- the page
+
+export default function Setup() {
+  const { workspace } = useWorkspace();
+  const { domainId } = useParams();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const canManage = ['owner', 'admin'].includes(workspace.role);
+  const [step, setStep] = useState(null);
+  const [removing, setRemoving] = useState(false);
+  const overview = useQuery({
+    queryKey: ['email', workspace.id, 'overview'],
+    queryFn: () => api.get(`/w/${workspace.id}/email`),
+  });
+  const q = useQuery({
+    queryKey: ['email', workspace.id, 'domain', domainId],
+    queryFn: () => api.get(`/w/${workspace.id}/email/domains/${domainId}`),
+  });
+  const del = useMutation({
+    mutationFn: () => api.del(`/w/${workspace.id}/email/domains/${domainId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['email', workspace.id] });
+      toast.success('Domain removed');
+      nav(wsPath(workspace, 'email/domains'));
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
+  if (!q.data || !overview.data) return <Skeleton className="h-96" />;
+  const d = { ...q.data.domain, demo: overview.data.demo };
+  const addresses = q.data.addresses;
+  const max = Math.max(2, Math.min(5, d.step ?? 2, d.option ? 5 : 2), d.dnsOk ? 4 : d.option ? 3 : 2);
+  const current =
+    step ?? (!d.option ? 2 : !d.dnsOk ? 3 : d.option === 'mailbox' || addresses.length ? 5 : 4);
+  const saved = (domain, next) => {
+    if (domain) qc.setQueryData(['email', workspace.id, 'domain', domainId], (old) => ({ ...old, domain }));
+    qc.invalidateQueries({ queryKey: ['email', workspace.id] });
+    if (next) setStep(next);
+  };
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        title={d.domain}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <DomainStatus domain={d} />
+            {d.option && <span>{OPTIONS.find((o) => o.key === d.option)?.title}</span>}
+            {d.simulated && <Badge variant="outline">Demo domain</Badge>}
+          </span>
+        }
+        actions={
+          canManage && (
+            <Button variant="ghost" onClick={() => setRemoving(true)}>
+              Remove domain
+            </Button>
+          )
+        }
+      />
+      <EmailTabs />
+      {d.paused && (
+        <Alert variant="danger" className="mb-4" title={d.reviewStatus === 'suspended' ? 'Sending is suspended' : 'Sending is paused for review'}>
+          {d.pauseReason} You can still receive and read email.
+        </Alert>
+      )}
+      {!canManage ? (
+        <Alert variant="info">Ask an owner or admin to change the email setup.</Alert>
+      ) : (
+        <>
+          <Stepper step={current} max={d.option === 'mailbox' ? Math.max(max, 3) : max} option={d.option} onPick={setStep} />
+          {current === 2 && <OptionStep d={d} overview={overview.data} onSaved={saved} />}
+          {current === 3 && (
+            <DnsStep d={d} overview={overview.data} onSaved={saved} onNext={() => setStep(d.option === 'mailbox' ? 5 : 4)} />
+          )}
+          {current === 4 && (
+            <div className="space-y-4">
+              <AddressList domain={d} addresses={addresses} canManage={canManage} />
+              {addresses.length > 0 && (
+                <Button onClick={() => setStep(5)}>
+                  Continue <ArrowRight />
+                </Button>
+              )}
+            </div>
+          )}
+          {current === 5 && <TestStep d={d} addresses={addresses} onSaved={() => q.refetch()} />}
+        </>
+      )}
+      {current >= 4 && (
+        <p className="mt-6 text-sm text-muted-foreground">
+          Signatures, forwarding, block lists and sending limits are in{' '}
+          <Link className="text-primary hover:underline" to={wsPath(workspace, 'email/settings')}>
+            Email settings
+          </Link>
+          .
+        </p>
+      )}
+      {removing && (
+        <ConfirmDialog
+          open
+          destructive
+          title={`Remove ${d.domain}?`}
+          description="Its addresses and emails are deleted and email to the domain stops arriving here. Your DNS records stay until you remove them."
+          confirmLabel="Remove domain"
+          loading={del.isPending}
+          onConfirm={() => del.mutate()}
+          onClose={() => setRemoving(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function Domains() {
+  const { workspace } = useWorkspace();
+  const q = useQuery({
+    queryKey: ['email', workspace.id, 'overview'],
+    queryFn: () => api.get(`/w/${workspace.id}/email`),
+  });
+  const canManage = ['owner', 'admin'].includes(workspace.role);
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        title="Business Email"
+        description="Your email domains and their setup."
+        actions={
+          canManage && (
+            <Link className={buttonVariants()} to={wsPath(workspace, 'email/domains/new')}>
+              Add domain
+            </Link>
+          )
+        }
+      />
+      <EmailTabs />
+      {q.isError ? (
+        <ErrorState error={q.error} onRetry={q.refetch} />
+      ) : !q.data ? (
+        <Skeleton className="h-40" />
+      ) : !q.data.domains.length ? (
+        <Card className="p-6 text-center">
+          <Mail className="mx-auto size-8 text-primary" aria-hidden />
+          <p className="mt-2 font-semibold">No email domain yet</p>
+          <p className="text-sm text-muted-foreground">Add your domain to send and receive as you@yourbusiness.com.</p>
+          {canManage && (
+            <Link className={cn(buttonVariants(), 'mt-4')} to={wsPath(workspace, 'email/domains/new')}>
+              Set up business email
+            </Link>
+          )}
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {q.data.domains.map((d) => (
+            <Link key={d.id} to={wsPath(workspace, `email/domains/${d.id}`)} className="block min-w-0 rounded-xl focus-visible:outline-2">
+              <Card className="h-full p-5 hover:border-primary/50">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Mail className="size-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{d.domain}</p>
+                    <p className="text-sm text-muted-foreground">{OPTIONS.find((o) => o.key === d.option)?.title ?? 'Choose an option'}</p>
+                  </div>
+                  <DomainStatus domain={d} />
+                </div>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  {q.data.addresses.filter((a) => a.domainId === d.id).length} addresses
+                  {d.dnsOk ? ' · DNS ✅' : ' · DNS not finished'}
+                </p>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+      {q.data && (
+        <p className="mt-6 text-sm text-muted-foreground">
+          Plan: {q.data.plan.addressesUsed} of {q.data.plan.addresses} addresses used · {q.data.plan.perDay} emails a day ·{' '}
+          {q.data.plan.storageMb >= 1024 ? `${q.data.plan.storageMb / 1024} GB` : `${q.data.plan.storageMb} MB`} attachment storage
+        </p>
+      )}
+    </div>
+  );
+}

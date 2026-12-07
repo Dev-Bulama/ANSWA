@@ -120,7 +120,6 @@ export const WORKSPACE_NAV = [
     label: 'Business Email',
     icon: Mail,
     path: 'email',
-    phase: '9B',
     flag: 'business_email',
     blurb: 'Send and receive as info@yourbusiness.com, right in your inbox, with guided DNS setup.',
   },

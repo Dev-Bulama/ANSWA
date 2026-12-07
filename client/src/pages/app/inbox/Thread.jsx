@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Mail as MailIcon } from 'lucide-react';
 import {
   ArrowLeft,
   Bot,
@@ -32,7 +33,7 @@ import {
 import { api, uploadRaw } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
 import { useMe } from '@/hooks/useSession';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, ErrorState, Skeleton } from '@/components/ui/misc';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
@@ -91,6 +92,11 @@ function Message({ m, seen, ticks }) {
           isSystem && 'border border-dashed border-border bg-transparent text-muted-foreground',
         )}
       >
+        {m.meta?.email && (
+          <p className="mb-1 flex items-center gap-1 text-[11px] font-medium opacity-75">
+            <MailIcon className="size-3" aria-hidden /> Email · {m.meta.email.subject || '(no subject)'}
+          </p>
+        )}
         {(m.meta?.template || m.meta?.transcribed) && (
           <p className="mb-1 flex items-center gap-1 text-[11px] font-medium opacity-75">
             {m.meta.template ? (
@@ -906,6 +912,17 @@ export default function Thread({ conversationId, backHref }) {
               {q.data.otherConversations.length} earlier conversation
               {q.data.otherConversations.length === 1 ? '' : 's'} with {name.split(' ')[0]}. See the
               contact panel.
+            </p>
+          )}
+          {conv.meta?.emailThread && (
+            <p className="mb-3 text-center text-xs text-muted-foreground">
+              Email conversation. Replies are sent as email in the same thread.{' '}
+              <Link
+                className="text-primary hover:underline"
+                to={wsPath(workspace, `email/t/${conv.meta.emailThread}`)}
+              >
+                Open in Business Email
+              </Link>
             </p>
           )}
           {messages.map((m, i) => (
