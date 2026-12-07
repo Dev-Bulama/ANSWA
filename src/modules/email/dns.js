@@ -136,7 +136,7 @@ export async function desiredRecords(d, parts) {
         ? JSON.parse(d.mailbox_values)
         : (d.mailbox_values ?? {});
     for (const r of p.records(values, d.domain)) out.push(r);
-    rootIncludes.push(p.spfInclude);
+    rootIncludes.push(typeof p.spfInclude === 'function' ? p.spfInclude(values) : p.spfInclude);
   } else {
     for (const r of parts.sending?.records ?? []) {
       if (r.purpose === 'spf' && r.host === '@') rootIncludes.push(...spfIncludes(r.value));
@@ -204,10 +204,14 @@ export async function saveRecords(d, records) {
 
 // ---------------------------------------------------------------- the checker
 
-/** Does one answer satisfy the record? */
-export function matches(rec, answer) {
-  if (rec.type === 'MX')
-    return cleanHost(answer.split(' ').slice(1).join(' ')) === cleanHost(rec.value);
+/**
+ * Does one answer satisfy the record? `accept` (from the mailbox provider) lists other formats per purpose
+ * that are also correct, e.g. Microsoft's newer DKIM targets or a Zoho region.
+ */
+export function matches(rec, answer, accept = null) {
+  const target = rec.type === 'MX' ? answer.split(' ').slice(1).join(' ') : answer;
+  if (accept?.[rec.purpose]?.test(rec.type === 'TXT' ? answer : cleanHost(target))) return true;
+  if (rec.type === 'MX') return cleanHost(target) === cleanHost(rec.value);
   if (rec.type === 'CNAME') return cleanHost(answer) === cleanHost(rec.value);
   if (rec.purpose === 'spf') {
     if (!/^v=spf1\b/i.test(answer)) return false;
@@ -230,10 +234,10 @@ function relevant(rec, answers) {
   return answers;
 }
 
-export async function checkRecord(rec, domainName) {
+export async function checkRecord(rec, domainName, accept = null) {
   const results = await dnsLookup(rec.type, fqdn(rec.host, domainName));
   const per = results.map((r) => relevant(rec, r.answers));
-  const hits = per.filter((answers) => answers.some((a) => matches(rec, a))).length;
+  const hits = per.filter((answers) => answers.some((a) => matches(rec, a, accept))).length;
   const found = [...new Set(per.flat())].slice(0, 6);
   let status;
   if (results.length && hits === results.length) status = 'ok';
@@ -252,10 +256,14 @@ export async function checkRecord(rec, domainName) {
 export async function runDnsCheck(d) {
   return withDomainDns(d, async () => {
     const recs = await db('email_dns_records').where({ domain_id: d.id }).orderBy('sort');
+    const accept = d.option === 'mailbox' ? MAILBOX_PROVIDERS[d.mailbox_provider]?.accept : null;
     const now = new Date();
     let changed = false;
     for (const rec of recs) {
-      const r = await checkRecord(rec, d.domain).catch(() => ({ status: rec.status, found: [] }));
+      const r = await checkRecord(rec, d.domain, accept).catch(() => ({
+        status: rec.status,
+        found: [],
+      }));
       if (r.status !== rec.status) changed = true;
       await db('email_dns_records')
         .where({ id: rec.id })

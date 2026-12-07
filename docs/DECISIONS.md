@@ -874,3 +874,17 @@ change, so answers and cards always agree.
   - the token value used instead of the S3 keys;
   - the wrong account ID;
   - a misspelt bucket name.
+
+**D-099: Mailbox-provider records accept the provider's other valid formats.**
+
+- Option C records come from each provider's published defaults, and those change or differ by account:
+  - Hostinger uses fixed CNAME DKIM records, not a TXT key;
+  - Microsoft 365 domains added since May 2025 use DKIM targets under `dkim.mail.microsoft`, with a
+    segment that varies per account (and MX records under `mx.microsoft`);
+  - Zoho's mail servers depend on the account's data centre;
+  - older Google Workspace accounts use the `aspmx.l.google.com` MX set.
+- Each provider lists `accept` patterns per record purpose. The checker counts those answers as correct,
+  so a customer who copied the provider's own records passes.
+- Values the provider shows can be pasted into the wizard: a Zoho region, and Microsoft's MX and DKIM
+  values. These replace our generated values in the table.
+- `cleanMailboxValues()` validates pasted values on both the option step and later edits.

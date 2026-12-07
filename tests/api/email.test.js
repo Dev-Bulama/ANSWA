@@ -6,7 +6,8 @@ import { setDnsLookup, RESOLVERS } from '../../src/adapters/dns/index.js';
 import { setMailDriverFactory } from '../../src/adapters/mail/index.js';
 import { mockMailDriver } from '../../src/adapters/mail/providers.js';
 import { signWorker, parsePostmark } from '../../src/adapters/mail/inbound.js';
-import { mergeSpf, checkRecord } from '../../src/modules/email/dns.js';
+import { mergeSpf, checkRecord, matches } from '../../src/modules/email/dns.js';
+import { MAILBOX_PROVIDERS, cleanMailboxValues } from '../../src/modules/email/mailboxes.js';
 import { sanitizeEmailHtml, stripQuoted } from '../../src/modules/email/sanitize.js';
 import { recordDeliveryEvent } from '../../src/modules/email/deliverability.js';
 import { receiveEmail } from '../../src/modules/email/receive.js';
@@ -554,6 +555,40 @@ describe('business email', () => {
     expect(r.status).toBe(423);
   });
 
+  it('accepts each mailbox provider’s other valid formats', () => {
+    const ms = MAILBOX_PROVIDERS.microsoft.accept;
+    const dkim = {
+      purpose: 'dkim',
+      type: 'CNAME',
+      value: 'selector1-a-com._domainkey.acme.onmicrosoft.com',
+    };
+    // Microsoft's format for domains added since May 2025.
+    expect(matches(dkim, 'selector1-a-com._domainkey.acme.n-v1.dkim.mail.microsoft.', ms)).toBe(
+      true,
+    );
+    expect(matches(dkim, 'selector1-a-com._domainkey.acme.n-v1.dkim.mail.microsoft')).toBe(false);
+    expect(matches(dkim, 'something.else.example', ms)).toBe(false);
+    const mx = { purpose: 'mx', type: 'MX', value: 'a-com.mail.protection.outlook.com' };
+    expect(matches(mx, '0 a-com.l-v1.mx.microsoft.', ms)).toBe(true);
+    expect(matches(mx, '10 mx.evil.example', ms)).toBe(false);
+    // Older Google Workspace MX set and other Zoho regions.
+    const g = { purpose: 'mx', type: 'MX', value: 'smtp.google.com' };
+    expect(matches(g, '5 alt1.aspmx.l.google.com.', MAILBOX_PROVIDERS.google.accept)).toBe(true);
+    const z = { purpose: 'mx', type: 'MX', value: 'mx.zoho.com' };
+    expect(matches(z, '10 mx.zoho.in', MAILBOX_PROVIDERS.zoho.accept)).toBe(true);
+    expect(matches(z, '10 mx.zoho.in.evil.example', MAILBOX_PROVIDERS.zoho.accept)).toBe(false);
+    // Microsoft values pasted from the admin centre replace the generated ones.
+    const { values, errors } = cleanMailboxValues('microsoft', {
+      mx: 'a-com.l-v1.mx.microsoft.',
+      dkim1: 'selector1-a-com._domainkey.acme.n-v1.dkim.mail.microsoft',
+      dkim2: 'not a value',
+    });
+    expect(errors).toEqual({ dkim2: expect.any(String) });
+    const recs = MAILBOX_PROVIDERS.microsoft.records(values, 'a.com');
+    expect(recs.find((r) => r.type === 'MX').value).toBe('a-com.l-v1.mx.microsoft');
+    expect(recs.find((r) => r.host === 'selector1._domainkey').value).toBe(values.dkim1);
+  });
+
   it('enforces plan limits for addresses and inbox options', async () => {
     const free = await makeUser({ name: 'Free Mail', plan: 'free' });
     const fa = await loginAs(free);
@@ -581,6 +616,27 @@ describe('business email', () => {
       .patch(W(`/email/domains/${d2.body.domain.id}`))
       .send({ mailboxValues: { verification: 'nope' } });
     expect(wrong.status).toBe(422);
+    // Zoho accounts in Europe get zoho.eu mail servers and SPF.
+    const eu = await a.post(W(`/email/domains/${d2.body.domain.id}/option`)).send({
+      option: 'mailbox',
+      mailboxProvider: 'zoho',
+      mailboxValues: { region: 'eu', verification: 'zoho-verification=zb1.zmverify.zoho.eu' },
+    });
+    expect(eu.status).toBe(200);
+    const euRecs = eu.body.domain.records;
+    expect(euRecs.filter((x) => x.type === 'MX').map((x) => x.value)).toEqual([
+      'mx.zoho.eu',
+      'mx2.zoho.eu',
+      'mx3.zoho.eu',
+    ]);
+    expect(euRecs.find((x) => x.purpose === 'spf').value).toContain('include:zoho.eu');
+    const badRegion = await a.post(W(`/email/domains/${d2.body.domain.id}/option`)).send({
+      option: 'mailbox',
+      mailboxProvider: 'zoho',
+      mailboxValues: { region: 'mars' },
+    });
+    expect(badRegion.status).toBe(422);
+    expect(badRegion.body.error.details.fields.region).toBeTruthy();
     // Hostinger signs with fixed CNAME DKIM records: nothing to paste.
     const h = await a.post(W(`/email/domains/${d2.body.domain.id}/option`)).send({
       option: 'mailbox',

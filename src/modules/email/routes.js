@@ -27,7 +27,7 @@ import { emitToWorkspace } from '../../realtime/io.js';
 import { mailDriver, currentProviders } from '../../adapters/mail/index.js';
 import { RESELLERS } from '../../adapters/mailbox/index.js';
 import { LANGUAGES, TONES } from '../inbox/copilot.js';
-import { MAILBOX_PROVIDERS, REGISTRAR_GUIDES } from './mailboxes.js';
+import { MAILBOX_PROVIDERS, cleanMailboxValues, REGISTRAR_GUIDES } from './mailboxes.js';
 import {
   domainBy,
   startDomain,
@@ -259,6 +259,17 @@ async function threadPayload(req, t) {
   };
 }
 
+/** The provider's fields from a request, or a 422 naming the first bad one. */
+function mailboxValuesOr422(provider, input) {
+  const { values, errors } = cleanMailboxValues(provider, input);
+  const [key] = Object.keys(errors);
+  if (key)
+    throw new AppError('VALIDATION_FAILED', 'One of the values doesn’t look right', 422, {
+      details: { fields: errors },
+    });
+  return values;
+}
+
 export function registerEmailRoutes(r) {
   // ---------------------------------------------------------------- overview
   r.get('/email', READ, validate({ params: WS }), async (req, res) => {
@@ -386,17 +397,7 @@ export function registerEmailRoutes(r) {
       if (b.mailboxValues) {
         if (d.option !== 'mailbox')
           throw new AppError('WRONG_OPTION', 'Only for a mailbox provider', 409);
-        const fields = MAILBOX_PROVIDERS[d.mailbox_provider].fields;
-        const values = {};
-        for (const f of fields) {
-          const v = b.mailboxValues[f.key];
-          if (v === undefined) continue;
-          if (v && f.pattern && !new RegExp(f.pattern).test(v))
-            throw new AppError('VALIDATION_FAILED', `That ${f.label} doesn’t look right`, 422, {
-              details: { fields: { [f.key]: `Expected something like ${f.placeholder}` } },
-            });
-          values[f.key] = v;
-        }
+        const values = mailboxValuesOr422(d.mailbox_provider, b.mailboxValues);
         await updateMailboxValues(req.ctx, fresh, values);
       } else if (b.dmarcPolicy) {
         await rebuildRecords(fresh);
@@ -442,7 +443,10 @@ export function registerEmailRoutes(r) {
     }),
     async (req, res) => {
       const d = await loadDomain(req);
-      const fresh = await chooseOption(req.ctx, d, req.valid.body);
+      const body = { ...req.valid.body };
+      if (body.option === 'mailbox' && body.mailboxValues)
+        body.mailboxValues = mailboxValuesOr422(body.mailboxProvider, body.mailboxValues);
+      const fresh = await chooseOption(req.ctx, d, body);
       await auditLog(req, 'email.domain.option', {
         targetType: 'email_domain',
         targetId: d.public_id,

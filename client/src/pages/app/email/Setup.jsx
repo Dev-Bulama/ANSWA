@@ -328,14 +328,28 @@ function MailboxValues({ d, overview, onSaved }) {
       <div className="grid gap-3 md:grid-cols-2">
         {mp.fields.map((f) => (
           <Field key={f.key} label={f.label} optional={f.optional} error={errors[f.key]}>
-            {(p) => (
-              <Input
-                {...p}
-                value={vals[f.key] ?? ''}
-                placeholder={f.placeholder}
-                onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value.trim() }))}
-              />
-            )}
+            {(p) =>
+              f.options ? (
+                <Select
+                  {...p}
+                  value={vals[f.key] ?? f.options[0].value}
+                  onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
+                >
+                  {f.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Input
+                  {...p}
+                  value={vals[f.key] ?? ''}
+                  placeholder={f.placeholder}
+                  onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value.trim() }))}
+                />
+              )
+            }
           </Field>
         ))}
       </div>

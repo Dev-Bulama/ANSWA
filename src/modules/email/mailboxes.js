@@ -3,7 +3,45 @@
  * exact DNS records it needs and check them live. Values the provider generates per customer
  * (verification codes, DKIM keys, Microsoft tenant) are pasted in by the user (`fields`).
  * Host names and MX values are the providers' published defaults; the guide links to their help pages.
+ *
+ * Providers change their formats (Microsoft's DKIM in 2025, Hostinger's CNAME DKIM) and some depend on the
+ * account's region, so the table is never the only truth:
+ *   - `accept` lists answer patterns per record purpose that the checker also counts as correct (older
+ *     and newer formats, other regions), so a customer who copied the provider's own records passes;
+ *   - a field with `options` renders as a select; `spfInclude` may be a function of the values.
+ * Sources (checked Dec 2026): zoho.com/mail/help/zoho-smtp.html (regional MX), learn.microsoft.com
+ * defender-office-365/email-authentication-dkim-configure (new DKIM format, May 2025), Hostinger support.
  */
+
+const ZOHO_REGIONS = {
+  com: { label: 'zoho.com (US and most countries)', mx: 'zoho.com', spf: 'zoho.com' },
+  eu: { label: 'zoho.eu (Europe)', mx: 'zoho.eu', spf: 'zoho.eu' },
+  in: { label: 'zoho.in (India)', mx: 'zoho.in', spf: 'zoho.in' },
+  au: { label: 'zoho.com.au (Australia)', mx: 'zoho.com.au', spf: 'zoho.com.au' },
+  jp: { label: 'zoho.jp (Japan)', mx: 'zoho.jp', spf: 'zoho.jp' },
+  ca: { label: 'zohocloud.ca (Canada)', mx: 'zohocloud.ca', spf: 'zohocloud.ca' },
+  sa: { label: 'zoho.sa (Saudi Arabia)', mx: 'zoho.sa', spf: 'zoho.sa' },
+};
+const zohoRegion = (v) => ZOHO_REGIONS[v.region] ?? ZOHO_REGIONS.com;
+
+/**
+ * Keep only the provider's own fields, checking each against its pattern or options.
+ * Returns { values, errors } (errors keyed by field, for the wizard's inline messages).
+ */
+export function cleanMailboxValues(providerKey, input = {}) {
+  const values = {};
+  const errors = {};
+  for (const f of MAILBOX_PROVIDERS[providerKey]?.fields ?? []) {
+    const v = input[f.key];
+    if (v === undefined) continue;
+    if (v && f.options && !f.options.some((o) => o.value === v))
+      errors[f.key] = 'Choose one of the options';
+    else if (v && f.pattern && !new RegExp(f.pattern, 'i').test(v))
+      errors[f.key] = `Expected something like ${f.placeholder}`;
+    else values[f.key] = f.pattern ? v.replace(/\.$/, '') : v;
+  }
+  return { values, errors };
+}
 export const MAILBOX_PROVIDERS = {
   zoho: {
     label: 'Zoho Mail',
@@ -11,12 +49,18 @@ export const MAILBOX_PROVIDERS = {
     signup: 'https://www.zoho.com/mail/zohomail-pricing.html',
     help: 'https://www.zoho.com/mail/help/adminconsole/domain-verification.html',
     steps: [
-      'Sign up for Zoho Mail and choose “Sign up with a domain I already own”.',
+      'Sign up for Zoho Mail and choose “Sign up with a domain I already own”. Note the address you sign in at (zoho.com, zoho.eu, zoho.in…): that’s your data centre.',
       'Zoho shows a TXT verification code that looks like zoho-verification=zb12345678.zmverify.zoho.com. Paste it below.',
       'In Zoho’s admin console, open Domains → Email configuration → DKIM, add a selector and copy the TXT value. Paste it below.',
       'Add the records in the table to your DNS, then come back and check.',
     ],
     fields: [
+      {
+        key: 'region',
+        label: 'Zoho data centre',
+        optional: true,
+        options: Object.entries(ZOHO_REGIONS).map(([value, r]) => ({ value, label: r.label })),
+      },
       {
         key: 'verification',
         label: 'Zoho verification code',
@@ -45,9 +89,13 @@ export const MAILBOX_PROVIDERS = {
         host: '@',
         value: v.verification || 'zoho-verification=(paste your code)',
       },
-      { purpose: 'mx', type: 'MX', host: '@', value: 'mx.zoho.com', priority: 10 },
-      { purpose: 'mx', type: 'MX', host: '@', value: 'mx2.zoho.com', priority: 20 },
-      { purpose: 'mx', type: 'MX', host: '@', value: 'mx3.zoho.com', priority: 50 },
+      ...['mx', 'mx2', 'mx3'].map((h, i) => ({
+        purpose: 'mx',
+        type: 'MX',
+        host: '@',
+        value: `${h}.${zohoRegion(v).mx}`,
+        priority: [10, 20, 50][i],
+      })),
       ...(v.dkim
         ? [
             {
@@ -59,7 +107,8 @@ export const MAILBOX_PROVIDERS = {
           ]
         : []),
     ],
-    spfInclude: 'zoho.com',
+    spfInclude: (v) => zohoRegion(v).spf,
+    accept: { mx: /^mx[23]?\.(zoho\.(com|eu|in|com\.au|jp|sa|com\.cn)|zohocloud\.ca)$/ },
   },
   google: {
     label: 'Google Workspace',
@@ -100,6 +149,10 @@ export const MAILBOX_PROVIDERS = {
         : []),
     ],
     spfInclude: '_spf.google.com',
+    // Older Workspace accounts use the five aspmx.l.google.com records: still valid.
+    accept: {
+      mx: /^(smtp\.google\.com|(alt\d\.)?aspmx(\d)?\.l\.google\.com|aspmx\d\.googlemail\.com)$/,
+    },
   },
   microsoft: {
     label: 'Microsoft 365',
@@ -110,6 +163,7 @@ export const MAILBOX_PROVIDERS = {
       'Sign up for Microsoft 365 and add your domain in the admin centre (Settings → Domains).',
       'Microsoft shows a TXT record that looks like MS=ms12345678. Paste it below.',
       'Paste your tenant’s initial domain (it ends in .onmicrosoft.com) so we can build the DKIM records.',
+      'Domains added since 2025 get newer MX and DKIM values that only Microsoft can show you (MX ending in mx.microsoft, DKIM ending in dkim.mail.microsoft). If the admin centre shows those, paste them below and we’ll use them instead.',
       'Add the records in the table to your DNS, then come back and check.',
     ],
     fields: [
@@ -126,6 +180,20 @@ export const MAILBOX_PROVIDERS = {
         optional: true,
         pattern: '^[a-z0-9-]+\\.onmicrosoft\\.com$',
       },
+      {
+        key: 'mx',
+        label: 'MX value from Microsoft (if different)',
+        placeholder: 'yourdomain-com.x-v1.mx.microsoft',
+        optional: true,
+        pattern: '^[a-z0-9.-]+\\.(mx\\.microsoft|mail\\.protection\\.outlook\\.com)\\.?$',
+      },
+      ...[1, 2].map((n) => ({
+        key: `dkim${n}`,
+        label: `selector${n} DKIM value from Microsoft (if different)`,
+        placeholder: `selector${n}-yourdomain-com._domainkey.yourcompany.x-v1.dkim.mail.microsoft`,
+        optional: true,
+        pattern: `^selector${n}-[a-z0-9-]+\\._domainkey\\.[a-z0-9.-]+\\.?$`,
+      })),
     ],
     records: (v, domain) => {
       const dashed = domain.replace(/\./g, '-');
@@ -141,7 +209,7 @@ export const MAILBOX_PROVIDERS = {
           purpose: 'mx',
           type: 'MX',
           host: '@',
-          value: `${dashed}.mail.protection.outlook.com`,
+          value: v.mx || `${dashed}.mail.protection.outlook.com`,
           priority: 0,
         },
         {
@@ -150,17 +218,21 @@ export const MAILBOX_PROVIDERS = {
           host: 'autodiscover',
           value: 'autodiscover.outlook.com',
         },
-        ...(tenant
-          ? ['selector1', 'selector2'].map((s) => ({
+        ...(tenant || v.dkim1
+          ? [1, 2].map((n) => ({
               purpose: 'dkim',
               type: 'CNAME',
-              host: `${s}._domainkey`,
-              value: `${s}-${dashed}._domainkey.${tenant}.onmicrosoft.com`,
+              host: `selector${n}._domainkey`,
+              value: v[`dkim${n}`] || `selector${n}-${dashed}._domainkey.${tenant}.onmicrosoft.com`,
             }))
           : []),
       ];
     },
     spfInclude: 'spf.protection.outlook.com',
+    accept: {
+      mx: /\.(mail\.protection\.outlook\.com|mx\.microsoft)$/,
+      dkim: /^selector[12]-[a-z0-9-]+\._domainkey\.[a-z0-9-]+\.((onmicrosoft\.com)|([a-z0-9]-v1\.)?dkim\.mail\.microsoft)$/,
+    },
   },
   titan: {
     label: 'Titan Email',
@@ -189,6 +261,7 @@ export const MAILBOX_PROVIDERS = {
         : []),
     ],
     spfInclude: 'spf.titan.email',
+    accept: { mx: /^mx\d\.titan\.email$/ },
   },
   hostinger: {
     label: 'Hostinger Email',
@@ -212,6 +285,7 @@ export const MAILBOX_PROVIDERS = {
       })),
     ],
     spfInclude: '_spf.mail.hostinger.com',
+    accept: { mx: /^mx\d\.hostinger\.com$/ },
   },
 };
 
