@@ -251,7 +251,9 @@ function Draft({ base, m }) {
           )}
         </Field>
         {showPreview && (
-          <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{m.preview}</pre>
+          <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 font-sans text-sm">
+            {m.preview}
+          </pre>
         )}
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => send.mutate()} loading={send.isPending}>
@@ -354,6 +356,9 @@ function Prospects({ base }) {
                         <p className="truncate text-xs text-muted-foreground">
                           {[p.categoryLabel, p.city, p.email].filter(Boolean).join(' · ')}
                         </p>
+                        <Badge variant={v} className="mt-1 sm:hidden">
+                          {l}
+                        </Badge>
                       </TD>
                       <TD title={p.fitReason ?? ''}>{p.fitScore ?? '—'}</TD>
                       <TD>

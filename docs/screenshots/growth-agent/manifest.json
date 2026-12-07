@@ -1,0 +1,87 @@
+[
+  {
+    "file": "growth-01-before-setup-desktop.png",
+    "area": "growth",
+    "caption": "Growth Agent before setup: what is missing (desktop)"
+  },
+  {
+    "file": "growth-02-setup-filled-desktop.png",
+    "area": "growth",
+    "caption": "Setup: offer, link, categories, area, sender (desktop)"
+  },
+  {
+    "file": "growth-03-approval-queue-desktop.png",
+    "area": "growth",
+    "caption": "Emails waiting for approval (desktop)"
+  },
+  {
+    "file": "growth-04-preview-as-sent-desktop.png",
+    "area": "growth",
+    "caption": "Preview: tracked link, signature, why they got it, one-click unsubscribe (desktop)"
+  },
+  {
+    "file": "growth-05-all-approved-desktop.png",
+    "area": "growth",
+    "caption": "Approval queue cleared (desktop)"
+  },
+  {
+    "file": "growth-06-thread-in-webmail-desktop.png",
+    "area": "growth",
+    "caption": "First email and follow-up in the webmail thread (desktop)"
+  },
+  {
+    "file": "growth-07-click-lands-on-site-desktop.png",
+    "area": "growth",
+    "caption": "Where the click lands (the owner’s link) (desktop)"
+  },
+  {
+    "file": "growth-08-reply-in-webmail-desktop.png",
+    "area": "growth",
+    "caption": "The reply arrives in the same thread in Business Email (desktop)"
+  },
+  {
+    "file": "growth-09-lead-in-crm-desktop.png",
+    "area": "growth",
+    "caption": "The responder is now a lead in the CRM (desktop)"
+  },
+  {
+    "file": "growth-10-unsubscribe-desktop.png",
+    "area": "growth",
+    "caption": "Unsubscribe page (from the email footer) (desktop)"
+  },
+  {
+    "file": "growth-11-unsubscribed-desktop.png",
+    "area": "growth",
+    "caption": "Unsubscribed (desktop)"
+  },
+  {
+    "file": "growth-12-prospects-desktop.png",
+    "area": "growth",
+    "caption": "Prospects: clicked, replied, unsubscribed, contacting, skipped (desktop)"
+  },
+  {
+    "file": "growth-13-responded-desktop.png",
+    "area": "growth",
+    "caption": "Filter: businesses that responded (desktop)"
+  },
+  {
+    "file": "growth-14-overview-mobile.png",
+    "area": "growth",
+    "caption": "Growth Agent on a phone (mobile)"
+  },
+  {
+    "file": "growth-15-admin-desktop.png",
+    "area": "growth",
+    "caption": "Admin → Growth Agent: switches, limits, sources, agents (desktop)"
+  },
+  {
+    "file": "growth-16-paused-by-staff-desktop.png",
+    "area": "growth",
+    "caption": "What the owner sees after a staff pause (desktop)"
+  },
+  {
+    "file": "growth-17-admin-global-pause-desktop.png",
+    "area": "growth",
+    "caption": "Admin: all agents paused (desktop)"
+  }
+]

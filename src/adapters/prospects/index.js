@@ -187,6 +187,10 @@ const DEMO_NAMES = {
   school: ['Little Stars Academy', 'Greenfield College'],
   gym: ['Iron Paradise Gym', 'FitLife Studio'],
   shop: ['Ankara Avenue', 'GadgetHub Ikeja', 'Fresh Mart'],
+  events: ['Eko Event Centre', 'The Grand Hall Lekki', 'Oriental Gardens Venue'],
+  pharmacy: ['MedPlus Corner', 'HealthFirst Pharmacy'],
+  professional: ['Okafor & Co Chambers', 'Ledger Accountants'],
+  auto: ['Lekki Auto Care', 'Prime Motors'],
 };
 
 export function demoFind({ categories, place, limit }) {

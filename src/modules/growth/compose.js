@@ -20,7 +20,7 @@ function observation(p) {
     return `I had a look at your website and noticed there's no quick way for customers to chat with you or get an answer outside opening hours`;
   if (s.hasBooking === false && ['clinic', 'salon', 'gym', 'hotel'].includes(p.category))
     return `I had a look at your website and noticed customers can't book online yet`;
-  return `I came across ${p.name}${p.city ? ` in ${p.city}` : ''} and thought about ${cat?.pitch ?? 'how many enquiries you handle every day'}`;
+  return `I came across ${p.name}${p.city ? ` in ${p.city}` : ''} and wanted to ask how you currently handle ${cat?.pitch ?? 'customer enquiries'}`;
 }
 
 /** Template emails, used without AI and as the fallback when AI output is unusable. */
