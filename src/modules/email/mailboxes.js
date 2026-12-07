@@ -197,24 +197,19 @@ export const MAILBOX_PROVIDERS = {
     help: 'https://support.hostinger.com/en/articles/4456413',
     steps: [
       'In hPanel open Emails, choose your domain and create the mailboxes you need.',
-      'hPanel → Emails → Email configuration shows a DKIM record. Paste its TXT value below.',
+      'Hostinger signs mail with three fixed DKIM CNAME records (hostingermail-a, -b and -c), so there is nothing to copy: they’re already in the table below.',
       'Add the records in the table to your DNS (hPanel can do it for you if your domain uses Hostinger’s nameservers), then check.',
     ],
-    fields: [
-      {
-        key: 'dkim',
-        label: 'DKIM TXT value (hostingermail1._domainkey)',
-        placeholder: 'v=DKIM1; k=rsa; p=…',
-        optional: true,
-        pattern: '^v=DKIM1',
-      },
-    ],
-    records: (v) => [
+    fields: [],
+    records: () => [
       { purpose: 'mx', type: 'MX', host: '@', value: 'mx1.hostinger.com', priority: 5 },
       { purpose: 'mx', type: 'MX', host: '@', value: 'mx2.hostinger.com', priority: 10 },
-      ...(v.dkim
-        ? [{ purpose: 'dkim', type: 'TXT', host: 'hostingermail1._domainkey', value: v.dkim }]
-        : []),
+      ...['a', 'b', 'c'].map((s) => ({
+        purpose: 'dkim',
+        type: 'CNAME',
+        host: `hostingermail-${s}._domainkey`,
+        value: `hostingermail-${s}.dkim.mail.hostinger.com`,
+      })),
     ],
     spfInclude: '_spf.mail.hostinger.com',
   },

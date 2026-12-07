@@ -321,7 +321,7 @@ function MailboxValues({ d, overview, onSaved }) {
     },
     onError: (e) => setErrors(e.fields ?? { _: e.message }),
   });
-  if (!mp) return null;
+  if (!mp?.fields.length) return null; // e.g. Hostinger: fixed records, nothing to paste
   return (
     <Card className="space-y-3 p-4">
       <p className="text-sm font-medium">Paste the values {mp.label} gave you</p>

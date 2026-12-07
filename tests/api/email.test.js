@@ -581,6 +581,21 @@ describe('business email', () => {
       .patch(W(`/email/domains/${d2.body.domain.id}`))
       .send({ mailboxValues: { verification: 'nope' } });
     expect(wrong.status).toBe(422);
+    // Hostinger signs with fixed CNAME DKIM records: nothing to paste.
+    const h = await a.post(W(`/email/domains/${d2.body.domain.id}/option`)).send({
+      option: 'mailbox',
+      mailboxProvider: 'hostinger',
+    });
+    expect(h.status).toBe(200);
+    expect(h.body.domain.records.filter((x) => x.purpose === 'dkim')).toEqual(
+      ['a', 'b', 'c'].map((s) =>
+        expect.objectContaining({
+          type: 'CNAME',
+          host: `hostingermail-${s}._domainkey`,
+          value: `hostingermail-${s}.dkim.mail.hostinger.com`,
+        }),
+      ),
+    );
     // Domain limit (growth: 2).
     expect((await a.post(W('/email/domains')).send({ domain: 'third.example.org' })).status).toBe(
       402,
