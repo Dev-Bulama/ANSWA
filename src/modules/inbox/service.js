@@ -243,7 +243,8 @@ export async function conversationMessages(repo, conv, { limit = 200 } = {}) {
     status: m.status,
     error: m.error,
     mentions: json(m.mentions) ?? [],
-    meta: (({ template, transcribed, mediaUnavailable, buttons, optOutConfirmation }) => ({
+    meta: (({ template, transcribed, mediaUnavailable, buttons, optOutConfirmation, email, subject }) => ({
+      email: email ? { subject: subject ?? '' } : null,
       template: template ? template.name : null,
       transcribed: Boolean(transcribed),
       mediaUnavailable: Boolean(mediaUnavailable),

@@ -1002,7 +1002,13 @@ export function registerEmailRoutes(r) {
     validate({ params: WS }),
     async (req, res) => {
       const cfg = await getSetting('businessEmail');
-      const filename = String(req.get('x-filename') || 'attachment')
+      let rawName = String(req.get('x-filename') || 'attachment');
+      try {
+        rawName = decodeURIComponent(rawName);
+      } catch {
+        /* keep as sent */
+      }
+      const filename = rawName
         .replace(/[^\w.\- ]+/g, '_')
         .slice(0, 120);
       const ext = filename.toLowerCase().split('.').pop();
