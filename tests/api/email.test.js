@@ -125,6 +125,24 @@ describe('business email', () => {
         )
       ).status,
     ).toBe('missing');
+    // A host typed with the domain on the end lands on host.domain.domain.
+    zone['TXT _dmarc.x.example.org.x.example.org'] = ['v=DMARC1; p=none'];
+    delete zone['TXT _dmarc.x.example.org'];
+    partial.delete('TXT _dmarc.x.example.org');
+    const d2 = await checkRecord(
+      { purpose: 'dmarc', type: 'TXT', host: '_dmarc', value: 'v=DMARC1; p=none' },
+      'x.example.org',
+    );
+    expect(d2.status).toBe('wrong');
+    expect(d2.hint).toMatch(/Change the host to just "_dmarc"/);
+    // A Cloudflare-proxied CNAME answers with A records only.
+    zone['A s1._domainkey.x.example.org'] = ['104.21.1.1'];
+    const proxied = await checkRecord(
+      { purpose: 'dkim', type: 'CNAME', host: 's1._domainkey', value: 's1.dkim.mail.test' },
+      'x.example.org',
+    );
+    expect(proxied.status).toBe('wrong');
+    expect(proxied.hint).toMatch(/DNS only/);
   });
 
   it('sanitises email HTML and strips quoted text', () => {

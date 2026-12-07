@@ -246,7 +246,31 @@ export async function checkRecord(rec, domainName, accept = null) {
   else status = 'missing';
   // Two SPF records break delivery even when one of them is right.
   if (rec.purpose === 'spf' && per.some((a) => a.length > 1)) status = 'wrong';
-  return { status, found };
+  const hint = status === 'missing' ? await diagnoseMissing(rec, domainName, accept) : null;
+  if (hint) status = 'wrong';
+  return { status, found, hint };
+}
+
+const anyAnswer = (results) => results.some((r) => r.answers.length > 0);
+
+/**
+ * Why can't we see a record? The two mistakes we meet most: a CNAME left "Proxied" in Cloudflare (the
+ * name answers with Cloudflare's own addresses, so the CNAME is invisible), and a host typed with the
+ * domain on the end at a DNS host that adds it again (the record lands on host.domain.domain).
+ */
+async function diagnoseMissing(rec, domainName, accept) {
+  const name = fqdn(rec.host, domainName);
+  if (rec.host && rec.host !== '@') {
+    const doubled = await dnsLookup(rec.type, `${name}.${domainName}`).catch(() => []);
+    if (doubled.some((r) => relevant(rec, r.answers).some((a) => matches(rec, a, accept))))
+      return `Found at ${name}.${domainName}: your DNS host adds the domain itself. Change the host to just "${rec.host}".`;
+  }
+  if (rec.type === 'CNAME') {
+    const a = await dnsLookup('A', name).catch(() => []);
+    if (anyAnswer(a))
+      return 'This name answers with IP addresses, not the CNAME. In Cloudflare, switch the record to "DNS only" (grey cloud). Elsewhere, delete any A/AAAA record on this host.';
+  }
+  return null;
 }
 
 /**
@@ -270,6 +294,7 @@ export async function runDnsCheck(d) {
         .update({
           status: r.status,
           found: JSON.stringify(r.found),
+          hint: r.hint ?? null,
           checked_at: now,
           ok_at: r.status === 'ok' ? (rec.ok_at ?? now) : null,
         });

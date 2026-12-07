@@ -589,6 +589,7 @@ function DnsStep({ d, overview, onSaved, onNext }) {
                   <TD className="max-w-md align-top">
                     <CopyValue value={r.value} label={`value for ${r.type} ${r.purpose}`} />
                     {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
+                    {r.hint && <p className="mt-1 text-xs text-danger">{r.hint}</p>}
                     {r.status === 'wrong' && r.found.length > 0 && (
                       <p className="mt-1 break-all text-xs text-danger">
                         Found instead: {r.found.join(' | ')}
@@ -625,6 +626,7 @@ function DnsStep({ d, overview, onSaved, onNext }) {
               </div>
               <CopyValue value={r.value} label={`value for ${r.type} ${r.purpose}`} />
               {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
+              {r.hint && <p className="text-xs text-danger">{r.hint}</p>}
               {r.status === 'wrong' && r.found.length > 0 && (
                 <p className="break-all text-xs text-danger">
                   Found instead: {r.found.join(' | ')}

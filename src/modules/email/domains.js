@@ -450,6 +450,7 @@ export async function serializeDomain(d, { full = false } = {}) {
     priority: r.priority,
     status: r.status,
     found: json(r.found) ?? [],
+    hint: r.hint ?? null,
     note: r.note,
     autoAdded: Boolean(r.auto_added),
     checkedAt: r.checked_at,

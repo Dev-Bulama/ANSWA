@@ -6,6 +6,7 @@
  *     TXT  answers are the joined strings of each record
  *     MX   answers are "priority host" (host lower-case, no trailing dot)
  *     CNAME answers are target hosts
+ *     A     answers are IPv4 addresses (used to spot Cloudflare-proxied CNAMEs)
  *
  * Seeded demo domains (D-091 pattern) answer from their stored `sim_dns` map inside `withSimulatedDns`.
  * Tests swap the network with `setDnsLookup(fn)`.
@@ -29,6 +30,7 @@ async function ask(server, type, fqdn) {
       return (await r.resolveMx(fqdn)).map((m) => `${m.priority} ${clean(m.exchange)}`);
     if (type === 'CNAME') return (await r.resolveCname(fqdn)).map(clean);
     if (type === 'NS') return (await r.resolveNs(fqdn)).map(clean);
+    if (type === 'A') return await r.resolve4(fqdn);
     return [];
   } catch (err) {
     if (['ENODATA', 'ENOTFOUND', 'ENOTIMP', 'EREFUSED'].includes(err.code)) return [];

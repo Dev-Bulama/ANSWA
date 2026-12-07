@@ -915,3 +915,16 @@ change, so answers and cards always agree.
 - New agents start in approve-before-send mode. Owners pause/resume; staff can pause one agent (the
   owner can't lift it) or all agents (`growth.globalPaused`). A paused or spam-flagged domain pauses the
   agent with the reason.
+
+## D-101: DNS checker explains records it can't see
+
+A record we can't see used to show only "missing", with no reason. When a record is missing, the checker
+now looks for the two usual causes:
+
+- **Host entered with the domain on the end.** Some DNS hosts add the domain themselves, so the record
+  lands on `host.domain.domain`.
+- **CNAME proxied by Cloudflare.** The name answers with Cloudflare's A records, so the CNAME can't be
+  seen.
+
+In either case the record is marked "wrong" and gets a plain-language `hint` (new column
+`email_dns_records.hint`), shown under the value in the wizard.
