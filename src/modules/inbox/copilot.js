@@ -174,7 +174,8 @@ export async function copilot(
     maxTokens: 800,
   });
   let out = clean(result.text);
-  const grounded = action === 'suggest' && context.length > 0 && !out.startsWith(NO_ANSWER) && !!out;
+  const grounded =
+    action === 'suggest' && context.length > 0 && !out.startsWith(NO_ANSWER) && !!out;
   if (out.startsWith(NO_ANSWER) || !out) {
     out =
       clean(out.replace(NO_ANSWER, '')) ||

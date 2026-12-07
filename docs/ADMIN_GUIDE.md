@@ -131,6 +131,38 @@ it here; no redeploy needed.
 Plan limits: `monitors` (widget health monitors don't count) and `scan_interval_min`, the shortest
 check interval.
 
+## Business Email
+
+**Admin → Business Email.**
+
+- **Providers.** Pick one sending provider (Resend, Amazon SES, Brevo, Mailgun or Postmark) and one
+  receiving provider (Resend, Mailgun or Postmark). "Mock" is Demo Mode. Add each provider's keys
+  (stored encrypted) and click **Test connection**.
+  - New domains use the current choice; existing domains keep the provider they were set up with.
+  - Register the webhook URL shown under each provider in that provider's dashboard
+    (also listed in `DEPLOY.md` §10).
+  - Set a **DMARC report address** if you want aggregate reports.
+- **Deliverability and abuse protection.**
+  - Warm-up steps (emails a day for a new domain's first days).
+  - The hourly share of the daily limit.
+  - Bounce and complaint rates that pause a domain, and the minimum emails before judging.
+  - Volume spikes, outgoing and incoming spam scores.
+  - Attachment size and the auto-reply interval.
+- **Review queue.** Domains paused by abuse protection, with 7-day sent / bounced / spam numbers.
+  - **Clear** resumes sending.
+  - **Suspend** keeps it stopped.
+  - Both notify the business, with your note.
+  - Paused domains can still receive mail.
+- **Mailbox reseller waitlist.** Businesses that want mailboxes billed through you. Reselling is
+  "Coming soon" until partner agreements are in place (D-095).
+
+Plan limits: `email_domains`, `email_addresses`, `emails_per_day`, `email_storage_mb`.
+
+Switched off by default (Settings → Business Email):
+
+- Domain Connect: needs your service template to be approved by each DNS provider.
+- IMAP connect.
+
 ## Content and communication
 
 - **Email templates:** edit any system email (verification, receipts, billing reminders…).

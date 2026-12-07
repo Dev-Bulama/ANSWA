@@ -22,11 +22,23 @@ const TONES = [
  *
  * @param {{ addresses: object[], thread?: object, mode?: string, initial?: object, onDone: Function, onCancel?: Function }} props
  */
-export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone, onCancel, compact = false }) {
+export function Composer({
+  addresses,
+  thread,
+  mode = 'new',
+  initial = {},
+  onDone,
+  onCancel,
+  compact = false,
+}) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
-  const usable = addresses.filter((a) => a.kind !== 'alias' && (a.domainId === thread?.domainId || !thread || mode === 'forward'));
-  const [from, setFrom] = useState(initial.from ?? thread?.addressId ?? usable.find((a) => a.isDefault)?.id ?? usable[0]?.id ?? '');
+  const usable = addresses.filter(
+    (a) => a.kind !== 'alias' && (a.domainId === thread?.domainId || !thread || mode === 'forward'),
+  );
+  const [from, setFrom] = useState(
+    initial.from ?? thread?.addressId ?? usable.find((a) => a.isDefault)?.id ?? usable[0]?.id ?? '',
+  );
   const [to, setTo] = useState(initial.to ?? '');
   const [cc, setCc] = useState(initial.cc ?? '');
   const [bcc, setBcc] = useState(initial.bcc ?? '');
@@ -50,7 +62,11 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
     const list = { to: parseRecipients(to), cc: parseRecipients(cc), bcc: parseRecipients(bcc) };
     const bad = Object.entries(list).filter(([, v]) => v === null);
     if (bad.length) {
-      setErrors(Object.fromEntries(bad.map(([k]) => [k, 'Use addresses like name@example.com, separated by commas'])));
+      setErrors(
+        Object.fromEntries(
+          bad.map(([k]) => [k, 'Use addresses like name@example.com, separated by commas']),
+        ),
+      );
       return null;
     }
     if (!reply && !list.to.length && !list.cc.length && !list.bcc.length) {
@@ -58,7 +74,9 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
       return null;
     }
     setErrors({});
-    const signature = sender?.signatureHtml ? `<br><div class="signature">${sender.signatureHtml}</div>` : '';
+    const signature = sender?.signatureHtml
+      ? `<br><div class="signature">${sender.signatureHtml}</div>`
+      : '';
     return {
       from,
       threadId: thread?.id,
@@ -100,7 +118,8 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
     onError: (e) => toast.error(e.message),
   });
   const discard = useMutation({
-    mutationFn: () => (draftId ? api.del(`/w/${workspace.id}/email/drafts/${draftId}`) : Promise.resolve()),
+    mutationFn: () =>
+      draftId ? api.del(`/w/${workspace.id}/email/drafts/${draftId}`) : Promise.resolve(),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['email', workspace.id] });
       onCancel?.();
@@ -117,7 +136,10 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
     try {
       for (const f of list) {
         const r = await uploadRaw(`/w/${workspace.id}/email/attachments`, f);
-        setFiles((x) => [...x, { id: r.file.id, filename: r.file.filename ?? f.name, size: f.size }]);
+        setFiles((x) => [
+          ...x,
+          { id: r.file.id, filename: r.file.filename ?? f.name, size: f.size },
+        ]);
       }
     } catch (e) {
       toast.error(e.message);
@@ -129,7 +151,8 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
   if (!usable.length)
     return (
       <Alert variant="warning" title="No address to send from">
-        Add an address on a verified domain first (Domains tab). Personal addresses can only be used by their owner.
+        Add an address on a verified domain first (Domains tab). Personal addresses can only be used
+        by their owner.
       </Alert>
     );
 
@@ -181,13 +204,24 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
           </Field>
         </div>
       ) : (
-        <button type="button" className="text-sm text-primary hover:underline" onClick={() => setShowCc(true)}>
+        <button
+          type="button"
+          className="text-sm text-primary hover:underline"
+          onClick={() => setShowCc(true)}
+        >
           Add Cc / Bcc
         </button>
       )}
       {!reply && (
         <Field label="Subject" error={errors.subject}>
-          {(p) => <Input {...p} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={255} />}
+          {(p) => (
+            <Input
+              {...p}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              maxLength={255}
+            />
+          )}
         </Field>
       )}
       <Field label="Message" error={errors.html}>
@@ -202,12 +236,17 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
         )}
       </Field>
       {sender?.signatureHtml && (
-        <p className="text-xs text-muted-foreground">Your signature for {sender.address} is added when you send.</p>
+        <p className="text-xs text-muted-foreground">
+          Your signature for {sender.address} is added when you send.
+        </p>
       )}
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="Attachments">
           {files.map((f) => (
-            <li key={f.id} className="flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
+            <li
+              key={f.id}
+              className="flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-1 text-xs"
+            >
               <Paperclip className="size-3 shrink-0" aria-hidden />
               <span className="min-w-0 truncate">{f.filename}</span>
               <button
@@ -253,7 +292,15 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
         )}
         <Button
           variant="outline"
-          onClick={() => setScheduleAt(scheduleAt === '' ? new Date(Date.now() + 3600_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '')}
+          onClick={() =>
+            setScheduleAt(
+              scheduleAt === ''
+                ? new Date(Date.now() + 3600_000 - new Date().getTimezoneOffset() * 60_000)
+                    .toISOString()
+                    .slice(0, 16)
+                : '',
+            )
+          }
         >
           <CalendarClock /> {scheduleAt === '' ? 'Schedule' : 'Send now instead'}
         </Button>
@@ -283,11 +330,18 @@ export function Composer({ addresses, thread, mode = 'new', initial = {}, onDone
           >
             <MenuItem onClick={() => ai.mutate({ action: 'suggest' })}>Draft a reply</MenuItem>
             {TONES.map(([tone, label]) => (
-              <MenuItem key={tone} disabled={!body.trim()} onClick={() => ai.mutate({ action: 'tone', tone, text: body })}>
+              <MenuItem
+                key={tone}
+                disabled={!body.trim()}
+                onClick={() => ai.mutate({ action: 'tone', tone, text: body })}
+              >
                 {label}
               </MenuItem>
             ))}
-            <MenuItem disabled={!body.trim()} onClick={() => ai.mutate({ action: 'translate', language: 'en', text: body })}>
+            <MenuItem
+              disabled={!body.trim()}
+              onClick={() => ai.mutate({ action: 'translate', language: 'en', text: body })}
+            >
               Translate to English
             </MenuItem>
           </Menu>
@@ -326,6 +380,8 @@ export function draftInitial(m, addresses) {
     subject: m.subject,
     body: (div.textContent ?? '').trim(),
     draftId: m.id,
-    files: m.attachments.filter((a) => a.id).map((a) => ({ id: a.id, filename: a.filename, size: a.size })),
+    files: m.attachments
+      .filter((a) => a.id)
+      .map((a) => ({ id: a.id, filename: a.filename, size: a.size })),
   };
 }

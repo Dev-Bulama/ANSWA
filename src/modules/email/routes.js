@@ -1008,9 +1008,7 @@ export function registerEmailRoutes(r) {
       } catch {
         /* keep as sent */
       }
-      const filename = rawName
-        .replace(/[^\w.\- ]+/g, '_')
-        .slice(0, 120);
+      const filename = rawName.replace(/[^\w.\- ]+/g, '_').slice(0, 120);
       const ext = filename.toLowerCase().split('.').pop();
       if (cfg.attachments.blockedExtensions.includes(ext))
         throw new AppError(

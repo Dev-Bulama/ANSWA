@@ -25,7 +25,9 @@ function Deliverability() {
     <Card>
       <CardHeader>
         <CardTitle>Sending health</CardTitle>
-        <CardDescription>Last 30 days. High bounce or spam rates pause sending to protect your domain.</CardDescription>
+        <CardDescription>
+          Last 30 days. High bounce or spam rates pause sending to protect your domain.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -67,16 +69,26 @@ function SendAs({ domains, canManage }) {
       <CardHeader>
         <CardTitle>Send as your domain from Gmail or Outlook</CardTitle>
         <CardDescription>
-          Your Business Inbox lives here, not in phone mail apps (there’s no IMAP). If you also want to send from Gmail,
-          forward a copy to Gmail (edit an address above) and add “Send mail as” with these SMTP details.
+          Your Business Inbox lives here, not in phone mail apps (there’s no IMAP). If you also want
+          to send from Gmail, forward a copy to Gmail (edit an address above) and add “Send mail as”
+          with these SMTP details.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>In Gmail open Settings → See all settings → Accounts and Import → “Send mail as” → Add another email address.</li>
-          <li>Enter your name and address (like info@yourbusiness.com) and untick “Treat as an alias” if it’s a shared address.</li>
+          <li>
+            In Gmail open Settings → See all settings → Accounts and Import → “Send mail as” → Add
+            another email address.
+          </li>
+          <li>
+            Enter your name and address (like info@yourbusiness.com) and untick “Treat as an alias”
+            if it’s a shared address.
+          </li>
           <li>Use the SMTP server, port, username and password below, with TLS.</li>
-          <li>Gmail emails a code to that address. Find it in your Business Inbox here and paste it into Gmail.</li>
+          <li>
+            Gmail emails a code to that address. Find it in your Business Inbox here and paste it
+            into Gmail.
+          </li>
         </ol>
         {!ready.length ? (
           <Alert variant="info">Finish the DNS step for a domain first.</Alert>
@@ -105,15 +117,23 @@ function SendAs({ domains, canManage }) {
         {creds && (
           <dl className="grid gap-2 rounded-lg border border-border p-3 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
             <dt className="text-muted-foreground">Server</dt>
-            <dd><CopyValue value={creds.host} label="SMTP server" /></dd>
+            <dd>
+              <CopyValue value={creds.host} label="SMTP server" />
+            </dd>
             <dt className="text-muted-foreground">Port</dt>
-            <dd><CopyValue value={creds.port} label="SMTP port" /></dd>
+            <dd>
+              <CopyValue value={creds.port} label="SMTP port" />
+            </dd>
             <dt className="text-muted-foreground">Username</dt>
-            <dd><CopyValue value={creds.username} label="SMTP username" /></dd>
+            <dd>
+              <CopyValue value={creds.username} label="SMTP username" />
+            </dd>
             <dt className="text-muted-foreground">Password</dt>
             <dd>
               <CopyValue value={creds.password} label="SMTP password" />
-              <p className="mt-1 text-xs text-warning">Shown once. Creating a new one replaces it.</p>
+              <p className="mt-1 text-xs text-warning">
+                Shown once. Creating a new one replaces it.
+              </p>
             </dd>
           </dl>
         )}
@@ -128,7 +148,10 @@ function Rules({ canManage }) {
   const [kind, setKind] = useState('block');
   const [pattern, setPattern] = useState('');
   const [error, setError] = useState(null);
-  const q = useQuery({ queryKey: ['email', workspace.id, 'rules'], queryFn: () => api.get(`/w/${workspace.id}/email/rules`) });
+  const q = useQuery({
+    queryKey: ['email', workspace.id, 'rules'],
+    queryFn: () => api.get(`/w/${workspace.id}/email/rules`),
+  });
   const add = useMutation({
     mutationFn: () => api.post(`/w/${workspace.id}/email/rules`, { kind, pattern }),
     onSuccess: () => {
@@ -146,7 +169,10 @@ function Rules({ canManage }) {
     <Card>
       <CardHeader>
         <CardTitle>Blocked and trusted senders</CardTitle>
-        <CardDescription>Blocked senders are dropped silently. Trusted senders never go to spam. Use name@example.com or a whole domain like @example.com.</CardDescription>
+        <CardDescription>
+          Blocked senders are dropped silently. Trusted senders never go to spam. Use
+          name@example.com or a whole domain like @example.com.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {canManage && (
@@ -157,12 +183,25 @@ function Rules({ canManage }) {
               add.mutate();
             }}
           >
-            <Select aria-label="Rule" value={kind} onChange={(e) => setKind(e.target.value)} className="w-32">
+            <Select
+              aria-label="Rule"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+              className="w-32"
+            >
               <option value="block">Block</option>
               <option value="allow">Trust</option>
             </Select>
             <Field error={error} className="min-w-0 flex-1">
-              {(p) => <Input {...p} aria-label="Sender or domain" placeholder="@spammy.example" value={pattern} onChange={(e) => setPattern(e.target.value)} />}
+              {(p) => (
+                <Input
+                  {...p}
+                  aria-label="Sender or domain"
+                  placeholder="@spammy.example"
+                  value={pattern}
+                  onChange={(e) => setPattern(e.target.value)}
+                />
+              )}
             </Field>
             <Button type="submit" loading={add.isPending} disabled={!pattern.trim()}>
               Add
@@ -173,10 +212,19 @@ function Rules({ canManage }) {
           <ul className="divide-y divide-border rounded-lg border border-border">
             {q.data.rules.map((r) => (
               <li key={r.id} className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
-                {r.kind === 'block' ? <Ban className="size-4 shrink-0 text-danger" aria-label="Blocked" /> : <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="Trusted" />}
+                {r.kind === 'block' ? (
+                  <Ban className="size-4 shrink-0 text-danger" aria-label="Blocked" />
+                ) : (
+                  <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="Trusted" />
+                )}
                 <span className="min-w-0 flex-1 truncate">{r.pattern}</span>
                 {canManage && (
-                  <Button size="icon" variant="ghost" aria-label={`Remove ${r.pattern}`} onClick={() => del.mutate(r.id)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remove ${r.pattern}`}
+                    onClick={() => del.mutate(r.id)}
+                  >
                     <Trash2 />
                   </Button>
                 )}
@@ -184,7 +232,9 @@ function Rules({ canManage }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No rules yet. “Report spam” and “Not spam” in your inbox add them too.</p>
+          <p className="text-sm text-muted-foreground">
+            No rules yet. “Report spam” and “Not spam” in your inbox add them too.
+          </p>
         )}
       </CardContent>
     </Card>
@@ -194,9 +244,13 @@ function Rules({ canManage }) {
 function Suppressions({ canManage }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['email', workspace.id, 'suppressions'], queryFn: () => api.get(`/w/${workspace.id}/email/suppressions`) });
+  const q = useQuery({
+    queryKey: ['email', workspace.id, 'suppressions'],
+    queryFn: () => api.get(`/w/${workspace.id}/email/suppressions`),
+  });
   const remove = useMutation({
-    mutationFn: (address) => api.post(`/w/${workspace.id}/email/suppressions`, { address, remove: true }),
+    mutationFn: (address) =>
+      api.post(`/w/${workspace.id}/email/suppressions`, { address, remove: true }),
     onSuccess: () => {
       toast.success('Removed. We’ll send to this address again.');
       qc.invalidateQueries({ queryKey: ['email', workspace.id, 'suppressions'] });
@@ -207,7 +261,10 @@ function Suppressions({ canManage }) {
     <Card>
       <CardHeader>
         <CardTitle>Addresses we won’t email</CardTitle>
-        <CardDescription>Addresses that bounced or reported you as spam. Sending to them again hurts your domain’s reputation.</CardDescription>
+        <CardDescription>
+          Addresses that bounced or reported you as spam. Sending to them again hurts your domain’s
+          reputation.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {!q.data ? (
@@ -217,9 +274,14 @@ function Suppressions({ canManage }) {
         ) : (
           <ul className="divide-y divide-border rounded-lg border border-border">
             {q.data.suppressions.map((s) => (
-              <li key={s.address} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-sm">
+              <li
+                key={s.address}
+                className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-sm"
+              >
                 <span className="min-w-0 flex-1 truncate">{s.address}</span>
-                <Badge variant={s.reason === 'complaint' ? 'danger' : 'secondary'}>{REASON[s.reason]}</Badge>
+                <Badge variant={s.reason === 'complaint' ? 'danger' : 'secondary'}>
+                  {REASON[s.reason]}
+                </Badge>
                 <span className="text-xs text-muted-foreground">{formatDate(s.at)}</span>
                 {canManage && s.reason !== 'complaint' && (
                   <Button size="sm" variant="ghost" onClick={() => remove.mutate(s.address)}>
@@ -238,10 +300,16 @@ function Suppressions({ canManage }) {
 export default function EmailSettings() {
   const { workspace } = useWorkspace();
   const canManage = ['owner', 'admin'].includes(workspace.role);
-  const q = useQuery({ queryKey: ['email', workspace.id, 'overview'], queryFn: () => api.get(`/w/${workspace.id}/email`) });
+  const q = useQuery({
+    queryKey: ['email', workspace.id, 'overview'],
+    queryFn: () => api.get(`/w/${workspace.id}/email`),
+  });
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Email settings" description="Addresses, signatures, auto-replies, forwarding, spam rules and sending health." />
+      <PageHeader
+        title="Email settings"
+        description="Addresses, signatures, auto-replies, forwarding, spam rules and sending health."
+      />
       <EmailTabs />
       {q.isError ? (
         <ErrorState error={q.error} onRetry={q.refetch} />
@@ -251,7 +319,8 @@ export default function EmailSettings() {
         <div className="space-y-6">
           {q.data.demo && (
             <Alert variant="info" title="Demo Mode">
-              Emails aren’t really sent or received. Everything else works, so you can try it end to end.
+              Emails aren’t really sent or received. Everything else works, so you can try it end to
+              end.
             </Alert>
           )}
           {q.data.domains
@@ -260,10 +329,12 @@ export default function EmailSettings() {
               <Card key={d.id}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <ShieldCheck className="size-5 text-primary" aria-hidden /> Addresses on {d.domain}
+                    <ShieldCheck className="size-5 text-primary" aria-hidden /> Addresses on{' '}
+                    {d.domain}
                   </CardTitle>
                   <CardDescription>
-                    Shared addresses appear for the whole team (and in the unified inbox). Personal ones are private to their owner.
+                    Shared addresses appear for the whole team (and in the unified inbox). Personal
+                    ones are private to their owner.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -281,7 +352,8 @@ export default function EmailSettings() {
           <Rules canManage={canManage} />
           <Suppressions canManage={canManage} />
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Send className="size-3.5" aria-hidden /> Business email is for one-to-one email. For newsletters and promotions, use Campaigns.
+            <Send className="size-3.5" aria-hidden /> Business email is for one-to-one email. For
+            newsletters and promotions, use Campaigns.
           </p>
         </div>
       )}

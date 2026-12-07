@@ -145,6 +145,49 @@ step by step. Then tap **Verify now**.
 - **Status pages:** a public page (`/status/your-name`) your customers can check, with live status
   and 90 days of history. It never shows technical details.
 
+## 11c. Business Email
+
+Send and receive as **info@yourbusiness.com** right in your dashboard (Business Email → Set up). You
+need your own domain. The wizard has five short steps, and you can stop and come back at any time:
+
+1. **Domain.** Type it in. If you already verified it in the Website Toolkit, there's nothing more
+   to prove.
+2. **Option.**
+   - **Business Inbox** (recommended): a team inbox here, next to WhatsApp and chat.
+   - **Forward to my inbox**: email goes to Gmail or another inbox you already use.
+   - **Full mailbox provider**: Zoho Mail (has a free plan), Google Workspace, Microsoft 365, Titan
+     or Hostinger, if you want mailboxes in phone mail apps. You pay the provider.
+3. **DNS records.** Copy each record into your DNS provider. Pick your provider from the list for
+   step-by-step instructions. If your DNS is on Cloudflare, paste an API token and we add them all
+   for you. Each record shows ✅ Found, Propagating (some of the internet already sees it),
+   Wrong value or Not found. We re-check every few minutes and tell you when everything passes.
+   Records usually show within an hour, sometimes up to 48 hours.
+   - If your domain already receives email somewhere else, we warn you before moving it.
+   - If you already have an SPF record, we give you a merged one. Replace yours with it, and never
+     add a second one.
+4. **Addresses.**
+   - **Shared** (info@, sales@): the whole team sees them, and they also show in the inbox.
+   - **Personal** (bisi@): only that person sees them.
+   - **Aliases**: orders@ delivers to hello@.
+   - Turn on **catch-all** so mail to any other name still reaches you.
+5. **Test.** Send a test email and reply to it. When every check is ticked, you're done.
+
+**Using the inbox.** Folders, stars, labels and search. Reply, reply all or forward, with CC and BCC,
+attachments, your signature and scheduled sending. AI can suggest a reply, change its tone, translate
+it or summarise a long thread. Set an address's AI to **Draft for approval**: new emails get a draft
+under **Needs approval**, and you send, edit or discard it. Each address can also have an
+**auto-reply** and **forward a copy** to another inbox.
+
+**Good to know.**
+
+- The Business Inbox isn't a mailbox for phone mail apps (there's no IMAP). To send as your domain
+  from Gmail, use **Settings → Send as your domain** for the SMTP details.
+- Images in emails stay hidden until you tap **Show images**, which stops senders tracking you.
+- Spam goes to the **Spam** folder with the reason. Block or trust senders in Settings.
+- Business email is for one-to-one mail. Use Campaigns for newsletters and promotions.
+- New domains start with a small daily sending limit that grows over a few weeks. Many bounces or
+  spam reports pause sending until we've checked; you can still receive mail while paused.
+
 ## 12. Team and settings
 
 - **Settings → Team:** invite people as admin, agent or viewer.

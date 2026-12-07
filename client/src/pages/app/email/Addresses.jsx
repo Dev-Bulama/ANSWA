@@ -11,7 +11,10 @@ import { Badge, EmptyState } from '@/components/ui/misc';
 import { textToHtml } from './common';
 
 const KINDS = {
-  shared: ['Shared inbox', 'Everyone on the team can read and reply, like info@ or support@. Also appears in your unified inbox.'],
+  shared: [
+    'Shared inbox',
+    'Everyone on the team can read and reply, like info@ or support@. Also appears in your unified inbox.',
+  ],
   personal: ['Personal', 'Only one team member sees it, like ada@.'],
   alias: ['Alias', 'Another name that delivers into an existing address, like hello@ → info@.'],
 };
@@ -66,7 +69,11 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
       };
       return editing
         ? api.patch(`/w/${workspace.id}/email/addresses/${address.id}`, body)
-        : api.post(`/w/${workspace.id}/email/domains/${domain.id}/addresses`, { ...body, localPart: f.localPart, kind: f.kind });
+        : api.post(`/w/${workspace.id}/email/domains/${domain.id}/addresses`, {
+            ...body,
+            localPart: f.localPart,
+            kind: f.kind,
+          });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['email', workspace.id] });
@@ -105,10 +112,21 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
       >
         {!editing && (
           <>
-            <Field label="Address" error={errors.localPart} hint="Letters, numbers, dots and dashes">
+            <Field
+              label="Address"
+              error={errors.localPart}
+              hint="Letters, numbers, dots and dashes"
+            >
               {(p) => (
                 <div className="flex min-w-0 items-center gap-2">
-                  <Input {...p} autoFocus value={f.localPart} onChange={set('localPart')} placeholder="info" className="min-w-0 flex-1" />
+                  <Input
+                    {...p}
+                    autoFocus
+                    value={f.localPart}
+                    onChange={set('localPart')}
+                    placeholder="info"
+                    className="min-w-0 flex-1"
+                  />
                   <span className="shrink-0 text-sm text-muted-foreground">@{domain.domain}</span>
                 </div>
               )}
@@ -117,8 +135,18 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
               <fieldset className="min-w-0 space-y-2">
                 <legend className="mb-1 text-sm font-medium">Type</legend>
                 {Object.entries(KINDS).map(([k, [label, hint]]) => (
-                  <label key={k} className="flex cursor-pointer gap-3 rounded-lg border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                    <input type="radio" name="kind" value={k} checked={f.kind === k} onChange={set('kind')} className="mt-1" />
+                  <label
+                    key={k}
+                    className="flex cursor-pointer gap-3 rounded-lg border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+                  >
+                    <input
+                      type="radio"
+                      name="kind"
+                      value={k}
+                      checked={f.kind === k}
+                      onChange={set('kind')}
+                      className="mt-1"
+                    />
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">{label}</span>
                       <span className="block text-xs text-muted-foreground">{hint}</span>
@@ -132,7 +160,12 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
         {f.kind === 'personal' && (
           <Field label="Belongs to" error={errors.userId}>
             {(p) => (
-              <Select {...p} value={f.userId} onChange={set('userId')} disabled={editing && !members.data}>
+              <Select
+                {...p}
+                value={f.userId}
+                onChange={set('userId')}
+                disabled={editing && !members.data}
+              >
                 <option value="">Choose a team member</option>
                 {(members.data?.members ?? []).map((m) => (
                   <option key={m.id} value={m.id}>
@@ -158,20 +191,49 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
           </Field>
         )}
         {forwardOnly && (
-          <Field label="Forward to" error={errors.forwardTo} hint="Your existing inbox, like you@gmail.com">
-            {(p) => <Input {...p} type="email" value={f.forwardTo} onChange={set('forwardTo')} placeholder="you@gmail.com" />}
+          <Field
+            label="Forward to"
+            error={errors.forwardTo}
+            hint="Your existing inbox, like you@gmail.com"
+          >
+            {(p) => (
+              <Input
+                {...p}
+                type="email"
+                value={f.forwardTo}
+                onChange={set('forwardTo')}
+                placeholder="you@gmail.com"
+              />
+            )}
           </Field>
         )}
         {f.kind !== 'alias' && !forwardOnly && (
           <>
-            <Field label="Sender name" optional hint="Shown to people you email, like “Iya Bisi’s Kitchen”">
-              {(p) => <Input {...p} value={f.displayName} onChange={set('displayName')} maxLength={120} />}
+            <Field
+              label="Sender name"
+              optional
+              hint="Shown to people you email, like “Iya Bisi’s Kitchen”"
+            >
+              {(p) => (
+                <Input {...p} value={f.displayName} onChange={set('displayName')} maxLength={120} />
+              )}
             </Field>
             <Field label="Signature" optional>
-              {(p) => <Textarea {...p} rows={3} value={f.signature} onChange={set('signature')} placeholder={'Ada Obi\nSales, 0803 555 0123'} />}
+              {(p) => (
+                <Textarea
+                  {...p}
+                  rows={3}
+                  value={f.signature}
+                  onChange={set('signature')}
+                  placeholder={'Ada Obi\nSales, 0803 555 0123'}
+                />
+              )}
             </Field>
             {f.kind === 'shared' && (
-              <Field label="AI replies" hint="Uses your knowledge base. “Send when sure” only sends answers it can back up; others wait for you.">
+              <Field
+                label="AI replies"
+                hint="Uses your knowledge base. “Send when sure” only sends answers it can back up; others wait for you."
+              >
                 {(p) => (
                   <Select {...p} value={f.aiMode} onChange={set('aiMode')}>
                     <option value="off">Off</option>
@@ -189,7 +251,9 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
                 <Switch
                   label="Auto-reply"
                   checked={f.autoReply.enabled}
-                  onChange={(v) => setF((x) => ({ ...x, autoReply: { ...x.autoReply, enabled: v } }))}
+                  onChange={(v) =>
+                    setF((x) => ({ ...x, autoReply: { ...x.autoReply, enabled: v } }))
+                  }
                 />
               </div>
               {f.autoReply.enabled && (
@@ -200,7 +264,12 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
                         {...p}
                         value={f.autoReply.subject}
                         placeholder="Thanks for your email"
-                        onChange={(e) => setF((x) => ({ ...x, autoReply: { ...x.autoReply, subject: e.target.value } }))}
+                        onChange={(e) =>
+                          setF((x) => ({
+                            ...x,
+                            autoReply: { ...x.autoReply, subject: e.target.value },
+                          }))
+                        }
                       />
                     )}
                   </Field>
@@ -210,7 +279,12 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
                         {...p}
                         rows={3}
                         value={f.autoReply.body}
-                        onChange={(e) => setF((x) => ({ ...x, autoReply: { ...x.autoReply, body: e.target.value } }))}
+                        onChange={(e) =>
+                          setF((x) => ({
+                            ...x,
+                            autoReply: { ...x.autoReply, body: e.target.value },
+                          }))
+                        }
                       />
                     )}
                   </Field>
@@ -223,18 +297,39 @@ export function AddressDialog({ domain, address, addresses, onClose, forwardOnly
                         onChange={(e) =>
                           setF((x) => ({
                             ...x,
-                            autoReply: { ...x.autoReply, until: e.target.value ? new Date(`${e.target.value}T23:59:00`).toISOString() : null },
+                            autoReply: {
+                              ...x.autoReply,
+                              until: e.target.value
+                                ? new Date(`${e.target.value}T23:59:00`).toISOString()
+                                : null,
+                            },
                           }))
                         }
                       />
                     )}
                   </Field>
-                  <p className="text-xs text-muted-foreground">Each sender gets it at most once every few days. Mailing lists and no-reply senders never get it.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Each sender gets it at most once every few days. Mailing lists and no-reply
+                    senders never get it.
+                  </p>
                 </>
               )}
             </div>
-            <Field label="Also send a copy to" optional error={errors.forwardCopyTo} hint="Every email to this address is also forwarded there">
-              {(p) => <Input {...p} type="email" value={f.forwardCopyTo} onChange={set('forwardCopyTo')} placeholder="you@gmail.com" />}
+            <Field
+              label="Also send a copy to"
+              optional
+              error={errors.forwardCopyTo}
+              hint="Every email to this address is also forwarded there"
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  type="email"
+                  value={f.forwardCopyTo}
+                  onChange={set('forwardCopyTo')}
+                  placeholder="you@gmail.com"
+                />
+              )}
             </Field>
           </>
         )}
@@ -266,7 +361,11 @@ export function AddressList({ domain, addresses, canManage }) {
         <EmptyState
           icon={AtSign}
           title="No addresses yet"
-          description={forwardOnly ? 'Add an address and where it should forward to.' : 'Start with info@ or hello@. You can add personal addresses for your team too.'}
+          description={
+            forwardOnly
+              ? 'Add an address and where it should forward to.'
+              : 'Start with info@ or hello@. You can add personal addresses for your team too.'
+          }
           action={
             canManage && (
               <Button onClick={() => setEditing('new')}>
@@ -288,16 +387,30 @@ export function AddressList({ domain, addresses, canManage }) {
                     {a.user && <span>{a.user.name}</span>}
                     {a.aliasOf && <span>→ {a.aliasOf.address}</span>}
                     {a.forwardTo && <span>→ {a.forwardTo}</span>}
-                    {a.aiMode !== 'off' && <Badge variant="default">AI {a.aiMode === 'auto' ? 'replies' : 'drafts'}</Badge>}
+                    {a.aiMode !== 'off' && (
+                      <Badge variant="default">
+                        AI {a.aiMode === 'auto' ? 'replies' : 'drafts'}
+                      </Badge>
+                    )}
                     {a.autoReply?.enabled && <Badge variant="warning">Auto-reply on</Badge>}
                   </p>
                 </div>
                 {canManage && (
                   <div className="flex shrink-0 gap-1">
-                    <Button size="icon" variant="ghost" aria-label={`Edit ${a.address}`} onClick={() => setEditing(a)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Edit ${a.address}`}
+                      onClick={() => setEditing(a)}
+                    >
                       <Pencil />
                     </Button>
-                    <Button size="icon" variant="ghost" aria-label={`Delete ${a.address}`} onClick={() => setRemoving(a)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Delete ${a.address}`}
+                      onClick={() => setRemoving(a)}
+                    >
                       <Trash2 />
                     </Button>
                   </div>

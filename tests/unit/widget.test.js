@@ -78,7 +78,9 @@ describe('visitor tokens', () => {
       JSON.stringify({ c: 'C2', b: 'B1', v: 'V1', e: Date.now() + 1e6 }),
     ).toString('base64url');
     expect(verifyVisitorToken(`${forged}.${s}`)).toBeNull();
-    expect(verifyVisitorToken(`${p}.${s.slice(0, -1)}A`)).toBeNull();
+    // Change the last signature character (to something it isn't already).
+    const flip = s.endsWith('A') ? 'B' : 'A';
+    expect(verifyVisitorToken(`${p}.${s.slice(0, -1)}${flip}`)).toBeNull();
     expect(verifyVisitorToken('garbage')).toBeNull();
     const old = signVisitorToken(claims, Date.now() - 91 * 86_400_000);
     expect(verifyVisitorToken(old)).toBeNull();

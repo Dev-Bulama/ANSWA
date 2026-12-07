@@ -772,3 +772,88 @@ change, so answers and cards always agree.
   domains. The dashboard shows a "Sample website" badge. Users can't set the flag through the API.
 - The seed runs the real crawler, issue builder and scanner against the fixture, so demo titles,
   fixes and scores are exactly what customers would see.
+
+**D-092: Business email has its own tables; shared mail is mirrored into the inbox.**
+
+- Email lives in `email_domains`, `email_addresses`, `email_threads`, `email_messages` and
+  `email_attachments`, not in the chat `messages` table. Email needs things chat doesn't: Message-ID
+  threading, CC/BCC, HTML bodies, drafts, scheduled sends, folders and labels.
+- Threads on **shared** addresses (info@, sales@) also become a conversation on the workspace's
+  "Email" channel in the unified inbox (`mirrorToInbox`). Agents can reply from either place, and a
+  reply from the inbox is sent as a threaded email (`deliverInboxReply`).
+- Threads on **personal** addresses are visible only to their owner, in both the webmail and the API
+  (`visibleThreads`). They never reach the unified inbox, the CRM timeline or the AI.
+- An email domain's `option` column defaults to `inbox`. The API reports `option: null` until the
+  wizard's step 2 is saved, so the wizard never skips the choice.
+
+**D-093: One platform sending provider and one receiving provider; multi-resolver DNS checks.**
+
+- The admin chooses one sending provider (Resend, Amazon SES, Brevo, Mailgun or Postmark) and one
+  receiving provider (Resend, Mailgun or Postmark). Customers never pick or configure a provider.
+  New domains use the current choice; existing domains keep the provider they were set up with
+  (`email_domains.sending_provider`). Cloudflare Email Routing is chosen per domain by the
+  customer, because it needs their own Cloudflare account.
+- Base URLs live in settings (`businessEmail.providers.*`), not in code. `mock` is Demo Mode.
+- The checker asks three public resolvers (1.1.1.1, 8.8.8.8, 9.9.9.9). A record is `ok` when all of
+  them see it, `propagating` when some do, `wrong` when a different value is there and `missing`
+  otherwise. If no public resolver answers (blocked egress), the system resolver is used.
+- SPF records are merged, never added: one SPF record per root, our includes added to the
+  existing one, with a warning above 10 DNS lookups. MX records that already point elsewhere are
+  never replaced without an explicit "I understand" confirmation.
+
+**D-094: Domain Connect ships switched off.**
+
+- Domain Connect only works after our service template is accepted by each DNS provider (GoDaddy,
+  IONOS, …). Until that's done, the synchronous flow is scaffolded behind
+  `businessEmail.domainConnect.enabled`, which is off by default.
+- One-click setup today means Cloudflare: the customer pastes a scoped API token, which is stored
+  encrypted. The manual table also has step-by-step guides per registrar.
+
+**D-095: Reseller mailboxes are "Coming soon"; IMAP connect is deferred.**
+
+- Selling Google Workspace, Microsoft 365, Zoho or Titan mailboxes needs a signed partner
+  agreement and partner API credentials for each. The adapters are scaffolds
+  (`src/adapters/mailbox/`). The wizard shows the option as "Coming soon" with a waitlist
+  (`feature_waitlist`, shown in Admin → Business Email).
+- Option C (a mailbox provider the customer pays for directly) is fully supported. We generate the
+  provider's DNS records from the codes the customer pastes, and check them.
+- Connecting an existing mailbox over IMAP/SMTP is not built. The `email_mailbox_connections` table
+  and the `businessEmail.imapConnect.enabled` flag (off) reserve the shape. A real IMAP poller needs
+  a long-lived worker, which shared hosting (hPanel) can't guarantee.
+- The Business Inbox is honest about this: it's a team inbox in the dashboard, not a mailbox for
+  phone mail apps. The wizard and the settings say so, and point to Gmail "Send mail as" and
+  forward-a-copy instead.
+
+**D-096: Deliverability guard rails protect the shared sending reputation.**
+
+- Every workspace sends through the platform's provider account, so one abuser can hurt everyone.
+- Sending is capped per day at the lower of the plan's `emails_per_day` and the warm-up step for
+  the domain's age (default 50, 100, 200, 400, 800, 1500). Each hour may use a share of that cap.
+- Hard bounces and complaints go on a per-workspace suppression list and are never emailed again.
+- A domain is paused automatically when, over recent sends, the bounce rate or complaint rate
+  passes its threshold, when hourly volume spikes, or when outgoing content scores as spam. The
+  minimum sample and the thresholds are admin settings.
+- A paused domain can still receive mail. It appears in the admin review queue, where an admin can
+  clear it (sending resumes) or suspend it. Either way the workspace is notified.
+- New domains start with DMARC `p=none` (monitoring). Customers can tighten it later.
+- Business email is for one-to-one mail. Bulk sending belongs in Campaigns, which have consent,
+  unsubscribe and throttling.
+
+**D-097: Untrusted mail is verified, sanitised twice and sandboxed.**
+
+- Every inbound webhook is authenticated before its body is read, using the provider's scheme:
+  - Resend: Svix signature;
+  - Mailgun: HMAC;
+  - Postmark: basic auth;
+  - our Cloudflare Worker: an HMAC with a per-domain secret;
+  - Brevo events: a token.
+- HTML is sanitised on the server with an allow-list before it's stored. The dashboard sanitises it
+  again with DOMPurify and renders it in an `<iframe sandbox>` without scripts. Links open in a new
+  tab with `rel="noopener noreferrer nofollow"`.
+- Remote images are off until the reader clicks "Show images", which keeps tracking pixels quiet.
+- Dangerous attachment types (executables, scripts, macro documents) are refused.
+- Mail that claims to be from our own domain but fails authentication, or uses a look-alike display
+  name, is shown with a warning.
+- Demo domains are `simulated`: their DNS answers come from `email_domains.sim_dns`, in the same way
+  as D-091. Keys listed in `_partial` are seen by only one resolver and show as propagating. They use
+  the mock provider, so seeding and the checker never touch the real domains.

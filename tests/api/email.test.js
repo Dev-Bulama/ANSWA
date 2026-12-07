@@ -141,6 +141,7 @@ describe('business email', () => {
     let r = await a.post(W('/email/domains')).send({ domain: `https://www.${DOMAIN}/about` });
     expect(r.status).toBe(201);
     expect(r.body.domain.domain).toBe(DOMAIN);
+    expect(r.body.domain.option).toBeNull(); // step 2 not done yet
     domainId = r.body.domain.id;
     // The same domain can't be added twice (here or by anyone else).
     expect((await a.post(W('/email/domains')).send({ domain: DOMAIN })).status).toBe(409);
@@ -207,14 +208,12 @@ describe('business email', () => {
     expect(
       (await a.post(W(`/email/domains/${domainId}/addresses`)).send({ localPart: '-bad' })).status,
     ).toBe(422);
-    r = await a
-      .post(W(`/email/domains/${domainId}/addresses`))
-      .send({
-        localPart: 'tola',
-        kind: 'personal',
-        userId: agentUser.user.public_id,
-        displayName: 'Tola',
-      });
+    r = await a.post(W(`/email/domains/${domainId}/addresses`)).send({
+      localPart: 'tola',
+      kind: 'personal',
+      userId: agentUser.user.public_id,
+      displayName: 'Tola',
+    });
     expect(r.status).toBe(201);
     r = await a
       .post(W(`/email/domains/${domainId}/addresses`))
@@ -418,14 +417,12 @@ describe('business email', () => {
   });
 
   it('drafts, schedules, labels, search and folders', async () => {
-    let r = await a
-      .post(W('/email/drafts'))
-      .send({
-        from: infoId,
-        to: [{ address: 'chef@supplier.example.net' }],
-        subject: 'Flour order',
-        html: '<p>Draft</p>',
-      });
+    let r = await a.post(W('/email/drafts')).send({
+      from: infoId,
+      to: [{ address: 'chef@supplier.example.net' }],
+      subject: 'Flour order',
+      html: '<p>Draft</p>',
+    });
     expect(r.status).toBe(201);
     const draftId = r.body.email.id;
     r = await a.get(W('/email/threads?folder=drafts'));
@@ -434,16 +431,14 @@ describe('business email', () => {
     expect(
       (await b.get(W('/email/threads?folder=drafts'))).body.threads.map((x) => x.subject),
     ).not.toContain('Flour order');
-    r = await a
-      .post(W('/email/send'))
-      .send({
-        draftId,
-        from: infoId,
-        to: [{ address: 'chef@supplier.example.net' }],
-        subject: 'Flour order',
-        html: '<p>20 bags please</p>',
-        scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
-      });
+    r = await a.post(W('/email/send')).send({
+      draftId,
+      from: infoId,
+      to: [{ address: 'chef@supplier.example.net' }],
+      subject: 'Flour order',
+      html: '<p>20 bags please</p>',
+      scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
+    });
     expect(r.status).toBe(201);
     expect(r.body.email.status).toBe('scheduled');
     r = await a.get(W('/email/threads?folder=scheduled'));
@@ -529,14 +524,12 @@ describe('business email', () => {
     expect((await db('email_messages').where({ id: em.id }).first()).status).toBe('bounced');
     const sup = (await a.get(W('/email/suppressions'))).body.suppressions;
     expect(sup.map((x) => x.address)).toContain('ada@customer.example.net');
-    let r = await a
-      .post(W('/email/send'))
-      .send({
-        from: infoId,
-        to: [{ address: 'ada@customer.example.net' }],
-        subject: 'Hi',
-        html: 'Hi',
-      });
+    let r = await a.post(W('/email/send')).send({
+      from: infoId,
+      to: [{ address: 'ada@customer.example.net' }],
+      subject: 'Hi',
+      html: 'Hi',
+    });
     expect(r.status).toBe(422);
     expect(r.body.error.code).toBe('EMAIL_SUPPRESSED');
 
@@ -552,14 +545,12 @@ describe('business email', () => {
     const d = (await a.get(W(`/email/domains/${domainId}`))).body.domain;
     expect(d.paused).toBe(true);
     expect(d.reviewStatus).toBe('pending');
-    r = await a
-      .post(W('/email/send'))
-      .send({
-        from: infoId,
-        to: [{ address: 'ok@else.example.net' }],
-        subject: 'Hello',
-        html: 'Hello',
-      });
+    r = await a.post(W('/email/send')).send({
+      from: infoId,
+      to: [{ address: 'ok@else.example.net' }],
+      subject: 'Hello',
+      html: 'Hello',
+    });
     expect(r.status).toBe(423);
   });
 
@@ -577,13 +568,11 @@ describe('business email', () => {
       .patch(W(`/email/domains/${d2.body.domain.id}`))
       .send({ mailboxValues: { verification: 'x' } });
     expect(bad.status).toBe(409);
-    const c = await a
-      .post(W(`/email/domains/${d2.body.domain.id}/option`))
-      .send({
-        option: 'mailbox',
-        mailboxProvider: 'zoho',
-        mailboxValues: { verification: 'zoho-verification=zb123.zmverify.zoho.com' },
-      });
+    const c = await a.post(W(`/email/domains/${d2.body.domain.id}/option`)).send({
+      option: 'mailbox',
+      mailboxProvider: 'zoho',
+      mailboxValues: { verification: 'zoho-verification=zb123.zmverify.zoho.com' },
+    });
     expect(c.status).toBe(200);
     expect(c.body.domain.records.map((x) => x.value)).toEqual(
       expect.arrayContaining(['mx.zoho.com']),
@@ -608,6 +597,21 @@ describe('business email', () => {
     expect(q.status).toBe('pending');
     expect(q.reason).toMatch(/spam/);
     expect(r.body.waitlist.some((w) => w.note?.includes('3 Workspace seats'))).toBe(true);
+    // The Brevo events URL works as given and refuses any other token.
+    const brevo = new URL(r.body.brevoEventsUrl).pathname;
+    const app = await getApp();
+    const ev = { event: 'delivered', 'message-id': 'nope', email: 'x@example.com' };
+    expect(
+      (await request(app).post(brevo).set('content-type', 'application/json').send(ev)).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .post(brevo.replace(/[^/]+$/, 'x'.repeat(32)))
+          .set('content-type', 'application/json')
+          .send(ev)
+      ).status,
+    ).toBe(401);
     r = await s
       .post(`/api/admin/email/domains/${domainId}/review`)
       .send({ action: 'clear', note: 'False alarm' });

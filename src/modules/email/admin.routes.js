@@ -12,6 +12,8 @@ import { getSetting } from '../platform/settings.service.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { mailDriver, SENDING_PROVIDERS } from '../../adapters/mail/index.js';
 import { emailLink } from './links.js';
+import { eventsToken } from './webhooks.js';
+import { env } from '../../config/env.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 
@@ -58,6 +60,8 @@ export function registerAdminEmailRoutes(r) {
       sendingProvider: cfg.sendingProvider,
       inboundProvider: cfg.inboundProvider,
       providers,
+      // Brevo can't sign its event webhooks, so its URL carries a secret token.
+      brevoEventsUrl: `${env.APP_URL}/webhooks/email/events/brevo/${eventsToken()}`,
       domains: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
       queue: queue.map((d) => {
         const s = stats.find((x) => x.domain_id === d.id) ?? {};

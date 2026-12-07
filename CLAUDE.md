@@ -204,6 +204,26 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Monitors count against `assertWithinLimit('monitors')`, except widget monitors.
 - SPA: `pages/app/toolkit/*`; admin tab in `pages/admin/Settings.jsx`. Seeds: `src/db/seeds/toolkit.js`.
 
+## Where things live (Phase 9B)
+
+- Business email: `src/modules/email/`:
+  - `domains.js`: wizard steps (`startDomain`, `chooseOption`, `rebuildRecords`, `checkDomain`, Cloudflare,
+    Domain Connect), `serializeDomain`.
+  - `dns.js`: desired records, SPF merge + lookup count, `runDnsCheck` (ok/propagating/wrong/missing).
+  - `addresses.js`, `threads.js` (`visibleThreads`, `mirrorToInbox`, `touchThread`), `receive.js`
+    (`receiveEmail`: routing, spam, threading, inbox mirror, auto-reply, AI), `send.js` (compose, drafts,
+    schedule, approve, `deliverInboxReply`), `deliverability.js` (caps, warm-up, suppression, auto-pause),
+    `sanitize.js`, `ai.js` (job `email.ai_reply`), `jobs.js` (`email.dns_check`, `email.health`).
+  - `routes.js` (`registerEmailRoutes`), `admin.routes.js` (`/api/admin/email`), `webhooks.js` (`/webhooks/email`).
+- Adapters: `src/adapters/mail/` (providers + inbound parsers; `mailDriver`, `setMailDriverFactory`),
+  `src/adapters/dns/` (`dnsLookup`, `setDnsLookup`, `withDomainDns`, Cloudflare, Domain Connect),
+  `src/adapters/mailbox/` (reseller scaffolds).
+- Demo domains are `simulated` with DNS from `email_domains.sim_dns` (`_partial` keys = propagating).
+- Personal-address threads are private to their owner: always go through `visibleThreads` / `threadFor`.
+- Settings group `businessEmail`; secrets `businessEmail.*`. Permission `email.manage`.
+- SPA: `pages/app/email/*` (webmail `Email.jsx`, wizard `Setup.jsx`, `Settings.jsx`, sandboxed
+  `MessageBody.jsx`), admin `pages/admin/BusinessEmail.jsx`. Seeds: `src/db/seeds/email.js`.
+
 ## Where things live (Phase 10)
 
 - Limits: `effectiveLimits()` / `usage()` in `src/modules/billing/limits.js` (plan + add-ons + month credits);

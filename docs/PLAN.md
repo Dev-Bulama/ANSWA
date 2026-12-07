@@ -121,14 +121,14 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 9B: Professional Business Email
 
-- [ ] Setup wizard (domain → option A/B/C → DNS → addresses → test)
-- [ ] Inbound (Resend, Mailgun, Postmark, Cloudflare Worker) + outbound (Resend, SES, Brevo, Mailgun, Postmark) adapters + Mock
-- [ ] DNS automation: Cloudflare API, Domain Connect _(flag)_, manual table + registrar guides; live checker; SPF merge + 10-lookup warning; MX overwrite guard
-- [ ] Business Inbox webmail (threading, aliases, catch-all, shared inboxes, attachments, CC/BCC, drafts, scheduled send, signatures, labels, search, spam, auto-responder, forward copy, AI assistant)
-- [ ] Forwarding (Cloudflare Email Routing / built-in forward-only); Gmail "Send mail as" guide
-- [ ] Full-mailbox connect wizards (Zoho, Google Workspace, M365, Titan); IMAP/SMTP connect; reseller adapters _(CS)_
-- [ ] Deliverability: DMARC p=none start, suppression list, limits, warm-up, auto-pause + admin review queue
-- [ ] Security: signed webhooks, DOMPurify, sandboxed iframe, remote-image blocking, attachment rules, spoofing warnings
+- [x] Setup wizard (domain → option A/B/C → DNS → addresses → test)
+- [x] Inbound (Resend, Mailgun, Postmark, Cloudflare Worker) + outbound (Resend, SES, Brevo, Mailgun, Postmark) adapters + Mock
+- [x] DNS automation: Cloudflare API, Domain Connect _(flag)_, manual table + registrar guides; live checker; SPF merge + 10-lookup warning; MX overwrite guard
+- [x] Business Inbox webmail (threading, aliases, catch-all, shared inboxes, attachments, CC/BCC, drafts, scheduled send, signatures, labels, search, spam, auto-responder, forward copy, AI assistant)
+- [x] Forwarding (Cloudflare Email Routing / built-in forward-only); Gmail "Send mail as" guide
+- [x] Full-mailbox connect wizards (Zoho, Google Workspace, M365, Titan); reseller adapters _(CS, waitlist)_; IMAP/SMTP connect deferred (schema + flag only, D-095)
+- [x] Deliverability: DMARC p=none start, suppression list, limits, warm-up, auto-pause + admin review queue
+- [x] Security: signed webhooks, DOMPurify, sandboxed iframe, remote-image blocking, attachment rules, spoofing warnings
 
 ## Phase 10: Billing, agency, referrals
 

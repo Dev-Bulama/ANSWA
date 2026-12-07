@@ -94,7 +94,8 @@ function Message({ m, seen, ticks }) {
       >
         {m.meta?.email && (
           <p className="mb-1 flex items-center gap-1 text-[11px] font-medium opacity-75">
-            <MailIcon className="size-3" aria-hidden /> Email · {m.meta.email.subject || '(no subject)'}
+            <MailIcon className="size-3" aria-hidden /> Email ·{' '}
+            {m.meta.email.subject || '(no subject)'}
           </p>
         )}
         {(m.meta?.template || m.meta?.transcribed) && (

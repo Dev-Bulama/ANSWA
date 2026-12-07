@@ -12,7 +12,17 @@ export function MessageBody({ html, showImages, attachments = [], className }) {
   const doc = useMemo(() => {
     const clean = DOMPurify.sanitize(html || '', {
       ADD_ATTR: ['target', 'data-remote-src', 'data-cid'],
-      FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed'],
+      FORBID_TAGS: [
+        'style',
+        'form',
+        'input',
+        'button',
+        'textarea',
+        'select',
+        'iframe',
+        'object',
+        'embed',
+      ],
       FORBID_ATTR: ['srcset'],
     });
     const box = document.createElement('div');
@@ -31,6 +41,8 @@ export function MessageBody({ html, showImages, attachments = [], className }) {
     const dark = document.documentElement.classList.contains('dark');
     return `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
       html,body{margin:0;padding:0}
+      body{display:flow-root}
+      body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}
       body{font:14px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:${dark ? '#e5e7eb' : '#111827'};word-wrap:break-word;overflow-wrap:anywhere}
       a{color:${dark ? '#93c5fd' : '#2563eb'}}
       img{max-width:100%;height:auto}
@@ -44,15 +56,28 @@ export function MessageBody({ html, showImages, attachments = [], className }) {
   useEffect(() => {
     const frame = ref.current;
     if (!frame) return undefined;
+    let ro = null;
+    // flow-root keeps paragraph margins inside <body>, so its height is the full content height.
     const measure = () => {
       const b = frame.contentDocument?.body;
-      if (b) setHeight(Math.min(4000, Math.max(40, b.scrollHeight + 8)));
+      if (b)
+        setHeight(Math.min(4000, Math.max(40, Math.ceil(b.getBoundingClientRect().height) + 8)));
     };
-    frame.addEventListener('load', measure);
-    const t = setTimeout(measure, 400);
+    const onLoad = () => {
+      measure();
+      const b = frame.contentDocument?.body;
+      if (b && typeof ResizeObserver !== 'undefined') {
+        ro?.disconnect();
+        ro = new ResizeObserver(measure); // late images, fonts, a narrower window
+        ro.observe(b);
+      }
+    };
+    frame.addEventListener('load', onLoad);
+    const t = setTimeout(onLoad, 400);
     return () => {
-      frame.removeEventListener('load', measure);
+      frame.removeEventListener('load', onLoad);
       clearTimeout(t);
+      ro?.disconnect();
     };
   }, [doc]);
 

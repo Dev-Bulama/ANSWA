@@ -416,7 +416,8 @@ export async function serializeDomain(d, { full = false } = {}) {
   const out = {
     id: d.public_id,
     domain: d.domain,
-    option: d.option,
+    // The column defaults to 'inbox'; until step 2 is saved nothing has been chosen yet.
+    option: d.setup_step >= 3 ? d.option : null,
     mailboxProvider: d.mailbox_provider,
     mailboxValues: json(d.mailbox_values) ?? {},
     forwardMode: d.forward_mode,

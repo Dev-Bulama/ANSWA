@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -12,8 +19,22 @@ import { formatDate } from '@/lib/utils';
 import { SecretField, useGroup } from './Settings';
 
 const PROVIDERS = {
-  resend: { label: 'Resend', inbound: true, secrets: [['resend.apiKey', 'API key'], ['resend.webhookSecret', 'Webhook signing secret (whsec_…)']] },
-  mailgun: { label: 'Mailgun', inbound: true, secrets: [['mailgun.apiKey', 'API key'], ['mailgun.webhookKey', 'HTTP webhook signing key']] },
+  resend: {
+    label: 'Resend',
+    inbound: true,
+    secrets: [
+      ['resend.apiKey', 'API key'],
+      ['resend.webhookSecret', 'Webhook signing secret (whsec_…)'],
+    ],
+  },
+  mailgun: {
+    label: 'Mailgun',
+    inbound: true,
+    secrets: [
+      ['mailgun.apiKey', 'API key'],
+      ['mailgun.webhookKey', 'HTTP webhook signing key'],
+    ],
+  },
   postmark: {
     label: 'Postmark',
     inbound: true,
@@ -23,11 +44,15 @@ const PROVIDERS = {
       ['postmark.inboundPassword', 'Inbound webhook password (basic auth user “postmark”)'],
     ],
   },
-  ses: { label: 'Amazon SES', inbound: false, secrets: [['ses.secretAccessKey', 'Secret access key']] },
+  ses: {
+    label: 'Amazon SES',
+    inbound: false,
+    secrets: [['ses.secretAccessKey', 'Secret access key']],
+  },
   brevo: { label: 'Brevo', inbound: false, secrets: [['brevo.apiKey', 'API key']] },
 };
 
-function ProvidersCard({ settings, secrets, status }) {
+function ProvidersCard({ settings, secrets, status, brevoEventsUrl }) {
   const g = useGroup('businessEmail', settings);
   const [testing, setTesting] = useState(null);
   const test = async (p) => {
@@ -49,7 +74,9 @@ function ProvidersCard({ settings, secrets, status }) {
           g.save(e, (v) => ({
             sendingProvider: v.sendingProvider,
             inboundProvider: v.inboundProvider,
-            providers: { ses: { region: v.providers.ses.region, accessKeyId: v.providers.ses.accessKeyId } },
+            providers: {
+              ses: { region: v.providers.ses.region, accessKeyId: v.providers.ses.accessKeyId },
+            },
             dmarcReportAddress: v.dmarcReportAddress ?? '',
           }))
         }
@@ -57,8 +84,9 @@ function ProvidersCard({ settings, secrets, status }) {
         <CardHeader>
           <CardTitle>Providers</CardTitle>
           <CardDescription>
-            One provider sends for every business domain and one receives. New domains use the current choice; existing
-            domains keep the provider they were set up with. “Mock” is Demo Mode (nothing leaves the server).
+            One provider sends for every business domain and one receives. New domains use the
+            current choice; existing domains keep the provider they were set up with. “Mock” is Demo
+            Mode (nothing leaves the server).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -75,7 +103,10 @@ function ProvidersCard({ settings, secrets, status }) {
                 </Select>
               )}
             </Field>
-            <Field label="Receiving provider" hint="Cloudflare Email Routing is chosen per domain by the business.">
+            <Field
+              label="Receiving provider"
+              hint="Cloudflare Email Routing is chosen per domain by the business."
+            >
               {(a) => (
                 <Select {...a} {...g.bind('inboundProvider')}>
                   <option value="mock">Mock (Demo Mode)</option>
@@ -89,8 +120,19 @@ function ProvidersCard({ settings, secrets, status }) {
                 </Select>
               )}
             </Field>
-            <Field label="DMARC report address" optional hint="Where the DMARC records we suggest send reports">
-              {(a) => <Input {...a} type="email" {...g.bind('dmarcReportAddress')} placeholder="dmarc@yourplatform.com" />}
+            <Field
+              label="DMARC report address"
+              optional
+              hint="Where the DMARC records we suggest send reports"
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  type="email"
+                  {...g.bind('dmarcReportAddress')}
+                  placeholder="dmarc@yourplatform.com"
+                />
+              )}
             </Field>
           </div>
           {Object.entries(PROVIDERS).map(([k, p]) => {
@@ -99,25 +141,59 @@ function ProvidersCard({ settings, secrets, status }) {
               <div key={k} className="space-y-3 rounded-lg border border-border p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="flex-1 font-medium">{p.label}</p>
-                  {ok ? <Badge variant="success">Keys saved</Badge> : <Badge variant="secondary">Not set up</Badge>}
-                  <Button size="sm" variant="outline" disabled={!ok} loading={testing === k} onClick={() => test(k)}>
+                  {ok ? (
+                    <Badge variant="success">Keys saved</Badge>
+                  ) : (
+                    <Badge variant="secondary">Not set up</Badge>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!ok}
+                    loading={testing === k}
+                    onClick={() => test(k)}
+                  >
                     Test connection
                   </Button>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {p.secrets.map(([key, label]) => (
-                    <SecretField key={key} secretKey={`businessEmail.${key}`} label={label} status={secrets[`businessEmail.${key}`]} />
+                    <SecretField
+                      key={key}
+                      secretKey={`businessEmail.${key}`}
+                      label={label}
+                      status={secrets[`businessEmail.${key}`]}
+                    />
                   ))}
                   {k === 'ses' && (
                     <>
-                      <Field label="Region">{(a) => <Input {...a} {...g.bind('providers.ses.region')} />}</Field>
-                      <Field label="Access key ID">{(a) => <Input {...a} {...g.bind('providers.ses.accessKeyId')} />}</Field>
+                      <Field label="Region">
+                        {(a) => <Input {...a} {...g.bind('providers.ses.region')} />}
+                      </Field>
+                      <Field label="Access key ID">
+                        {(a) => <Input {...a} {...g.bind('providers.ses.accessKeyId')} />}
+                      </Field>
                     </>
                   )}
                 </div>
                 {p.inbound && (
                   <p className="break-all text-xs text-muted-foreground">
-                    Inbound + event webhook: <code>{origin}/webhooks/email/{k}</code>
+                    Inbound + event webhook:{' '}
+                    <code>
+                      {origin}/webhooks/email/{k}
+                    </code>
+                  </p>
+                )}
+                {k === 'brevo' && brevoEventsUrl && (
+                  <p className="break-all text-xs text-muted-foreground">
+                    Delivery events webhook (bounces, spam reports; keep it secret):{' '}
+                    <code>{brevoEventsUrl}</code>
+                  </p>
+                )}
+                {k === 'ses' && (
+                  <p className="text-xs text-muted-foreground">
+                    Amazon SES bounces and complaints aren’t received automatically yet: watch them
+                    in the AWS console.
                   </p>
                 )}
               </div>
@@ -165,12 +241,16 @@ function LimitsCard({ settings }) {
         <CardHeader>
           <CardTitle>Deliverability and abuse protection</CardTitle>
           <CardDescription>
-            New domains warm up day by day (the plan’s daily limit applies after). Domains over these thresholds pause
-            automatically and appear in the review queue.
+            New domains warm up day by day (the plan’s daily limit applies after). Domains over
+            these thresholds pause automatically and appear in the review queue.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-3">
-          <Field label="Warm-up: emails per day, day 1, 2, 3…" className="sm:col-span-3" error={g.errors.warmup}>
+          <Field
+            label="Warm-up: emails per day, day 1, 2, 3…"
+            className="sm:col-span-3"
+            error={g.errors.warmup}
+          >
             {(a) => (
               <Input
                 {...a}
@@ -179,17 +259,39 @@ function LimitsCard({ settings }) {
               />
             )}
           </Field>
-          <Field label="Hourly share of the daily limit">{(a) => <Input {...a} type="number" step="0.05" {...g.bind('hourlyShare')} />}</Field>
-          <Field label="DNS check every (min)">{(a) => <Input {...a} type="number" {...g.bind('checkIntervalMinutes')} />}</Field>
-          <Field label="Attachment limit (MB)">{(a) => <Input {...a} type="number" {...g.bind('attachments.maxMb')} />}</Field>
-          <Field label="Pause above bounce rate">{(a) => <Input {...a} type="number" step="0.01" {...g.bind('abuse.bounceRate')} />}</Field>
-          <Field label="Pause above complaint rate">{(a) => <Input {...a} type="number" step="0.001" {...g.bind('abuse.complaintRate')} />}</Field>
-          <Field label="Minimum emails before judging">{(a) => <Input {...a} type="number" {...g.bind('abuse.minSample')} />}</Field>
-          <Field label="Spike: × normal hourly volume">{(a) => <Input {...a} type="number" {...g.bind('abuse.spikeFactor')} />}</Field>
-          <Field label="Spike: at least (emails/hour)">{(a) => <Input {...a} type="number" {...g.bind('abuse.spikeMin')} />}</Field>
-          <Field label="Outgoing spam score that pauses">{(a) => <Input {...a} type="number" {...g.bind('abuse.spamScore')} />}</Field>
-          <Field label="Incoming spam score → Spam folder">{(a) => <Input {...a} type="number" {...g.bind('inboundSpamScore')} />}</Field>
-          <Field label="Auto-reply at most every (days)">{(a) => <Input {...a} type="number" {...g.bind('autoReplyEveryDays')} />}</Field>
+          <Field label="Hourly share of the daily limit">
+            {(a) => <Input {...a} type="number" step="0.05" {...g.bind('hourlyShare')} />}
+          </Field>
+          <Field label="DNS check every (min)">
+            {(a) => <Input {...a} type="number" {...g.bind('checkIntervalMinutes')} />}
+          </Field>
+          <Field label="Attachment limit (MB)">
+            {(a) => <Input {...a} type="number" {...g.bind('attachments.maxMb')} />}
+          </Field>
+          <Field label="Pause above bounce rate">
+            {(a) => <Input {...a} type="number" step="0.01" {...g.bind('abuse.bounceRate')} />}
+          </Field>
+          <Field label="Pause above complaint rate">
+            {(a) => <Input {...a} type="number" step="0.001" {...g.bind('abuse.complaintRate')} />}
+          </Field>
+          <Field label="Minimum emails before judging">
+            {(a) => <Input {...a} type="number" {...g.bind('abuse.minSample')} />}
+          </Field>
+          <Field label="Spike: × normal hourly volume">
+            {(a) => <Input {...a} type="number" {...g.bind('abuse.spikeFactor')} />}
+          </Field>
+          <Field label="Spike: at least (emails/hour)">
+            {(a) => <Input {...a} type="number" {...g.bind('abuse.spikeMin')} />}
+          </Field>
+          <Field label="Outgoing spam score that pauses">
+            {(a) => <Input {...a} type="number" {...g.bind('abuse.spamScore')} />}
+          </Field>
+          <Field label="Incoming spam score → Spam folder">
+            {(a) => <Input {...a} type="number" {...g.bind('inboundSpamScore')} />}
+          </Field>
+          <Field label="Auto-reply at most every (days)">
+            {(a) => <Input {...a} type="number" {...g.bind('autoReplyEveryDays')} />}
+          </Field>
         </CardContent>
         <CardFooter>
           <Button type="submit" loading={g.saving}>
@@ -221,17 +323,25 @@ function ReviewDialog({ item, onClose }) {
       description={item.reason}
       footer={
         <>
-          <Button variant="destructive" loading={act.isPending && act.variables === 'suspend'} onClick={() => act.mutate('suspend')}>
+          <Button
+            variant="destructive"
+            loading={act.isPending && act.variables === 'suspend'}
+            onClick={() => act.mutate('suspend')}
+          >
             Suspend
           </Button>
-          <Button loading={act.isPending && act.variables === 'clear'} onClick={() => act.mutate('clear')}>
+          <Button
+            loading={act.isPending && act.variables === 'clear'}
+            onClick={() => act.mutate('clear')}
+          >
             Resume sending
           </Button>
         </>
       }
     >
       <p className="mb-3 text-sm text-muted-foreground">
-        {item.workspace}: {item.sent7d} sent in 7 days, {item.bounced7d} bounced, {item.complained7d} spam complaints.
+        {item.workspace}: {item.sent7d} sent in 7 days, {item.bounced7d} bounced,{' '}
+        {item.complained7d} spam complaints.
       </p>
       <Field label="Note to the business" optional>
         {(a) => <Textarea {...a} rows={3} value={note} onChange={(e) => setNote(e.target.value)} />}
@@ -244,15 +354,20 @@ export default function AdminBusinessEmail() {
   const [review, setReview] = useState(null);
   const s = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get('/admin/settings') });
   const q = useQuery({ queryKey: ['admin-email'], queryFn: () => api.get('/admin/email') });
-  if (q.isError || s.isError) return <ErrorState error={q.error ?? s.error} onRetry={() => (q.refetch(), s.refetch())} />;
+  if (q.isError || s.isError)
+    return <ErrorState error={q.error ?? s.error} onRetry={() => (q.refetch(), s.refetch())} />;
   if (!q.data || !s.data) return <Skeleton className="h-96" />;
   const d = q.data;
   return (
     <div className="space-y-6">
-      <PageHeader title="Business Email" description="Providers, sending limits, the abuse review queue and the mailbox reseller waitlist." />
+      <PageHeader
+        title="Business Email"
+        description="Providers, sending limits, the abuse review queue and the mailbox reseller waitlist."
+      />
       {d.sendingProvider === 'mock' && (
         <Alert variant="info" title="Demo Mode">
-          Business email uses the mock provider: domains verify with simulated records and nothing is really sent.
+          Business email uses the mock provider: domains verify with simulated records and nothing
+          is really sent.
         </Alert>
       )}
       <div className="grid gap-3 sm:grid-cols-4">
@@ -266,7 +381,9 @@ export default function AdminBusinessEmail() {
       <Card>
         <CardHeader>
           <CardTitle>Review queue</CardTitle>
-          <CardDescription>Domains paused by abuse protection. Businesses can still receive mail while paused.</CardDescription>
+          <CardDescription>
+            Domains paused by abuse protection. Businesses can still receive mail while paused.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {!d.queue.length ? (
@@ -287,14 +404,18 @@ export default function AdminBusinessEmail() {
                   <TR key={x.id}>
                     <TD>
                       <p className="font-medium">{x.domain}</p>
-                      <p className="text-xs text-muted-foreground">{x.workspace} · {formatDate(x.pausedAt, { time: true })}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {x.workspace} · {formatDate(x.pausedAt, { time: true })}
+                      </p>
                     </TD>
                     <TD className="max-w-sm text-sm">{x.reason}</TD>
                     <TD className="text-sm tabular-nums">
                       {x.sent7d} sent · {x.bounced7d} bounced · {x.complained7d} spam
                     </TD>
                     <TD>
-                      <Badge variant={x.status === 'suspended' ? 'danger' : 'warning'}>{x.status}</Badge>
+                      <Badge variant={x.status === 'suspended' ? 'danger' : 'warning'}>
+                        {x.status}
+                      </Badge>
                     </TD>
                     <TD>
                       <Button size="sm" variant="outline" onClick={() => setReview(x)}>
@@ -308,12 +429,20 @@ export default function AdminBusinessEmail() {
           )}
         </CardContent>
       </Card>
-      <ProvidersCard settings={s.data.settings.businessEmail} secrets={s.data.secrets} status={d.providers} />
+      <ProvidersCard
+        settings={s.data.settings.businessEmail}
+        secrets={s.data.secrets}
+        status={d.providers}
+        brevoEventsUrl={d.brevoEventsUrl}
+      />
       <LimitsCard settings={s.data.settings.businessEmail} />
       <Card>
         <CardHeader>
           <CardTitle>Mailbox reseller waitlist</CardTitle>
-          <CardDescription>Businesses who want Google Workspace, Microsoft 365, Zoho or Titan mailboxes billed through you (coming soon).</CardDescription>
+          <CardDescription>
+            Businesses who want Google Workspace, Microsoft 365, Zoho or Titan mailboxes billed
+            through you (coming soon).
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {!d.waitlist.length ? (

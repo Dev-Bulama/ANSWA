@@ -71,7 +71,10 @@ function FolderNav({ data, folder, label, onPick }) {
             ? data.folders.inbox?.unread
             : 0;
   return (
-    <nav aria-label="Mail folders" className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+    <nav
+      aria-label="Mail folders"
+      className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible"
+    >
       {FOLDERS.map(([key, text, Icon]) => {
         const n = count(key);
         if (key === 'approval' && !n) return null;
@@ -83,17 +86,25 @@ function FolderNav({ data, folder, label, onPick }) {
             aria-current={folder === key && !label ? 'page' : undefined}
             className={cn(
               'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm',
-              folder === key && !label ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              folder === key && !label
+                ? 'bg-primary/10 font-medium text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
           >
             <Icon className="size-4 shrink-0" aria-hidden />
             <span className="flex-1 text-left">{text}</span>
-            {n > 0 && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">{n}</span>}
+            {n > 0 && (
+              <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
+                {n}
+              </span>
+            )}
           </button>
         );
       })}
       {data.labels.length > 0 && (
-        <p className="mt-3 hidden px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:block">Labels</p>
+        <p className="mt-3 hidden px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:block">
+          Labels
+        </p>
       )}
       {data.labels.map((l) => (
         <button
@@ -103,7 +114,9 @@ function FolderNav({ data, folder, label, onPick }) {
           aria-current={label === l ? 'page' : undefined}
           className={cn(
             'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm',
-            label === l ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            label === l
+              ? 'bg-primary/10 font-medium text-primary'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
           <Tag className="size-4 shrink-0" aria-hidden /> {l}
@@ -131,8 +144,12 @@ function ThreadList({ folder, label, q, address, activeId }) {
     return (
       <EmptyState
         icon={MailOpen}
-        title={q ? 'No emails match your search' : folder === 'inbox' ? 'Inbox zero' : 'Nothing here'}
-        description={folder === 'inbox' && !q ? 'New emails to your addresses land here.' : undefined}
+        title={
+          q ? 'No emails match your search' : folder === 'inbox' ? 'Inbox zero' : 'Nothing here'
+        }
+        description={
+          folder === 'inbox' && !q ? 'New emails to your addresses land here.' : undefined
+        }
       />
     );
   return (
@@ -152,16 +169,36 @@ function ThreadList({ folder, label, q, address, activeId }) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-baseline gap-2">
-                  <p className={cn('min-w-0 flex-1 truncate text-sm', t.unread > 0 && 'font-semibold')}>
+                  <p
+                    className={cn(
+                      'min-w-0 flex-1 truncate text-sm',
+                      t.unread > 0 && 'font-semibold',
+                    )}
+                  >
                     {t.counterpartName || t.counterpart || '(unknown)'}
-                    {t.messageCount > 1 && <span className="ml-1 text-xs text-muted-foreground">{t.messageCount}</span>}
+                    {t.messageCount > 1 && (
+                      <span className="ml-1 text-xs text-muted-foreground">{t.messageCount}</span>
+                    )}
                   </p>
-                  <time className="shrink-0 text-xs text-muted-foreground" dateTime={t.lastMessageAt}>
+                  <time
+                    className="shrink-0 text-xs text-muted-foreground"
+                    dateTime={t.lastMessageAt}
+                  >
                     {timeAgo(t.lastMessageAt)}
                   </time>
                 </div>
-                <p className={cn('truncate text-sm', t.unread > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                  {t.starred && <Star className="mr-1 inline size-3 fill-warning text-warning" aria-label="Starred" />}
+                <p
+                  className={cn(
+                    'truncate text-sm',
+                    t.unread > 0 ? 'text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  {t.starred && (
+                    <Star
+                      className="mr-1 inline size-3 fill-warning text-warning"
+                      aria-label="Starred"
+                    />
+                  )}
                   {t.subject}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">{t.snippet}</p>
@@ -186,10 +223,20 @@ function ThreadList({ folder, label, q, address, activeId }) {
       </ul>
       {(page > 1 || list.data.more) && (
         <div className="flex justify-between p-3">
-          <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page === 1}
+            onClick={() => setPage(page - 1)}
+          >
             Newer
           </Button>
-          <Button variant="outline" size="sm" disabled={!list.data.more} onClick={() => setPage(page + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!list.data.more}
+            onClick={() => setPage(page + 1)}
+          >
             Older
           </Button>
         </div>
@@ -203,7 +250,10 @@ function AuthBadges({ auth }) {
   const pass = ['spf', 'dkim', 'dmarc'].filter((k) => auth[k] === 'pass');
   if (pass.length === 3)
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-success" title="SPF, DKIM and DMARC passed">
+      <span
+        className="inline-flex items-center gap-1 text-xs text-success"
+        title="SPF, DKIM and DMARC passed"
+      >
         <ShieldCheck className="size-3.5" aria-hidden /> Verified sender
       </span>
     );
@@ -239,11 +289,18 @@ function EmailMessage({ m, open, onToggle, onApproved, onEditDraft }) {
       )}
       aria-label={`Email from ${who(m.from)}`}
     >
-      <button type="button" onClick={onToggle} className="flex w-full min-w-0 items-start gap-3 p-4 text-left" aria-expanded={open}>
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex w-full min-w-0 items-start gap-3 p-4 text-left"
+        aria-expanded={open}
+      >
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
             <span className="font-semibold">{who(m.from)}</span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">&lt;{m.from.address}&gt;</span>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              &lt;{m.from.address}&gt;
+            </span>
             {m.aiGenerated && (
               <Badge variant="default">
                 <Sparkles className="size-3" aria-hidden /> AI
@@ -261,12 +318,20 @@ function EmailMessage({ m, open, onToggle, onApproved, onEditDraft }) {
           <time dateTime={m.at}>{formatDate(m.at, { time: true })}</time>
           <div className="mt-1">
             {m.status === 'scheduled' && <Badge variant="default">Scheduled</Badge>}
-            {m.status === 'pending_approval' && <Badge variant="warning">Waiting for approval</Badge>}
+            {m.status === 'pending_approval' && (
+              <Badge variant="warning">Waiting for approval</Badge>
+            )}
             {m.status === 'draft' && <Badge variant="secondary">Draft</Badge>}
             {m.status === 'queued' && <Badge variant="secondary">Sending…</Badge>}
             {m.status === 'delivered' && <Badge variant="success">Delivered</Badge>}
             {['failed', 'bounced', 'complained'].includes(m.status) && (
-              <Badge variant="danger">{m.status === 'bounced' ? 'Bounced' : m.status === 'complained' ? 'Marked as spam' : 'Not sent'}</Badge>
+              <Badge variant="danger">
+                {m.status === 'bounced'
+                  ? 'Bounced'
+                  : m.status === 'complained'
+                    ? 'Marked as spam'
+                    : 'Not sent'}
+              </Badge>
             )}
           </div>
         </div>
@@ -280,7 +345,9 @@ function EmailMessage({ m, open, onToggle, onApproved, onEditDraft }) {
               {m.warning}
             </Alert>
           )}
-          {m.error && ['failed', 'bounced'].includes(m.status) && <Alert variant="danger">{m.error}</Alert>}
+          {m.error && ['failed', 'bounced'].includes(m.status) && (
+            <Alert variant="danger">{m.error}</Alert>
+          )}
           {m.remoteImages && !images && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
               Images are hidden to protect your privacy.
@@ -297,7 +364,10 @@ function EmailMessage({ m, open, onToggle, onApproved, onEditDraft }) {
                 .map((a) => (
                   <li key={`${a.filename}-${a.size}`} className="max-w-full">
                     {a.blocked ? (
-                      <span className="flex items-center gap-1 rounded-md border border-danger/40 px-2 py-1 text-xs text-danger" title={a.blocked}>
+                      <span
+                        className="flex items-center gap-1 rounded-md border border-danger/40 px-2 py-1 text-xs text-danger"
+                        title={a.blocked}
+                      >
                         <AlertTriangle className="size-3" aria-hidden /> {a.filename}: {a.blocked}
                       </span>
                     ) : (
@@ -309,7 +379,9 @@ function EmailMessage({ m, open, onToggle, onApproved, onEditDraft }) {
                       >
                         <Paperclip className="size-3 shrink-0" aria-hidden />
                         <span className="min-w-0 truncate">{a.filename}</span>
-                        <span className="shrink-0 text-muted-foreground">{Math.max(1, Math.round(a.size / 1024))} KB</span>
+                        <span className="shrink-0 text-muted-foreground">
+                          {Math.max(1, Math.round(a.size / 1024))} KB
+                        </span>
                       </a>
                     )}
                   </li>
@@ -331,8 +403,14 @@ function EmailMessage({ m, open, onToggle, onApproved, onEditDraft }) {
           )}
           {m.status === 'scheduled' && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <Clock className="size-4" aria-hidden /> Sends {formatDate(m.scheduledAt, { time: true })}
-              <Button size="sm" variant="outline" onClick={() => cancel.mutate()} loading={cancel.isPending}>
+              <Clock className="size-4" aria-hidden /> Sends{' '}
+              {formatDate(m.scheduledAt, { time: true })}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => cancel.mutate()}
+                loading={cancel.isPending}
+              >
                 Cancel sending
               </Button>
             </div>
@@ -408,7 +486,13 @@ function ThreadView({ threadId, addresses, onBack }) {
     onSuccess: (_, body) => {
       refresh();
       if (body.folder) {
-        toast.success(body.folder === 'trash' ? 'Moved to trash' : body.folder === 'archive' ? 'Archived' : 'Moved to inbox');
+        toast.success(
+          body.folder === 'trash'
+            ? 'Moved to trash'
+            : body.folder === 'archive'
+              ? 'Archived'
+              : 'Moved to inbox',
+        );
         onBack();
       }
     },
@@ -424,7 +508,8 @@ function ThreadView({ threadId, addresses, onBack }) {
     onError: (e) => toast.error(e.message),
   });
   const summarise = useMutation({
-    mutationFn: () => api.post(`/w/${workspace.id}/email/threads/${threadId}/ai`, { action: 'summarise' }),
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/email/threads/${threadId}/ai`, { action: 'summarise' }),
     onSuccess: (r) => setSummary(r.text),
     onError: (e) => toast.error(e.message),
   });
@@ -432,31 +517,57 @@ function ThreadView({ threadId, addresses, onBack }) {
   if (!q.data) return <Skeleton className="h-96" />;
   const { thread: t, messages } = q.data;
   const last = messages.filter((m) => !['draft'].includes(m.status)).at(-1);
-  const isOpen = (m) => (openIds ? openIds.includes(m.id) : m.id === last?.id || m.status !== 'received');
+  const isOpen = (m) =>
+    openIds ? openIds.includes(m.id) : m.id === last?.id || m.status !== 'received';
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <Button variant="ghost" size="icon" aria-label="Back to list" onClick={onBack} className="lg:hidden">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Back to list"
+          onClick={onBack}
+          className="lg:hidden"
+        >
           <ArrowLeft />
         </Button>
-        <h2 className="min-w-0 flex-1 break-words text-lg font-semibold">{t.subject}</h2>
-        <Button variant="ghost" size="icon" aria-label={t.starred ? 'Unstar' : 'Star'} onClick={() => patch.mutate({ starred: !t.starred })}>
+        <h2 className="min-w-0 flex-1 basis-56 break-words text-lg font-semibold">{t.subject}</h2>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t.starred ? 'Unstar' : 'Star'}
+          onClick={() => patch.mutate({ starred: !t.starred })}
+        >
           <Star className={cn(t.starred && 'fill-warning text-warning')} />
         </Button>
         <Button variant="ghost" size="icon" aria-label="Labels" onClick={() => setLabels(true)}>
           <Tag />
         </Button>
         {t.folder !== 'archive' && (
-          <Button variant="ghost" size="icon" aria-label="Archive" onClick={() => patch.mutate({ folder: 'archive' })}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Archive"
+            onClick={() => patch.mutate({ folder: 'archive' })}
+          >
             <Archive />
           </Button>
         )}
         {t.folder === 'spam' ? (
-          <Button variant="outline" size="sm" onClick={() => spam.mutate({ spam: false, rule: true })}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => spam.mutate({ spam: false, rule: true })}
+          >
             Not spam
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" aria-label="Report spam" onClick={() => spam.mutate({ spam: true, rule: true })}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Report spam"
+            onClick={() => spam.mutate({ spam: true, rule: true })}
+          >
             <ShieldAlert />
           </Button>
         )}
@@ -465,11 +576,21 @@ function ThreadView({ threadId, addresses, onBack }) {
             Restore
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => patch.mutate({ folder: 'trash' })}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Delete"
+            onClick={() => patch.mutate({ folder: 'trash' })}
+          >
             <Trash2 />
           </Button>
         )}
-        <Button variant="ghost" size="icon" aria-label="Mark as unread" onClick={() => patch.mutate({ unread: true }, { onSuccess: onBack })}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Mark as unread"
+          onClick={() => patch.mutate({ unread: true }, { onSuccess: onBack })}
+        >
           <Mail />
         </Button>
       </div>
@@ -482,17 +603,28 @@ function ThreadView({ threadId, addresses, onBack }) {
           </Badge>
         ))}
         {t.contact && (
-          <Link className="text-primary hover:underline" to={wsPath(workspace, `contacts/${t.contact.id}`)}>
+          <Link
+            className="text-primary hover:underline"
+            to={wsPath(workspace, `contacts/${t.contact.id}`)}
+          >
             Contact: {t.contact.name || t.contact.email}
           </Link>
         )}
         {t.conversationId && (
-          <Link className="text-primary hover:underline" to={wsPath(workspace, `inbox/${t.conversationId}`)}>
+          <Link
+            className="text-primary hover:underline"
+            to={wsPath(workspace, `inbox/${t.conversationId}`)}
+          >
             Open in inbox
           </Link>
         )}
         {messages.length > 2 && (
-          <Button size="sm" variant="ghost" loading={summarise.isPending} onClick={() => summarise.mutate()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={summarise.isPending}
+            onClick={() => summarise.mutate()}
+          >
             <Sparkles /> Summarise
           </Button>
         )}
@@ -520,7 +652,13 @@ function ThreadView({ threadId, addresses, onBack }) {
               })
             }
             onApproved={refresh}
-            onEditDraft={(d) => setCompose({ mode: 'reply', initial: draftInitial(d, addresses), replaceId: d.status === 'pending_approval' ? d.id : null })}
+            onEditDraft={(d) =>
+              setCompose({
+                mode: 'reply',
+                initial: draftInitial(d, addresses),
+                replaceId: d.status === 'pending_approval' ? d.id : null,
+              })
+            }
           />
         ))}
       </div>
@@ -534,7 +672,10 @@ function ThreadView({ threadId, addresses, onBack }) {
             initial={compose.initial}
             compact
             onDone={async () => {
-              if (compose.replaceId) await api.post(`/w/${workspace.id}/email/messages/${compose.replaceId}/cancel`).catch(() => null);
+              if (compose.replaceId)
+                await api
+                  .post(`/w/${workspace.id}/email/messages/${compose.replaceId}/cancel`)
+                  .catch(() => null);
               setCompose(null);
               refresh();
             }}
@@ -609,8 +750,18 @@ export default function Email() {
     nav(`${wsPath(workspace, 'email')}?${next}`);
     setSearch('');
   };
-  if (o.isError) return <div className="p-6"><ErrorState error={o.error} onRetry={o.refetch} /></div>;
-  if (!o.data) return <div className="p-6"><Skeleton className="h-96" /></div>;
+  if (o.isError)
+    return (
+      <div className="p-6">
+        <ErrorState error={o.error} onRetry={o.refetch} />
+      </div>
+    );
+  if (!o.data)
+    return (
+      <div className="p-6">
+        <Skeleton className="h-96" />
+      </div>
+    );
   const d = o.data;
   const ready = d.domains.some((x) => x.status === 'active' || x.status === 'paused');
   const sendable = d.addresses.filter((a) => a.kind !== 'alias');
@@ -620,15 +771,22 @@ export default function Email() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         <h1 className="mb-1 text-2xl font-semibold">Business Email</h1>
-        <p className="mb-6 text-muted-foreground">Send and receive as info@yourbusiness.com, right here next to your chats.</p>
+        <p className="mb-6 text-muted-foreground">
+          Send and receive as info@yourbusiness.com, right here next to your chats.
+        </p>
         <EmptyState
           icon={Mail}
-          title={d.domains.length ? 'Finish setting up your domain' : 'Use your own domain for email'}
+          title={
+            d.domains.length ? 'Finish setting up your domain' : 'Use your own domain for email'
+          }
           description="We’ll walk you through it step by step: pick an option, add a few DNS records (we check them live), create your addresses and send a test."
           action={
             <Link
               className={buttonVariants()}
-              to={wsPath(workspace, d.domains.length ? `email/domains/${d.domains[0].id}` : 'email/domains/new')}
+              to={wsPath(
+                workspace,
+                d.domains.length ? `email/domains/${d.domains[0].id}` : 'email/domains/new',
+              )}
             >
               {d.domains.length ? 'Continue setup' : 'Set up business email'}
             </Link>
@@ -653,7 +811,10 @@ export default function Email() {
           }}
         >
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
+            <Search
+              className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground"
+              aria-hidden
+            />
             <Input
               aria-label="Search email"
               placeholder="Search subject, sender or text"
@@ -686,27 +847,51 @@ export default function Email() {
         <Button onClick={() => setComposing(true)}>
           <PenSquare /> Compose
         </Button>
-        <Link className={buttonVariants({ variant: 'outline' })} to={wsPath(workspace, 'email/settings')}>
+        <Link
+          className={buttonVariants({ variant: 'outline' })}
+          to={wsPath(workspace, 'email/settings')}
+        >
           Settings
         </Link>
       </div>
       {d.domains.some((x) => x.paused) && (
-        <Alert variant="danger" className="mx-4 mt-3" title="Sending is paused for one of your domains">
+        <Alert
+          variant="danger"
+          className="mx-4 mt-3"
+          title="Sending is paused for one of your domains"
+        >
           {d.domains.find((x) => x.paused).pauseReason} You can still receive and read email.
         </Alert>
       )}
-      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[200px_minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,22rem)_minmax(0,1fr)]">
         <aside className="border-b border-border p-2 lg:border-b-0 lg:border-r">
           <FolderNav data={d} folder={folder} label={label} onPick={pick} />
         </aside>
-        <section className={cn('min-w-0 overflow-y-auto border-border lg:border-r', threadId && 'hidden lg:block')} aria-label="Email list">
-          <ThreadList folder={folder} label={label} q={sp.get('q') || ''} address={address} activeId={threadId} />
+        <section
+          className={cn(
+            'min-w-0 overflow-y-auto border-border lg:border-r',
+            threadId && 'hidden lg:block',
+          )}
+          aria-label="Email list"
+        >
+          <ThreadList
+            folder={folder}
+            label={label}
+            q={sp.get('q') || ''}
+            address={address}
+            activeId={threadId}
+          />
         </section>
-        <section className={cn('min-w-0 overflow-y-auto p-4', !threadId && 'hidden lg:block')} aria-label="Email">
+        <section
+          className={cn('min-w-0 overflow-y-auto p-4', !threadId && 'hidden lg:block')}
+          aria-label="Email"
+        >
           {threadId ? (
             <ThreadView threadId={threadId} addresses={d.addresses} onBack={back} />
           ) : (
-            <div className="grid h-full place-items-center text-sm text-muted-foreground">Select an email to read it.</div>
+            <div className="grid h-full place-items-center text-sm text-muted-foreground">
+              Select an email to read it.
+            </div>
           )}
         </section>
       </div>

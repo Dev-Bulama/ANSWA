@@ -1,0 +1,237 @@
+[
+  {
+    "file": "email-inbox-desktop.png",
+    "area": "email",
+    "caption": "Webmail: folders, labels, search, every address in one list (desktop)"
+  },
+  {
+    "file": "email-thread-desktop.png",
+    "area": "email",
+    "caption": "An email thread: sender checks, labels, reply, AI tools (desktop)"
+  },
+  {
+    "file": "email-approval-desktop.png",
+    "area": "email",
+    "caption": "AI reply waiting for approval: send, edit or discard (desktop)"
+  },
+  {
+    "file": "email-domains-desktop.png",
+    "area": "email",
+    "caption": "Email domains and their status (desktop)"
+  },
+  {
+    "file": "email-settings-desktop.png",
+    "area": "email",
+    "caption": "Email settings: addresses, sending health, Send-as, rules, suppressions (desktop)"
+  },
+  {
+    "file": "email-compose-desktop.png",
+    "area": "email",
+    "caption": "Composer: from address, recipients, attachments, schedule, AI help (desktop)"
+  },
+  {
+    "file": "email-spam-desktop.png",
+    "area": "email",
+    "caption": "Spam folder: why it was flagged, “Not spam”, block the sender (desktop)"
+  },
+  {
+    "file": "email-scheduled-desktop.png",
+    "area": "email",
+    "caption": "Scheduled emails (cancel returns them to drafts) (desktop)"
+  },
+  {
+    "file": "wizard-dns-all-found-desktop.png",
+    "area": "wizard",
+    "caption": "Step 3, DNS: every record found (SPF, DKIM, DMARC, MX) (desktop)"
+  },
+  {
+    "file": "wizard-addresses-desktop.png",
+    "area": "wizard",
+    "caption": "Step 4, addresses: shared, personal and aliases (desktop)"
+  },
+  {
+    "file": "wizard-address-dialog-desktop.png",
+    "area": "wizard",
+    "caption": "New address: kind, owner, signature, AI replies, auto-reply (desktop)"
+  },
+  {
+    "file": "wizard-test-desktop.png",
+    "area": "wizard",
+    "caption": "Step 5, test: checks, send a test, simulate an email (demo) (desktop)"
+  },
+  {
+    "file": "email-in-inbox-desktop.png",
+    "area": "email",
+    "caption": "Shared-address email in the unified inbox, next to WhatsApp and chat (desktop)"
+  },
+  {
+    "file": "email-inbox-desktop-dark.png",
+    "area": "email",
+    "caption": "Webmail: folders, labels, search, every address in one list · dark mode (desktop-dark)"
+  },
+  {
+    "file": "email-thread-desktop-dark.png",
+    "area": "email",
+    "caption": "An email thread: sender checks, labels, reply, AI tools · dark mode (desktop-dark)"
+  },
+  {
+    "file": "email-approval-desktop-dark.png",
+    "area": "email",
+    "caption": "AI reply waiting for approval: send, edit or discard · dark mode (desktop-dark)"
+  },
+  {
+    "file": "email-domains-desktop-dark.png",
+    "area": "email",
+    "caption": "Email domains and their status · dark mode (desktop-dark)"
+  },
+  {
+    "file": "email-settings-desktop-dark.png",
+    "area": "email",
+    "caption": "Email settings: addresses, sending health, Send-as, rules, suppressions · dark mode (desktop-dark)"
+  },
+  {
+    "file": "wizard-dns-propagating-desktop.png",
+    "area": "wizard",
+    "caption": "Step 3, DNS checker: found, propagating and missing records with copy buttons (desktop)"
+  },
+  {
+    "file": "wizard-dns-registrar-guide-desktop.png",
+    "area": "wizard",
+    "caption": "Step-by-step guide for the customer’s DNS provider (desktop)"
+  },
+  {
+    "file": "email-paused-desktop.png",
+    "area": "email",
+    "caption": "Sending paused after complaints: shown until the platform reviews it (desktop)"
+  },
+  {
+    "file": "email-inbox-mobile.png",
+    "area": "email",
+    "caption": "Webmail: folders, labels, search, every address in one list (mobile)"
+  },
+  {
+    "file": "email-thread-mobile.png",
+    "area": "email",
+    "caption": "An email thread: sender checks, labels, reply, AI tools (mobile)"
+  },
+  {
+    "file": "email-approval-mobile.png",
+    "area": "email",
+    "caption": "AI reply waiting for approval: send, edit or discard (mobile)"
+  },
+  {
+    "file": "email-domains-mobile.png",
+    "area": "email",
+    "caption": "Email domains and their status (mobile)"
+  },
+  {
+    "file": "email-settings-mobile.png",
+    "area": "email",
+    "caption": "Email settings: addresses, sending health, Send-as, rules, suppressions (mobile)"
+  },
+  {
+    "file": "email-compose-mobile.png",
+    "area": "email",
+    "caption": "Composer: from address, recipients, attachments, schedule, AI help (mobile)"
+  },
+  {
+    "file": "email-spam-mobile.png",
+    "area": "email",
+    "caption": "Spam folder: why it was flagged, “Not spam”, block the sender (mobile)"
+  },
+  {
+    "file": "email-scheduled-mobile.png",
+    "area": "email",
+    "caption": "Scheduled emails (cancel returns them to drafts) (mobile)"
+  },
+  {
+    "file": "wizard-dns-all-found-mobile.png",
+    "area": "wizard",
+    "caption": "Step 3, DNS: every record found (SPF, DKIM, DMARC, MX) (mobile)"
+  },
+  {
+    "file": "wizard-addresses-mobile.png",
+    "area": "wizard",
+    "caption": "Step 4, addresses: shared, personal and aliases (mobile)"
+  },
+  {
+    "file": "wizard-address-dialog-mobile.png",
+    "area": "wizard",
+    "caption": "New address: kind, owner, signature, AI replies, auto-reply (mobile)"
+  },
+  {
+    "file": "wizard-test-mobile.png",
+    "area": "wizard",
+    "caption": "Step 5, test: checks, send a test, simulate an email (demo) (mobile)"
+  },
+  {
+    "file": "email-in-inbox-mobile.png",
+    "area": "email",
+    "caption": "Shared-address email in the unified inbox, next to WhatsApp and chat (mobile)"
+  },
+  {
+    "file": "wizard-dns-propagating-mobile.png",
+    "area": "wizard",
+    "caption": "Step 3, DNS checker: found, propagating and missing records with copy buttons (mobile)"
+  },
+  {
+    "file": "wizard-dns-registrar-guide-mobile.png",
+    "area": "wizard",
+    "caption": "Step-by-step guide for the customer’s DNS provider (mobile)"
+  },
+  {
+    "file": "email-paused-mobile.png",
+    "area": "email",
+    "caption": "Sending paused after complaints: shown until the platform reviews it (mobile)"
+  },
+  {
+    "file": "wizard-domain-desktop.png",
+    "area": "wizard",
+    "caption": "Step 1, domain: ownership reuses the Website Toolkit verification (desktop)"
+  },
+  {
+    "file": "wizard-option-desktop.png",
+    "area": "wizard",
+    "caption": "Step 2, option: Business Inbox, forwarding or a full mailbox provider (desktop)"
+  },
+  {
+    "file": "wizard-dns-missing-desktop.png",
+    "area": "wizard",
+    "caption": "Step 3, DNS: nothing added yet, existing MX warning, merged SPF value (desktop)"
+  },
+  {
+    "file": "wizard-domain-mobile.png",
+    "area": "wizard",
+    "caption": "Step 1, domain: ownership reuses the Website Toolkit verification (mobile)"
+  },
+  {
+    "file": "wizard-option-mobile.png",
+    "area": "wizard",
+    "caption": "Step 2, option: Business Inbox, forwarding or a full mailbox provider (mobile)"
+  },
+  {
+    "file": "wizard-dns-missing-mobile.png",
+    "area": "wizard",
+    "caption": "Step 3, DNS: nothing added yet, existing MX warning, merged SPF value (mobile)"
+  },
+  {
+    "file": "wizard-option-mailbox-desktop.png",
+    "area": "wizard",
+    "caption": "Option C: pick Zoho, Google Workspace, Microsoft 365, Titan or Hostinger; reseller waitlist (desktop)"
+  },
+  {
+    "file": "admin-email-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Business Email: providers, limits, review queue, waitlist (desktop)"
+  },
+  {
+    "file": "admin-email-review-desktop.png",
+    "area": "admin",
+    "caption": "Reviewing a paused domain: clear or suspend, with a note (desktop)"
+  },
+  {
+    "file": "admin-email-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Business Email: providers, limits, review queue, waitlist (mobile)"
+  }
+]

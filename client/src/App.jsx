@@ -55,8 +55,12 @@ const ReviewRequests = lazy(() => import('@/pages/app/reviews/ReviewRequests'));
 const ReviewSettings = lazy(() => import('@/pages/app/reviews/ReviewSettings'));
 const Email = lazy(() => import('@/pages/app/email/Email'));
 const EmailSetup = lazy(() => import('@/pages/app/email/Setup'));
-const EmailDomains = lazy(() => import('@/pages/app/email/Setup').then((m) => ({ default: m.Domains })));
-const EmailNewDomain = lazy(() => import('@/pages/app/email/Setup').then((m) => ({ default: m.NewDomain })));
+const EmailDomains = lazy(() =>
+  import('@/pages/app/email/Setup').then((m) => ({ default: m.Domains })),
+);
+const EmailNewDomain = lazy(() =>
+  import('@/pages/app/email/Setup').then((m) => ({ default: m.NewDomain })),
+);
 const EmailSettings = lazy(() => import('@/pages/app/email/Settings'));
 const Toolkit = lazy(() => import('@/pages/app/toolkit/Toolkit'));
 const ToolkitSite = lazy(() => import('@/pages/app/toolkit/SiteDetail'));

@@ -30,7 +30,11 @@ export const RECORD_STATUS = {
     variant: 'danger',
     hint: 'A record exists but its value doesn’t match. Edit it to the value shown.',
   },
-  missing: { label: 'Not found', variant: 'secondary', hint: 'Add this record at your DNS provider.' },
+  missing: {
+    label: 'Not found',
+    variant: 'secondary',
+    hint: 'Add this record at your DNS provider.',
+  },
 };
 
 export function RecordStatus({ status }) {

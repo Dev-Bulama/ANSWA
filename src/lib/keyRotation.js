@@ -20,6 +20,9 @@ export const ENCRYPTED_COLUMNS = [
   ['payment_methods', 'token_enc'],
   ['payouts', 'details_enc'],
   ['agencies', 'smtp_enc'],
+  ['email_domains', 'cloudflare_token_enc'],
+  ['email_domains', 'smtp_password_enc'],
+  ['email_mailbox_connections', 'password_enc'],
 ];
 
 /** @returns {Promise<{rotated: number, failed: Array<{table:string,id:number,error:string}>, byTable: object}>} */

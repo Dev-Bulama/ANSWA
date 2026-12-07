@@ -212,7 +212,8 @@ export async function touchThread(threadId) {
       'scheduled_at',
       'status',
     );
-  const last = msgs[0];
+  // A scheduled email hasn't happened yet: the thread sorts by its last real message.
+  const last = msgs.find((m) => m.status !== 'scheduled') ?? msgs[0];
   const att = await db('email_attachments as a')
     .join('email_messages as m', 'm.id', 'a.email_message_id')
     .where('m.thread_id', threadId)

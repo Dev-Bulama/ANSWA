@@ -126,16 +126,22 @@ working (renewals, reminders, campaign sending, review requests, backups…).
 
 Replace `https://app.yourbrand.com` with your domain.
 
-| Service                                             | Where to paste it                                                                                                                | URL                                                      |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| **Paystack** (your plan billing)                    | Paystack Dashboard → Settings → API Keys & Webhooks                                                                              | `https://app.yourbrand.com/webhooks/billing/paystack`    |
-| **Flutterwave** (your plan billing)                 | Flutterwave → Settings → Webhooks (same secret hash as in Admin)                                                                 | `https://app.yourbrand.com/webhooks/billing/flutterwave` |
-| **Stripe** (your plan billing)                      | Stripe → Developers → Webhooks; events `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed` | `https://app.yourbrand.com/webhooks/billing/stripe`      |
-| **Meta** (WhatsApp, Messenger, Instagram, Lead Ads) | Meta app → WhatsApp → Configuration (verify token from Admin → Messaging); subscribe to `messages` (and `leadgen` for Lead Ads)  | `https://app.yourbrand.com/webhooks/meta`                |
-| **Google OAuth**                                    | Google Cloud → Credentials → OAuth client → Authorised redirect URI                                                              | `https://app.yourbrand.com/oauth/google/calendar`        |
+| Service                                             | Where to paste it                                                                                                                 | URL                                                       |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Paystack** (your plan billing)                    | Paystack Dashboard → Settings → API Keys & Webhooks                                                                               | `https://app.yourbrand.com/webhooks/billing/paystack`     |
+| **Flutterwave** (your plan billing)                 | Flutterwave → Settings → Webhooks (same secret hash as in Admin)                                                                  | `https://app.yourbrand.com/webhooks/billing/flutterwave`  |
+| **Stripe** (your plan billing)                      | Stripe → Developers → Webhooks; events `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`  | `https://app.yourbrand.com/webhooks/billing/stripe`       |
+| **Meta** (WhatsApp, Messenger, Instagram, Lead Ads) | Meta app → WhatsApp → Configuration (verify token from Admin → Messaging); subscribe to `messages` (and `leadgen` for Lead Ads)   | `https://app.yourbrand.com/webhooks/meta`                 |
+| **Resend** (business email in/out)                  | Resend → Webhooks: events `email.received`, `email.delivered`, `email.bounced`, `email.complained`                                | `https://app.yourbrand.com/webhooks/email/resend`         |
+| **Mailgun** (business email in/out)                 | Mailgun → Receiving → Routes are created by the app; Sending → Webhooks: delivered, permanent fail, complained                    | `https://app.yourbrand.com/webhooks/email/mailgun`        |
+| **Postmark** (business email in/out)                | Postmark → Server → Webhooks: delivery, bounce, spam complaint (the inbound hook is set by the app)                               | `https://app.yourbrand.com/webhooks/email/postmark`       |
+| **Brevo** (business email events)                   | Brevo → Transactional → Settings → Webhook: delivered, hard bounce, spam (URL with its secret token is in Admin → Business Email) | `https://app.yourbrand.com/webhooks/email/events/brevo/…` |
+| **Google OAuth**                                    | Google Cloud → Credentials → OAuth client → Authorised redirect URI                                                               | `https://app.yourbrand.com/oauth/google/calendar`         |
 
 Set automatically, nothing to paste:
 
+- **Cloudflare Email Routing** (businesses that choose it): the wizard gives them a small Email Worker
+  that posts to `/webhooks/email/cloudflare/<domain id>`, signed with that domain's own secret.
 - **Phone lines** (Telnyx, Signals, Twilio): the app creates the voice application and its webhooks
   (`/voice/incoming/…`) when a business gets a line.
 - **Businesses' own accounts** (their Paystack/Flutterwave for orders, Termii, Africa's Talking, Twilio

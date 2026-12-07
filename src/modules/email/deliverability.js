@@ -104,14 +104,12 @@ export async function assertCanSend(ws, d, n = 1) {
 
 export async function pauseDomain(d, reason) {
   if (d.sending_paused_at) return false;
-  await db('email_domains')
-    .where({ id: d.id })
-    .update({
-      sending_paused_at: new Date(),
-      pause_reason: reason,
-      review_status: 'pending',
-      status: 'paused',
-    });
+  await db('email_domains').where({ id: d.id }).update({
+    sending_paused_at: new Date(),
+    pause_reason: reason,
+    review_status: 'pending',
+    status: 'paused',
+  });
   logger.warn({ domain: d.domain, reason }, 'business email sending paused');
   await notifyWorkspace(d.workspace_id, ['owner', 'admin'], {
     type: 'email_ready',
