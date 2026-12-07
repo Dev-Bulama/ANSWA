@@ -237,6 +237,11 @@ export function createApp({ worker = null } = {}) {
   });
 
   // ---- SPA (dashboard + admin) ----
+  // A missing script or style under /app (an old page after a deploy) must be a 404, not the HTML page:
+  // a browser can't run HTML as a script, which left the dashboard blank.
+  app.get(['/app/assets/*rest', /^\/app\/.+\.(js|css|map|png|svg|woff2?)$/], (req, res) => {
+    res.set('Cache-Control', 'no-store').status(404).type('text/plain').send('Not found');
+  });
   app.get(['/app', '/app/*rest'], spaHelmet, (req, res) => {
     if (!fs.existsSync(SPA_INDEX)) {
       return res

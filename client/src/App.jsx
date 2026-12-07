@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { lazyRetry as lazy } from '@/lib/lazyRetry';
 import {
   Navigate,
   Outlet,
