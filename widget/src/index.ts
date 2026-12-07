@@ -113,6 +113,8 @@ class Widget {
   sendAfter = false;
   agentTyping: string | null = null;
   lastTypingPing = 0;
+  /** Play the opening animation on the next render only (renders rebuild the panel on every message). */
+  popNext = false;
 
   constructor(
     private base: string,
@@ -127,6 +129,11 @@ class Widget {
     this.shadow.append(this.styleEl, this.customEl, this.root);
     this.styleEl.textContent = css;
     this.host.setAttribute('data-chat-widget', '');
+  }
+
+  /** File and product links come back as /files/…: on the customer's site they must point at our server. */
+  abs(u: string) {
+    return u && u.startsWith('/') && !u.startsWith('//') ? this.base + u : u;
   }
 
   get skey() {
@@ -341,7 +348,7 @@ class Widget {
     ].filter(Boolean) as HTMLElement[];
     const panel = h(
       'div',
-      { class: 'panel', role: 'dialog', 'aria-label': cfg.name },
+      { class: this.popNext ? 'panel pop' : 'panel', role: 'dialog', 'aria-label': cfg.name },
       head,
       this.menuOpen ? this.menu() : null,
       this.bodyEl,
@@ -377,6 +384,7 @@ class Widget {
         : null,
       this.sheet,
     );
+    this.popNext = false;
     return panel;
   }
 
@@ -440,12 +448,18 @@ class Widget {
         f.mime.startsWith('image/')
           ? h(
               'a',
-              { class: 'file', href: f.url, target: '_blank', rel: 'noopener' },
-              h('img', { src: f.url, alt: f.name }),
+              { class: 'file', href: this.abs(f.url), target: '_blank', rel: 'noopener' },
+              h('img', { src: this.abs(f.url), alt: f.name }),
             )
           : h(
               'a',
-              { class: 'file', href: f.url, target: '_blank', rel: 'noopener', html: `${I.file}` },
+              {
+                class: 'file',
+                href: this.abs(f.url),
+                target: '_blank',
+                rel: 'noopener',
+                html: `${I.file}`,
+              },
               f.name,
             ),
       );
@@ -465,7 +479,11 @@ class Widget {
     }
     if (m.link)
       el.append(
-        h('a', { class: 'lnk', href: m.link.url, target: '_blank', rel: 'noopener' }, m.link.label),
+        h(
+          'a',
+          { class: 'lnk', href: this.abs(m.link.url), target: '_blank', rel: 'noopener' },
+          m.link.label,
+        ),
       );
     if (!m.cards?.length) return el;
     const wrap = h('div', { class: 'mw' }, el);
@@ -477,7 +495,7 @@ class Widget {
           h(
             'div',
             { class: 'card', role: 'listitem' },
-            c.image ? h('img', { src: c.image, alt: '', loading: 'lazy' }) : null,
+            c.image ? h('img', { src: this.abs(c.image), alt: '', loading: 'lazy' }) : null,
             h('b', {}, c.name),
             h('span', {}, c.price),
             h(
@@ -571,6 +589,7 @@ class Widget {
 
   // ---------- open / close ----------
   async open() {
+    this.popNext = !this.isOpen;
     this.isOpen = true;
     this.unread = 0;
     if (this.mode !== 'preview' && this.mode !== 'fullpage') this.save({ open: true });

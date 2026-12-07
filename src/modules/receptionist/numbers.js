@@ -204,12 +204,47 @@ export async function buyNumber(
 }
 
 /** One click: the first free number in the business's country (near an area code if given). */
-export async function connectLine(
+/**
+ * Provider failures (bad key, unsupported country, missing regulatory documents…) arrive as plain errors,
+ * which the error middleware would show as "Something went wrong". Say what happened instead.
+ */
+export function lineError(err, country) {
+  if (err instanceof AppError) return err;
+  const name = (() => {
+    try {
+      return new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country;
+    } catch {
+      return country;
+    }
+  })();
+  const detail = String(err?.message ?? err).slice(0, 300);
+  const status = err?.status;
+  let message;
+  if (status === 401 || status === 403)
+    message =
+      'The phone provider rejected the platform’s API key. The platform admin needs to check Admin → Voice.';
+  else if (/account id/i.test(detail)) message = detail;
+  else if (status === 400 || status === 404 || status === 422)
+    message = `Phone numbers in ${name} can’t be set up automatically right now (some countries need documents first). Try another country, or forward your existing line.`;
+  else message = `The phone provider didn’t respond. Please try again in a minute.`;
+  logger.warn({ err: detail, status, country }, 'connect line failed');
+  return new AppError('VOICE_PROVIDER_ERROR', message, 502, { details: { provider: detail } });
+}
+
+export async function connectLine(ws, params = {}, opts = {}) {
+  const c = params.country ?? ws.country ?? (await getSetting('voice')).defaultCountry;
+  try {
+    return await connectLineIn(ws, { ...params, country: c }, opts);
+  } catch (err) {
+    throw lineError(err, c);
+  }
+}
+
+async function connectLineIn(
   ws,
-  { country = null, areaCode = null, type = 'local' } = {},
-  { botId = null } = {},
+  { country: c, areaCode = null, type = 'local' },
+  { botId = null },
 ) {
-  const c = country ?? ws.country ?? (await getSetting('voice')).defaultCountry;
   const driver = await voiceDriver(null, { country: c });
   if (!driver) throw notAvailable();
   let found = await driver.searchNumbers({ country: c, type, areaCode, limit: 5 });

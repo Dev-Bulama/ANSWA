@@ -14,10 +14,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .launch img{width:40px;height:40px;border-radius:50%;object-fit:cover}
 .right .launch,.right .panel{right:20px}.left .launch,.left .panel{left:20px}
 .badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
-.panel{position:fixed;bottom:88px;z-index:2147483647;width:380px;height:min(640px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--bg);border-radius:var(--r);box-shadow:0 16px 48px rgba(0,0,0,.22);overflow:hidden;border:1px solid var(--bd);animation:pop .18s ease-out}
+.panel{position:fixed;bottom:88px;z-index:2147483647;width:380px;height:min(640px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--bg);border-radius:var(--r);box-shadow:0 16px 48px rgba(0,0,0,.22);overflow:hidden;border:1px solid var(--bd)}
+.panel.pop{animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
 .full .panel{position:static;width:100%;height:100%;border-radius:0;box-shadow:none;border:0;animation:none}
 .full{position:fixed;inset:0;background:var(--bub)}
+.full .panel.pop{animation:none}
 @media (min-width:800px){.full .panel{max-width:760px;margin:0 auto;border-left:1px solid var(--bd);border-right:1px solid var(--bd)}}
 @media (max-width:480px){.panel{inset:0!important;width:100%;height:100%;border-radius:0;bottom:0}.open .launch{display:none}}
 .head{display:flex;align-items:center;gap:10px;padding:14px 12px 14px 16px;background:var(--c);color:var(--ct)}
