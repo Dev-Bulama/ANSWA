@@ -11,7 +11,7 @@ import { newPublicId } from '../../lib/ids.js';
 import { scoped } from '../../lib/tenantRepo.js';
 import { enqueue, PermanentJobError } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
-import { resolveStorage } from '../../adapters/storage/index.js';
+import { readStored } from '../../adapters/storage/index.js';
 import { mailDriver } from '../../adapters/mail/index.js';
 import { getSetting } from '../platform/settings.service.js';
 import { emitToWorkspace } from '../../realtime/io.js';
@@ -198,12 +198,11 @@ async function attachmentsOf(emailId) {
     .join('files as f', 'f.id', 'a.file_id')
     .where('a.email_message_id', emailId)
     .whereNull('a.blocked')
-    .select('a.filename', 'a.mime', 'a.content_id', 'a.inline', 'f.storage_key');
+    .select('a.filename', 'a.mime', 'a.content_id', 'a.inline', 'f.storage_key', 'f.driver');
   if (!rows.length) return [];
-  const storage = await resolveStorage();
   const out = [];
   for (const r of rows) {
-    const content = await storage.get(r.storage_key);
+    const content = await readStored(r.storage_key, r.driver);
     if (content)
       out.push({ filename: r.filename, contentType: r.mime, content, contentId: r.content_id });
   }

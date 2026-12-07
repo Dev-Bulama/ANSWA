@@ -13,7 +13,7 @@ import { newPublicId } from '../../lib/ids.js';
 import { AppError } from '../../lib/errors.js';
 import { isTransient } from '../../adapters/http.js';
 import { logger } from '../../lib/logger.js';
-import { resolveStorage } from '../../adapters/storage/index.js';
+import { readStored } from '../../adapters/storage/index.js';
 import { resolveEmbedding } from '../ai/resolve.js';
 import { recordUsage, embedCostMicros } from '../ai/metering.js';
 import { markKeyInvalid } from '../ai/keys.service.js';
@@ -207,8 +207,7 @@ async function loadFile(source) {
   const file = await db('files').where({ id: source.file_id }).first();
   if (!file)
     throw new AppError('FILE_MISSING', 'The uploaded file is missing. Upload it again.', 422);
-  const storage = await resolveStorage();
-  const buf = await storage.get(file.storage_key);
+  const buf = await readStored(file.storage_key, file.driver);
   if (!buf)
     throw new AppError('FILE_MISSING', 'The uploaded file is missing. Upload it again.', 422);
   return { buf, file };

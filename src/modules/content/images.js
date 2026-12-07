@@ -12,7 +12,7 @@ import { AppError } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
 import { getSetting } from '../platform/settings.service.js';
 import { storeUpload } from '../system/files.service.js';
-import { resolveStorage } from '../../adapters/storage/index.js';
+import { readStored } from '../../adapters/storage/index.js';
 import {
   getImageOverride,
   mockImageDriver,
@@ -233,8 +233,7 @@ export async function compose(buffer, { format, overlay, kit, logo }) {
 async function readFile(fileId) {
   const f = fileId ? await db('files').where({ id: fileId }).first() : null;
   if (!f) return null;
-  const storage = await resolveStorage();
-  return storage.get(f.storage_key);
+  return readStored(f.storage_key, f.driver);
 }
 
 async function save(ws, buffer, name) {

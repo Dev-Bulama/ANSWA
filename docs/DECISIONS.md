@@ -857,3 +857,20 @@ change, so answers and cards always agree.
 - Demo domains are `simulated`: their DNS answers come from `email_domains.sim_dns`, in the same way
   as D-091. Keys listed in `_partial` are seen by only one resolver and show as propagating. They use
   the mock provider, so seeding and the checker never touch the real domains.
+
+**D-098: Files are read from the driver that stored them, and can be moved to the cloud.**
+
+- Each upload records its driver (`files.driver`). Switching to S3/R2 in Admin doesn't move existing
+  files.
+- `readStored()` reads from the recorded driver first, then from the active one, then from the other.
+  Files saved on the server before the switch keep working until a redeploy deletes them. Deletes go to
+  both drivers (`deleteStored()`).
+- **Move files to cloud storage** (Admin → System, `moveFilesToCloud()`) copies local files to the
+  bucket 100 at a time. Files no longer on disk are marked `driver = 'lost'`, so they aren't retried,
+  and the System page counts them.
+- The storage test no longer passes quietly when S3 is selected but incomplete (that silently fell
+  back to local disk). Failures come with a plain-English hint for the usual R2 mistakes:
+  - the bucket included in the endpoint;
+  - the token value used instead of the S3 keys;
+  - the wrong account ID;
+  - a misspelt bucket name.

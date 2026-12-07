@@ -74,14 +74,66 @@ export function s3Driver({ endpoint, region, bucket, accessKeyId, secretAccessKe
   };
 }
 
-/** @returns {Promise<StorageDriver>} */
+/** The S3/R2 driver when it's fully configured (whatever the active driver is), else null. */
+async function configuredS3() {
+  const cfg = await getSetting('storage');
+  if (!cfg.s3?.bucket || !cfg.s3?.endpoint) return null;
+  const secretAccessKey = await getSecret('storage.s3.secretAccessKey');
+  return secretAccessKey ? s3Driver({ ...cfg.s3, secretAccessKey }) : null;
+}
+
+/** @returns {Promise<StorageDriver>} The driver new files are written to. */
 export async function resolveStorage() {
   const cfg = await getSetting('storage');
-  if (cfg.driver === 's3' && cfg.s3.bucket && cfg.s3.endpoint) {
-    const secretAccessKey = await getSecret('storage.s3.secretAccessKey');
-    if (secretAccessKey) return s3Driver({ ...cfg.s3, secretAccessKey });
+  if (cfg.driver === 's3') {
+    const s3 = await configuredS3();
+    if (s3) return s3;
   }
   return localDriver();
+}
+
+/** A specific driver by name ('local' | 's3'), or null when it isn't configured. */
+export async function storageDriver(name) {
+  if (name === 's3') return configuredS3();
+  return name === 'local' ? localDriver() : null; // 'lost': gone before it could be moved
+}
+
+/**
+ * Read a stored file wherever it is. Each upload records the driver it was written to (`files.driver`);
+ * switching drivers in Admin doesn't move existing files, so read from the recorded driver first, then
+ * from the other one (files copied over by "Move files to cloud storage", or recorded before the switch).
+ * @param {string} key
+ * @param {string|null} [recorded] files.driver, when the caller already has it
+ */
+export async function readStored(key, recorded) {
+  let driverName = recorded;
+  if (driverName === undefined) {
+    const { db } = await import('../../db/knex.js');
+    driverName = (await db('files').where({ storage_key: key }).first('driver'))?.driver ?? null;
+  }
+  const active = await resolveStorage();
+  const order = [...new Set([driverName, active.name, 'local', 's3'].filter(Boolean))];
+  let lastError = null;
+  for (const name of order) {
+    const driver = name === active.name ? active : await storageDriver(name);
+    if (!driver) continue;
+    try {
+      const data = await driver.get(key);
+      if (data) return data;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (lastError) throw lastError;
+  return null;
+}
+
+/** Delete a stored file from every configured driver (it may have been copied between them). */
+export async function deleteStored(key) {
+  for (const name of ['local', 's3']) {
+    const driver = await storageDriver(name);
+    if (driver) await driver.delete(key).catch(() => {});
+  }
 }
 
 const signSecret = () => `files:${env.SESSION_SECRET || 'dev-insecure-session-secret'}`;

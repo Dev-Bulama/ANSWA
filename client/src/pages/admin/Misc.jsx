@@ -1082,30 +1082,92 @@ export function AdminSystem() {
   );
 }
 
-/** Uploads or backups that a redeploy would delete (D-086). */
+/** Uploads or backups that a redeploy would delete (D-086), and files left behind after switching to S3/R2. */
 function StorageWarning({ check }) {
   if (!check) return null;
-  const lost = check.missing > 0;
-  if (!lost && !check.filesInsideApp && !check.backupsInsideApp) return null;
+  const cloud = check.driver === 's3';
+  const missing = !cloud && check.missing > 0;
+  const risky = missing || check.filesInsideApp || check.backupsInsideApp;
+  return (
+    <>
+      {check.onServer > 0 && <MoveToCloud count={check.onServer} />}
+      {check.lost > 0 && (
+        <Alert
+          variant="warning"
+          title={`${formatNumber(check.lost)} files were lost before they could be moved`}
+          className="mb-6"
+        >
+          <span className="block break-words">
+            They were deleted from the server (usually by a redeploy) before cloud storage was set
+            up, so they can’t be recovered. Upload those logos and product photos again, and
+            regenerate any images.
+          </span>
+        </Alert>
+      )}
+      {risky && (
+        <Alert
+          variant={missing ? 'danger' : 'warning'}
+          title={
+            missing
+              ? `${check.missing} of the last ${check.checked} uploaded files are missing from disk`
+              : 'A redeploy will delete uploaded files'
+          }
+          className="mb-6"
+        >
+          <span className="block break-words">
+            {check.filesInsideApp &&
+              `Uploads (logos, product photos, generated images) are saved in ${check.localPath}, inside the app folder, which your host replaces on every deploy. `}
+            {check.backupsInsideApp &&
+              `Backups are in ${check.backupDir}, also inside the app folder. `}
+            Fix: in Admin → Settings → Storage switch to an S3-compatible bucket (e.g. Cloudflare
+            R2), or set STORAGE_LOCAL_PATH and BACKUP_DIR in your environment to folders outside the
+            app folder, then restart. Files already lost need to be uploaded or generated again.
+          </span>
+        </Alert>
+      )}
+    </>
+  );
+}
+
+/** Copy files saved on the server before the switch to S3/R2 into the bucket, 100 at a time. */
+function MoveToCloud({ count }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const move = async () => {
+    setBusy(true);
+    let moved = 0;
+    let missing = 0;
+    try {
+      for (;;) {
+        const r = await api.post('/admin/system/storage/move');
+        moved += r.moved;
+        missing += r.missing;
+        if (!r.remaining || r.moved + r.missing === 0) break;
+      }
+      toast.success(
+        `Moved ${formatNumber(moved)} files to cloud storage` +
+          (missing ? `. ${formatNumber(missing)} were already gone from the server.` : '.'),
+      );
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+      qc.invalidateQueries({ queryKey: ['admin-system'] });
+    }
+  };
   return (
     <Alert
-      variant={lost ? 'danger' : 'warning'}
-      title={
-        lost
-          ? `${check.missing} of the last ${check.checked} uploaded files are missing from disk`
-          : 'A redeploy will delete uploaded files'
-      }
+      variant="warning"
+      title={`${formatNumber(count)} files are still on the server`}
       className="mb-6"
     >
       <span className="block break-words">
-        {check.filesInsideApp &&
-          `Uploads (logos, product photos, generated images) are saved in ${check.localPath}, inside the app folder, which your host replaces on every deploy. `}
-        {check.backupsInsideApp &&
-          `Backups are in ${check.backupDir}, also inside the app folder. `}
-        Fix: in Admin → Settings → Storage switch to an S3-compatible bucket (e.g. Cloudflare R2),
-        or set STORAGE_LOCAL_PATH and BACKUP_DIR in your environment to folders outside the app
-        folder, then restart. Files already lost need to be uploaded or generated again.
+        They were uploaded before you switched to cloud storage. They still show while they’re on
+        the server, but the next redeploy deletes them. Move them to your bucket now.
       </span>
+      <Button className="mt-3" size="sm" onClick={move} loading={busy}>
+        Move files to cloud storage
+      </Button>
     </Alert>
   );
 }

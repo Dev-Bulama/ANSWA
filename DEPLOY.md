@@ -68,6 +68,24 @@ Upload your production `.env` into the application root (or enter each variable 
   `BACKUP_DIR=/home/<user>/zatai-data/backups` (create the folders first). Admin → System warns while
   they're inside the app folder.
 
+  **Setting up Cloudflare R2:**
+
+  1. In Cloudflare → R2, create a bucket. It can stay private: the app serves files itself.
+  2. Under **Manage API tokens**, create a token with **Object Read & Write** for that bucket.
+  3. Copy the **S3 credentials** shown once: the Access Key ID and the Secret Access Key. Don't copy
+     the token value.
+  4. In Admin → Settings → Storage, choose S3-compatible and fill in:
+     - Endpoint: `https://<account id>.r2.cloudflarestorage.com`, with no bucket name after it;
+     - Region: `auto`;
+     - the bucket name;
+     - both keys.
+  5. Save, then press **Test**. If the test fails, it says which part is wrong.
+  6. Then go to Admin → System and press **Move files to cloud storage**. This copies files that were
+     uploaded before the switch.
+
+  Files that a deploy already deleted can't be recovered. They're listed as lost: upload those logos
+  and photos again, and regenerate those images.
+
 The app **won't start** in production while `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `CRON_TOKEN` or
 `DB_PASSWORD` is missing. Your domain then shows a "The app is not running yet" page that names the missing
 variables (never their values).

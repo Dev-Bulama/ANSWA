@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import path from 'node:path';
-import { resolveStorage, verifySignedUrl, assertKey } from '../../adapters/storage/index.js';
+import { readStored, verifySignedUrl, assertKey } from '../../adapters/storage/index.js';
 import { db } from '../../db/knex.js';
 import { AppError, notFound } from '../../lib/errors.js';
 
@@ -17,10 +17,9 @@ filesRouter.get('/*key', async (req, res) => {
   if (!verifySignedUrl(key, req.query.e, req.query.s)) {
     throw new AppError('LINK_EXPIRED', 'This file link has expired', 403);
   }
-  const storage = await resolveStorage();
-  const data = await storage.get(key);
+  const meta = await db('files').where({ storage_key: key }).first('mime', 'filename', 'driver');
+  const data = await readStored(key, meta?.driver ?? null);
   if (!data) throw notFound('File');
-  const meta = await db('files').where({ storage_key: key }).first('mime', 'filename');
   res.set('Content-Type', meta?.mime ?? 'application/octet-stream');
   res.set('X-Content-Type-Options', 'nosniff');
   res.set(

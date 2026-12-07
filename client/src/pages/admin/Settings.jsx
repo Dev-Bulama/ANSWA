@@ -147,7 +147,8 @@ export function TestResult({ result }) {
     </Alert>
   ) : (
     <Alert variant="danger" title="Test failed">
-      {result.error}
+      <span className="block break-words">{result.error}</span>
+      {result.hint && <span className="mt-2 block break-words font-medium">{result.hint}</span>}
     </Alert>
   );
 }

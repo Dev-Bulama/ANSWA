@@ -1283,12 +1283,47 @@ adminRouter.post(
   },
 );
 
+/** Plain-English advice for the usual S3/R2 setup mistakes. */
+function storageHint(message, cfg) {
+  const m = String(message);
+  let path = '';
+  try {
+    path = new URL(cfg.s3?.endpoint ?? '').pathname.replace(/\/+$/, '');
+  } catch {
+    if (cfg.driver === 's3')
+      return 'The endpoint must be a full address like https://<account id>.r2.cloudflarestorage.com';
+  }
+  if (path)
+    return `Remove "${path}" from the endpoint: it must be only https://<account id>.r2.cloudflarestorage.com, with the bucket name in the Bucket field.`;
+  if (/InvalidAccessKeyId|SignatureDoesNotMatch|Unauthorized|\b401\b|\b403\b/i.test(m))
+    return 'The keys were rejected. In Cloudflare → R2 → Manage API tokens, create a token with "Object Read & Write" for this bucket and copy the S3 credentials shown once: the Access Key ID and the Secret Access Key (not the token value).';
+  if (/NoSuchBucket/i.test(m))
+    return 'No bucket with that name: check the spelling (names are case-sensitive).';
+  if (/fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED/i.test(m))
+    return 'Can’t reach the endpoint. Check the account ID in it: https://<account id>.r2.cloudflarestorage.com';
+  return null;
+}
+
+adminRouter.post(
+  '/system/storage/move',
+  requirePlatform('admin.system.write'),
+  async (req, res) => {
+    const { moveFilesToCloud } = await import('../system/storageCheck.js');
+    res.json(await moveFilesToCloud());
+  },
+);
+
 adminRouter.post(
   '/settings/storage/test',
   requirePlatform('admin.settings.write'),
   async (req, res) => {
+    const cfg = await getSetting('storage');
     try {
       const storage = await resolveStorage();
+      if (cfg.driver === 's3' && storage.name !== 's3')
+        throw new Error(
+          'S3-compatible is selected, but the endpoint, bucket or secret access key is missing, so files are still saved on the server. Fill in all of them and save.',
+        );
       const key = `platform/healthcheck/${randomToken(8)}.txt`;
       const payload = Buffer.from(`ok ${new Date().toISOString()}`);
       await storage.put(key, payload, { contentType: 'text/plain' });
@@ -1297,7 +1332,7 @@ adminRouter.post(
       if (!back || !back.equals(payload)) throw new Error('Read-back did not match');
       res.json({ ok: true, driver: storage.name, detail: 'Write, read and delete all worked' });
     } catch (err) {
-      res.json({ ok: false, error: err.message });
+      res.json({ ok: false, error: err.message, hint: storageHint(err.message, cfg) });
     }
   },
 );

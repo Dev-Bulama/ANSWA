@@ -37,9 +37,8 @@ async function deleteFiles(rows) {
       rows.map((f) => f.id),
     )
     .delete();
-  const { resolveStorage } = await import('../../adapters/storage/index.js');
-  const storage = await resolveStorage();
-  for (const f of rows) await storage.delete(f.storage_key).catch(() => {});
+  const { deleteStored } = await import('../../adapters/storage/index.js');
+  for (const f of rows) await deleteStored(f.storage_key);
 }
 
 /** Delete one workspace's conversations and calls older than its retention period. */

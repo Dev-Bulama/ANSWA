@@ -679,8 +679,7 @@ export async function eraseContact(workspaceId, c) {
     await trx('contacts').where({ id: c.id }).delete();
   });
   if (recordings.length) {
-    const { resolveStorage } = await import('../../adapters/storage/index.js');
-    const storage = await resolveStorage();
-    for (const f of recordings) await storage.delete(f.storage_key).catch(() => {});
+    const { deleteStored } = await import('../../adapters/storage/index.js');
+    for (const f of recordings) await deleteStored(f.storage_key);
   }
 }
