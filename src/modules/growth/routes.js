@@ -6,6 +6,7 @@ import { requirePermission } from '../../middleware/tenant.js';
 import { audit as auditLog } from '../../lib/audit.js';
 import { enqueue } from '../../jobs/queue.js';
 import { CATEGORIES } from './catalog.js';
+import { suggestSetup } from './suggest.js';
 import {
   assertProspectRoom,
   approveMessage,
@@ -64,6 +65,22 @@ export function registerGrowthRoutes(r) {
   r.get('/growth/categories', MANAGE, validate({ params: WS }), (req, res) => {
     res.json({ categories: CATEGORIES.map(({ key, label }) => ({ key, label })) });
   });
+
+  // "Write with AI": a draft offer, ideal customer and categories the owner can edit.
+  r.post(
+    '/growth/suggest',
+    MANAGE,
+    validate({
+      params: WS,
+      body: z.object({
+        offer: z.string().max(600).optional(),
+        idealCustomer: z.string().max(400).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.json({ suggestion: await suggestSetup(req.ctx.workspace, req.valid.body) });
+    },
+  );
 
   r.get('/growth', MANAGE, validate({ params: WS }), async (req, res) => {
     res.json(await overview(req.ctx.workspace));

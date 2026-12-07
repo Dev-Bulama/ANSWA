@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Pause, Play, Search, Send } from 'lucide-react';
+import { Pause, Play, Search, Send, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -457,6 +457,25 @@ function Setup({ base, data }) {
       errorToast(e);
     },
   });
+  const suggest = useMutation({
+    mutationFn: () =>
+      api.post(`${base}/suggest`, { offer: s.offer, idealCustomer: s.idealCustomer }),
+    onSuccess: ({ suggestion: x }) => {
+      setS((cur) => ({
+        ...cur,
+        offer: x.offer,
+        idealCustomer: x.idealCustomer || cur.idealCustomer,
+        // Keep the owner's own picks; only fill categories when none are chosen yet.
+        categories: cur.categories.length ? cur.categories : x.categories,
+      }));
+      toast.success(
+        x.aiWritten
+          ? 'Suggestion added. Edit it as you like, then Save.'
+          : 'A starting point is filled in. Edit it to match your business, then Save.',
+      );
+    },
+    onError: errorToast,
+  });
   if (!s) return null;
   const set = (p) => setS({ ...s, ...p });
   const toggleCat = (k) =>
@@ -469,10 +488,24 @@ function Setup({ base, data }) {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Card className="min-w-0">
         <CardHeader>
-          <CardTitle>What you sell, and to whom</CardTitle>
-          <CardDescription>
-            The agent uses this to pick businesses and write about their needs.
-          </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+            <div className="min-w-0 flex-1">
+              <CardTitle>What you sell, and to whom</CardTitle>
+              <CardDescription>
+                The agent uses this to pick businesses and write about their needs.
+              </CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              onClick={() => suggest.mutate()}
+              loading={suggest.isPending}
+            >
+              <Sparkles className="size-4" />
+              {s.offer?.trim() ? 'Improve with AI' : 'Write with AI'}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <Field

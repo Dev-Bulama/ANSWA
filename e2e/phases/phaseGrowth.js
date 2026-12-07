@@ -62,6 +62,26 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
     'Growth Agent before setup: what is missing',
   );
 
+  // 1b. "Write with AI" drafts the offer, ideal customer and categories (nothing saved yet).
+  await page.getByRole('button', { name: 'Write with AI' }).click();
+  await page
+    .getByText(/Edit it/)
+    .first()
+    .waitFor();
+  assert(
+    (await page.getByLabel('What you offer').inputValue()).includes('Iya Bisi'),
+    '"Write with AI" fills in an editable draft from what the workspace knows',
+  );
+  await shot(
+    page,
+    'growth',
+    '01b-write-with-ai',
+    'desktop',
+    '“Write with AI” drafts the offer, ideal customer and categories',
+  );
+  await page.reload();
+  await page.getByRole('heading', { name: 'Growth Agent' }).waitFor();
+
   // 2. Setup through the form.
   await page
     .getByLabel('What you offer')

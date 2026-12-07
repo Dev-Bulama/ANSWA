@@ -164,6 +164,22 @@ describe('growth agent', () => {
     }
   });
 
+  it('drafts the offer, ideal customer and categories for the owner to edit', async () => {
+    const res = await a.post(W('/growth/suggest')).send({});
+    expect(res.status).toBe(200);
+    const x = res.body.suggestion;
+    expect(x.offer).toContain('Growth Owner');
+    expect(x.idealCustomer.length).toBeGreaterThan(10);
+    expect(x.categories.length).toBeGreaterThan(1);
+    // An owner's own draft is kept, not replaced.
+    const mine = await a
+      .post(W('/growth/suggest'))
+      .send({ offer: 'We cater office lunches in Ikeja.' });
+    expect(mine.body.suggestion.offer).toBe('We cater office lunches in Ikeja.');
+    // Nothing is saved until the owner presses Save.
+    expect((await a.get(W('/growth'))).body.agent.settings.offer).toBe('');
+  });
+
   it('explains what is missing before it can start', async () => {
     const res = await a.get(W('/growth'));
     expect(res.status).toBe(200);

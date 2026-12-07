@@ -195,7 +195,8 @@ The Growth Agent finds businesses that could use what you sell, emails them, and
 1. Set up **Business Email** first: the agent sends from one of your shared addresses (like hello@), so
    replies land in your inbox. A separate domain for outreach is safest for your main domain's reputation.
 2. Open **Growth Agent → Setup**: describe what you offer, add your link, pick the kinds of businesses
-   and the cities or areas to search, and choose the address to send from. Add a signature with your
+   and the cities or areas to search, and choose the address to send from. Not sure what to write?
+   Press **Write with AI** for a draft (from your website, products and services), then edit it. Add a signature with your
    name, company and address.
 3. Press **Start**. The agent searches public business listings (OpenStreetMap) and reads each business's
    website for a public email address and whether they already have live chat or online booking.
