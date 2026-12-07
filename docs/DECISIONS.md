@@ -928,3 +928,10 @@ now looks for the two usual causes:
 
 In either case the record is marked "wrong" and gets a plain-language `hint` (new column
 `email_dns_records.hint`), shown under the value in the wizard.
+
+The wizard also detects where the domain's DNS is managed (`email/dnshost.js`). It reads the
+nameservers and maps them to a provider guide, and stores the result in `email_domains.dns_host`. It
+runs at start and on every check. The records card then names that company, shows its steps and a
+link to its DNS page, and shows the Cloudflare one-click only for Cloudflare domains (or when the
+company is unknown). Owners often buy a domain at one company while another company serves its DNS,
+and adding records at the wrong one is the commonest reason nothing ever shows up.

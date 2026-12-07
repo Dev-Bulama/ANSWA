@@ -293,6 +293,7 @@ export const MAILBOX_PROVIDERS = {
 export const REGISTRAR_GUIDES = {
   namecheap: {
     label: 'Namecheap',
+    url: 'https://ap.www.namecheap.com/domains/list/',
     steps: [
       'Sign in and open Domain List → Manage next to your domain.',
       'Open the Advanced DNS tab.',
@@ -302,6 +303,7 @@ export const REGISTRAR_GUIDES = {
   },
   godaddy: {
     label: 'GoDaddy',
+    url: 'https://dcc.godaddy.com/control/portfolio',
     steps: [
       'Sign in and open My Products → DNS next to your domain.',
       'Click Add New Record and choose the type.',
@@ -310,6 +312,7 @@ export const REGISTRAR_GUIDES = {
   },
   hostinger: {
     label: 'Hostinger hPanel',
+    url: 'https://hpanel.hostinger.com/domains',
     steps: [
       'Open hPanel → Domains → your domain → DNS / Nameservers.',
       'In Manage DNS records choose the type, paste Name and Points to / Content, set Priority for MX records.',
@@ -318,6 +321,7 @@ export const REGISTRAR_GUIDES = {
   },
   cloudflare: {
     label: 'Cloudflare',
+    url: 'https://dash.cloudflare.com/',
     steps: [
       'Open your site in the Cloudflare dashboard → DNS → Records.',
       'Click Add record, choose the type and paste Name and Content (CNAME records must be “DNS only”, grey cloud).',
@@ -350,10 +354,29 @@ export const REGISTRAR_GUIDES = {
   },
   squarespace: {
     label: 'Google Domains / Squarespace',
+    url: 'https://account.squarespace.com/domains',
     steps: [
       'Open Squarespace Domains (former Google Domains are managed here) → your domain → DNS → DNS Settings.',
       'Under Custom records click Add record, choose the type and paste Host and Data.',
       'Save. Remove the default Google Workspace MX preset first if you are moving away from it.',
+    ],
+  },
+  aws: {
+    label: 'Amazon Route 53',
+    url: 'https://console.aws.amazon.com/route53/v2/hostedzones',
+    steps: [
+      'Open Route 53 → Hosted zones → your domain.',
+      'Click Create record, leave the name empty for “@” (or type the host), choose the type and paste the value. For MX enter “priority host”, e.g. “10 mx1.example.com”.',
+      'Click Create records. Put several values of the same type and host in one record, one per line.',
+    ],
+  },
+  digitalocean: {
+    label: 'DigitalOcean',
+    url: 'https://cloud.digitalocean.com/networking/domains',
+    steps: [
+      'Open Networking → Domains → your domain.',
+      'Choose the record type tab, paste the hostname (@ for the root) and value, set priority for MX.',
+      'Click Create Record for each one.',
     ],
   },
 };

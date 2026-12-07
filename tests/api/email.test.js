@@ -7,6 +7,7 @@ import { setMailDriverFactory } from '../../src/adapters/mail/index.js';
 import { mockMailDriver } from '../../src/adapters/mail/providers.js';
 import { signWorker, parsePostmark } from '../../src/adapters/mail/inbound.js';
 import { mergeSpf, checkRecord, matches } from '../../src/modules/email/dns.js';
+import { detectDnsHost } from '../../src/modules/email/dnshost.js';
 import { MAILBOX_PROVIDERS, cleanMailboxValues } from '../../src/modules/email/mailboxes.js';
 import { sanitizeEmailHtml, stripQuoted } from '../../src/modules/email/sanitize.js';
 import { recordDeliveryEvent } from '../../src/modules/email/deliverability.js';
@@ -143,6 +144,23 @@ describe('business email', () => {
     );
     expect(proxied.status).toBe('wrong');
     expect(proxied.hint).toMatch(/DNS only/);
+  });
+
+  it('detects where a domain’s DNS is managed from its nameservers', async () => {
+    zone['NS cf.example.org'] = ['kim.ns.cloudflare.com', 'lou.ns.cloudflare.com'];
+    expect(await detectDnsHost('cf.example.org')).toMatchObject({
+      key: 'cloudflare',
+      label: 'Cloudflare',
+    });
+    // A subdomain walks up to the zone.
+    zone['NS hp.example.org'] = ['ns1.dns-parking.com', 'ns2.dns-parking.com'];
+    expect((await detectDnsHost('mail.hp.example.org')).key).toBe('hostinger');
+    zone['NS odd.example.org'] = ['ns1.smallhost.ng'];
+    expect(await detectDnsHost('odd.example.org')).toMatchObject({
+      key: null,
+      label: 'smallhost.ng',
+    });
+    expect(await detectDnsHost('nothing.invalid')).toBeNull();
   });
 
   it('sanitises email HTML and strips quoted text', () => {

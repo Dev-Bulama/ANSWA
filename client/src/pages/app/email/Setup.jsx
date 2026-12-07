@@ -445,7 +445,13 @@ function CloudflareConnect({ d, onSaved }) {
 
 function DnsStep({ d, overview, onSaved, onNext }) {
   const { workspace } = useWorkspace();
-  const [registrar, setRegistrar] = useState('');
+  const detected = d.dnsHost;
+  const [registrar, setRegistrar] = useState(detected?.key ?? '');
+  // The first check may detect the host after the page opened: follow it until the owner picks one.
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    if (!picked && detected?.key) setRegistrar(detected.key);
+  }, [detected?.key, picked]);
   const check = useMutation({
     mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/check`),
     onSuccess: (r) => onSaved(r.domain),
@@ -532,18 +538,38 @@ function DnsStep({ d, overview, onSaved, onNext }) {
         </Alert>
       )}
 
-      <CloudflareConnect d={d} onSaved={onSaved} />
+      {(!detected?.key || detected.key === 'cloudflare' || registrar === 'cloudflare') && (
+        <CloudflareConnect d={d} onSaved={onSaved} />
+      )}
 
       <Card className="min-w-0 overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <h3 className="flex-1 font-semibold">Add these records at your DNS provider</h3>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-semibold">
+              {detected
+                ? `Add these records at ${detected.label}`
+                : 'Add these records at your DNS provider'}
+            </h3>
+            {detected && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                We looked it up: {d.domain}’s DNS is managed at {detected.label}
+                {detected.key ? '' : ` (${detected.nameservers?.join(', ')})`}. Add the records
+                there, even if you bought the domain somewhere else.
+              </p>
+            )}
+          </div>
           <Select
             aria-label="Show steps for"
             value={registrar}
-            onChange={(e) => setRegistrar(e.target.value)}
+            onChange={(e) => {
+              setPicked(true);
+              setRegistrar(e.target.value);
+            }}
             className="w-auto"
           >
-            <option value="">Where is your domain? (steps)</option>
+            <option value="">
+              {detected?.key ? 'Other provider' : 'Where is your domain? (steps)'}
+            </option>
             {overview.registrars.map((g) => (
               <option key={g.key} value={g.key}>
                 {g.label}
@@ -552,11 +578,23 @@ function DnsStep({ d, overview, onSaved, onNext }) {
           </Select>
         </div>
         {guide && (
-          <ol className="list-decimal space-y-1 border-b border-border bg-muted/40 px-9 py-3 text-sm">
-            {guide.steps.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
+          <div className="border-b border-border bg-muted/40 px-4 py-3 text-sm">
+            <ol className="list-decimal space-y-1 pl-5">
+              {guide.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+            {guide.url && (
+              <a
+                href={guide.url}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'mt-3')}
+              >
+                Open {guide.label} <ExternalLink />
+              </a>
+            )}
+          </div>
         )}
         {/* Desktop table */}
         <div className="hidden md:block">

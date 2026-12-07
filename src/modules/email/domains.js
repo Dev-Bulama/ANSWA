@@ -25,6 +25,7 @@ import { discover, applyUrl } from '../../adapters/dns/domainconnect.js';
 import { withDomainDns } from '../../adapters/dns/index.js';
 import { normalizeSite, mailDomain } from '../toolkit/sites.js';
 import { MAILBOX_PROVIDERS } from './mailboxes.js';
+import { detectDnsHost } from './dnshost.js';
 import {
   currentState,
   desiredRecords,
@@ -90,6 +91,7 @@ export async function startDomain(ctx, input) {
     ownership_verified_at: site.verified_at ?? null,
     setup_step: 2,
     inbound_secret: crypto.randomBytes(24).toString('hex'),
+    dns_host: JSON.stringify(await detectDnsHost(domain).catch(() => null)),
   });
   return ctx.repo.table('email_domains').where({ public_id }).first();
 }
@@ -224,6 +226,9 @@ export async function mxConflict(d) {
 export async function checkDomain(d) {
   const { allOk, records } = await runDnsCheck(d);
   const patch = { last_checked_at: new Date() };
+  // Where the DNS lives (nameservers can move, so re-read it on every check).
+  const host = await withDomainDns(d, () => detectDnsHost(d.domain)).catch(() => null);
+  if (host) patch.dns_host = JSON.stringify(host);
   const ownership = records.find((r) => r.purpose === 'ownership');
   if (!d.ownership_verified_at && ownership?.status === 'ok') {
     patch.ownership_verified_at = new Date();
@@ -427,6 +432,7 @@ export async function serializeDomain(d, { full = false } = {}) {
     sendingVerified: Boolean(d.sending_verified_at),
     dnsOk: Boolean(d.dns_ok_at),
     dnsMode: d.dns_mode,
+    dnsHost: json(d.dns_host),
     catchAll: Boolean(d.catch_all),
     mxConfirmed: Boolean(d.mx_confirmed),
     dmarcPolicy: d.dmarc_policy,
