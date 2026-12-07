@@ -69,10 +69,15 @@ const FILLERS = {
   threadId: (b) => b.threadId,
   emailId: (b) => b.emailId,
   ruleId: (b) => b.ruleId,
+  prospectId: (b) => b.prospectId,
+  messageId: (b) => b.growthMessageId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
 const BODIES = {
+  'PUT /growth': { offer: 'Pwned' },
+  'PATCH /growth/prospects/:prospectId': { action: 'exclude' },
+  'PATCH /growth/messages/:messageId': { subject: 'Pwned subject' },
   'POST /toolkit/sites': { url: 'pwned-site.example.org' },
   'PATCH /toolkit/sites/:siteId': { seoSchedule: 'off' },
   'POST /toolkit/sites/:siteId/verify': { method: 'dns' },
@@ -925,6 +930,30 @@ describe('tenant isolation', () => {
       kind: 'block',
       pattern: '@blocked-by-b.example.org',
     });
+    const [gaId] = await db('growth_agents').insert({
+      public_id: newPublicId(),
+      workspace_id: b.ws.id,
+      status: 'paused',
+      settings: '{}',
+    });
+    const [gpId] = await db('growth_prospects').insert({
+      public_id: (b.prospectId = newPublicId()),
+      workspace_id: b.ws.id,
+      agent_id: gaId,
+      name: 'B prospect',
+      email: 'owner@b-prospect.example',
+      source: 'manual',
+      status: 'qualified',
+      token: 'b-prospect-token-0123456789',
+    });
+    await db('growth_messages').insert({
+      public_id: (b.growthMessageId = newPublicId()),
+      workspace_id: b.ws.id,
+      prospect_id: gpId,
+      step: 1,
+      subject: 'B secret pitch',
+      body: 'secret',
+    });
     agentA = await loginAs(a);
   });
 
@@ -1030,6 +1059,11 @@ describe('tenant isolation', () => {
       ['post', `/email/messages/${b.emailId}/cancel`],
       ['delete', `/email/drafts/${b.emailId}`],
       ['delete', `/email/rules/${b.ruleId}`],
+      ['patch', `/growth/prospects/${b.prospectId}`, { action: 'exclude' }],
+      ['patch', `/growth/messages/${b.growthMessageId}`, { subject: 'Pwned subject' }],
+      ['post', `/growth/messages/${b.growthMessageId}/approve`],
+      ['post', `/growth/messages/${b.growthMessageId}/discard`],
+      ['put', `/growth`, { addressId: b.addressId }],
       ['get', `/toolkit/sites/${b.siteId}`],
       ['post', `/toolkit/sites/${b.siteId}/audits`],
       ['post', `/toolkit/sites/${b.siteId}/scans`],

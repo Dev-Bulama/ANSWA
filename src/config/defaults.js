@@ -486,6 +486,78 @@ export const SETTING_DEFAULTS = {
   // Platform-key trial (D-084): businesses without a paid plan may use the platform's AI keys (chat,
   // knowledge base, images, voice AI) for `days` days, then need their own key or a paid plan.
   // `startedAt` is set by the server when the admin turns the trial on.
+  // Growth Agent (D-100): AI prospecting by email. Discovery uses free OpenStreetMap services by default
+  // (Nominatim to find the place, Overpass for businesses with a website there); Brave Search is an
+  // optional extra source with an admin key. Sending goes through each workspace's Business Email.
+  growth: {
+    enabled: true,
+    globalPaused: false, // admin kill switch: no agent sends or discovers while true
+    houseWorkspaceId: null, // public id of the platform's own workspace (Admin → Growth runs it)
+    userAgent: 'Mozilla/5.0 (compatible; GrowthAgent/1.0; business discovery)',
+    osm: {
+      nominatimUrl: 'https://nominatim.openstreetmap.org/search',
+      overpassUrl: 'https://overpass-api.de/api/interpreter',
+      // Nominatim's usage policy allows at most 1 request a second.
+      minGapMs: 1100,
+    },
+    brave: { enabled: false, apiBase: 'https://api.search.brave.com/res/v1/web/search' },
+    // Days after the previous email for each step (first email, then follow-ups). Max 4 emails.
+    stepDays: [0, 3, 7, 14],
+    maxSteps: 4,
+    dailyCap: 40, // emails a day per agent (also limited by the plan's emails_per_day and warm-up)
+    discoveryBatch: 30, // places checked per discovery run
+    discoveryEveryHours: 24,
+    minFitScore: 50,
+    // Unsolicited marketing email needs prior consent there (GDPR/PECR, CASL, Spam Act, POPIA).
+    blockedCountries: [
+      'GB',
+      'CA',
+      'AU',
+      'ZA',
+      'AT',
+      'BE',
+      'BG',
+      'HR',
+      'CY',
+      'CZ',
+      'DK',
+      'EE',
+      'FI',
+      'FR',
+      'DE',
+      'GR',
+      'HU',
+      'IE',
+      'IT',
+      'LV',
+      'LT',
+      'LU',
+      'MT',
+      'NL',
+      'PL',
+      'PT',
+      'RO',
+      'SK',
+      'SI',
+      'ES',
+      'SE',
+      'IS',
+      'LI',
+      'NO',
+      'CH',
+    ],
+    // Senders and generic inboxes we never write to.
+    skipLocalParts: [
+      'noreply',
+      'no-reply',
+      'donotreply',
+      'abuse',
+      'postmaster',
+      'privacy',
+      'legal',
+      'dpo',
+    ],
+  },
   // Website Toolkit (Phase 9): scanner limits and the Google APIs used for page speed and blacklists.
   toolkit: {
     userAgent: 'Mozilla/5.0 (compatible; SiteCheck/1.0; +passive scan)',
@@ -643,6 +715,7 @@ export const SECRET_KEYS = [
   'billing.stripe.webhookSecret',
   'billingOutreach.sms.apiKey',
   'billingOutreach.whatsapp.accessToken',
+  'growth.brave.apiKey',
   'toolkit.psi.apiKey',
   'toolkit.safeBrowsing.apiKey',
   'businessEmail.resend.apiKey',
@@ -671,6 +744,7 @@ export const FEATURE_FLAGS = [
   { key: 'content', label: 'Content Studio', comingSoon: false },
   { key: 'business_email', label: 'Business Email', comingSoon: false },
   { key: 'toolkit', label: 'Website Toolkit', comingSoon: false },
+  { key: 'growth', label: 'Growth Agent', comingSoon: false },
   { key: 'analytics', label: 'Analytics', comingSoon: false },
   { key: 'domains', label: 'Domains & Hosting', comingSoon: true },
   { key: 'messenger_instagram', label: 'Messenger & Instagram', comingSoon: true },

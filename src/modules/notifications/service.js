@@ -79,6 +79,11 @@ export const EVENTS = [
     defaults: ['in_app', 'email'],
   },
   {
+    key: 'growth_lead',
+    label: 'A business your Growth Agent wrote to replies or clicks your link',
+    defaults: ['in_app', 'email', 'push'],
+  },
+  {
     key: 'restock',
     label: 'Customers are waiting for an out-of-stock product',
     defaults: ['in_app'],

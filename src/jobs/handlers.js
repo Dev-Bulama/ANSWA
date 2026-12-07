@@ -32,3 +32,4 @@ import '../modules/system/backup.js';
 import '../modules/reviews/service.js';
 import '../modules/toolkit/service.js';
 import '../modules/email/jobs.js';
+import '../modules/growth/service.js';

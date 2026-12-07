@@ -1,0 +1,188 @@
+/** Growth Agent API for a workspace (D-100): settings, pause/resume, prospects, approvals. */
+import { z } from 'zod';
+import { db } from '../../db/knex.js';
+import { validate } from '../../middleware/validate.js';
+import { requirePermission } from '../../middleware/tenant.js';
+import { audit as auditLog } from '../../lib/audit.js';
+import { enqueue } from '../../jobs/queue.js';
+import { CATEGORIES } from './catalog.js';
+import {
+  assertProspectRoom,
+  approveMessage,
+  discardMessage,
+  editMessage,
+  getAgent,
+  listMessages,
+  listProspects,
+  pause,
+  resume,
+  serializeAgent,
+  serializeProspect,
+  settingsSchema,
+  stats,
+  updateProspect,
+  updateSettings,
+} from './service.js';
+
+const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const WS = z.object({ ws: ULID });
+const MANAGE = requirePermission('campaigns.manage');
+const STATUSES = [
+  'found',
+  'qualified',
+  'contacting',
+  'responded',
+  'replied',
+  'clicked',
+  'converted',
+  'unsubscribed',
+  'bounced',
+  'finished',
+  'skipped',
+];
+
+async function overview(ws) {
+  const agent = await getAgent(ws);
+  const addresses = await db('email_addresses as a')
+    .join('email_domains as d', 'd.id', 'a.domain_id')
+    .where('a.workspace_id', ws.id)
+    .whereNull('a.deleted_at')
+    .whereNot('a.kind', 'personal')
+    .select('a.public_id', 'a.local_part', 'd.domain', 'd.sending_verified_at');
+  return {
+    agent: await serializeAgent(agent),
+    stats: await stats(agent),
+    addresses: addresses.map((a) => ({
+      id: a.public_id,
+      address: `${a.local_part}@${a.domain}`,
+      ready: Boolean(a.sending_verified_at),
+    })),
+  };
+}
+
+export function registerGrowthRoutes(r) {
+  r.get('/growth/categories', MANAGE, validate({ params: WS }), (req, res) => {
+    res.json({ categories: CATEGORIES.map(({ key, label }) => ({ key, label })) });
+  });
+
+  r.get('/growth', MANAGE, validate({ params: WS }), async (req, res) => {
+    res.json(await overview(req.ctx.workspace));
+  });
+
+  r.put('/growth', MANAGE, validate({ params: WS, body: settingsSchema }), async (req, res) => {
+    await updateSettings(req.ctx.workspace, req.valid.body);
+    await auditLog(req, 'growth.settings', { targetType: 'growth_agent' });
+    res.json(await overview(req.ctx.workspace));
+  });
+
+  r.post('/growth/resume', MANAGE, validate({ params: WS }), async (req, res) => {
+    await resume(req.ctx.workspace);
+    await auditLog(req, 'growth.resume', { targetType: 'growth_agent' });
+    res.json(await overview(req.ctx.workspace));
+  });
+
+  r.post('/growth/pause', MANAGE, validate({ params: WS }), async (req, res) => {
+    await pause(req.ctx.workspace, 'Paused by you');
+    await auditLog(req, 'growth.pause', { targetType: 'growth_agent' });
+    res.json(await overview(req.ctx.workspace));
+  });
+
+  // Look for new businesses now instead of waiting for the next daily run.
+  r.post('/growth/discover', MANAGE, validate({ params: WS }), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const agent = await getAgent(ws);
+    await assertProspectRoom(ws);
+    if (agent.status !== 'running') await resume(ws);
+    await db('growth_agents').where({ id: agent.id }).update({ next_discovery_at: new Date() });
+    await enqueue(
+      'growth.discover',
+      { agentId: agent.id },
+      {
+        workspaceId: ws.id,
+        uniqueKey: `growth.discover:${agent.id}:manual:${Math.floor(Date.now() / 300_000)}`,
+      },
+    );
+    res.json({ ok: true });
+  });
+
+  r.get(
+    '/growth/prospects',
+    MANAGE,
+    validate({
+      params: WS,
+      query: z.object({
+        status: z.enum(STATUSES).optional(),
+        q: z.string().trim().max(100).optional(),
+        page: z.coerce.number().int().min(1).max(1000).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.json(await listProspects(req.ctx.workspace, req.valid.query));
+    },
+  );
+
+  r.patch(
+    '/growth/prospects/:prospectId',
+    MANAGE,
+    validate({
+      params: z.object({ ws: ULID, prospectId: ULID }),
+      body: z.object({ action: z.enum(['exclude', 'converted']) }),
+    }),
+    async (req, res) => {
+      const p = await updateProspect(
+        req.ctx.workspace,
+        req.valid.params.prospectId,
+        req.valid.body,
+      );
+      res.json({ prospect: serializeProspect(p) });
+    },
+  );
+
+  r.get(
+    '/growth/messages',
+    MANAGE,
+    validate({
+      params: WS,
+      query: z.object({ status: z.enum(['pending_approval', 'sent', 'failed']).optional() }),
+    }),
+    async (req, res) => {
+      res.json({ messages: await listMessages(req.ctx.workspace, req.valid.query) });
+    },
+  );
+
+  const MSG = z.object({ ws: ULID, messageId: ULID });
+  const EDIT = z.object({
+    subject: z.string().trim().min(2).max(200).optional(),
+    body: z.string().trim().min(10).max(4000).optional(),
+  });
+
+  r.patch(
+    '/growth/messages/:messageId',
+    MANAGE,
+    validate({ params: MSG, body: EDIT }),
+    async (req, res) => {
+      const m = await editMessage(req.ctx.workspace, req.valid.params.messageId, req.valid.body);
+      res.json({ ok: true, id: m.public_id });
+    },
+  );
+
+  r.post(
+    '/growth/messages/:messageId/approve',
+    MANAGE,
+    validate({ params: MSG, body: EDIT.optional() }),
+    async (req, res) => {
+      await approveMessage(req.ctx.workspace, req.valid.params.messageId, req.valid.body ?? {});
+      res.json({ ok: true });
+    },
+  );
+
+  r.post(
+    '/growth/messages/:messageId/discard',
+    MANAGE,
+    validate({ params: MSG }),
+    async (req, res) => {
+      await discardMessage(req.ctx.workspace, req.valid.params.messageId);
+      res.json({ ok: true });
+    },
+  );
+}

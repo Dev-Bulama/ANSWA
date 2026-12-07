@@ -1,0 +1,214 @@
+/**
+ * Where the Growth Agent finds businesses (D-100). Each source returns plain listings:
+ *   { name, category, website, email, phone, city, country, sourceRef, source, socials?, signals? }
+ *
+ * - osm (default, free, no key): Nominatim turns the place into a bounding box, then Overpass lists
+ *   businesses of the chosen kinds inside it that publish a website or email. Both are community
+ *   services with usage policies: one request at a time, an identifying User-Agent, small batches.
+ * - brave (optional, admin key): web search for "<kind> in <place>" adds businesses missing from OSM.
+ * - demo: deterministic sample businesses (tests and Demo Mode); already enriched, no network.
+ *
+ * Tests swap the whole thing with `setProspectSource(fn)`; HTTP goes through providerFetch, so
+ * `setProviderFetch` works too.
+ */
+import { providerFetch } from '../http.js';
+import { env } from '../../config/env.js';
+import { getSetting, getSecret } from '../../modules/platform/settings.service.js';
+
+let override = null;
+/** Replace discovery in tests: fn({ categories, place, country, limit }) → listings. */
+export function setProspectSource(fn) {
+  override = fn;
+}
+
+let lastOsmCall = 0;
+async function politeGap(ms) {
+  const wait = lastOsmCall + ms - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastOsmCall = Date.now();
+}
+
+/** Place name → { south, west, north, east, country, label } via Nominatim. */
+export async function geocode(place, cfg) {
+  await politeGap(cfg.osm.minGapMs);
+  const q = new URLSearchParams({ q: place, format: 'jsonv2', limit: '1', addressdetails: '1' });
+  const { json } = await providerFetch(`${cfg.osm.nominatimUrl}?${q}`, {
+    headers: { 'user-agent': cfg.userAgent, 'accept-language': 'en' },
+    timeoutMs: 15_000,
+  });
+  const hit = Array.isArray(json) ? json[0] : null;
+  if (!hit?.boundingbox) return null;
+  const [south, north, west, east] = hit.boundingbox.map(Number);
+  return {
+    south,
+    west,
+    north,
+    east,
+    country: String(hit.address?.country_code ?? '').toUpperCase() || null,
+    label: hit.display_name ?? place,
+  };
+}
+
+/** Overpass QL for businesses of the given tag filters that publish a website or an email. */
+export function overpassQuery(filters, box, limit) {
+  const bbox = `${box.south},${box.west},${box.north},${box.east}`;
+  const hasContact =
+    '(if: is_tag("website") || is_tag("contact:website") || is_tag("email") || is_tag("contact:email"))';
+  const parts = filters.map((f) => `nwr${f}${hasContact}(${bbox});`).join('');
+  return `[out:json][timeout:25];(${parts});out tags center ${Math.min(limit, 300)};`;
+}
+
+const tag = (t, ...keys) => keys.map((k) => t[k]).find(Boolean) ?? null;
+const SOCIAL_TAGS = {
+  facebook: ['contact:facebook', 'facebook'],
+  instagram: ['contact:instagram', 'instagram'],
+  x: ['contact:twitter', 'twitter'],
+  linkedin: ['contact:linkedin', 'linkedin'],
+  tiktok: ['contact:tiktok', 'tiktok'],
+  whatsapp: ['contact:whatsapp', 'whatsapp'],
+};
+
+export function fromOverpass(elements, { category, country, city }) {
+  return (elements ?? [])
+    .filter((e) => e.tags?.name)
+    .map((e) => {
+      const t = e.tags;
+      const socials = {};
+      for (const [k, keys] of Object.entries(SOCIAL_TAGS)) {
+        const v = tag(t, ...keys);
+        if (v) socials[k] = v;
+      }
+      return {
+        name: t.name,
+        category,
+        website: tag(t, 'website', 'contact:website', 'url'),
+        email: tag(t, 'email', 'contact:email'),
+        phone: tag(t, 'phone', 'contact:phone'),
+        city: tag(t, 'addr:city') ?? city,
+        country: (tag(t, 'addr:country') ?? country ?? '').toUpperCase().slice(0, 2) || null,
+        socials,
+        source: 'osm',
+        sourceRef: `${e.type}/${e.id}`,
+      };
+    });
+}
+
+async function osmFind({ categories, place, limit }, cfg) {
+  const box = await geocode(place, cfg);
+  if (!box) return { listings: [], placeLabel: null, country: null };
+  const out = [];
+  for (const c of categories) {
+    if (out.length >= limit) break;
+    await politeGap(cfg.osm.minGapMs);
+    const { json } = await providerFetch(cfg.osm.overpassUrl, {
+      method: 'POST',
+      headers: {
+        'user-agent': cfg.userAgent,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: `data=${encodeURIComponent(overpassQuery(c.osm, box, limit - out.length))}`,
+      timeoutMs: 40_000,
+    });
+    out.push(
+      ...fromOverpass(json?.elements, {
+        category: c.key,
+        country: box.country,
+        city: place.split(',')[0].trim(),
+      }),
+    );
+  }
+  return { listings: out.slice(0, limit), placeLabel: box.label, country: box.country };
+}
+
+async function braveFind({ categories, place, limit }, cfg) {
+  const key = await getSecret('growth.brave.apiKey');
+  if (!cfg.brave.enabled || !key) return [];
+  const out = [];
+  for (const c of categories) {
+    const q = new URLSearchParams({ q: `${c.label} in ${place}`, count: '20' });
+    const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
+      headers: { 'x-subscription-token': key, accept: 'application/json' },
+    });
+    for (const r of json?.web?.results ?? []) {
+      if (!r.url || /facebook\.com|instagram\.com|linkedin\.com|yelp\.|tripadvisor\./i.test(r.url))
+        continue;
+      out.push({
+        name:
+          String(r.title ?? '')
+            .split(/[|–-]/)[0]
+            .trim()
+            .slice(0, 200) || r.url,
+        category: c.key,
+        website: r.url,
+        email: null,
+        city: place.split(',')[0].trim(),
+        country: null,
+        source: 'brave',
+        sourceRef: r.url.slice(0, 120),
+      });
+    }
+    if (out.length >= limit) break;
+  }
+  return out.slice(0, limit);
+}
+
+/**
+ * Find businesses. Returns { listings, placeLabel, country }.
+ * @param {{categories: {key:string,label:string,osm:string[]}[], place: string, limit: number}} q
+ */
+export async function findBusinesses(q) {
+  if (override) return override(q);
+  if (env.DEMO_MODE === 'on') return demoFind(q);
+  const cfg = await getSetting('growth');
+  const osm = await osmFind(q, cfg);
+  const more = osm.listings.length < q.limit ? await braveFind(q, cfg).catch(() => []) : [];
+  return { ...osm, listings: [...osm.listings, ...more].slice(0, q.limit) };
+}
+
+// ---------------------------------------------------------------- demo
+
+const DEMO_NAMES = {
+  restaurant: [
+    'Mama Put Kitchen',
+    'Jollof Republic',
+    'Suya Spot Lekki',
+    'The Pepper Pot',
+    'Amala Hub',
+  ],
+  clinic: [
+    'Bright Smile Dental',
+    'CarePlus Clinic',
+    'Victoria Island Family Practice',
+    'Wellspring Medical',
+  ],
+  salon: ['Glow Beauty Lounge', 'Crown Barbers', 'Nails by Tolu'],
+  hotel: ['Harbour View Suites', 'Lagoon Guest House'],
+  realestate: ['Prime Homes Realty', 'Keystone Properties'],
+  school: ['Little Stars Academy', 'Greenfield College'],
+  gym: ['Iron Paradise Gym', 'FitLife Studio'],
+  shop: ['Ankara Avenue', 'GadgetHub Ikeja', 'Fresh Mart'],
+};
+
+export function demoFind({ categories, place, limit }) {
+  const city = place.split(',')[0].trim() || 'Lagos';
+  const out = [];
+  for (const c of categories) {
+    (DEMO_NAMES[c.key] ?? [`${c.label} One`, `${c.label} Two`]).forEach((name, i) => {
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      out.push({
+        name,
+        category: c.key,
+        website: `https://${slug}.example`,
+        email: i % 4 === 3 ? null : `hello@${slug}.example`,
+        phone: null,
+        city,
+        country: 'NG',
+        socials: { instagram: `https://instagram.com/${slug}` },
+        signals: { hasChat: i % 3 === 0, hasBooking: false, title: name, enriched: true },
+        source: 'demo',
+        sourceRef: `demo/${slug}`,
+      });
+    });
+  }
+  return { listings: out.slice(0, limit), placeLabel: city, country: 'NG' };
+}

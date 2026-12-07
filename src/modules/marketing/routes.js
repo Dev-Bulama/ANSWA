@@ -14,6 +14,7 @@ import { registerReviewPages } from '../reviews/public.js';
 import { registerStatusPages } from '../toolkit/public.js';
 import { registerBioPages } from '../content/public.js';
 import { registerBillingPages } from '../billing/public.js';
+import { registerGrowthPages } from '../growth/public.js';
 import { captureReferral } from '../referrals/service.js';
 
 export const marketingRouter = Router();
@@ -198,6 +199,7 @@ registerReviewPages(marketingRouter);
 registerStatusPages(marketingRouter);
 registerBioPages(marketingRouter);
 registerBillingPages(marketingRouter);
+registerGrowthPages(marketingRouter);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {
   if (!LEGAL_SLUGS.includes(req.params.slug)) return next();

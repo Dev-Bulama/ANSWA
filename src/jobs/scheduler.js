@@ -37,6 +37,8 @@ export const TASKS = {
   'toolkit.prune': { every: 1440, job: 'toolkit.prune' },
   'email.dns_check': { every: 5, job: 'email.dns_check' },
   'email.health': { every: 60, job: 'email.health' },
+  // Growth Agent (D-100): due emails, bounce checks and due discovery runs.
+  'growth.tick': { every: 10, job: 'growth.tick' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

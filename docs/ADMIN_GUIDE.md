@@ -163,6 +163,19 @@ Switched off by default (Settings → Business Email):
 - Domain Connect: needs your service template to be approved by each DNS provider.
 - IMAP connect.
 
+## Growth Agent
+
+**Admin → Growth Agent** (D-100):
+
+- **Pause all agents** stops every workspace's discovery and sending at once.
+- **House workspace**: the workspace that markets this platform. Set up Business Email there (ideally on a
+  separate outreach domain), then open its Growth Agent page from the admin card.
+- Limits: emails a day per agent, minimum fit score, businesses per search and how often to search.
+  Workspace limits come from the plan (`growth_prospects` a month).
+- Sources: OpenStreetMap is free and needs no key. Add a Brave Search API key for more results.
+- Countries we never cold-email: two-letter codes, prefilled with places that require prior consent.
+- The agents table shows each workspace's numbers. **Pause** stops one agent until staff lift it.
+
 ## Content and communication
 
 - **Email templates:** edit any system email (verification, receipts, billing reminders…).

@@ -888,3 +888,30 @@ change, so answers and cards always agree.
 - Values the provider shows can be pasted into the wizard: a Zoho region, and Microsoft's MX and DKIM
   values. These replace our generated values in the table.
 - `cleanMailboxValues()` validates pasted values on both the option step and later edits.
+
+**D-100: Growth Agent: free business discovery, capped sequences, every stop rule enforced.**
+
+- Admin turns it on for workspaces and runs the platform's own agent from a "house" workspace
+  (`growth.houseWorkspaceId`). Every workspace on a paid plan gets its own agent (limit
+  `growth_prospects` per month: free 0, then 100/500/2000/5000).
+- Discovery uses free OpenStreetMap data: Nominatim turns the place into a box (at most one request a
+  second, per its usage policy), and Overpass lists businesses in the chosen categories that publish a
+  website or email. Brave Search is optional (admin key). Social handles are kept for reference only:
+  we never message people on social networks.
+- Each business's own website is read (through `webDriver()`) for a public email, socials and whether it
+  already has live chat or online booking. The fit score is a heuristic (no AI cost). Skipped: no
+  email, no-reply/legal inboxes, suppressed addresses, existing CRM contacts and countries that require
+  prior consent for cold email (EU/EEA, UK, Canada, Australia, South Africa; admin-editable).
+- Emails are written by AI when the workspace has AI, from templates otherwise. Each is checked with
+  the Business Email spam score. Every email names the sender, says why they got it and ends with a
+  one-click unsubscribe (`/g/:token/unsubscribe`). The link is tracked (`/g/:token/:step`; HEAD requests
+  from link scanners don't count).
+- At most 4 emails over about two weeks (`stepDays` 0/3/7/14), weekdays 08:00–18:00 in the
+  workspace's time zone, within the agent's daily cap and the domain's Business Email caps and warm-up.
+  Follow-ups reply in the same thread.
+- Stops: reply (`email.received` on the thread), click, unsubscribe (suppressed), bounce/complaint.
+  Replies and clicks become CRM leads (source `growth_agent`) and notify owners/admins (`growth_lead`).
+  Prospects only become contacts when they respond.
+- New agents start in approve-before-send mode. Owners pause/resume; staff can pause one agent (the
+  owner can't lift it) or all agents (`growth.globalPaused`). A paused or spam-flagged domain pauses the
+  agent with the reason.

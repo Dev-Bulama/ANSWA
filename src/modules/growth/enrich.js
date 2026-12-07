@@ -1,0 +1,111 @@
+/**
+ * Look at a prospect's own website (through the SSRF-safe web driver): the contact email it publishes,
+ * its social profiles, and what's already there (a chat widget, online booking). Only public pages,
+ * at most two requests per business (home page, then a contact page when the home page has no email).
+ */
+import { webDriver } from '../../adapters/web/index.js';
+
+const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}/gi;
+const CHAT_MARKERS =
+  /tawk\.to|intercom|crisp\.chat|drift\.com|tidio|zendesk|livechatinc|hs-scripts|smartsupp|chatwoot|wa\.me\/|api\.whatsapp\.com\/send|freshchat|olark|data-chat-widget/i;
+const BOOKING_MARKERS =
+  /calendly\.com|acuityscheduling|booksy|fresha\.com|setmore|simplybook|\/book(ing)?\b/i;
+const SOCIAL = {
+  facebook: /https?:\/\/(?:www\.|m\.)?facebook\.com\/[A-Za-z0-9_.-]+/i,
+  instagram: /https?:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9_.-]+/i,
+  x: /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[A-Za-z0-9_]+/i,
+  linkedin: /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:company|in)\/[A-Za-z0-9_-]+/i,
+  tiktok: /https?:\/\/(?:www\.)?tiktok\.com\/@[A-Za-z0-9_.-]+/i,
+  youtube: /https?:\/\/(?:www\.)?youtube\.com\/(?:@|channel\/|c\/)[A-Za-z0-9_-]+/i,
+  whatsapp: /https?:\/\/(?:wa\.me|api\.whatsapp\.com\/send)[^\s"'<>]*/i,
+};
+
+export const hostOf = (url) => {
+  try {
+    return new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname
+      .toLowerCase()
+      .replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+};
+
+const FREEMAIL = /^(gmail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail|ymail)\./i;
+const decode = (s) =>
+  s.replace(/&#64;|&#x40;|\[at\]|\(at\)/gi, '@').replace(/&#46;|\[dot\]|\(dot\)/gi, '.');
+
+/** Emails on the page, best first: the site's own domain, then free mail, never images or examples. */
+export function pickEmails(html, siteHost) {
+  const found = new Set();
+  for (const m of decode(html).matchAll(EMAIL_RE)) {
+    const e = m[0].toLowerCase().replace(/^mailto:/, '');
+    if (/\.(png|jpe?g|gif|webp|svg)$/.test(e) || /example\.|sentry|wixpress|domain\.com/.test(e))
+      continue;
+    found.add(e);
+  }
+  const rank = (e) => {
+    const d = e.split('@')[1];
+    if (siteHost && (d === siteHost || d.endsWith(`.${siteHost}`) || siteHost.endsWith(d)))
+      return 0;
+    return FREEMAIL.test(d) ? 1 : 2;
+  };
+  return [...found].sort((a, b) => rank(a) - rank(b));
+}
+
+export function readPage(html, siteHost) {
+  const text = String(html);
+  const socials = {};
+  for (const [k, re] of Object.entries(SOCIAL)) {
+    const m = text.match(re);
+    if (m) socials[k] = m[0];
+  }
+  const title = text.match(/<title[^>]*>([^<]{1,200})<\/title>/i)?.[1]?.trim() ?? null;
+  const description =
+    text.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{1,300})/i)?.[1] ?? null;
+  const contactLink =
+    text.match(/href=["']([^"']*(?:contact|get-in-touch|reach-us)[^"']*)["']/i)?.[1] ?? null;
+  return {
+    emails: pickEmails(text, siteHost),
+    socials,
+    signals: {
+      hasChat: CHAT_MARKERS.test(text),
+      hasBooking: BOOKING_MARKERS.test(text),
+      title,
+      description,
+    },
+    contactLink,
+  };
+}
+
+/** Fetch and read a site. Never throws: an unreachable site returns { reachable: false }. */
+export async function enrichSite(website, { userAgent } = {}) {
+  const base = /^https?:\/\//i.test(website) ? website : `https://${website}`;
+  const host = hostOf(base);
+  const get = async (url) => {
+    const res = await webDriver().fetch(url, {
+      headers: { 'user-agent': userAgent ?? 'Mozilla/5.0', accept: 'text/html' },
+      timeoutMs: 12_000,
+      maxBytes: 1_500_000,
+    });
+    return res.status >= 200 && res.status < 400 ? res.text() : null;
+  };
+  try {
+    const html = await get(base);
+    if (!html) return { reachable: false, host };
+    const page = readPage(html, host);
+    if (!page.emails.length && page.contactLink) {
+      const next = new URL(page.contactLink, base);
+      if (hostOf(next.href) === host) {
+        const more = await get(next.href).catch(() => null);
+        if (more) {
+          const p2 = readPage(more, host);
+          page.emails = p2.emails;
+          page.socials = { ...p2.socials, ...page.socials };
+        }
+      }
+    }
+    return { reachable: true, host, ...page };
+  } catch {
+    return { reachable: false, host };
+  }
+}

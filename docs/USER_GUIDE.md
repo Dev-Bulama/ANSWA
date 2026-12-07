@@ -188,6 +188,26 @@ under **Needs approval**, and you send, edit or discard it. Each address can als
 - New domains start with a small daily sending limit that grows over a few weeks. Many bounces or
   spam reports pause sending until we've checked; you can still receive mail while paused.
 
+## 11d. Growth Agent
+
+The Growth Agent finds businesses that could use what you sell, emails them, and hands you the ones who respond.
+
+1. Set up **Business Email** first: the agent sends from one of your shared addresses (like hello@), so
+   replies land in your inbox. A separate domain for outreach is safest for your main domain's reputation.
+2. Open **Growth Agent → Setup**: describe what you offer, add your link, pick the kinds of businesses
+   and the cities or areas to search, and choose the address to send from. Add a signature with your
+   name, company and address.
+3. Press **Start**. The agent searches public business listings (OpenStreetMap) and reads each business's
+   website for a public email address and whether they already have live chat or online booking.
+4. New agents ask you to **approve** every email (the **To approve** tab). Edit, send or choose
+   **Don't contact**. Turn approval off in Setup once you trust what it writes.
+5. Each business gets up to four short emails over about two weeks, on weekdays during business hours.
+   The agent stops as soon as they reply, click your link, unsubscribe or the email bounces. Replies and
+   clicks become leads in your CRM and you get a notification.
+
+Pause or resume at any time. Businesses in countries that require consent for cold email (EU, UK,
+Canada, Australia, South Africa) are skipped automatically.
+
 ## 12. Team and settings
 
 - **Settings → Team:** invite people as admin, agent or viewer.

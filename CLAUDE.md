@@ -288,6 +288,17 @@ kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.ca
 - API `/api/w/:ws/payments/alerts` (+ `/test`) in `commerce/routes.js`. SPA: `settings/PaymentAlertsCard.jsx`,
   `components/layout/PaymentAlarm.jsx`, sounds in `lib/alarm.js`.
 
+## Where things live (Growth Agent, D-100)
+
+- `src/modules/growth/`: `catalog.js` categories + OSM tags, `enrich.js` (`enrichSite`, `readPage`),
+  `compose.js` (`writeEmail` AI/template, `render` footer + tracked links), `service.js` (agent settings,
+  `discover`, `qualify`, `runAgent`/`tick`, `sendMessage` via Business Email, approvals, `markResponded`,
+  stats; jobs `growth.tick|discover|qualify`), `routes.js` (`/api/w/:ws/growth*`), `public.js`
+  (`/g/:token/:step`, `/g/:token/unsubscribe`), `admin.routes.js` (`/api/admin/growth`).
+- Discovery: `src/adapters/prospects/index.js` (`findBusinesses`, OSM Nominatim + Overpass, Brave, demo;
+  tests swap with `setProspectSource`). Settings group `growth`, secret `growth.brave.apiKey`.
+- SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

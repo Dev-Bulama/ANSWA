@@ -1,0 +1,279 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { api } from '@/lib/api';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Field, Input, Switch, Textarea } from '@/components/ui/form';
+import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+
+const errorToast = (e) => toast.error(Object.values(e.fields ?? {})[0] ?? e.message);
+
+export default function AdminGrowth() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['admin-growth'], queryFn: () => api.get('/admin/growth') });
+  const [s, setS] = useState(null);
+  const [braveKey, setBraveKey] = useState('');
+  useEffect(() => {
+    if (q.data) setS({ ...q.data.settings, blocked: q.data.settings.blockedCountries.join(', ') });
+  }, [q.data]);
+  const put = useMutation({
+    mutationFn: (body) => api.put('/admin/growth', body),
+    onSuccess: (r) => {
+      qc.setQueryData(['admin-growth'], r);
+      setBraveKey('');
+      toast.success('Saved');
+    },
+    onError: errorToast,
+  });
+  const agent = useMutation({
+    mutationFn: ({ id, action }) => api.post(`/admin/growth/agents/${id}/${action}`),
+    onSuccess: (r) => qc.setQueryData(['admin-growth'], r),
+    onError: errorToast,
+  });
+  if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
+  if (!q.data || !s) return <Skeleton className="h-96 rounded-xl" />;
+  const set = (p) => setS({ ...s, ...p });
+  const save = () =>
+    put.mutate({
+      enabled: s.enabled,
+      houseWorkspaceId: s.houseWorkspaceId || null,
+      dailyCap: s.dailyCap,
+      discoveryBatch: s.discoveryBatch,
+      discoveryEveryHours: s.discoveryEveryHours,
+      minFitScore: s.minFitScore,
+      blockedCountries: s.blocked
+        .split(/[\s,]+/)
+        .map((c) => c.trim().toUpperCase())
+        .filter(Boolean),
+      brave: { enabled: s.brave.enabled },
+      ...(braveKey ? { braveApiKey: braveKey } : {}),
+    });
+  const paused = q.data.settings.globalPaused;
+  return (
+    <div>
+      <PageHeader
+        title="Growth Agent"
+        description="AI prospecting for every workspace: finds businesses, writes to them, follows up and hands over the ones who respond."
+        actions={
+          <Button
+            variant={paused ? 'default' : 'outline'}
+            loading={put.isPending}
+            onClick={() => put.mutate({ globalPaused: !paused })}
+          >
+            {paused ? 'Resume all agents' : 'Pause all agents'}
+          </Button>
+        }
+      />
+      {paused && (
+        <Alert variant="warning" title="All agents are paused" className="mb-4">
+          No agent finds businesses or sends email until you resume.
+        </Alert>
+      )}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Our own agent</CardTitle>
+            <CardDescription>
+              Pick the workspace that markets this platform. Set it up like any customer: Business
+              Email to send from, then the Growth Agent page.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Field
+              label="House workspace ID"
+              hint="Find it under Workspaces (the ID in the workspace link)."
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  value={s.houseWorkspaceId ?? ''}
+                  onChange={(e) => set({ houseWorkspaceId: e.target.value.trim() })}
+                />
+              )}
+            </Field>
+            {q.data.house && (
+              <Link
+                className={buttonVariants({ variant: 'outline' })}
+                to={`/app/w/${q.data.house.id}/growth`}
+              >
+                Open {q.data.house.name}’s Growth Agent
+              </Link>
+            )}
+          </CardContent>
+        </Card>
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle>Limits and sources</CardTitle>
+            <CardDescription>
+              Businesses come from OpenStreetMap (free). Brave Search adds more when a key is set.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm font-medium">Growth Agent available to workspaces</p>
+              <Switch label="Enabled" checked={s.enabled} onChange={(v) => set({ enabled: v })} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Max emails a day per agent">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    value={s.dailyCap}
+                    onChange={(e) => set({ dailyCap: Number(e.target.value) })}
+                  />
+                )}
+              </Field>
+              <Field label="Minimum fit score (0–100)">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    value={s.minFitScore}
+                    onChange={(e) => set({ minFitScore: Number(e.target.value) })}
+                  />
+                )}
+              </Field>
+              <Field label="Businesses per search">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    value={s.discoveryBatch}
+                    onChange={(e) => set({ discoveryBatch: Number(e.target.value) })}
+                  />
+                )}
+              </Field>
+              <Field label="Search every (hours)">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    value={s.discoveryEveryHours}
+                    onChange={(e) => set({ discoveryEveryHours: Number(e.target.value) })}
+                  />
+                )}
+              </Field>
+            </div>
+            <Field
+              label="Countries we never cold-email"
+              hint="Two-letter codes. These require prior consent for marketing email (EU/EEA, UK, Canada, Australia, South Africa…)."
+            >
+              {(p) => (
+                <Textarea
+                  {...p}
+                  rows={3}
+                  value={s.blocked}
+                  onChange={(e) => set({ blocked: e.target.value })}
+                />
+              )}
+            </Field>
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm font-medium">Use Brave Search too</p>
+              <Switch
+                label="Brave Search"
+                checked={s.brave.enabled}
+                onChange={(v) => set({ brave: { ...s.brave, enabled: v } })}
+              />
+            </div>
+            <Field
+              label="Brave Search API key"
+              hint={
+                q.data.braveKeySet ? 'A key is saved. Type a new one to replace it.' : 'Optional.'
+              }
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  type="password"
+                  autoComplete="off"
+                  value={braveKey}
+                  onChange={(e) => setBraveKey(e.target.value)}
+                />
+              )}
+            </Field>
+            <Button onClick={save} loading={put.isPending}>
+              Save
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle>Agents</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!q.data.agents.length ? (
+            <p className="text-sm text-muted-foreground">
+              No workspace has set up a Growth Agent yet.
+            </p>
+          ) : (
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Workspace</TH>
+                  <TH>Status</TH>
+                  <TH>Found</TH>
+                  <TH>Sent (week)</TH>
+                  <TH>Responded</TH>
+                  <TH className="text-right">Actions</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {q.data.agents.map((a) => (
+                  <TR key={a.id}>
+                    <TD className="max-w-xs">
+                      <p className="truncate font-medium">
+                        {a.workspace} {a.house && <Badge>House</Badge>}
+                      </p>
+                      {a.lastError && (
+                        <p className="truncate text-xs text-warning">{a.lastError}</p>
+                      )}
+                    </TD>
+                    <TD>
+                      <Badge
+                        variant={
+                          a.adminPaused
+                            ? 'danger'
+                            : a.status === 'running'
+                              ? 'success'
+                              : 'secondary'
+                        }
+                      >
+                        {a.adminPaused ? 'Paused by staff' : a.status}
+                      </Badge>
+                    </TD>
+                    <TD>{a.stats.found}</TD>
+                    <TD>
+                      {a.stats.emailsThisWeek}{' '}
+                      <span className="text-muted-foreground">/ {a.stats.emailsSent}</span>
+                    </TD>
+                    <TD>
+                      {a.stats.responded}{' '}
+                      <span className="text-muted-foreground">({a.stats.responseRate}%)</span>
+                    </TD>
+                    <TD className="text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          agent.mutate({ id: a.id, action: a.adminPaused ? 'resume' : 'pause' })
+                        }
+                      >
+                        {a.adminPaused ? 'Lift pause' : 'Pause'}
+                      </Button>
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

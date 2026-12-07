@@ -25,6 +25,7 @@ export const LIMIT_LABELS = {
   email_domains: ['email domain', 'email domains'],
   email_addresses: ['email address', 'email addresses'],
   emails_per_day: ['email a day', 'emails a day'],
+  growth_prospects: ['prospect a month', 'prospects a month'],
   email_storage_mb: ['MB of email storage', 'MB of email storage'],
   client_workspaces: ['client workspace', 'client workspaces'],
 };

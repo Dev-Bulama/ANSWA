@@ -26,6 +26,7 @@ import { deliver, renderTemplate } from '../mail/mailer.js';
 import { resolveEmailSender, EMAIL_DRIVERS } from '../../adapters/email/index.js';
 import { registerAdminBillingRoutes, syncAdminPlanChange, mrr } from '../billing/admin.routes.js';
 import { registerAdminEmailRoutes } from '../email/admin.routes.js';
+import { registerAdminGrowthRoutes } from '../growth/admin.routes.js';
 import { resolveStorage } from '../../adapters/storage/index.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import { publicUser } from '../auth/service.js';
@@ -43,6 +44,7 @@ import { keyTrialFor } from '../ai/keyTrial.js';
 export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
 registerAdminEmailRoutes(adminRouter);
+registerAdminGrowthRoutes(adminRouter);
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);

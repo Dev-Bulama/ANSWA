@@ -18,6 +18,7 @@ import {
   Settings,
   CreditCard,
   LifeBuoy,
+  Rocket,
 } from 'lucide-react';
 
 /**
@@ -114,6 +115,15 @@ export const WORKSPACE_NAV = [
     path: 'content',
     flag: 'content',
     blurb: 'On-brand images, captions and ad copy in English, Pidgin, Yoruba, Hausa and Igbo.',
+  },
+  {
+    key: 'growth',
+    label: 'Growth Agent',
+    icon: Rocket,
+    path: 'growth',
+    flag: 'growth',
+    blurb:
+      'An AI that finds businesses who need what you sell, emails them and follows up until they respond.',
   },
   {
     key: 'email',

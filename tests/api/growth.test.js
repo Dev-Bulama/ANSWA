@@ -1,0 +1,366 @@
+/** Growth Agent (D-100): discovery, qualification, approval, sending, follow-ups and every stop rule. */
+import crypto from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { makeUser, loginAs, getApp, db, drainJobs, freshTotpWindow } from '../helpers/index.js';
+import { newPublicId } from '../../src/lib/ids.js';
+import { emit } from '../../src/lib/events.js';
+import { setSetting } from '../../src/modules/platform/settings.service.js';
+import { SETTING_DEFAULTS } from '../../src/config/defaults.js';
+import {
+  setProspectSource,
+  fromOverpass,
+  overpassQuery,
+} from '../../src/adapters/prospects/index.js';
+import { setWebDriver } from '../../src/adapters/web/index.js';
+import { setMailDriverFactory } from '../../src/adapters/mail/index.js';
+import { mockMailDriver } from '../../src/adapters/mail/providers.js';
+import { readPage } from '../../src/modules/growth/enrich.js';
+import { render, templateEmail } from '../../src/modules/growth/compose.js';
+import { contentSpamScore } from '../../src/modules/email/sanitize.js';
+import { discover, runAgent, tick } from '../../src/modules/growth/service.js';
+
+const sent = [];
+const listing = (name, extra = {}) => {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return {
+    name,
+    category: 'restaurant',
+    website: `https://${slug}.example`,
+    email: `hello@${slug}.example`,
+    city: 'Lagos',
+    country: 'NG',
+    socials: {},
+    signals: { hasChat: false, hasBooking: false, enriched: true },
+    source: 'osm',
+    sourceRef: `node/${slug}`,
+    ...extra,
+  };
+};
+const LISTINGS = [
+  listing('Jollof House'),
+  listing('Suya Corner'),
+  listing('Pepper Soup Place'),
+  listing('Amala Spot'),
+  listing('London Grill', { country: 'GB' }),
+  listing('Quiet Kitchen', { email: 'noreply@quietkitchen.example' }),
+  // Needs its website read to find an address.
+  listing('Bole Hub', { email: null, signals: {} }),
+];
+
+describe('growth agent', () => {
+  let owner;
+  let a;
+  let pub;
+  let addressId;
+  const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+  const runJobs = async () => {
+    await db('jobs')
+      .where({ status: 'pending' })
+      .update({ run_at: new Date(Date.now() - 1000) });
+    await drainJobs();
+  };
+  const agentRow = () => db('growth_agents').where({ workspace_id: owner.ws.id }).first();
+  const prospect = (name) =>
+    db('growth_prospects').where({ workspace_id: owner.ws.id, name }).first();
+
+  beforeAll(async () => {
+    setProspectSource(async ({ limit }) => ({ listings: LISTINGS.slice(0, limit), country: 'NG' }));
+    setWebDriver({
+      fetch: async (url) => {
+        const body = url.includes('bolehub')
+          ? '<html><title>Bole Hub</title><a href="mailto:orders@bolehub.example">Email</a><a href="https://instagram.com/bolehub">IG</a></html>'
+          : '<html></html>';
+        return { status: 200, headers: {}, url, body: Buffer.from(body), text: () => body };
+      },
+    });
+    setMailDriverFactory(() => ({
+      ...mockMailDriver(),
+      async send(msg) {
+        sent.push(msg);
+        return mockMailDriver().send(msg);
+      },
+    }));
+    owner = await makeUser({ name: 'Growth Owner', plan: 'growth' });
+    a = await loginAs(owner);
+    pub = request(await getApp());
+    const [domainId] = await db('email_domains').insert({
+      public_id: newPublicId(),
+      workspace_id: owner.ws.id,
+      domain: 'growth-owner.example.org',
+      status: 'active',
+      setup_step: 5,
+      sending_provider: 'mock',
+      inbound_provider: 'mock',
+      inbound_secret: crypto.randomBytes(24).toString('hex'),
+      sending_verified_at: new Date(Date.now() - 60 * 86_400_000),
+      warmup_started_at: new Date(Date.now() - 60 * 86_400_000),
+    });
+    addressId = newPublicId();
+    await db('email_addresses').insert({
+      public_id: addressId,
+      workspace_id: owner.ws.id,
+      domain_id: domainId,
+      local_part: 'hello',
+      display_name: 'Growth Owner',
+      kind: 'shared',
+    });
+    // An address that unsubscribed from this business before.
+    await db('email_suppressions').insert({
+      workspace_id: owner.ws.id,
+      address: 'hello@amalaspot.example',
+      reason: 'manual',
+    });
+  });
+
+  afterAll(async () => {
+    setProspectSource(null);
+    setWebDriver();
+    setMailDriverFactory();
+    await setSetting('growth', SETTING_DEFAULTS.growth);
+  });
+
+  it('reads emails, socials and chat signals from a page', () => {
+    const page = readPage(
+      '<title>Kitchen</title><a href="mailto:Info@Kitchen.example?subject=x">x</a> sales@other.example <img src="logo@2x.png"> <a href="https://facebook.com/kitchen">fb</a>',
+      'kitchen.example',
+    );
+    expect(page.emails[0]).toBe('info@kitchen.example');
+    expect(page.emails).not.toContain('logo@2x.png');
+    expect(page.socials.facebook).toMatch(/facebook\.com\/kitchen/);
+    expect(page.signals.hasChat).toBe(false);
+    expect(overpassQuery(['amenity=restaurant'], [6.4, 3.3, 6.7, 3.6], 20)).toMatch(/amenity/);
+    const parsed = fromOverpass(
+      [{ type: 'node', id: 1, tags: { name: 'A', website: 'a.example', email: 'x@a.example' } }],
+      { category: 'restaurant', country: 'NG', city: 'Lagos' },
+    );
+    expect(parsed[0]).toMatchObject({ name: 'A', email: 'x@a.example', sourceRef: 'node/1' });
+  });
+
+  it('writes short emails that pass the spam check and carry an unsubscribe link', () => {
+    const p = {
+      name: 'Jollof House',
+      category: 'restaurant',
+      city: 'Lagos',
+      signals: { hasChat: false },
+    };
+    const settings = {
+      offer: 'An AI assistant that answers your customers.',
+      senderName: 'Ada',
+      steps: 4,
+    };
+    for (const step of [1, 2, 3, 4]) {
+      const m = templateEmail(p, settings, step);
+      expect(contentSpamScore({ subject: m.subject, text: m.body })).toBeLessThan(3);
+      const text = render(m, {
+        clickUrl: 'https://app.test/g/t/1',
+        unsubscribeUrl: 'https://app.test/g/t/unsubscribe',
+        settings,
+        business: 'Biz',
+      });
+      expect(text).toContain('https://app.test/g/t/1');
+      expect(text).toContain('Unsubscribe in one click: https://app.test/g/t/unsubscribe');
+      expect(text).not.toContain('{{link}}');
+    }
+  });
+
+  it('explains what is missing before it can start', async () => {
+    const res = await a.get(W('/growth'));
+    expect(res.status).toBe(200);
+    expect(res.body.agent.status).toBe('setup');
+    expect(res.body.agent.missing.length).toBeGreaterThan(2);
+    expect(res.body.addresses[0]).toMatchObject({ id: addressId, ready: true });
+    const start = await a.post(W('/growth/resume'));
+    expect(start.status).toBe(422);
+    expect(start.body.error.code).toBe('GROWTH_NOT_READY');
+  });
+
+  it('finds and qualifies businesses, skipping the ones it must not write to', async () => {
+    const put = await a.put(W('/growth')).send({
+      offer:
+        'An AI assistant that answers your customers on WhatsApp and your website, day and night.',
+      link: 'https://answa.example/start',
+      categories: ['restaurant'],
+      places: ['Lagos, Nigeria'],
+      senderName: 'Ada from Growth Owner',
+      addressId,
+      approval: true,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    expect(put.body.agent.missing).toEqual([]);
+    const start = await a.post(W('/growth/resume'));
+    expect(start.body.agent.status).toBe('running');
+    await runJobs();
+
+    const rows = await db('growth_prospects').where({ workspace_id: owner.ws.id });
+    expect(rows).toHaveLength(LISTINGS.length);
+    const by = Object.fromEntries(rows.map((r) => [r.name, r]));
+    expect(by['Jollof House']).toMatchObject({ status: 'qualified' });
+    expect(by['Jollof House'].fit_score).toBeGreaterThanOrEqual(50);
+    expect(by['London Grill']).toMatchObject({ status: 'skipped' });
+    expect(by['London Grill'].skip_reason).toMatch(/consent/);
+    expect(by['Quiet Kitchen'].skip_reason).toMatch(/no-reply/);
+    expect(by['Amala Spot'].skip_reason).toMatch(/Unsubscribed/);
+    expect(by['Bole Hub']).toMatchObject({ status: 'qualified', email: 'orders@bolehub.example' });
+
+    // Running discovery again doesn't add the same businesses twice.
+    await db('growth_agents')
+      .where({ workspace_id: owner.ws.id })
+      .update({ next_discovery_at: new Date(0) });
+    await discover((await agentRow()).id);
+    await runJobs();
+    expect(
+      await db('growth_prospects').where({ workspace_id: owner.ws.id }).count({ n: '*' }).first(),
+    ).toMatchObject({
+      n: LISTINGS.length,
+    });
+  });
+
+  it('queues emails for approval, then sends the approved one through Business Email', async () => {
+    const r = await runAgent(await agentRow(), { ignoreHours: true });
+    expect(r.pending).toBe(4);
+    const list = await a.get(W('/growth/messages'));
+    expect(list.body.messages).toHaveLength(4);
+    const m = list.body.messages.find((x) => x.prospect.name === 'Jollof House');
+    expect(m.preview).toMatch(/\/g\/[\w-]+\/1/);
+    expect(m.preview).toMatch(/\/g\/[\w-]+\/unsubscribe/);
+    expect(m.preview).not.toContain('{{link}}');
+
+    // Ticking again doesn't write a second email while one waits.
+    expect((await runAgent(await agentRow(), { ignoreHours: true })).pending).toBe(0);
+
+    const ok = await a
+      .post(W(`/growth/messages/${m.id}/approve`))
+      .send({ subject: 'Quick idea for Jollof House' });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    await runJobs();
+    expect(sent.at(-1).to).toEqual(
+      expect.arrayContaining([expect.objectContaining({ address: 'hello@jollofhouse.example' })]),
+    );
+    expect(sent.at(-1).subject).toBe('Quick idea for Jollof House');
+    const p = await prospect('Jollof House');
+    expect(p).toMatchObject({ status: 'contacting', step: 1 });
+    expect(p.thread_id).toBeTruthy();
+    expect(new Date(p.next_send_at).getTime()).toBeGreaterThan(Date.now() + 2 * 86_400_000);
+    // Cold prospects aren't CRM contacts until they respond.
+    expect(
+      await db('contacts').where({ workspace_id: owner.ws.id, email: p.email }).first(),
+    ).toBeUndefined();
+
+    const discard = list.body.messages.find((x) => x.prospect.name === 'Pepper Soup Place');
+    await a.post(W(`/growth/messages/${discard.id}/discard`)).expect(200);
+    expect((await prospect('Pepper Soup Place')).status).toBe('skipped');
+  });
+
+  it('sends on its own when approval is off, and follows up in the same thread', async () => {
+    await a.put(W('/growth')).send({ approval: false }).expect(200);
+    // The two still waiting for approval are sent once approved; new ones go straight out.
+    for (const m of (await a.get(W('/growth/messages'))).body.messages)
+      await a.post(W(`/growth/messages/${m.id}/approve`)).expect(200);
+    await runJobs();
+    expect((await prospect('Suya Corner')).status).toBe('contacting');
+
+    const jollof = await prospect('Jollof House');
+    await db('growth_prospects')
+      .where({ id: jollof.id })
+      .update({ next_send_at: new Date(Date.now() - 1000) });
+    const r = await runAgent(await agentRow(), { ignoreHours: true });
+    expect(r.sent).toBe(1);
+    await runJobs();
+    const after = await prospect('Jollof House');
+    expect(after.step).toBe(2);
+    const msgs = await db('growth_messages').where({ prospect_id: jollof.id }).orderBy('step');
+    expect(msgs[1].subject).toBe('Re: Quick idea for Jollof House');
+    const emails = await db('email_messages').where({ thread_id: jollof.thread_id }).orderBy('id');
+    expect(emails).toHaveLength(2);
+    expect(emails[1].in_reply_to).toBe(emails[0].message_id_header);
+  });
+
+  it('stops on a click and creates a lead', async () => {
+    const p = await prospect('Suya Corner');
+    const res = await pub.get(`/g/${p.token}/1`);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('https://answa.example/start');
+    const after = await prospect('Suya Corner');
+    expect(after).toMatchObject({ status: 'clicked', next_send_at: null });
+    const contact = await db('contacts').where({ id: after.contact_id }).first();
+    expect(contact).toMatchObject({ email: p.email, source: 'growth_agent', lifecycle: 'lead' });
+    expect(
+      await db('notifications').where({ user_id: owner.user.id, type: 'growth_lead' }).first(),
+    ).toBeTruthy();
+  });
+
+  it('stops on a reply', async () => {
+    const p = await prospect('Jollof House');
+    await emit('email.received', { workspaceId: owner.ws.id, threadId: p.thread_id, emailId: 0 });
+    expect(await prospect('Jollof House')).toMatchObject({ status: 'replied' });
+    const list = await a.get(W('/growth/prospects?status=responded'));
+    expect(list.body.prospects.map((x) => x.name).sort()).toEqual(['Jollof House', 'Suya Corner']);
+  });
+
+  it('stops for good on unsubscribe', async () => {
+    const p = await prospect('Bole Hub');
+    const page = await pub.get(`/g/${p.token}/unsubscribe`);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain(`/g/${p.token}/unsubscribe`);
+    await pub.post(`/g/${p.token}/unsubscribe`).type('form').send({}).expect(200);
+    expect((await prospect('Bole Hub')).status).toBe('unsubscribed');
+    expect(
+      await db('email_suppressions').where({ workspace_id: owner.ws.id, address: p.email }).first(),
+    ).toBeTruthy();
+  });
+
+  it('stops on a bounce', async () => {
+    const p = await prospect('Suya Corner');
+    await db('growth_prospects').where({ id: p.id }).update({ status: 'contacting' });
+    const m = await db('growth_messages').where({ prospect_id: p.id, status: 'sent' }).first();
+    await db('email_messages').where({ id: m.email_message_id }).update({ status: 'bounced' });
+    await runAgent(await agentRow(), { ignoreHours: true });
+    expect((await prospect('Suya Corner')).status).toBe('bounced');
+  });
+
+  it('can be paused by its owner, by staff and platform-wide', async () => {
+    const paused = await a.post(W('/growth/pause'));
+    expect(paused.body.agent.status).toBe('paused');
+    await a.post(W('/growth/resume')).expect(200);
+
+    await freshTotpWindow(3);
+    const staff = await loginAs(
+      await makeUser({ platformRole: 'owner', workspace: false, twoFactor: true }),
+    );
+    const list = await staff.get('/api/admin/growth');
+    expect(list.status).toBe(200);
+    const mine = list.body.agents.find((x) => x.workspaceId === owner.ws.public_id);
+    expect(mine.stats.emailsSent).toBeGreaterThanOrEqual(4);
+    await staff.post(`/api/admin/growth/agents/${mine.id}/pause`).expect(200);
+    const blocked = await a.post(W('/growth/resume'));
+    expect(blocked.status).toBe(423);
+    await staff.post(`/api/admin/growth/agents/${mine.id}/resume`).expect(200);
+    await a.post(W('/growth/resume')).expect(200);
+
+    const gp = await staff.put('/api/admin/growth').send({ globalPaused: true });
+    expect(gp.status, JSON.stringify(gp.body)).toBe(200);
+    expect(await tick()).toEqual({ agents: 0 });
+    expect((await a.get(W('/growth'))).body.agent.platformPaused).toBe(true);
+    await staff.put('/api/admin/growth').send({ globalPaused: false }).expect(200);
+  });
+
+  it('respects the plan’s monthly prospect limit', async () => {
+    const free = await makeUser({ name: 'Free Biz', plan: 'free' });
+    const f = await loginAs(free);
+    const res = await f.post(`/api/w/${free.ws.public_id}/growth/discover`);
+    expect(res.status).toBe(402);
+    expect(res.body.error.code).toBe('PLAN_LIMIT');
+  });
+
+  it('keeps workspaces apart', async () => {
+    const other = await makeUser({ name: 'Other Biz' });
+    const o = await loginAs(other);
+    const p = await prospect('Jollof House');
+    const res = await o
+      .patch(`/api/w/${other.ws.public_id}/growth/prospects/${p.public_id}`)
+      .send({ action: 'exclude' });
+    expect(res.status).toBe(404);
+    expect((await o.get(`/api/w/${other.ws.public_id}/growth/prospects`)).body.total).toBe(0);
+  });
+});
