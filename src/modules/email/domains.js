@@ -19,13 +19,13 @@ import { logger } from '../../lib/logger.js';
 import { assertWithinLimit } from '../../lib/planLimits.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
 import { notifyWorkspace } from '../notifications/service.js';
-import { mailDriver, currentProviders } from '../../adapters/mail/index.js';
+import { mailDriver, currentProviders, providersReady } from '../../adapters/mail/index.js';
 import { cloudflare } from '../../adapters/dns/cloudflare.js';
 import { discover, applyUrl } from '../../adapters/dns/domainconnect.js';
 import { withDomainDns } from '../../adapters/dns/index.js';
 import { normalizeSite, mailDomain } from '../toolkit/sites.js';
 import { MAILBOX_PROVIDERS } from './mailboxes.js';
-import { detectDnsHost } from './dnshost.js';
+import { detectDnsHost, zoneHost } from './dnshost.js';
 import {
   currentState,
   desiredRecords,
@@ -172,6 +172,12 @@ export async function chooseOption(
         `The Business Inbox and forwarding aren’t included in your ${plan.name} plan. Upgrade, or connect a full mailbox provider instead.`,
         402,
         { cta: ['upgrade'], details: { limit: 'email_addresses', max: 0, current: 0 } },
+      );
+    if (!d.simulated && !(await providersReady()))
+      throw new AppError(
+        'EMAIL_PROVIDER_NOT_CONFIGURED',
+        'The Business inbox needs an email service, and none is connected on this platform yet. A platform admin connects one in Admin → Business Email (Resend, Mailgun, Postmark, Amazon SES or Brevo, with its API key). Until then, keep using your mailbox provider for this domain.',
+        503,
       );
     const providers = await currentProviders();
     const parts = json(d.provider_records) ?? {};
@@ -486,6 +492,13 @@ export async function serializeDomain(d, { full = false } = {}) {
     testSentAt: d.test_sent_at,
     testReceivedAt: d.test_received_at,
     simulated: Boolean(d.simulated),
+    // Records made with the stand-in provider on a real domain: never to be published.
+    placeholder:
+      !d.simulated &&
+      env.DEMO_MODE !== 'on' &&
+      d.option !== 'mailbox' &&
+      d.setup_step >= 3 &&
+      (d.sending_provider === 'mock' || d.inbound_provider === 'mock'),
     createdAt: d.created_at,
   };
   if (!full) return out;
@@ -493,7 +506,7 @@ export async function serializeDomain(d, { full = false } = {}) {
   out.records = records.map((r) => ({
     purpose: r.purpose,
     type: r.type,
-    host: r.host,
+    host: zoneHost(r.host, d.domain, json(d.dns_host)?.zone),
     fqdn: fqdn(r.host, d.domain),
     value: r.value,
     priority: r.priority,

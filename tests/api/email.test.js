@@ -8,7 +8,7 @@ import { setMailDriverFactory } from '../../src/adapters/mail/index.js';
 import { mockMailDriver } from '../../src/adapters/mail/providers.js';
 import { signWorker, parsePostmark } from '../../src/adapters/mail/inbound.js';
 import { mergeSpf, checkRecord, matches } from '../../src/modules/email/dns.js';
-import { detectDnsHost } from '../../src/modules/email/dnshost.js';
+import { detectDnsHost, zoneHost } from '../../src/modules/email/dnshost.js';
 import { rebuildRecords, checkDomain } from '../../src/modules/email/domains.js';
 import { MAILBOX_PROVIDERS, cleanMailboxValues } from '../../src/modules/email/mailboxes.js';
 import { sanitizeEmailHtml, stripQuoted } from '../../src/modules/email/sanitize.js';
@@ -354,6 +354,42 @@ describe('business email', () => {
       .post(ZW(`/email/domains/${id}/addresses`))
       .send({ localPart: 'team', kind: 'shared' });
     expect(added.status).toBe(201);
+  });
+
+  it('refuses placeholder records for a real domain when no email service is connected', async () => {
+    setMailDriverFactory(); // what a live install without a sending provider looks like
+    try {
+      const created = await a.post(W('/email/domains')).send({ domain: 'noprov.example.org' });
+      const id = created.body.domain.id;
+      const r = await a.post(W(`/email/domains/${id}/option`)).send({ option: 'inbox' });
+      expect(r.status).toBe(503);
+      expect(r.body.error.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+      expect(r.body.error.message).toMatch(/Admin → Business Email/);
+      const recs = await db('email_dns_records')
+        .join('email_domains', 'email_domains.id', 'email_dns_records.domain_id')
+        .where('email_domains.public_id', id)
+        .where('email_dns_records.value', 'like', '%demo-mail.invalid%');
+      expect(recs).toEqual([]);
+      // A domain that already got stand-in records is flagged so the page hides them.
+      await db('email_domains')
+        .where({ public_id: id })
+        .update({ option: 'inbox', setup_step: 3, sending_provider: 'mock' });
+      const got = await a.get(W(`/email/domains/${id}`));
+      expect(got.body.domain.placeholder).toBe(true);
+      await a.delete(W(`/email/domains/${id}`));
+    } finally {
+      setMailDriverFactory(() => capturingDriver());
+    }
+  });
+
+  it('writes subdomain hosts the way the parent zone needs them', () => {
+    expect(zoneHost('@', 'hello.zatai.com.ng', 'zatai.com.ng')).toBe('hello');
+    expect(zoneHost('_dmarc', 'hello.zatai.com.ng', 'zatai.com.ng')).toBe('_dmarc.hello');
+    expect(zoneHost('mail._domainkey', 'hello.zatai.com.ng', 'zatai.com.ng')).toBe(
+      'mail._domainkey.hello',
+    );
+    expect(zoneHost('@', 'zatai.com.ng', 'zatai.com.ng')).toBe('@');
+    expect(zoneHost('_dmarc', 'zatai.com.ng', undefined)).toBe('_dmarc');
   });
 
   it('keeps record results across rebuilds and runs one check per domain at a time', async () => {

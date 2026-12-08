@@ -983,3 +983,12 @@ plans are left alone. New limit keys only need adding to `PLANS`.
 Business email domains can also switch option after setup (mailbox provider → Business inbox, for
 subdomains): the switch restarts the DNS checks (`status` verifying, `dns_ok_at` cleared), so it
 doesn't raise the "a record broke" alert.
+
+Also under D-102 (live install without a mail service): outside Demo Mode, `chooseOption()` refuses
+the Business inbox/forwarding for a real (non-simulated) domain unless `providersReady()` finds a
+real sending provider with its key (and a real inbound one, or Cloudflare). Before, the stand-in
+driver produced `*.demo-mail.invalid` records that would break the customer's mail if published.
+Domains that already got them are flagged `placeholder` and the DNS step shows a warning instead of
+the records, with "Get the real records" (re-saves the option once a provider is connected).
+Hosts are shown relative to the zone that holds them (`zoneHost`, zone from `detectDnsHost`): a
+subdomain's `@` reads `hello`, `_dmarc` reads `_dmarc.hello`.

@@ -16,6 +16,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useMe } from '@/hooks/useSession';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -176,7 +177,7 @@ function OptionStep({ d, overview, onSaved, prefer }) {
         ...(option === 'mailbox' ? { mailboxProvider: provider } : {}),
       }),
     onSuccess: (r) => onSaved(r.domain, 3),
-    onError: (e) => toast.error(e.message),
+    onError: (e) => e.code !== NO_PROVIDER && toast.error(e.message),
   });
   const mp = overview.mailboxProviders.find((p) => p.key === provider);
   return (
@@ -205,6 +206,11 @@ function OptionStep({ d, overview, onSaved, prefer }) {
           </label>
         ))}
       </fieldset>
+      {save.error?.code === NO_PROVIDER && option !== 'mailbox' && (
+        <Alert variant="danger" title="No email service is connected yet">
+          {save.error.message}
+        </Alert>
+      )}
       {d.option === 'mailbox' && option !== 'mailbox' && (
         <Alert variant="warning" title={`Mail for ${d.domain} will move here`}>
           After you save, the next step shows new DNS records (including MX). Once they’re in, email
@@ -606,9 +612,48 @@ function ShareRecords({ d, detected }) {
   );
 }
 
-function DnsStep({ d, overview, onSaved, onNext }) {
+const NO_PROVIDER = 'EMAIL_PROVIDER_NOT_CONFIGURED';
+
+/** Shown instead of the records when the platform has no real email service (D-102). */
+function ProviderMissing({ d, error, onBack, onRetry, retrying }) {
+  const { data } = useMe();
+  const admin = Boolean(data?.user?.platformRole);
+  return (
+    <Alert variant="danger" title="Don’t add these DNS records">
+      <div className="space-y-2">
+        <p>
+          The Business inbox needs an email service (it sends and receives the mail), and none is
+          connected on this platform yet. The records we would show are placeholders: adding them
+          would stop email to {d.domain} from working.
+        </p>
+        {error && <p className="text-xs">{error}</p>}
+        <p>
+          {admin
+            ? 'Connect one in Admin → Business Email: choose Resend, Mailgun, Postmark, Amazon SES or Brevo and paste its API key. Then come back and click “Get the real records”.'
+            : 'Ask the platform team to connect one. Until then, keep using your mailbox provider for this domain.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {admin && (
+            <Link to="/app/admin/email" className={buttonVariants({ size: 'sm' })}>
+              Open Admin → Business Email
+            </Link>
+          )}
+          <Button size="sm" variant="outline" onClick={onRetry} loading={retrying}>
+            Get the real records
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onBack}>
+            Use my mailbox provider instead
+          </Button>
+        </div>
+      </div>
+    </Alert>
+  );
+}
+
+function DnsStep({ d, overview, onSaved, onNext, onBack }) {
   const { workspace } = useWorkspace();
   const detected = d.dnsHost;
+  const zone = detected?.zone ?? null;
   const [registrar, setRegistrar] = useState(detected?.key ?? '');
   // The first check may detect the host after the page opened: follow it until the owner picks one.
   const [picked, setPicked] = useState(false);
@@ -632,9 +677,27 @@ function DnsStep({ d, overview, onSaved, onNext }) {
     }, 20_000);
     return () => clearInterval(t);
   }, [d.dnsOk, d.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refresh = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/email/domains/${d.id}/option`, {
+        option: d.option,
+        ...(d.option === 'forward' ? { forwardMode: d.forwardMode ?? 'builtin' } : {}),
+      }),
+    onSuccess: (r) => onSaved(r.domain),
+  });
   const records = d.records ?? [];
   const ok = records.filter((r) => r.status === 'ok').length;
   const guide = overview.registrars.find((g) => g.key === registrar);
+  if (d.placeholder)
+    return (
+      <ProviderMissing
+        d={d}
+        error={refresh.error?.message}
+        onBack={onBack}
+        onRetry={() => refresh.mutate()}
+        retrying={refresh.isPending}
+      />
+    );
   return (
     <div className="space-y-4">
       {d.dnsOk ? (
@@ -851,9 +914,19 @@ function DnsStep({ d, overview, onSaved, onNext }) {
           ))}
         </ul>
         <p className="border-t border-border p-4 text-xs text-muted-foreground">
-          “@” means the domain itself ({d.domain}); some providers want it left empty. If your
-          provider adds the domain automatically, enter only the host part, like <code>_dmarc</code>
-          .
+          {zone && zone !== d.domain ? (
+            <>
+              {d.domain} is a subdomain, so its records go in the DNS of <b>{zone}</b>. The hosts
+              above are already written that way: type them exactly as shown (for example{' '}
+              <code>{d.domain.slice(0, -(zone.length + 1))}</code>), never with “.{zone}” added.
+            </>
+          ) : (
+            <>
+              “@” means the domain itself ({d.domain}); some providers want it left empty. If your
+              provider adds the domain automatically, enter only the host part, like{' '}
+              <code>_dmarc</code>.
+            </>
+          )}
         </p>
       </Card>
 
@@ -901,7 +974,7 @@ function MailboxDone({ d, overview, onSaved }) {
       toast.success(`${d.domain} now uses the Business inbox. Add the new DNS records next.`);
       onSaved(r.domain, 3);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => e.code !== NO_PROVIDER && toast.error(e.message),
   });
   // Subdomains (hello.example.com) are usually added for the Business inbox.
   const isSub = (overview.domains ?? []).some((x) => d.domain.endsWith(`.${x.domain}`));
@@ -989,6 +1062,11 @@ function MailboxDone({ d, overview, onSaved }) {
             add the new ones. Mail to @{d.domain} then arrives here instead of {name}; your other
             domains aren’t affected.
           </p>
+          {switchInbox.error?.code === NO_PROVIDER && (
+            <Alert variant="danger" title="No email service is connected yet">
+              {switchInbox.error.message}
+            </Alert>
+          )}
           <Button size="sm" onClick={() => switchInbox.mutate()} loading={switchInbox.isPending}>
             Switch to Business inbox
           </Button>
@@ -1291,6 +1369,7 @@ export default function Setup() {
               overview={overview.data}
               onSaved={saved}
               onNext={() => setStep(d.option === 'mailbox' ? 5 : 4)}
+              onBack={() => setStep(2)}
             />
           )}
           {current === 4 && (

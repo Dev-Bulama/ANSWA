@@ -9,6 +9,7 @@ import { rateLimit } from '../../middleware/rateLimit.js';
 import { brand } from '../commerce/public.js';
 import { domainByShareToken, json, rebuildRecords, checkDomain } from './domains.js';
 import { fqdn } from './dns.js';
+import { zoneHost } from './dnshost.js';
 import { REGISTRAR_GUIDES, DNS_TIPS } from './mailboxes.js';
 
 const form = express.urlencoded({ extended: false, limit: '1kb' });
@@ -56,7 +57,7 @@ async function render(req, res, d) {
     records: records.map((r) => ({
       type: r.type,
       purpose: PURPOSE[r.purpose] ?? r.purpose,
-      host: r.host,
+      host: zoneHost(r.host, d.domain, host?.zone),
       fqdn: fqdn(r.host, d.domain),
       value: r.value,
       priority: r.priority,

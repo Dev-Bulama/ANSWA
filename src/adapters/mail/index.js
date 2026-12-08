@@ -77,6 +77,19 @@ export async function mailDriver(name, { strict = true } = {}) {
   );
 }
 
+/**
+ * Whether real domains can use the Business inbox: Demo Mode (simulated mail), a test swap, or a real
+ * sending provider with its key. Without one, new domains would get placeholder records
+ * (*.demo-mail.invalid) that break the customer's mail if they publish them.
+ */
+export async function providersReady() {
+  if (factory || env.DEMO_MODE === 'on') return true;
+  const cfg = await getSetting('businessEmail');
+  const real = async (name) => name && name !== 'mock' && Boolean(await build(name, cfg));
+  if (!(await real(cfg.sendingProvider))) return false;
+  return cfg.inboundProvider === 'cloudflare' || real(cfg.inboundProvider);
+}
+
 /** Which providers new domains use right now. */
 export async function currentProviders() {
   const cfg = await getSetting('businessEmail');

@@ -30,6 +30,18 @@ export function hostFromNameservers(ns) {
  * Look up a domain's nameservers (walking up from a subdomain) → { key, label, nameservers } or null
  * when nothing answers. `key` is null for companies we have no guide for; `label` is then their domain.
  */
+/**
+ * A record's host as typed at the DNS company. For hello.example.com edited in the example.com zone,
+ * "@" becomes "hello" and "_dmarc" becomes "_dmarc.hello".
+ */
+export function zoneHost(host, domain, zone) {
+  const d = String(domain).toLowerCase();
+  const z = zone ? String(zone).toLowerCase() : null;
+  if (!z || z === d || !d.endsWith(`.${z}`)) return host;
+  const sub = d.slice(0, -(z.length + 1));
+  return host === '@' || !host ? sub : `${host}.${sub}`;
+}
+
 export async function detectDnsHost(domain) {
   let name = String(domain).toLowerCase();
   for (let i = 0; i < 3 && name.split('.').length >= 2; i++) {
@@ -40,7 +52,8 @@ export async function detectDnsHost(domain) {
       const label = key
         ? REGISTRAR_GUIDES[key].label
         : ns[0].split('.').slice(-2).join('.') || ns[0];
-      return { key, label, nameservers: ns.slice(0, 4) };
+      // `zone` is where the records are edited: the parent for an undelegated subdomain.
+      return { key, label, nameservers: ns.slice(0, 4), zone: name };
     }
     name = name.split('.').slice(1).join('.');
   }
