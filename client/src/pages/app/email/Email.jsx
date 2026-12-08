@@ -899,6 +899,7 @@ export default function Email() {
         <Dialog open size="lg" onClose={() => setComposing(false)} title="New email">
           <Composer
             addresses={d.addresses}
+            domains={d.domains}
             onDone={(r) => {
               setComposing(false);
               if (r?.threadId) nav(wsPath(workspace, `email/t/${r.threadId}?folder=sent`));

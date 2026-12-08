@@ -3,8 +3,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarClock, Paperclip, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
-import { useWorkspace } from '@/hooks/useWorkspace';
-import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
+import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Menu, MenuItem } from '@/components/ui/menu';
 import { Alert } from '@/components/ui/misc';
@@ -24,6 +25,7 @@ const TONES = [
  */
 export function Composer({
   addresses,
+  domains = [],
   thread,
   mode = 'new',
   initial = {},
@@ -148,13 +150,41 @@ export function Composer({
     }
   }
 
-  if (!usable.length)
+  if (!usable.length) {
+    // Say exactly why, and send the owner to the place that fixes it.
+    const own = domains.filter((x) => x.option && x.option !== 'mailbox');
+    const empty = own.filter((x) => !addresses.some((a) => a.domainId === x.id));
+    const mailboxOnly = domains.filter((x) => x.option === 'mailbox');
     return (
       <Alert variant="warning" title="No address to send from">
-        Add an address on a verified domain first (Domains tab). Personal addresses can only be used
-        by their owner.
+        {empty.length > 0 ? (
+          <>
+            <p>
+              {empty.map((x) => x.domain).join(', ')} {empty.length > 1 ? 'have' : 'has'} no email
+              address yet. Create one (like hello@{empty[0].domain}) and you can send from it here.
+            </p>
+            <Link
+              to={wsPath(workspace, `email/domains/${empty[0].id}?step=4`)}
+              className={buttonVariants({ size: 'sm', className: 'mt-2' })}
+            >
+              Add an address
+            </Link>
+          </>
+        ) : mailboxOnly.length > 0 && !own.length ? (
+          <p>
+            Mail for {mailboxOnly.map((x) => x.domain).join(', ')} is handled by your mailbox
+            provider: send from its webmail. To send from here, add a subdomain (like hello.
+            {mailboxOnly[0].domain}) with the Business inbox option in the Domains tab.
+          </p>
+        ) : (
+          <p>
+            Add an address on a verified domain first (Domains tab). Personal addresses can only be
+            used by their owner.
+          </p>
+        )}
       </Alert>
     );
+  }
 
   return (
     <form

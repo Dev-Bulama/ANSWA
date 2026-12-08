@@ -1151,7 +1151,10 @@ export default function Setup() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const canManage = ['owner', 'admin'].includes(workspace.role);
-  const [step, setStep] = useState(null);
+  // ?step=4 opens a given step (e.g. "Add an address" from the composer).
+  const [step, setStep] = useState(
+    () => Number(new URLSearchParams(window.location.search).get('step')) || null,
+  );
   const [removing, setRemoving] = useState(false);
   const overview = useQuery({
     queryKey: ['email', workspace.id, 'overview'],
@@ -1180,7 +1183,8 @@ export default function Setup() {
     d.dnsOk ? 4 : d.option ? 3 : 2,
   );
   const current =
-    step ?? (!d.option ? 2 : !d.dnsOk ? 3 : d.option === 'mailbox' || addresses.length ? 5 : 4);
+    (step && step <= max ? step : null) ??
+    (!d.option ? 2 : !d.dnsOk ? 3 : d.option === 'mailbox' || addresses.length ? 5 : 4);
   const saved = (domain, next) => {
     if (domain)
       qc.setQueryData(['email', workspace.id, 'domain', domainId], (old) => ({ ...old, domain }));
