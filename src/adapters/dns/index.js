@@ -2,7 +2,8 @@
  * DNS lookups for the email DNS checker (Phase 9B). Each question is asked to several public resolvers
  * so the checker can tell "propagating" (some resolvers already see the new record) from "missing".
  *
- *   lookup(type, fqdn) → [{ server, answers: string[] }]
+ *   lookup(type, fqdn) → [{ server, answers: string[] }] (the public resolvers, plus the domain's own
+ *   authoritative nameserver when reachable)
  *     TXT  answers are the joined strings of each record
  *     MX   answers are "priority host" (host lower-case, no trailing dot)
  *     CNAME answers are target hosts
@@ -38,6 +39,41 @@ async function ask(server, type, fqdn) {
   }
 }
 
+// The zone's own nameservers (IPs), cached for a few minutes per zone.
+const authCache = new Map();
+const AUTH_TTL = 10 * 60_000;
+
+/** IPs of the authoritative nameservers for the zone that holds `fqdn` (walks up the labels). */
+async function authoritativeIps(fqdn) {
+  const labels = fqdn.split('.');
+  for (let i = 0; i < labels.length - 1; i++) {
+    const zone = labels.slice(i).join('.');
+    const hit = authCache.get(zone);
+    if (hit && hit.at > Date.now() - AUTH_TTL) return hit.ips;
+    let ns = [];
+    for (const server of [RESOLVERS[0], null]) {
+      try {
+        ns = await ask(server, 'NS', zone);
+        break;
+      } catch {
+        // try the next resolver
+      }
+    }
+    if (!ns.length) continue;
+    const ips = [];
+    for (const host of ns.slice(0, 2)) {
+      try {
+        ips.push(...(await dns.promises.resolve4(host)).slice(0, 1));
+      } catch {
+        // skip this nameserver
+      }
+    }
+    authCache.set(zone, { at: Date.now(), ips });
+    return ips;
+  }
+  return [];
+}
+
 async function realLookup(type, fqdn) {
   const out = [];
   for (const server of RESOLVERS) {
@@ -46,6 +82,16 @@ async function realLookup(type, fqdn) {
     } catch {
       out.push({ server, answers: [], error: true });
     }
+  }
+  // Ask the domain's own nameservers too (no caches in between): a record the owner just added shows as
+  // "propagating" right away instead of "missing" while public resolvers still remember the old answer.
+  try {
+    const [ip] = await authoritativeIps(fqdn);
+    const answers = ip ? await ask(ip, type, fqdn) : [];
+    // Only positive answers count: an empty one could come from a parent zone's referral.
+    if (answers.length) out.push({ server: `authoritative ${ip}`, answers });
+  } catch {
+    // not reachable from this server: public resolvers decide alone
   }
   // If no public resolver answered (egress blocked), fall back to the system resolver.
   if (out.every((o) => o.error)) {

@@ -944,3 +944,8 @@ owner can turn the link off with `DELETE …/share`. The existing `email_ready` 
 owner when every record passes. The dialog can also email the link itself (`POST …/share/email`,
 system template `dns_records_request`, limited to 10 an hour per workspace), because a `mailto:` link
 does nothing on phones without a mail app.
+
+The checker also asks the domain's own (authoritative) nameserver along with the public resolvers.
+Only a positive answer from it counts, so a record that was just added shows as "propagating" at once,
+instead of "missing" while public resolvers still hold a cached answer. The TXT set at `@` stays cached
+for its TTL (often an hour), and a "not found" answer stays cached as well.
