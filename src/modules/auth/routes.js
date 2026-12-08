@@ -110,6 +110,10 @@ authRouter.post('/register', ipLimiter, validate({ body: s.registerSchema }), as
       await recordSignup(String(ref).toUpperCase(), workspace, user.id).catch(() => null);
       res.clearCookie('ref');
     }
+    // A Growth Agent prospect of the platform's own workspace signed up (D-108).
+    const { recordGrowthSignup } = await import('../growth/service.js');
+    await recordGrowthSignup({ user, workspace, token: req.cookies?.gref }).catch(() => null);
+    if (req.cookies?.gref) res.clearCookie('gref');
     await sendTemplate(
       'welcome',
       user.email,

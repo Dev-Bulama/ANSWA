@@ -5,6 +5,14 @@
   <span class="mt-6 grid h-12 w-12 place-items-center rounded-xl bg-brand/10 text-brand"><%- icon(feature.icon, 'h-6 w-6') %></span>
   <h1 class="mt-4 text-4xl font-extrabold tracking-tight text-slate-900"><%= feature.title %></h1>
   <p class="mt-4 text-lg text-slate-600"><%= feature.short %></p>
+  <% if (feature.steps) { %>
+  <h2 class="mt-12 text-2xl font-bold tracking-tight text-slate-900">How it works</h2>
+  <ol class="mt-6 grid gap-4 sm:grid-cols-2">
+    <% feature.steps.forEach(function (st, i) { %>
+    <li class="rounded-2xl border border-slate-200 p-5"><span class="text-sm font-semibold text-brand">Step <%= i + 1 %></span><h3 class="mt-1 font-semibold text-slate-900"><%= st[0] %></h3><p class="mt-2 text-sm text-slate-600"><%= st[1] %></p></li>
+    <% }) %>
+  </ol>
+  <% } %>
   <ul class="mt-10 grid gap-4 sm:grid-cols-2">
     <% feature.points.forEach(function (p) { %>
     <li class="flex gap-3 rounded-xl border border-slate-200 p-4"><span class="mt-0.5 text-emerald-600"><%- icon('check') %></span><span class="text-slate-700"><%= p %></span></li>

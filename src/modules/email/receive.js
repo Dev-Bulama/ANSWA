@@ -307,10 +307,9 @@ export async function receiveEmail(email) {
     }
   }
   emitToWorkspace(ws.id, 'email.updated', { threadId: thread.public_id });
-  emit('email.received', { workspaceId: ws.id, threadId: thread.id, emailId: emId });
-
   // 8. automation
   const automated = isAutomated(email);
+  emit('email.received', { workspaceId: ws.id, threadId: thread.id, emailId: emId, automated });
   const auto = json(addr.auto_reply);
   const every = cfg.autoReplyEveryDays * 86_400_000;
   if (

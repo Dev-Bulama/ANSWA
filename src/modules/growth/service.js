@@ -1,6 +1,8 @@
 /**
  * Growth Agent (D-100): finds businesses that fit, writes to them, follows up a few times and stops the
- * moment someone replies, clicks, unsubscribes or bounces. Replies and clicks become CRM leads.
+ * cold sequence the moment someone replies, clicks, unsubscribes or bounces. Replies and clicks become
+ * CRM leads. From then on (D-108) a follow-up series aimed at the purchase runs until they buy,
+ * unsubscribe or bounce, and the agent answers their replies with AI.
  *
  * Jobs: growth.tick (scheduled: due sends, bounce checks, due discovery), growth.discover (per agent),
  * growth.qualify (per prospect: read their site, check the email, score the fit).
@@ -27,12 +29,17 @@ import { suppress, suppressed } from '../email/deliverability.js';
 import { zonedParts } from '../bookings/time.js';
 import { enrichSite, hostOf, notBusinessEmail } from './enrich.js';
 import { CATEGORY_KEYS, categoryBy } from './catalog.js';
-import { writeEmail, render } from './compose.js';
+import { writeEmail, writeNurtureEmail, writeReply, render, nurtureTheme } from './compose.js';
+import { formatMoney } from '../../lib/money.js';
+import { stripQuoted } from '../email/sanitize.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const DAY = 86_400_000;
 const ACTIVE = ['qualified', 'contacting'];
-const RESPONDED = ['replied', 'clicked', 'converted'];
+const RESPONDED = ['replied', 'clicked', 'signed_up', 'converted'];
+// Showed interest but haven't bought: the follow-up series runs for these.
+const INTERESTED = ['replied', 'clicked', 'signed_up'];
+const STOPPED = ['converted', 'unsubscribed', 'bounced'];
 
 export const settingsSchema = z.object({
   offer: z.string().trim().max(600).optional(),
@@ -47,6 +54,15 @@ export const settingsSchema = z.object({
   dailyCap: z.coerce.number().int().min(1).max(200).optional(),
   steps: z.coerce.number().int().min(1).max(4).optional(),
   addressId: z.string().max(26).nullable().optional(),
+  // After a click or reply (D-108)
+  nurture: z.boolean().optional(),
+  nurtureSteps: z.coerce.number().int().min(1).max(12).optional(),
+  monthly: z.boolean().optional(),
+  aiReplies: z.boolean().optional(),
+  pricing: z.string().trim().max(600).optional(),
+  incentive: z.string().trim().max(300).optional(),
+  // When first emails go out: weekdays 08–18 | every day 08–20 | any time
+  sendHours: z.enum(['business', 'daily', 'any']).optional(),
 });
 
 const DEFAULTS = {
@@ -61,6 +77,13 @@ const DEFAULTS = {
   approval: true, // new agents start in approve-before-send mode
   dailyCap: 20,
   steps: 4,
+  nurture: true,
+  nurtureSteps: 8,
+  monthly: true,
+  aiReplies: true,
+  pricing: '',
+  incentive: '',
+  sendHours: 'business',
 };
 
 export const settingsOf = (agent) => ({ ...DEFAULTS, ...(json(agent.settings) ?? {}) });
@@ -529,8 +552,9 @@ export async function qualify(prospectId) {
 
 // ---------------------------------------------------------------- sending
 
-const links = (p, step) => ({
-  clickUrl: `${env.APP_URL}/g/${p.token}/${step}`,
+const linkStep = (step, kind) => (kind === 'nurture' ? `n${step}` : kind === 'reply' ? 'r' : step);
+const links = (p, step, kind = 'outreach') => ({
+  clickUrl: `${env.APP_URL}/g/${p.token}/${linkStep(step, kind)}`,
   unsubscribeUrl: `${env.APP_URL}/g/${p.token}/unsubscribe`,
 });
 
@@ -559,13 +583,13 @@ export async function sendMessage(ws, agent, p, msg) {
     thread = await repo.table('email_threads').where({ id }).first();
   }
   const text = render(msg, {
-    ...links(p, msg.step),
+    ...links(p, msg.step, msg.kind),
     settings: settingsOf(agent),
     business: ws.name,
   });
   const em = await createOutgoing(ws, domain, address, {
     to: [{ address: p.email, name: p.name }],
-    subject: msg.subject,
+    subject: msg.kind === 'reply' ? reSubject(thread.subject) : msg.subject,
     text,
     thread,
     status: 'draft',
@@ -580,14 +604,18 @@ export async function sendMessage(ws, agent, p, msg) {
       .update({ status: 'failed', error: String(err.message).slice(0, 300) });
     throw err;
   }
+  await db('growth_messages')
+    .where({ id: msg.id })
+    .update({ status: 'sent', email_message_id: em.id, sent_at: new Date(), error: null });
+  if (msg.kind === 'nurture' || msg.kind === 'reply') {
+    await afterFollowUp(agent, p, msg, thread);
+    return em;
+  }
   const s = settingsOf(agent);
   const gcfg = await getSetting('growth');
   const steps = Math.min(s.steps, gcfg.maxSteps);
   const gap =
     msg.step < steps ? (gcfg.stepDays[msg.step] ?? 7) - (gcfg.stepDays[msg.step - 1] ?? 0) : 7;
-  await db('growth_messages')
-    .where({ id: msg.id })
-    .update({ status: 'sent', email_message_id: em.id, sent_at: new Date(), error: null });
   await db('growth_prospects')
     .where({ id: p.id })
     .whereIn('status', ACTIVE)
@@ -641,6 +669,7 @@ async function advance(ws, agent, p) {
     subject: subject.slice(0, 255),
     body: mail.body,
     ai_written: mail.aiWritten,
+    kind: 'outreach',
     status: s.approval ? 'pending_approval' : 'approved',
   });
   const msg = await db('growth_messages').where({ id }).first();
@@ -668,34 +697,43 @@ async function checkBounces(agent) {
     .join('growth_messages as m', 'm.prospect_id', 'p.id')
     .join('email_messages as e', 'e.id', 'm.email_message_id')
     .where('p.agent_id', agent.id)
-    .where('p.status', 'contacting')
+    .whereIn('p.status', ['contacting', ...INTERESTED])
     .whereIn('e.status', ['bounced', 'complained'])
     .distinct('p.id', 'p.workspace_id', 'p.email');
   for (const r of rows) {
     await db('growth_prospects')
       .where({ id: r.id })
-      .update({ status: 'bounced', next_send_at: null });
+      .update({ status: 'bounced', next_send_at: null, nurture_next_at: null });
     await suppress(r.workspace_id, r.email, 'bounce', 'growth agent');
   }
   return rows.length;
 }
 
-const inHours = (tz, at = new Date()) => {
+/**
+ * Sending windows in the workspace's time zone. First emails: `business` weekdays 08–18 (default),
+ * `daily` every day 08–20, `any` any time. Follow-ups to interested people: every day 07–21 (any time
+ * with `any`), so an email can follow a click within minutes.
+ */
+const inHours = (tz, at = new Date(), mode = 'business') => {
+  if (mode === 'any') return true;
   const p = zonedParts(at, tz || 'Africa/Lagos');
+  if (mode === 'daily') return p.hh >= 8 && p.hh < 20;
+  if (mode === 'nurture') return p.hh >= 7 && p.hh < 21;
   return !['sat', 'sun'].includes(p.weekday) && p.hh >= 8 && p.hh < 18;
 };
 
-/** When the agent sends: weekdays 08:00–18:00 in the workspace's time zone. */
-export function sendingWindow(tz, now = new Date()) {
-  if (inHours(tz, now)) return { open: true, nextAt: null, timezone: tz || 'Africa/Lagos' };
+/** When the agent sends first emails (see inHours), and when the window opens next. */
+export function sendingWindow(tz, now = new Date(), mode = 'business') {
+  const timezone = tz || 'Africa/Lagos';
+  if (inHours(tz, now, mode)) return { open: true, nextAt: null, timezone, mode };
   // The next full hour that is inside the window (at most a weekend away).
   const t = new Date(now);
   t.setUTCMinutes(0, 0, 0);
   for (let i = 0; i < 24 * 4; i += 1) {
     t.setUTCHours(t.getUTCHours() + 1);
-    if (inHours(tz, t)) return { open: false, nextAt: t, timezone: tz || 'Africa/Lagos' };
+    if (inHours(tz, t, mode)) return { open: false, nextAt: t, timezone, mode };
   }
-  return { open: false, nextAt: null, timezone: tz || 'Africa/Lagos' };
+  return { open: false, nextAt: null, timezone, mode };
 }
 
 export async function runAgent(agent, { ignoreHours = false } = {}) {
@@ -708,22 +746,45 @@ export async function runAgent(agent, { ignoreHours = false } = {}) {
       { agentId: agent.id },
       { workspaceId: ws.id, uniqueKey: `growth.discover:${agent.id}:${hourKey()}` },
     );
-  if (!ignoreHours && !inHours(ws.timezone)) return { sent: 0, outsideHours: true };
   const s = settingsOf(agent);
+  const outreachOpen = ignoreHours || inHours(ws.timezone, new Date(), s.sendHours);
+  const nurtureOpen =
+    ignoreHours || inHours(ws.timezone, new Date(), s.sendHours === 'any' ? 'any' : 'nurture');
+  if (!outreachOpen && !nurtureOpen) return { sent: 0, outsideHours: true };
   const cfg = await getSetting('growth');
-  const room = Math.min(s.dailyCap, cfg.dailyCap) - (await sentToday(agent));
+  let room = Math.min(s.dailyCap, cfg.dailyCap) - (await sentToday(agent));
   if (room <= 0) return { sent: 0, capped: true };
-  const due = await db('growth_prospects')
-    .where({ agent_id: agent.id })
-    .whereIn('status', ACTIVE)
-    .whereNotNull('next_send_at')
-    .where('next_send_at', '<=', new Date())
-    .orderBy('next_send_at')
-    .limit(Math.min(room, 10));
-  const out = { sent: 0, pending: 0, finished: 0 };
-  for (const p of due) {
+  const now = new Date();
+  // Interested people first: they're the closest to buying.
+  const nurtureDue = nurtureOpen
+    ? await db('growth_prospects')
+        .where({ agent_id: agent.id })
+        .whereIn('status', INTERESTED)
+        .whereNotNull('nurture_next_at')
+        .where('nurture_next_at', '<=', now)
+        .orderBy('nurture_next_at')
+        .limit(Math.min(room, 10))
+    : [];
+  const outreachDue = outreachOpen
+    ? await db('growth_prospects')
+        .where({ agent_id: agent.id })
+        .whereIn('status', ACTIVE)
+        .whereNotNull('next_send_at')
+        .where('next_send_at', '<=', now)
+        .orderBy('next_send_at')
+        .limit(Math.max(0, Math.min(room - nurtureDue.length, 10)))
+    : [];
+  const due = [
+    ...nurtureDue.map((p) => ({ p, step: advanceNurture })),
+    ...outreachDue.map((p) => ({ p, step: advance })),
+  ];
+  const out = { sent: 0, pending: 0, finished: 0, followUps: 0 };
+  for (const { p, step } of due) {
+    if (room <= 0) break;
     try {
-      const r = await advance(ws, agent, p);
+      const r = await step(ws, agent, p);
+      if (r === 'sent') room -= 1;
+      if (r === 'sent' && step === advanceNurture) out.followUps += 1;
       if (r === 'sent') out.sent += 1;
       else if (r === 'pending') out.pending += 1;
       else if (r === 'finished') out.finished += 1;
@@ -749,6 +810,284 @@ export async function tick() {
   return { agents: agents.length };
 }
 
+// ---------------------------------------------------------------- follow-ups after interest (D-108)
+
+const houseWorkspace = async () => {
+  const cfg = await getSetting('growth');
+  return cfg.houseWorkspaceId
+    ? db('workspaces').where({ public_id: cfg.houseWorkspaceId }).first()
+    : null;
+};
+
+/** Plans and prices to quote: the owner's text, or (house workspace) the platform's public plans. */
+export async function pricingFor(agent, ws) {
+  const s = settingsOf(agent);
+  if (s.pricing) return s.pricing;
+  const house = await houseWorkspace();
+  if (!house || house.id !== ws.id) return '';
+  const plans = await db('plans').where({ is_public: true, is_agency: false }).orderBy('sort');
+  const cur = ws.currency || 'NGN';
+  return plans
+    .map((pl) => {
+      const price = json(pl.prices)?.[cur]?.monthly ?? json(pl.prices)?.USD?.monthly;
+      if (price == null) return null;
+      const label =
+        Number(price) === 0
+          ? 'free'
+          : `${formatMoney(price, json(pl.prices)?.[cur] ? cur : 'USD')}/month`;
+      return `${pl.name} ${label}${pl.trial_days ? ` (${pl.trial_days}-day free trial)` : ''}`;
+    })
+    .filter(Boolean)
+    .join('; ');
+}
+
+const nurtureCfg = async () => (await getSetting('growth')).nurture ?? {};
+
+/** Someone showed interest: schedule the first follow-up (minutes after a click). */
+async function startNurture(p, kind) {
+  const agent = await db('growth_agents').where({ id: p.agent_id }).first();
+  if (!agent || !settingsOf(agent).nurture) return;
+  const fresh = await db('growth_prospects').where({ id: p.id }).first();
+  if (!INTERESTED.includes(fresh.status) || fresh.nurture_next_at || fresh.nurture_step > 0) return;
+  const cfg = await nurtureCfg();
+  // After a reply the AI answers first; the series waits a little longer.
+  const delayMin =
+    kind === 'replied' ? (cfg.replyPauseHours ?? 48) * 60 : (cfg.firstDelayMinutes ?? 10);
+  await db('growth_prospects')
+    .where({ id: p.id })
+    .update({ nurture_next_at: new Date(Date.now() + delayMin * 60_000) });
+}
+
+async function latestReply(p) {
+  if (!p.thread_id) return null;
+  const m = await db('email_messages')
+    .where({ thread_id: p.thread_id, direction: 'in' })
+    .orderBy('id', 'desc')
+    .first('text');
+  return m?.text ? stripQuoted(m.text).slice(0, 800) : null;
+}
+
+/** Write the next follow-up for an interested prospect: queue it for approval or send it. */
+async function advanceNurture(ws, agent, p) {
+  const s = settingsOf(agent);
+  const cfg = await nurtureCfg();
+  const total = Math.min(s.nurtureSteps, cfg.maxSteps ?? 12);
+  const n = p.nurture_step + 1;
+  if (!s.nurture || (n > total && (!s.monthly || n - total > (cfg.monthlyMax ?? 6)))) {
+    await db('growth_prospects').where({ id: p.id }).update({ nurture_next_at: null });
+    return 'finished';
+  }
+  const pending = await db('growth_messages')
+    .where({ prospect_id: p.id, status: 'pending_approval' })
+    .first('id');
+  if (pending) return 'waiting';
+  const signals = json(p.signals) ?? {};
+  const sentThemes = signals.sentThemes ?? [];
+  const theme = nurtureTheme(p, n, total, sentThemes);
+  const previousSubjects = (
+    await db('growth_messages')
+      .where({ prospect_id: p.id, status: 'sent' })
+      .orderBy('id', 'desc')
+      .limit(8)
+      .select('subject')
+  ).map((m) => m.subject);
+  const mail = await writeNurtureEmail(ws, p, s, n, total, {
+    pricing: await pricingFor(agent, ws),
+    lastReply: p.last_reply_at ? await latestReply(p) : null,
+    previousSubjects,
+    sentThemes,
+  });
+  const [id] = await db('growth_messages').insert({
+    public_id: newPublicId(),
+    workspace_id: ws.id,
+    prospect_id: p.id,
+    step: n,
+    kind: 'nurture',
+    subject: mail.subject.slice(0, 255),
+    body: mail.body,
+    ai_written: mail.aiWritten,
+    status: s.approval ? 'pending_approval' : 'approved',
+  });
+  await db('growth_prospects')
+    .where({ id: p.id })
+    .update({
+      signals: JSON.stringify({ ...signals, sentThemes: [...sentThemes, theme.key].slice(-20) }),
+    });
+  const msg = await db('growth_messages').where({ id }).first();
+  if (s.approval) {
+    await db('growth_prospects').where({ id: p.id }).update({ nurture_next_at: null });
+    return 'pending';
+  }
+  await sendMessage(ws, agent, p, msg);
+  return 'sent';
+}
+
+/** After a follow-up or an AI answer went out: move the series on and schedule the next one. */
+async function afterFollowUp(agent, p, msg, thread) {
+  const patch = { last_sent_at: new Date(), thread_id: thread.id };
+  if (msg.kind === 'nurture') {
+    const s = settingsOf(agent);
+    const cfg = await nurtureCfg();
+    const total = Math.min(s.nurtureSteps, cfg.maxSteps ?? 12);
+    const days = cfg.days ?? [];
+    const start = new Date(p.responded_at ?? Date.now()).getTime();
+    let next;
+    if (msg.step < total) {
+      // On the schedule counted from the click, but never two follow-ups within 20 hours.
+      next = Math.max(start + (days[msg.step] ?? msg.step * 4) * DAY, Date.now() + 20 * 3_600_000);
+    } else next = Date.now() + 30 * DAY; // monthly check-ins after the series
+    if (p.last_reply_at)
+      next = Math.max(
+        next,
+        new Date(p.last_reply_at).getTime() + (cfg.replyPauseHours ?? 48) * 3_600_000,
+      );
+    Object.assign(patch, { nurture_step: msg.step, nurture_next_at: new Date(next) });
+  }
+  await db('growth_prospects').where({ id: p.id }).whereIn('status', INTERESTED).update(patch);
+}
+
+/** They bought: stop everything and tell the team. */
+export async function markConverted(p, via) {
+  const fresh = await db('growth_prospects').where({ id: p.id }).first();
+  if (!fresh || fresh.status === 'converted') return;
+  let contactId = fresh.contact_id;
+  if (!contactId && fresh.email) {
+    const contact = await contactForEmail(fresh.workspace_id, {
+      address: fresh.email,
+      name: fresh.name,
+    });
+    contactId = contact.id;
+  }
+  await db('growth_prospects')
+    .where({ id: fresh.id })
+    .update({
+      status: 'converted',
+      converted_at: new Date(),
+      responded_at: fresh.responded_at ?? new Date(),
+      next_send_at: null,
+      nurture_next_at: null,
+      contact_id: contactId,
+    });
+  await discardPending(fresh);
+  const ws = await db('workspaces').where({ id: fresh.workspace_id }).first('public_id');
+  await notifyWorkspace(fresh.workspace_id, ['owner', 'admin'], {
+    type: 'growth_lead',
+    title: `${fresh.name} became a customer`,
+    body: `Your Growth Agent won this one (${via}). Follow-ups to them have stopped.`,
+    link: `/app/w/${ws.public_id}/growth`,
+  }).catch(() => {});
+}
+
+/**
+ * Platform sign-ups (house workspace): a prospect who clicked (cookie) or whose email matches signs up.
+ * The series switches to "finish setup / choose a plan" until a paid invoice makes them a customer.
+ */
+export async function recordGrowthSignup({ user, workspace, token }) {
+  const house = await houseWorkspace();
+  if (!house || !workspace) return null;
+  let p = token ? await prospectByToken(token) : null;
+  if (p && p.workspace_id !== house.id) p = null;
+  p ??= await db('growth_prospects')
+    .where({ workspace_id: house.id, email: String(user.email).toLowerCase() })
+    .first();
+  if (!p || STOPPED.includes(p.status) || p.status === 'signed_up') return null;
+  if (!RESPONDED.includes(p.status)) await markResponded(p, 'clicked', { quiet: true });
+  await db('growth_prospects')
+    .where({ id: p.id })
+    .update({
+      status: 'signed_up',
+      signed_up_at: new Date(),
+      customer_workspace_id: workspace.id,
+      next_send_at: null,
+      nurture_next_at: settingsOf(await db('growth_agents').where({ id: p.agent_id }).first())
+        .nurture
+        ? new Date(Date.now() + DAY)
+        : null,
+    });
+  await notifyWorkspace(house.id, ['owner', 'admin'], {
+    type: 'growth_lead',
+    title: `${p.name} signed up`,
+    body: 'They created an account from your Growth Agent. It keeps following up until they choose a plan.',
+    link: `/app/w/${house.public_id}/growth`,
+  }).catch(() => {});
+  return p.id;
+}
+
+on('billing.invoice_paid', async ({ workspaceId, invoiceId }) => {
+  const inv = await db('invoices').where({ id: invoiceId }).first();
+  if (!inv || Number(inv.total) <= 0) return;
+  const rows = await db('growth_prospects')
+    .where({ customer_workspace_id: workspaceId })
+    .whereNot('status', 'converted');
+  for (const p of rows) await markConverted(p, 'paid for a plan');
+});
+
+on('order.paid', async ({ workspaceId, contactId }) => {
+  if (!contactId) return;
+  const rows = await db('growth_prospects')
+    .where({ workspace_id: workspaceId, contact_id: contactId })
+    .whereNot('status', 'converted');
+  for (const p of rows) await markConverted(p, 'paid an order');
+});
+
+const NOT_INTERESTED =
+  /\b(not interested|no thanks|no,? thank you|stop (emailing|writing|sending)|don'?t (email|contact|write))\b/i;
+const UNSUBSCRIBE = /\b(unsubscribe|remove me|take me off)\b/i;
+
+/** Answer a prospect's reply with AI (or leave it to the team when a person should answer). */
+export async function replyToProspect(prospectId, emailId) {
+  const p = await db('growth_prospects').where({ id: prospectId }).first();
+  if (!p || !INTERESTED.includes(p.status) || !p.thread_id) return null;
+  const agent = await db('growth_agents').where({ id: p.agent_id }).first();
+  const s = settingsOf(agent);
+  if (!s.aiReplies || agent.status !== 'running') return null;
+  // Someone on the team already answered after this email: leave it to them.
+  const later = await db('email_messages')
+    .where({ thread_id: p.thread_id, direction: 'out' })
+    .where('id', '>', emailId)
+    .first('id');
+  if (later) return null;
+  const ws = await db('workspaces').where({ id: p.workspace_id }).first();
+  const msgs = await db('email_messages')
+    .where({ thread_id: p.thread_id })
+    .whereIn('status', ['received', 'sent', 'delivered', 'queued'])
+    .orderBy('id', 'desc')
+    .limit(8);
+  const transcript = msgs
+    .reverse()
+    .map(
+      (m) => `${m.direction === 'in' ? 'Them' : 'Us'}: ${stripQuoted(m.text ?? '').slice(0, 1200)}`,
+    )
+    .join('\n---\n');
+  const r = await writeReply(ws, p, s, { transcript, pricing: await pricingFor(agent, ws) });
+  if (!r || r.handoff) {
+    await notifyWorkspace(ws.id, ['owner', 'admin'], {
+      type: 'growth_lead',
+      title: `${p.name} replied: answer them`,
+      body: r?.handoff
+        ? 'They asked for something a person should answer. Reply from Business Email.'
+        : 'Reply from Business Email while they’re interested.',
+      link: `/app/w/${ws.public_id}/growth`,
+    }).catch(() => {});
+    if (!r) return null;
+  }
+  const [id] = await db('growth_messages').insert({
+    public_id: newPublicId(),
+    workspace_id: ws.id,
+    prospect_id: p.id,
+    step: 0,
+    kind: 'reply',
+    subject: reSubject(msgs[msgs.length - 1]?.subject ?? 'Your question'),
+    body: r.body,
+    ai_written: true,
+    status: s.approval || r.handoff ? 'pending_approval' : 'approved',
+  });
+  const msg = await db('growth_messages').where({ id }).first();
+  if (msg.status === 'pending_approval') return 'pending';
+  await sendMessage(ws, agent, p, msg);
+  return 'sent';
+}
+
 // ---------------------------------------------------------------- approvals
 
 async function messageFor(ws, publicId) {
@@ -765,7 +1104,8 @@ export async function approveMessage(ws, publicId, edits = {}) {
   if (msg.status !== 'pending_approval')
     throw new AppError('CONFLICT', 'This email was already handled', 409);
   const p = await db('growth_prospects').where({ id: msg.prospect_id }).first();
-  if (!ACTIVE.includes(p.status)) {
+  const open = (msg.kind ?? 'outreach') === 'outreach' ? ACTIVE : INTERESTED;
+  if (!open.includes(p.status)) {
     await db('growth_messages').where({ id: msg.id }).update({ status: 'discarded' });
     throw new AppError('CONFLICT', `${p.name} already ${p.status}: nothing to send`, 409);
   }
@@ -805,11 +1145,12 @@ async function discardPending(p) {
     .update({ status: 'discarded' });
 }
 
-/** Reply or click: stop the sequence, create the lead, tell the team. */
-export async function markResponded(p, kind) {
+/** Reply or click: stop the cold sequence, create the lead, tell the team, start the follow-ups. */
+export async function markResponded(p, kind, { quiet = false } = {}) {
   if (RESPONDED.includes(p.status) || ['unsubscribed', 'bounced'].includes(p.status)) {
     if (kind === 'replied' && p.status === 'clicked')
       await db('growth_prospects').where({ id: p.id }).update({ status: 'replied' });
+    if (INTERESTED.includes(p.status)) await startNurture(p, kind);
     return;
   }
   const contact = await contactForEmail(p.workspace_id, { address: p.email, name: p.name });
@@ -826,14 +1167,19 @@ export async function markResponded(p, kind) {
   if (p.thread_id)
     await db('email_threads').where({ id: p.thread_id }).update({ contact_id: contact.id });
   await discardPending(p);
+  await startNurture(p, kind);
+  if (quiet) return;
   const ws = await db('workspaces').where({ id: p.workspace_id }).first('public_id');
+  const agent = await db('growth_agents').where({ id: p.agent_id }).first();
   await notifyWorkspace(p.workspace_id, ['owner', 'admin'], {
     type: 'growth_lead',
     title:
       kind === 'replied'
         ? `${p.name} replied to your Growth Agent`
         : `${p.name} clicked your Growth Agent link`,
-    body: 'They’re now a lead in your CRM. Follow up while they’re interested.',
+    body: settingsOf(agent).nurture
+      ? 'They’re now a lead in your CRM. The agent keeps following up until they buy.'
+      : 'They’re now a lead in your CRM. Follow up while they’re interested.',
     link: `/app/w/${ws.public_id}/growth`,
   });
 }
@@ -846,8 +1192,13 @@ export async function prospectByToken(token) {
 /** Tracked link: record the click (for that step), stop the sequence, return where to go. */
 export async function recordClick(p, step) {
   const agent = await db('growth_agents').where({ id: p.agent_id }).first();
+  const [kind, n] = String(step).startsWith('n')
+    ? ['nurture', Number(String(step).slice(1))]
+    : step === 'r'
+      ? ['reply', 0]
+      : ['outreach', Number(step) || 1];
   await db('growth_messages')
-    .where({ prospect_id: p.id, step: Number(step) || 1, status: 'sent' })
+    .where({ prospect_id: p.id, kind, step: n, status: 'sent' })
     .whereNull('clicked_at')
     .update({ clicked_at: new Date() });
   if (['contacting', 'qualified'].includes(p.status)) await markResponded(p, 'clicked');
@@ -856,18 +1207,50 @@ export async function recordClick(p, step) {
 
 export async function unsubscribeProspect(p) {
   if (p.status !== 'unsubscribed')
-    await db('growth_prospects')
-      .where({ id: p.id })
-      .update({ status: 'unsubscribed', next_send_at: null, responded_at: new Date() });
+    await db('growth_prospects').where({ id: p.id }).update({
+      status: 'unsubscribed',
+      next_send_at: null,
+      nurture_next_at: null,
+      responded_at: new Date(),
+    });
   await discardPending(p);
   await suppress(p.workspace_id, p.email, 'manual', 'unsubscribed (growth agent)');
 }
 
-on('email.received', async ({ workspaceId, threadId }) => {
+on('email.received', async ({ workspaceId, threadId, emailId, automated }) => {
+  // Out-of-office and other automatic replies are not a response.
+  if (automated) return;
   const p = await db('growth_prospects')
     .where({ workspace_id: workspaceId, thread_id: threadId })
     .first();
-  if (p) await markResponded(p, 'replied');
+  if (!p || STOPPED.includes(p.status)) return;
+  const em = emailId ? await db('email_messages').where({ id: emailId }).first('text') : null;
+  const said = stripQuoted(em?.text ?? '').slice(0, 2000);
+  if (UNSUBSCRIBE.test(said)) return unsubscribeProspect(p);
+  await db('growth_prospects').where({ id: p.id }).update({ last_reply_at: new Date() });
+  await markResponded({ ...p }, 'replied');
+  if (NOT_INTERESTED.test(said)) {
+    // Respect a "no": no more follow-ups (they stay a lead you can still write to yourself).
+    await db('growth_prospects').where({ id: p.id }).update({ nurture_next_at: null });
+    await discardPending(p);
+    await db('growth_prospects')
+      .where({ id: p.id })
+      .update({ skip_reason: 'Said they are not interested' });
+    return;
+  }
+  // A reply pushes the next follow-up back so the conversation comes first.
+  const cfg = await nurtureCfg();
+  await db('growth_prospects')
+    .where({ id: p.id })
+    .whereNotNull('nurture_next_at')
+    .where('nurture_next_at', '<', new Date(Date.now() + (cfg.replyPauseHours ?? 48) * 3_600_000))
+    .update({ nurture_next_at: new Date(Date.now() + (cfg.replyPauseHours ?? 48) * 3_600_000) });
+  if (emailId)
+    await enqueue(
+      'growth.reply',
+      { prospectId: p.id, emailId },
+      { workspaceId, maxAttempts: 2, uniqueKey: `growth.reply:${emailId}` },
+    );
 });
 
 // ---------------------------------------------------------------- listing
@@ -894,6 +1277,10 @@ export function serializeProspect(p) {
     nextSendAt: p.next_send_at,
     lastSentAt: p.last_sent_at,
     respondedAt: p.responded_at,
+    nurtureStep: p.nurture_step ?? 0,
+    nurtureNextAt: p.nurture_next_at ?? null,
+    signedUpAt: p.signed_up_at ?? null,
+    convertedAt: p.converted_at ?? null,
     threadId: p.thread_public_id ?? null,
     contactId: p.contact_public_id ?? null,
     createdAt: p.created_at,
@@ -936,8 +1323,18 @@ export async function updateProspect(ws, publicId, { action }) {
       .where({ id: p.id })
       .update({ status: 'skipped', skip_reason: 'Excluded by you', next_send_at: null });
   } else if (action === 'converted') {
-    if (!RESPONDED.includes(p.status)) await markResponded(p, 'replied');
-    await db('growth_prospects').where({ id: p.id }).update({ status: 'converted' });
+    await markConverted(p, 'marked by you');
+  } else if (action === 'stop') {
+    await discardPending(p);
+    await db('growth_prospects').where({ id: p.id }).update({
+      next_send_at: null,
+      nurture_next_at: null,
+      skip_reason: 'Follow-ups stopped by you',
+    });
+  } else if (action === 'resume' && INTERESTED.includes(p.status)) {
+    await db('growth_prospects')
+      .where({ id: p.id })
+      .update({ nurture_next_at: new Date(), skip_reason: null });
   }
   return db('growth_prospects').where({ id: p.id }).first();
 }
@@ -964,8 +1361,9 @@ export async function listMessages(ws, { status = 'pending_approval' }) {
     subject: m.subject,
     body: m.body,
     // What the recipient will actually see (footer and tracked link included).
+    kind: m.kind ?? 'outreach',
     preview: render(m, {
-      ...links(m, m.step),
+      ...links(m, m.step, m.kind),
       settings: settingsOf(agent),
       business: ws.name,
     }),
@@ -1014,9 +1412,21 @@ export async function stats(agentOrWs) {
     emailsSent: Number(sent),
     emailsThisWeek: Number(week),
     pendingApproval: Number(pending),
+    customers: byStatus.converted ?? 0,
+    signedUp: byStatus.signed_up ?? 0,
+    followingUp: Number(
+      (
+        await db('growth_prospects')
+          .where(where)
+          .whereIn('status', INTERESTED)
+          .whereNotNull('nurture_next_at')
+          .count({ n: '*' })
+      )[0].n,
+    ),
   };
 }
 
 registerJob('growth.tick', () => tick());
 registerJob('growth.discover', ({ agentId }) => discover(agentId));
 registerJob('growth.qualify', ({ prospectId }) => qualify(prospectId));
+registerJob('growth.reply', ({ prospectId, emailId }) => replyToProspect(prospectId, emailId));

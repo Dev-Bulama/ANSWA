@@ -223,6 +223,17 @@ The Growth Agent finds businesses that could use what you sell, emails them, and
    profile), for every prospect wherever they are. Outside those hours the page shows when sending starts;
    press **Send now** to write to everyone who is due right away.
 
+**After they show interest.** When someone clicks your link or replies, the agent keeps following up until
+they buy: the first follow-up goes out minutes after a click, then about eight more over a month (each on a
+new angle: how it works, results, price, common worries, a direct question), then one short check-in a month.
+It answers their replies with AI and asks you to step in when a person should. It stops when they pay an
+order, when you press **Mark customer**, when they unsubscribe or say "not interested", or when you press
+**Stop follow-ups**. Add your **Plans and prices** and an optional **Special offer** in Setup so it quotes
+the right numbers (it never invents them).
+
+**Autopilot.** With Autopilot on, the agent sends, follows up and answers replies by itself while it's
+running. Turn it off to approve every email in **To approve** first.
+
 Pause or resume at any time. Businesses in countries that require consent for cold email (EU, UK,
 Canada, Australia, South Africa) are skipped automatically.
 

@@ -2,7 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Pause, Play, Search, Send, Sparkles, UserPlus } from 'lucide-react';
+import {
+  Bot,
+  Handshake,
+  Mail,
+  Pause,
+  Play,
+  Repeat,
+  Search,
+  Send,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -27,7 +38,8 @@ const STATUS = {
   contacting: ['Contacting', 'default'],
   replied: ['Replied', 'success'],
   clicked: ['Clicked', 'success'],
-  converted: ['Won', 'success'],
+  signed_up: ['Signed up', 'success'],
+  converted: ['Customer', 'success'],
   unsubscribed: ['Unsubscribed', 'outline'],
   bounced: ['Bounced', 'danger'],
   finished: ['No response', 'secondary'],
@@ -41,6 +53,90 @@ const AGENT = {
 };
 
 const errorToast = (e) => toast.error(Object.values(e.fields ?? {})[0] ?? e.message);
+
+const HOURS = {
+  business: 'on weekdays between 08:00 and 18:00',
+  daily: 'every day between 08:00 and 20:00',
+  any: 'at any time',
+};
+const when = (d) =>
+  new Date(d).toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/** The agent's loop in four steps, with live numbers and the autopilot switch. */
+function HowItWorks({ base, agent, stats }) {
+  const { workspace } = useWorkspace();
+  const qc = useQueryClient();
+  const auto = !agent.settings.approval;
+  const setAuto = useMutation({
+    mutationFn: (on) => api.put(base, { approval: !on }),
+    onSuccess: (r, on) => {
+      qc.setQueryData(['growth', workspace.id], r);
+      toast.success(
+        on
+          ? 'Autopilot on: the agent sends and follows up by itself.'
+          : 'Autopilot off: you approve each email first.',
+      );
+    },
+    onError: errorToast,
+  });
+  const steps = [
+    { icon: Search, title: 'Finds', text: 'Businesses that fit, every day', n: stats.found },
+    { icon: Mail, title: 'Writes', text: 'A personal first email', n: stats.contacted },
+    {
+      icon: Repeat,
+      title: 'Follows up',
+      text: agent.settings.nurture
+        ? 'After a click or reply, until they buy'
+        : 'A few times, then stops',
+      n: stats.followingUp,
+    },
+    { icon: Handshake, title: 'Wins', text: 'Customers, straight to your CRM', n: stats.customers },
+  ];
+  return (
+    <Card className="mb-6">
+      <CardContent className="grid gap-4 pt-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+        <ol className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {steps.map((st, i) => (
+            <li key={st.title} className="min-w-0 rounded-lg border p-3">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <st.icon className="size-4 shrink-0 text-primary" />
+                <span className="truncate">
+                  {i + 1}. {st.title}
+                </span>
+                <span className="ml-auto tabular-nums">{st.n}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{st.text}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/60 p-3 lg:w-72">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              <Bot className="size-4 shrink-0" /> Autopilot
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {auto
+                ? 'Sends, follows up and answers replies by itself while running.'
+                : 'Off: every email waits for your approval.'}
+            </p>
+          </div>
+          <Switch
+            label="Autopilot"
+            checked={auto}
+            onChange={(v) => setAuto.mutate(v)}
+            disabled={setAuto.isPending}
+          />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Growth() {
   const { workspace } = useWorkspace();
@@ -70,9 +166,12 @@ export default function Growth() {
     onSuccess: (r) => {
       qc.setQueryData(['growth', workspace.id], r);
       qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
-      const { sent = 0, pending = 0 } = r.result ?? {};
+      const { sent = 0, pending = 0, followUps = 0 } = r.result ?? {};
       if (r.error) toast.error(r.error);
-      else if (sent) toast.success(`Sending ${sent} email${sent === 1 ? '' : 's'} now.`);
+      else if (sent)
+        toast.success(
+          `Sending ${sent} email${sent === 1 ? '' : 's'} now${followUps ? ` (${followUps} follow-up${followUps === 1 ? '' : 's'})` : ''}.`,
+        );
       else if (pending)
         toast.success(
           `${pending} email${pending === 1 ? ' is' : 's are'} waiting for your approval.`,
@@ -161,7 +260,7 @@ export default function Growth() {
         )}
         {agent.status === 'running' && sending && !sending.open && (
           <Alert
-            title="Emails go out during business hours"
+            title="First emails go out during sending hours"
             action={
               <Button
                 size="sm"
@@ -173,30 +272,36 @@ export default function Growth() {
               </Button>
             }
           >
-            The agent writes on weekdays between 08:00 and 18:00 ({sending.timezone}), when people
-            read their email.
-            {sending.nextAt &&
-              ` Next: ${new Date(sending.nextAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`}{' '}
-            Press Send now to write to everyone who is due right away.
+            New businesses get their first email {HOURS[agent.settings.sendHours] ?? HOURS.business}{' '}
+            ({sending.timezone}). Follow-ups to people who clicked or replied go out every day,
+            within minutes of a click.
+            {sending.nextAt && ` Next: ${when(sending.nextAt)}.`} Change this in Setup, or press
+            Send now to write to everyone who is due right away.
           </Alert>
         )}
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Businesses found" value={stats.found} />
-        <Stat label="Contacted" value={stats.contacted} />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Contacted" value={stats.contacted} hint={`${stats.found} found`} />
         <Stat
           label="Responded"
           value={stats.responded}
           hint={`${stats.responseRate}% response rate`}
         />
         <Stat
+          label="Being followed up"
+          value={stats.followingUp}
+          hint={stats.signedUp ? `${stats.signedUp} signed up` : 'until they buy'}
+        />
+        <Stat label="Customers won" value={stats.customers} />
+        <Stat
           label="Emails this week"
           value={stats.emailsThisWeek}
           hint={`${stats.emailsSent} in total`}
         />
-        <Stat label="Waiting for approval" value={stats.pendingApproval} />
       </div>
+
+      {agent.status !== 'setup' && <HowItWorks base={base} agent={agent} stats={stats} />}
 
       <Tabs
         className="mb-4"
@@ -265,7 +370,13 @@ function Draft({ base, m }) {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 truncate">{m.prospect.name}</span>
-          <Badge variant="secondary">Email {m.step}</Badge>
+          <Badge variant="secondary">
+            {m.kind === 'nurture'
+              ? `Follow-up ${m.step}`
+              : m.kind === 'reply'
+                ? 'Answer to their reply'
+                : `Email ${m.step}`}
+          </Badge>
           {m.aiWritten && <Badge variant="outline">AI written</Badge>}
         </CardTitle>
         <CardDescription className="break-all">
@@ -391,7 +502,14 @@ function Prospects({ base }) {
   const act = useMutation({
     mutationFn: ({ id, action }) => api.patch(`${base}/prospects/${id}`, { action }),
     onSuccess: (_, { action }) => {
-      toast.success(action === 'exclude' ? 'Removed from the list' : 'Marked as won');
+      toast.success(
+        {
+          exclude: 'Removed from the list',
+          converted: 'Marked as a customer',
+          stop: 'Follow-ups stopped',
+          resume: 'Follow-ups resumed',
+        }[action],
+      );
       qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
     },
     onError: errorToast,
@@ -480,8 +598,13 @@ function Prospects({ base }) {
                         {p.skipReason && (
                           <p className="mt-1 text-xs text-muted-foreground">{p.skipReason}</p>
                         )}
+                        {p.nurtureNextAt && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Next follow-up {when(p.nurtureNextAt)}
+                          </p>
+                        )}
                       </TD>
-                      <TD>{p.step}</TD>
+                      <TD>{p.step + (p.nurtureStep ?? 0)}</TD>
                       <TD className="text-right">
                         <div className="flex justify-end gap-1">
                           {p.threadId && (
@@ -501,14 +624,28 @@ function Prospects({ base }) {
                               Exclude
                             </Button>
                           )}
-                          {['replied', 'clicked'].includes(p.status) && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => act.mutate({ id: p.id, action: 'converted' })}
-                            >
-                              Mark won
-                            </Button>
+                          {['replied', 'clicked', 'signed_up'].includes(p.status) && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  act.mutate({
+                                    id: p.id,
+                                    action: p.nurtureNextAt ? 'stop' : 'resume',
+                                  })
+                                }
+                              >
+                                {p.nurtureNextAt ? 'Stop follow-ups' : 'Resume follow-ups'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => act.mutate({ id: p.id, action: 'converted' })}
+                              >
+                                Mark customer
+                              </Button>
+                            </>
                           )}
                         </div>
                       </TD>
@@ -558,6 +695,13 @@ function Setup({ base, data }) {
         dailyCap: s.dailyCap,
         steps: s.steps,
         addressId: s.addressId,
+        sendHours: s.sendHours,
+        nurture: s.nurture,
+        nurtureSteps: s.nurtureSteps,
+        monthly: s.monthly,
+        aiReplies: s.aiReplies,
+        pricing: s.pricing,
+        incentive: s.incentive,
       }),
     onSuccess: (r) => {
       setErrors({});
@@ -777,8 +921,24 @@ function Setup({ base, data }) {
             )}
           </Field>
           <Field
-            label="Emails per business"
-            hint="The first email plus follow-ups, spread over about two weeks. We stop as soon as they reply or click."
+            label="When first emails go out"
+            hint="Your workspace time zone. Follow-ups to interested people go out every day either way."
+          >
+            {(p) => (
+              <Select
+                {...p}
+                value={s.sendHours}
+                onChange={(e) => set({ sendHours: e.target.value })}
+              >
+                <option value="business">Weekdays, 08:00–18:00 (best for business owners)</option>
+                <option value="daily">Every day, 08:00–20:00</option>
+                <option value="any">Any time</option>
+              </Select>
+            )}
+          </Field>
+          <Field
+            label="First emails per business"
+            hint="The first email plus up to three reminders over about two weeks, for businesses that haven't responded yet."
           >
             {(p) => (
               <Select
@@ -796,20 +956,131 @@ function Setup({ base, data }) {
           </Field>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-sm font-medium">Approve each email before it’s sent</p>
+              <p className="text-sm font-medium">Autopilot</p>
               <p className="text-xs text-muted-foreground">
-                Recommended until you trust what the agent writes.
+                On: the agent sends, follows up and answers replies by itself. Off: every email
+                waits in “To approve”.
               </p>
             </div>
             <Switch
-              label="Approve each email"
-              checked={s.approval}
-              onChange={(v) => set({ approval: v })}
+              label="Autopilot"
+              checked={!s.approval}
+              onChange={(v) => set({ approval: !v })}
             />
           </div>
           <Button onClick={() => save.mutate()} loading={save.isPending}>
             Save
           </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="min-w-0 lg:col-span-2">
+        <CardHeader>
+          <CardTitle>After they show interest</CardTitle>
+          <CardDescription>
+            When someone clicks your link or replies, they become a lead and the agent keeps
+            following up, each email on a new angle (how it works, results, price, common worries, a
+            direct question), until they buy, unsubscribe or say no. Purchases are detected from
+            paid orders, or mark them as a customer yourself.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Follow up until they buy</p>
+                <p className="text-xs text-muted-foreground">
+                  The first follow-up goes out minutes after a click.
+                </p>
+              </div>
+              <Switch
+                label="Follow up until they buy"
+                checked={s.nurture}
+                onChange={(v) => set({ nurture: v })}
+              />
+            </div>
+            <Field
+              label="Follow-up emails"
+              hint="Spread over about a month (day 0, 1, 3, 5, 8, 12…)."
+            >
+              {(p) => (
+                <Select
+                  {...p}
+                  disabled={!s.nurture}
+                  value={s.nurtureSteps}
+                  onChange={(e) => set({ nurtureSteps: Number(e.target.value) })}
+                >
+                  {[4, 6, 8, 10, 12].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Then check in monthly</p>
+                <p className="text-xs text-muted-foreground">
+                  One short note a month (up to six) if they still haven’t bought.
+                </p>
+              </div>
+              <Switch
+                label="Check in monthly"
+                checked={s.monthly}
+                disabled={!s.nurture}
+                onChange={(v) => set({ monthly: v })}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Answer their replies with AI</p>
+                <p className="text-xs text-muted-foreground">
+                  Answers questions and points them to the next step. Asks you to reply when a
+                  person should (a call, a custom quote, a complaint).
+                </p>
+              </div>
+              <Switch
+                label="Answer replies with AI"
+                checked={s.aiReplies}
+                onChange={(v) => set({ aiReplies: v })}
+              />
+            </div>
+          </div>
+          <div className="space-y-4">
+            <Field
+              label="Plans and prices"
+              optional
+              error={errors.pricing}
+              hint="What the agent may quote, e.g. “Starter ₦15,000/month, Growth ₦35,000/month, 14-day free trial”. It never invents prices."
+            >
+              {(p) => (
+                <Textarea
+                  {...p}
+                  rows={3}
+                  value={s.pricing}
+                  onChange={(e) => set({ pricing: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field
+              label="Special offer"
+              optional
+              error={errors.incentive}
+              hint="Optional, e.g. “20% off the first month with code GROW20”. Leave empty and it won’t offer discounts."
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  value={s.incentive}
+                  onChange={(e) => set({ incentive: e.target.value })}
+                />
+              )}
+            </Field>
+            <Button onClick={() => save.mutate()} loading={save.isPending}>
+              Save
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

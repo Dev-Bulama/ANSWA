@@ -17,6 +17,39 @@ export const FEATURES = [
     ],
   },
   {
+    slug: 'growth-agent',
+    icon: 'megaphone',
+    title: 'AI Growth Agent that finds customers for you',
+    short:
+      'Finds businesses that need what you sell, emails them personally, follows up until they buy and answers their replies, on autopilot.',
+    points: [
+      'Finds businesses by type and city (Google and map listings) and reads their websites',
+      'Writes a short, personal first email about their business, not a mass mailing',
+      'Follows up within minutes of a click, then on a schedule until they buy',
+      'Answers replies with AI and hands you the ones a person should take',
+      'Interested people become leads in your CRM; paid orders mark them as customers',
+      'Unsubscribe link, daily limits and consent rules built in to protect your domain',
+    ],
+    steps: [
+      [
+        'Tell it what you sell',
+        'Describe your offer, pick the kinds of businesses and the cities. AI can write the description for you.',
+      ],
+      [
+        'It finds and writes',
+        'Every day it finds new businesses, checks their website for an email address and how they handle customers, and writes each one a personal note.',
+      ],
+      [
+        'It follows up until they buy',
+        'Someone clicks? A follow-up lands minutes later, then each email takes a new angle: how it works, results, price, common worries, a direct question.',
+      ],
+      [
+        'You get customers',
+        'Replies are answered for you, hot leads go to your CRM, and you see who became a customer.',
+      ],
+    ],
+  },
+  {
     slug: 'whatsapp',
     icon: 'whatsapp',
     title: 'WhatsApp Business, connected in one click',

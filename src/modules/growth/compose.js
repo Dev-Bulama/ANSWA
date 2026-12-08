@@ -118,6 +118,272 @@ export async function writeEmail(ws, p, settings, step, previous = null) {
   return { ...templateEmail(p, settings, step), aiWritten: false };
 }
 
+// ---------------------------------------------------------------- after a click or reply (D-108)
+
+/**
+ * One theme per follow-up after someone showed interest, aimed at the purchase. Honest persuasion only:
+ * what they get, how fast they can start, price, objections, a direct question. Never invented numbers,
+ * customers or deadlines.
+ */
+export const NURTURE_THEMES = [
+  {
+    key: 'welcome',
+    brief:
+      'Thank them for taking a look. Explain in plain words what they get and that they can be set up and live the same day. Give the 3 steps to start today.',
+  },
+  {
+    key: 'how',
+    brief:
+      'Show how it works for a business like theirs, step by step, from the first customer message to the sale or booking.',
+  },
+  {
+    key: 'value',
+    brief:
+      'Paint the day-one result: what changes for them tomorrow morning (enquiries answered at night, leads captured, follow-ups sent). Tie it to their kind of business.',
+  },
+  {
+    key: 'price',
+    brief:
+      'Talk about price and value: which plan fits them and what it costs compared with losing one customer. Mention the special offer if there is one.',
+  },
+  {
+    key: 'time',
+    brief:
+      'Answer the "I have no time to set it up" objection: setup is guided and takes minutes; offer to help them get live.',
+  },
+  {
+    key: 'question',
+    brief:
+      'Ask one direct, friendly question about what is stopping them from starting, and invite a one-line reply.',
+  },
+  {
+    key: 'proof',
+    brief:
+      'Give a short checklist they can use to judge any tool like this, and show how ours meets it. No invented testimonials or statistics.',
+  },
+  {
+    key: 'offer',
+    brief:
+      'Make a clear, simple offer to start now (the special offer if there is one, otherwise the free start or trial). Say exactly what to do next.',
+  },
+  {
+    key: 'objections',
+    brief:
+      'Answer two common worries for their kind of business (will it sound robotic, what if it gets something wrong) honestly and briefly.',
+  },
+  {
+    key: 'case',
+    brief:
+      'Walk through one realistic example conversation a customer of theirs might have, and the result. Make clear it is an example.',
+  },
+  {
+    key: 'reminder',
+    brief:
+      'A short, warm reminder that the link is still there and what they would get by starting this week.',
+  },
+  {
+    key: 'last',
+    brief:
+      'The last note of the series: summarise why it is worth it in two lines and say you will only check in occasionally from now on.',
+  },
+];
+
+const MONTHLY = {
+  key: 'monthly',
+  brief:
+    'A short monthly check-in: one new idea or improvement they could use, and the link. No pressure.',
+};
+const SIGNED_UP = [
+  {
+    key: 'setup',
+    brief: 'They signed up: welcome them and give the 3 quickest steps to go live today.',
+  },
+  {
+    key: 'plan',
+    brief:
+      'They signed up but have not chosen a paid plan yet: explain which plan fits them, what it unlocks and how to upgrade in a minute.',
+  },
+];
+
+export function nurtureTheme(p, n, total, sent = []) {
+  if (p.status === 'signed_up') {
+    const next = SIGNED_UP.find((t) => !sent.includes(t.key));
+    if (next) return next;
+  }
+  if (n > total) return MONTHLY;
+  if (n === total) return NURTURE_THEMES[NURTURE_THEMES.length - 1];
+  return NURTURE_THEMES[(n - 1) % (NURTURE_THEMES.length - 1)];
+}
+
+const NURTURE_SYSTEM = `You write short, persuasive but honest sales follow-up emails for a small business owner.
+The reader already showed interest (they clicked the link or replied). Goal: help them decide to buy/start today.
+Rules: plain text, no markdown, 70-150 words, warm, confident and specific to their kind of business, one clear next
+step. Never invent numbers, statistics, customer names, testimonials, awards or deadlines. Do not promise results
+you cannot know (no "guaranteed sales"); you may say they can be set up and live the same day. No "click here",
+"act now", "100% free", "guaranteed", no exclamation marks, no emojis. Include the placeholder {{link}} exactly once.
+Do not add a signature block, an unsubscribe line or a postal address (they are added after you).
+Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, specific, no emojis.`;
+
+function nurturePrompt(p, settings, n, total, ctx) {
+  const s = json(p.signals);
+  const theme = nurtureTheme(p, n, total, ctx.sentThemes);
+  return [
+    `Follow-up ${n > total ? '(monthly check-in)' : `${n} of ${total}`}. Theme: ${theme.brief}`,
+    p.status === 'signed_up' ? 'They created an account but have not paid for a plan yet.' : '',
+    p.status === 'clicked'
+      ? 'They clicked the link in an earlier email but have not bought yet.'
+      : '',
+    ctx.lastReply
+      ? `Their last reply to us: """${String(ctx.lastReply).slice(0, 800)}""" (take it into account).`
+      : '',
+    `What we offer: ${settings.offer}`,
+    settings.idealCustomer ? `Who we help: ${settings.idealCustomer}` : '',
+    ctx.pricing ? `Plans and prices (quote only these): ${ctx.pricing}` : '',
+    settings.incentive
+      ? `Special offer you may mention: ${settings.incentive}`
+      : 'There is no special discount: do not invent one.',
+    `Recipient: ${p.name} (${categoryBy(p.category)?.label ?? p.category ?? 'business'})${p.city ? `, ${p.city}` : ''}.`,
+    s.description ? `Their website says: ${s.description}` : '',
+    ctx.previousSubjects?.length
+      ? `Subjects already sent (do not repeat them or their ideas): ${ctx.previousSubjects.join(' | ')}`
+      : '',
+    `Sign off as: ${settings.senderName || 'the team'} (just the first name line).`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** Template follow-ups (no AI, Demo Mode, or unusable AI output). */
+export function templateNurture(p, settings, n, total, ctx = {}) {
+  const from = settings.senderName?.trim() || 'Our team';
+  const theme = nurtureTheme(p, n, total, ctx.sentThemes);
+  const offer = settings.offer?.trim() || 'what we do';
+  const cat = categoryBy(p.category);
+  const kind = cat?.label.toLowerCase() ?? 'businesses';
+  const price = ctx.pricing ? `\n\nPlans: ${ctx.pricing}` : '';
+  const deal = settings.incentive ? `\n\n${settings.incentive}` : '';
+  const T = {
+    welcome: [
+      `Getting started today`,
+      `Thanks for taking a look. In short: ${offer}\n\nYou can be set up and live today:\n1. Create your account (2 minutes)\n2. Let it learn about your business\n3. Turn it on and watch the first enquiries get answered\n\nStart here: ${LINK}`,
+    ],
+    how: [
+      `How it would work for ${who(p)}`,
+      `Here's what happens once it's on: a customer messages you, they get a helpful answer straight away, day or night, and you get the lead with their details so you can close the sale.\n\nThat's the whole idea, and most ${kind} can set it up in one sitting: ${LINK}`,
+    ],
+    value: [
+      `What changes tomorrow morning`,
+      `Imagine opening your phone tomorrow and finding last night's enquiries already answered, with the interested people listed for you to follow up.\n\nThat's what you get from day one: ${LINK}`,
+    ],
+    price: [
+      `What it costs`,
+      `A quick word on price: it usually costs less than losing a single customer who gave up waiting for a reply.${price}${deal}\n\nPick the plan that fits and start here: ${LINK}`,
+    ],
+    time: [
+      `No time to set it up?`,
+      `If time is the worry: setup is guided and takes minutes, not days. You answer a few questions about your business and it's ready.\n\nIf you'd like a hand, just reply and we'll help you get live. Or start here: ${LINK}`,
+    ],
+    question: [
+      `Quick question`,
+      `Can I ask what's holding you back from starting? Is it price, timing, or something you're not sure it can do?\n\nReply with one word and I'll answer honestly. Everything is here too: ${LINK}`,
+    ],
+    proof: [
+      `A simple checklist`,
+      `When you compare tools like this, check three things: does it answer from your own information, does it hand over to you when it's unsure, and can you see every conversation. Ours does all three.\n\nSee for yourself: ${LINK}`,
+    ],
+    offer: [
+      `Ready when you are`,
+      `If you'd like to start this week, it's simple: open the link, create your account and follow the steps.${deal}\n\n${LINK}`,
+    ],
+    objections: [
+      `Two common worries`,
+      `"Will it sound robotic?" It writes in a friendly, natural way and you can set the tone.\n"What if it gets something wrong?" It answers from your own information and passes anything it's unsure about to you.\n\nTry it: ${LINK}`,
+    ],
+    case: [
+      `An example from a business like yours`,
+      `Here's an example: at 10pm a customer asks about your prices. They get a clear answer right away, ask a follow-up question, and leave their number. In the morning you see the lead and call them back.\n\nThat's the kind of thing it handles every day: ${LINK}`,
+    ],
+    reminder: [
+      `Still here if you need it`,
+      `Just a short reminder that everything is ready for you whenever you'd like to start.${price}\n\n${LINK}`,
+    ],
+    last: [
+      `Last note from me`,
+      `I won't keep filling your inbox. If you want more customers answered and followed up without extra work, this is the easiest way to start.\n\nI'll check in now and then. Everything is here: ${LINK}`,
+    ],
+    monthly: [
+      `A quick idea for ${who(p)}`,
+      `A quick idea: reply to every new enquiry within five minutes, even with a short note. People who get a fast answer are far more likely to buy, and that's exactly what we automate.\n\n${LINK}`,
+    ],
+    setup: [
+      `Welcome, here's how to go live today`,
+      `Welcome aboard. To go live today:\n1. Add your website or a few FAQs\n2. Connect the channel your customers use\n3. Send yourself a test message\n\nContinue here: ${LINK}`,
+    ],
+    plan: [
+      `Choosing the right plan`,
+      `You've got your account, the next step is the plan that fits your business.${price}${deal}\n\nUpgrade in a minute here: ${LINK}`,
+    ],
+  };
+  const [subject, body] = T[theme.key] ?? T.reminder;
+  return { subject, body: `${greet(p)}\n\n${body}\n\n${from}` };
+}
+
+/** A follow-up after interest: { subject, body, aiWritten }. */
+export async function writeNurtureEmail(ws, p, settings, n, total, ctx = {}) {
+  let out = null;
+  if (env.DEMO_MODE !== 'on') {
+    const text = await aiText(ws, {
+      system: NURTURE_SYSTEM,
+      prompt: nurturePrompt(p, settings, n, total, ctx),
+      maxTokens: 600,
+    }).catch(() => null);
+    out = text ? parse(text) : null;
+  }
+  if (out) {
+    if (!out.body.includes(LINK)) out.body += `\n\n${LINK}`;
+    if (contentSpamScore({ subject: out.subject, text: out.body }) < 3)
+      return { ...out, aiWritten: true };
+  }
+  return { ...templateNurture(p, settings, n, total, ctx), aiWritten: false };
+}
+
+const REPLY_SYSTEM = `You answer a business owner's prospect who replied to a sales email. Write the reply email.
+Be helpful, honest and brief (40-130 words), answer their actual question or concern first, then suggest the next
+step towards starting/buying with the placeholder {{link}} once. If they asked something you cannot know from the
+information given, say you'll check and get back to them. Never invent prices, features, numbers or testimonials.
+Plain text, no markdown, no exclamation marks, no signature block or unsubscribe line.
+Answer only with JSON: {"body": "...", "handoff": true|false} where handoff is true when a person should answer
+(they want a call, a custom quote, a complaint, or a question you could not answer).`;
+
+/** An AI answer to a prospect's reply, or null (no AI): { body, handoff }. */
+export async function writeReply(ws, p, settings, { transcript, pricing }) {
+  if (env.DEMO_MODE === 'on') return null;
+  const text = await aiText(ws, {
+    system: REPLY_SYSTEM,
+    prompt: [
+      `What we offer: ${settings.offer}`,
+      pricing ? `Plans and prices: ${pricing}` : '',
+      settings.incentive ? `Special offer: ${settings.incentive}` : '',
+      `Prospect: ${p.name}${p.city ? ` (${p.city})` : ''}.`,
+      `Conversation so far (oldest first):\n${transcript}`,
+      `Sign off as: ${settings.senderName || 'the team'}.`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    maxTokens: 500,
+  }).catch(() => null);
+  try {
+    const m = String(text ?? '').match(/\{[\s\S]*\}/);
+    const o = m ? JSON.parse(m[0]) : null;
+    if (!o?.body) return null;
+    let body = String(o.body).slice(0, 4000);
+    if (!body.includes(LINK)) body += `\n\n${LINK}`;
+    return { body, handoff: Boolean(o.handoff) };
+  } catch {
+    return null;
+  }
+}
+
 /** Final text: tracked link, signature, why they got it, unsubscribe. */
 export function render(message, { clickUrl, unsubscribeUrl, settings, business }) {
   const signature = settings.signature?.trim();

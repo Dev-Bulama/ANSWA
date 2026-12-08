@@ -44,6 +44,16 @@ registerJob('email.ai_reply', async ({ threadId, emailId }) => {
   if (!thread || thread.folder === 'spam') return;
   const address = await db('email_addresses').where({ id: thread.address_id }).first();
   if (!address || address.ai_mode === 'off') return;
+  // Growth Agent prospects get the agent's sales answer instead (D-108), when it answers replies.
+  const prospect = await db('growth_prospects as p')
+    .join('growth_agents as a', 'a.id', 'p.agent_id')
+    .where('p.thread_id', thread.id)
+    .first('a.settings', 'a.status');
+  if (prospect) {
+    const gs =
+      typeof prospect.settings === 'string' ? JSON.parse(prospect.settings) : prospect.settings;
+    if (gs?.aiReplies !== false && prospect.status === 'running') return;
+  }
   const d = await db('email_domains').where({ id: thread.domain_id }).first();
   const ws = await db('workspaces').where({ id: thread.workspace_id }).first();
   const owner = await db('workspace_members as m')

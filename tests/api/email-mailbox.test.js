@@ -310,6 +310,43 @@ describe('connected mailboxes (D-104)', () => {
     expect(after.status).toBe('replied');
     expect(after.next_send_at).toBeNull();
     expect((await a.get(W('/growth'))).body.stats.responded).toBeGreaterThanOrEqual(1);
+    // The series waits for the conversation; the agent (not the mailbox's FAQ bot) handles the answer,
+    // and without a usable AI answer it asks the team to reply.
+    expect(new Date(after.nurture_next_at).getTime()).toBeGreaterThan(Date.now() + 40 * 3_600_000);
+    expect(
+      await db('email_messages')
+        .where({ thread_id: p.thread_id, direction: 'out', ai_generated: true })
+        .whereNot('id', em.id)
+        .first(),
+    ).toBeUndefined();
+    expect(
+      await db('notifications')
+        .where({ user_id: owner.user.id, type: 'growth_lead' })
+        .where('title', 'like', '%replied: answer them%')
+        .first(),
+    ).toBeTruthy();
+
+    // "No thanks" is respected: no more follow-ups.
+    server.inbox.push(
+      [
+        'From: Tuja <tuja@friend.example.net>',
+        `To: info@${DOMAIN}`,
+        `Subject: Re: ${em.subject}`,
+        'Message-ID: <reply-2@friend.example.net>',
+        `In-Reply-To: <${em.message_id_header}>`,
+        'Date: Tue, 08 Dec 2026 11:00:00 +0000',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        'Actually, no thanks. Not interested right now.',
+      ].join('\r\n'),
+    );
+    await pollConnection(conn);
+    await runJobs();
+    expect(await db('growth_prospects').where({ id: p.id }).first()).toMatchObject({
+      status: 'replied',
+      nurture_next_at: null,
+      skip_reason: 'Said they are not interested',
+    });
   });
 
   it('only works on mailbox-provider domains, and removing it stops reading', async () => {

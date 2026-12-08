@@ -1,8 +1,13 @@
-/** Growth Agent public links: /g/:token/:step (tracked click) and /g/:token/unsubscribe. */
+/**
+ * Growth Agent public links: /g/:token/:step (tracked click: 1-9 first emails, n<k> follow-ups, r an
+ * answer to their reply) and /g/:token/unsubscribe.
+ */
 import express from 'express';
 import { db } from '../../db/knex.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
 import { brand } from '../commerce/public.js';
+import { env } from '../../config/env.js';
+import { getSetting } from '../platform/settings.service.js';
 import { prospectByToken, recordClick, unsubscribeProspect } from './service.js';
 
 const form = express.urlencoded({ extended: false, limit: '8kb' });
@@ -36,12 +41,24 @@ export function registerGrowthPages(router) {
     '/g/:token/:step',
     rateLimit({ name: 'growth-click', limit: 60, windowSec: 60, key: (req) => req.ip }),
     async (req, res, next) => {
-      if (!/^[1-9]$/.test(req.params.step)) return next();
+      if (!/^([1-9]|n\d{1,2}|r)$/.test(req.params.step)) return next();
       const p = await prospectByToken(req.params.token);
       if (!p) return next();
       // Link scanners in mail gateways fetch links too: HEAD requests never count.
       if (req.method === 'HEAD') return res.redirect(302, '/');
       const url = await recordClick(p, req.params.step);
+      // The platform's own agent: remember who clicked, so a sign-up counts for them (D-108).
+      const cfg = await getSetting('growth');
+      const house = cfg.houseWorkspaceId
+        ? await db('workspaces').where({ public_id: cfg.houseWorkspaceId }).first('id')
+        : null;
+      if (house && house.id === p.workspace_id)
+        res.cookie('gref', p.token, {
+          maxAge: 30 * 86_400_000,
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: env.APP_URL.startsWith('https'),
+        });
       res.redirect(302, /^https?:\/\//.test(url) ? url : '/');
     },
   );

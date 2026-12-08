@@ -514,6 +514,16 @@ export const SETTING_DEFAULTS = {
     // Days after the previous email for each step (first email, then follow-ups). Max 4 emails.
     stepDays: [0, 3, 7, 14],
     maxSteps: 4,
+    // After a click or reply (D-108): a series of follow-ups aimed at the purchase, then one check-in a
+    // month, until they buy, unsubscribe or bounce. `days` = days after the click for each email (the
+    // first goes `firstDelayMinutes` after the click). They go out every day 07:00–21:00 local time.
+    nurture: {
+      firstDelayMinutes: 10,
+      days: [0, 1, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57],
+      maxSteps: 12,
+      monthlyMax: 6, // monthly check-ins after the series
+      replyPauseHours: 48, // after they reply, the next follow-up waits at least this long
+    },
     dailyCap: 40, // emails a day per agent (also limited by the plan's emails_per_day and warm-up)
     discoveryBatch: 30, // places checked per discovery run
     discoveryEveryHours: 24,

@@ -1084,3 +1084,29 @@ places.internationalPhoneNumber,places.addressComponents,nextPageToken`) is used
   has one is skipped ("Email belongs to another company") instead of being emailed.
 - End-to-end test (`tests/api/email-mailbox.test.js`): agent → connected mailbox SMTP (From, greeting,
   unsubscribe link, Sent copy) → statuses → reply over IMAP → prospect "replied".
+
+## D-108: Growth Agent follows up until the purchase, answers replies, and sells the platform itself
+
+- A click or reply used to end the agent's work (lead + notification). Now it starts a follow-up series aimed
+  at the purchase: the first email `nurture.firstDelayMinutes` (10) after a click, then on `nurture.days`
+  counted from the click (never two within 20 hours), `nurtureSteps` (default 8, max 12) emails, then one
+  check-in a month (up to `monthlyMax`, 6). Each email takes one theme (welcome, how it works, day-one result,
+  price, time objection, direct question, checklist, offer, worries, example, reminder, last). The AI prompt
+  forbids invented numbers, testimonials, customers, discounts or deadlines; templates cover demo/no AI.
+- Why not "forever": unlimited automatic email to someone who hasn't bought damages the sender's domain
+  reputation and turns into spam. A month-long series plus six monthly notes covers the buying window;
+  the user can resume any prospect's follow-ups by hand.
+- It stops when they buy, unsubscribe (link or "unsubscribe/remove me" in a reply), bounce, say "not
+  interested/no thanks", or when the user presses Stop follow-ups / Mark customer. Out-of-office and other
+  automatic replies are ignored (`automated` on `email.received`).
+- Purchases: `order.paid` for the prospect's CRM contact (any workspace). In the platform's house workspace,
+  a click sets a `gref` cookie; sign-up (`recordGrowthSignup`, or matching email) marks them Signed up with
+  "go live / choose a plan" follow-ups, and their first paid invoice (`billing.invoice_paid`) makes them a
+  customer. Plans quoted there come from the public plans when the owner leaves "Plans and prices" empty.
+- Replies: job `growth.reply` writes an AI answer from the thread, offer, prices and special offer; it hands
+  off (notification, draft left for approval) when a person should answer or AI is unavailable. The mailbox's
+  own FAQ auto-reply skips these threads so prospects never get two answers. A reply pushes the next
+  follow-up back by `replyPauseHours` (48).
+- Autopilot is the existing approval switch, now shown on the main page. Follow-ups to interested people go
+  out every day 07:00–21:00; first emails follow `sendHours` (weekdays 08–18 default, every day 08–20, any).
+- Messages carry `kind` (outreach | nurture | reply); tracked links are `/g/:token/<n>`, `/n<k>` and `/r`.

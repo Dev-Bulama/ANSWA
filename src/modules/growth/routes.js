@@ -22,6 +22,7 @@ import {
   sendingWindow,
   serializeAgent,
   serializeProspect,
+  settingsOf,
   settingsSchema,
   stats,
   updateProspect,
@@ -38,6 +39,7 @@ const STATUSES = [
   'responded',
   'replied',
   'clicked',
+  'signed_up',
   'converted',
   'unsubscribed',
   'bounced',
@@ -54,7 +56,7 @@ async function overview(ws) {
     .whereNot('a.kind', 'personal')
     .leftJoin('email_mailbox_connections as c', 'c.address_id', 'a.id')
     .select('a.public_id', 'a.local_part', 'd.domain', 'd.sending_verified_at', 'c.id as conn_id');
-  const win = sendingWindow(ws.timezone);
+  const win = sendingWindow(ws.timezone, new Date(), settingsOf(agent).sendHours);
   return {
     agent: await serializeAgent(agent),
     stats: await stats(agent),
@@ -185,7 +187,7 @@ export function registerGrowthRoutes(r) {
     MANAGE,
     validate({
       params: z.object({ ws: ULID, prospectId: ULID }),
-      body: z.object({ action: z.enum(['exclude', 'converted']) }),
+      body: z.object({ action: z.enum(['exclude', 'converted', 'stop', 'resume']) }),
     }),
     async (req, res) => {
       const p = await updateProspect(

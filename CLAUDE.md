@@ -301,6 +301,11 @@ kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.ca
   (`/g/:token/:step`, `/g/:token/unsubscribe`), `admin.routes.js` (`/api/admin/growth`).
 - Discovery: `src/adapters/prospects/index.js` (`findBusinesses`, OSM Nominatim + Overpass, Brave, demo;
   tests swap with `setProspectSource`). Settings group `growth`, secret `growth.brave.apiKey`.
+- Follow-ups after interest (D-108): `advanceNurture`/`afterFollowUp`/`startNurture` in `service.js`
+  (`nurture_step`, `nurture_next_at`; messages `kind` outreach|nurture|reply, links `/g/:token/n<k>` and `/r`),
+  themes + `writeNurtureEmail`/`writeReply` in `compose.js`, job `growth.reply`. Purchases: `markConverted`
+  (listeners `order.paid`, `billing.invoice_paid`), `recordGrowthSignup` (house workspace, `gref` cookie, called
+  at register). The mailbox FAQ bot skips prospect threads the agent answers.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Gotchas learned the hard way

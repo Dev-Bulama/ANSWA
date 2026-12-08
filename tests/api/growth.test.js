@@ -2,7 +2,16 @@
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { makeUser, loginAs, getApp, db, drainJobs, freshTotpWindow } from '../helpers/index.js';
+import {
+  makeUser,
+  loginAs,
+  getApp,
+  db,
+  drainJobs,
+  freshTotpWindow,
+  agent as anonAgent,
+  uniqueEmail,
+} from '../helpers/index.js';
 import { newPublicId } from '../../src/lib/ids.js';
 import { emit } from '../../src/lib/events.js';
 import { setSetting } from '../../src/modules/platform/settings.service.js';
@@ -312,6 +321,145 @@ describe('growth agent', () => {
     expect(await prospect('Jollof House')).toMatchObject({ status: 'replied' });
     const list = await a.get(W('/growth/prospects?status=responded'));
     expect(list.body.prospects.map((x) => x.name).sort()).toEqual(['Jollof House', 'Suya Corner']);
+  });
+
+  it('keeps following up after a click, on its own, until they buy', async () => {
+    const suya = await prospect('Suya Corner');
+    // The first follow-up is due minutes after the click.
+    expect(new Date(suya.nurture_next_at).getTime()).toBeLessThan(Date.now() + 15 * 60_000);
+    expect((await a.get(W('/growth/prospects?status=clicked'))).body.prospects[0]).toMatchObject({
+      name: 'Suya Corner',
+      nurtureNextAt: expect.any(String),
+    });
+    await db('growth_prospects')
+      .where({ id: suya.id })
+      .update({ nurture_next_at: new Date(Date.now() - 1000) });
+    const before = sent.length;
+    const r = await runAgent(await agentRow(), { ignoreHours: true });
+    expect(r.followUps).toBe(1);
+    await runJobs();
+    const mail = sent.slice(before).find((m) => JSON.stringify(m.to).includes(suya.email));
+    expect(mail, 'follow-up email').toBeTruthy();
+    expect(mail.text).toMatch(new RegExp(`/g/${suya.token}/n1`));
+    expect(mail.text).toMatch(/unsubscribe/i);
+    let after = await prospect('Suya Corner');
+    expect(after).toMatchObject({ status: 'clicked', nurture_step: 1 });
+    expect(new Date(after.nurture_next_at).getTime()).toBeGreaterThan(Date.now() + 19 * 3_600_000);
+    const msg = await db('growth_messages')
+      .where({ prospect_id: suya.id, kind: 'nurture' })
+      .first();
+    expect(msg).toMatchObject({ step: 1, status: 'sent' });
+
+    // A click on a follow-up is recorded on that email.
+    expect((await pub.get(`/g/${suya.token}/n1`)).status).toBe(302);
+    expect((await db('growth_messages').where({ id: msg.id }).first()).clicked_at).toBeTruthy();
+
+    // The whole series, then monthly check-ins, then it rests.
+    for (let i = 0; i < 20; i += 1) {
+      await db('growth_prospects')
+        .where({ id: suya.id })
+        .update({ nurture_next_at: new Date(Date.now() - 1000) });
+      if ((await runAgent(await agentRow(), { ignoreHours: true })).followUps === 0) break;
+    }
+    after = await prospect('Suya Corner');
+    const { nurture } = SETTING_DEFAULTS.growth;
+    expect(after.nurture_step).toBe(8 + nurture.monthlyMax);
+    expect(after.nurture_next_at).toBeNull();
+    const sig = typeof after.signals === 'string' ? JSON.parse(after.signals) : after.signals;
+    const themes = sig.sentThemes;
+    expect(themes.slice(0, 3)).toEqual(['welcome', 'how', 'value']);
+    expect(themes).toContain('last');
+    expect(themes).toContain('monthly');
+    await runJobs();
+  });
+
+  it('pauses follow-ups after a reply, respects a no, and stops when they buy', async () => {
+    const jollof = await prospect('Jollof House');
+    // Replied (previous test): the series waits for the conversation.
+    expect(new Date(jollof.nurture_next_at).getTime()).toBeGreaterThan(Date.now() + 40 * 3_600_000);
+    // They pay an order from this business: a customer, every follow-up stops.
+    await emit('order.paid', {
+      workspaceId: owner.ws.id,
+      orderId: 0,
+      contactId: jollof.contact_id,
+    });
+    const won = await prospect('Jollof House');
+    expect(won).toMatchObject({ status: 'converted', nurture_next_at: null });
+    expect(won.converted_at).toBeTruthy();
+    expect(
+      await db('notifications')
+        .where({ user_id: owner.user.id, type: 'growth_lead' })
+        .where('title', 'like', '%became a customer%')
+        .first(),
+    ).toBeTruthy();
+    const ov = await a.get(W('/growth'));
+    expect(ov.body.stats.customers).toBe(1);
+  });
+
+  it('counts a platform sign-up and a paid plan as the sale (house workspace)', async () => {
+    await setSetting('growth', { houseWorkspaceId: owner.ws.public_id });
+    const agent = await agentRow();
+    const token = crypto.randomBytes(16).toString('base64url');
+    await db('growth_prospects').insert({
+      public_id: newPublicId(),
+      workspace_id: owner.ws.id,
+      agent_id: agent.id,
+      name: 'Signup Spa',
+      email: 'owner@signupspa.example',
+      domain: 'signupspa.example',
+      source: 'manual',
+      status: 'contacting',
+      step: 1,
+      token,
+    });
+    const visitor = await anonAgent();
+    const click = await visitor.raw.get(`/g/${token}/1`);
+    expect(click.status).toBe(302);
+    expect(String(click.headers['set-cookie'])).toMatch(/gref=/);
+    // Signs up with a different email than the one we wrote to: the click cookie links them.
+    const reg = await visitor
+      .post('/api/auth/register')
+      .send({ name: 'Spa Owner', email: uniqueEmail('spa'), password: 'Sup3r-Secret-Pass!' });
+    expect(reg.status, JSON.stringify(reg.body)).toBe(201);
+    const p = await prospect('Signup Spa');
+    expect(p.status).toBe('signed_up');
+    expect(p.customer_workspace_id).toBeTruthy();
+    expect(new Date(p.nurture_next_at).getTime()).toBeGreaterThan(Date.now() + 20 * 3_600_000);
+
+    // The next follow-up helps them set up, then pick a plan (with the platform's real prices).
+    await db('growth_prospects')
+      .where({ id: p.id })
+      .update({ nurture_next_at: new Date(Date.now() - 1000) });
+    await runAgent(await agentRow(), { ignoreHours: true });
+    await db('growth_prospects')
+      .where({ id: p.id })
+      .update({ nurture_next_at: new Date(Date.now() - 1000) });
+    await runAgent(await agentRow(), { ignoreHours: true });
+    const msgs = await db('growth_messages')
+      .where({ prospect_id: p.id, kind: 'nurture' })
+      .orderBy('id');
+    expect(msgs.map((m) => m.subject)).toEqual([
+      'Welcome, here’s how to go live today'.replace('’', "'"),
+      'Choosing the right plan',
+    ]);
+    expect(msgs[1].body).toMatch(/Plans: .*month/);
+
+    const [invoiceId] = await db('invoices').insert({
+      public_id: newPublicId(),
+      workspace_id: p.customer_workspace_id,
+      number: `G-${Date.now()}`,
+      currency: 'NGN',
+      total: 1500000,
+      lines: '[]',
+      pay_token: crypto.randomBytes(8).toString('hex'),
+    });
+    await emit('billing.invoice_paid', { workspaceId: p.customer_workspace_id, invoiceId });
+    expect(await prospect('Signup Spa')).toMatchObject({
+      status: 'converted',
+      nurture_next_at: null,
+    });
+    await setSetting('growth', { houseWorkspaceId: null });
+    await runJobs();
   });
 
   it('stops for good on unsubscribe', async () => {
