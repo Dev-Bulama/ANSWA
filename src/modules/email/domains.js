@@ -98,7 +98,8 @@ export async function startDomain(ctx, input) {
 
 // ---------------------------------------------------------------- step 2: the option
 
-async function ensureChannel(d) {
+/** The "Email" channel that mirrors shared threads into the unified inbox. */
+export async function ensureChannel(d) {
   if (d.channel_id) return d.channel_id;
   const existing = await db('channels')
     .where({ workspace_id: d.workspace_id, type: 'email', external_id: d.domain })

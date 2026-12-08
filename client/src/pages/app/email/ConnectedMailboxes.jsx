@@ -204,13 +204,15 @@ function ConnectDialog({ d, provider, address, onClose }) {
         </Field>
         <Field
           label="AI replies"
-          hint="AI answers from your knowledge base, like on your other channels. Auto-replies never go to newsletters or no-reply senders."
+          hint="AI answers from your knowledge base (Bots & Training). When it isn’t sure, the reply waits under Needs approval in your mail. It never answers newsletters or no-reply senders."
         >
           {(f) => (
             <Select {...f} value={v.aiMode} onChange={set('aiMode')}>
               <option value="off">Off</option>
               <option value="approve">Draft a reply for me to approve</option>
-              <option value="auto">Reply automatically</option>
+              <option value="auto">
+                Reply automatically when the knowledge base has the answer
+              </option>
             </Select>
           )}
         </Field>

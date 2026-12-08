@@ -291,6 +291,11 @@ export async function receiveEmail(email) {
 
   // 7. unified inbox (shared addresses only)
   if (shared) {
+    // Mailbox-provider domains with a connected mailbox (D-104) get their Email channel lazily.
+    if (!d.channel_id && d.option === 'mailbox') {
+      const { ensureChannel } = await import('./domains.js');
+      d.channel_id = await ensureChannel(d);
+    }
     const conv = await ensureConversation(thread, d);
     if (conv) {
       await mirrorToInbox(thread, em, { sender: 'contact' });

@@ -297,6 +297,9 @@ export async function connectMailbox(ctx, d, body) {
     .table('email_domains')
     .where({ id: d.id })
     .update({ setup_step: Math.max(d.setup_step, 5) });
+  // Shared mail from this mailbox also shows in the unified inbox, next to WhatsApp and chat.
+  const { ensureChannel } = await import('./domains.js');
+  await ensureChannel(d);
   return ctx.repo.table('email_addresses').where({ id: addressId }).first();
 }
 

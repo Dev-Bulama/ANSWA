@@ -213,6 +213,20 @@ describe('connected mailboxes (D-104)', () => {
       .where({ name: 'email.ai_reply', workspace_id: owner.ws.id })
       .first();
     expect(ai).toBeTruthy();
+    // The AI reply job ran: a reply (sent or waiting for approval) is on the thread.
+    const th = await db('email_threads')
+      .where({ workspace_id: owner.ws.id, subject: 'Order question 7' })
+      .first();
+    const draft = await db('email_messages')
+      .where({ thread_id: th.id, direction: 'out', ai_generated: true })
+      .first();
+    expect(draft).toBeTruthy();
+    // …and the email shows in the unified inbox on the domain's Email channel.
+    expect(th.conversation_id).toBeTruthy();
+    const msgs = await db('messages').where({ conversation_id: th.conversation_id });
+    expect(msgs.map((m) => m.body).join(' ')).toContain('question number 7');
+    const ch = await db('channels').where({ workspace_id: owner.ws.id, type: 'email' }).first();
+    expect(ch).toMatchObject({ external_id: DOMAIN, status: 'active' });
     // A second page view right away doesn't queue another check.
     const before = await db('jobs').where({ name: 'email.mailboxes.poll' }).count({ n: '*' });
     await a.get(W('/email/threads')).expect(200);

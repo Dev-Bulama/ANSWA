@@ -1028,3 +1028,9 @@ provider. Now, on a `mailbox` domain, the owner connects an address with the mai
   15 s); the SPA refetches the list every 30 s. Shared hosting can sleep the process between requests, so
   this gets mail in within seconds while someone is looking, even when the cron backup is missing.
 - The connect dialog sets the address's AI mode (off / draft for approval / auto), defaulting to off.
+- Connecting a mailbox (and the first received mail on an older connection) creates the domain's
+  "Email" channel (`ensureChannel`), so shared mail is mirrored into the unified inbox like Business
+  inbox domains. Mail received before that stays in webmail only.
+- When the AI reply job fails (no AI key, quota), owners and admins get one notification per address
+  every 6 hours with the reason; "Reply automatically" still sends only grounded answers and leaves
+  the rest under Needs approval (the notification says so).

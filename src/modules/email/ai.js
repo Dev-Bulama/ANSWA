@@ -37,6 +37,8 @@ export async function emailAssist(ctx, thread, { action, text, language, tone })
   return copilot(ctx, conv, { action, text, language, tone, rows });
 }
 
+const failedAt = new Map();
+
 registerJob('email.ai_reply', async ({ threadId, emailId }) => {
   const thread = await db('email_threads').where({ id: threadId }).first();
   if (!thread || thread.folder === 'spam') return;
@@ -55,6 +57,17 @@ registerJob('email.ai_reply', async ({ threadId, emailId }) => {
     r = await emailAssist(ctx, thread, { action: 'suggest' });
   } catch (err) {
     logger.warn({ err: err.message, thread: thread.public_id }, 'email AI reply skipped');
+    // Say why (no AI key, quota reached…), at most every 6 hours per address.
+    const last = failedAt.get(address.id) ?? 0;
+    if (Date.now() - last > 6 * 3_600_000) {
+      failedAt.set(address.id, Date.now());
+      await notifyWorkspace(ws.id, ['owner', 'admin'], {
+        type: 'email_received',
+        title: `AI couldn’t reply to ${incoming.from_name || incoming.from_addr}`,
+        body: err.message,
+        link: await emailLink(ws.id, `t/${thread.public_id}`),
+      }).catch(() => {});
+    }
     return;
   }
   const signature = address.signature_html ? `<br><br>${address.signature_html}` : '';
@@ -83,7 +96,10 @@ registerJob('email.ai_reply', async ({ threadId, emailId }) => {
   await notifyWorkspace(ws.id, ['owner', 'admin', 'agent'], {
     type: 'email_received',
     title: `AI drafted a reply to ${incoming.from_name || incoming.from_addr}`,
-    body: 'Review it and press Send, or edit it first.',
+    body:
+      address.ai_mode === 'auto'
+        ? 'Your knowledge base doesn’t clearly answer this one, so it waits in Needs approval: send it, or edit it first.'
+        : 'It waits in Needs approval: send it, or edit it first.',
     link: await emailLink(ws.id, `t/${thread.public_id}`),
   });
 });
