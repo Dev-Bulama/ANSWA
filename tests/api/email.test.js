@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { makeUser, loginAs, getApp, db, drainJobs } from '../helpers/index.js';
 import { setDnsLookup, RESOLVERS } from '../../src/adapters/dns/index.js';
+import { setProviderFetch } from '../../src/adapters/http.js';
 import { setMailDriverFactory } from '../../src/adapters/mail/index.js';
 import { mockMailDriver } from '../../src/adapters/mail/providers.js';
 import { signWorker, parsePostmark } from '../../src/adapters/mail/inbound.js';
@@ -263,6 +264,61 @@ describe('business email', () => {
     expect(r.body.sentTo).toBe(owner.email);
     expect(sent.at(-1).from.address).toBe(`info@${DOMAIN}`);
     expect(sent.at(-1).headers['Auto-Submitted']).toBe('auto-generated');
+  });
+
+  it('passes a Hostinger mailbox domain end to end through the real DNS-over-HTTPS lookups', async () => {
+    // The exact zone from a real support case (Hostinger hPanel), answered like Google's DoH JSON API.
+    const dohZone = {};
+    const DOH_TYPES = { NS: 2, CNAME: 5, MX: 15, TXT: 16, A: 1 };
+    setDnsLookup(); // the real lookup code: DoH first
+    setProviderFetch(async (url) => {
+      const u = new URL(url);
+      const name = u.searchParams.get('name');
+      const type = u.searchParams.get('type');
+      const answers = dohZone[`${type} ${name}`];
+      const body = answers
+        ? { Status: 0, Answer: answers.map((data) => ({ name, type: DOH_TYPES[type], data })) }
+        : { Status: 3 };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    try {
+      const owner2 = await makeUser({ name: 'Zatai Like', plan: 'growth' });
+      const z = await loginAs(owner2);
+      const ZW = (p) => `/api/w/${owner2.ws.public_id}${p}`;
+      const ZD = 'zatai-like.example.org';
+      const created = await z.post(ZW('/email/domains')).send({ domain: ZD });
+      expect(created.status).toBe(201);
+      const id = created.body.domain.id;
+      const opt = await z
+        .post(ZW(`/email/domains/${id}/option`))
+        .send({ option: 'mailbox', mailboxProvider: 'hostinger' });
+      expect(opt.status).toBe(200);
+      const token = opt.body.domain.records.find((r) => r.purpose === 'ownership').value;
+      // What hPanel publishes (DoH quotes TXT data and ends hosts with a dot).
+      Object.assign(dohZone, {
+        [`TXT ${ZD}`]: [`"${token}"`, '"v=spf1 include:_spf.mail.hostinger.com ~all"'],
+        [`TXT _dmarc.${ZD}`]: ['"v=DMARC1; p=none"'],
+        [`MX ${ZD}`]: ['10 mx2.hostinger.com.', '5 mx1.hostinger.com.'],
+        ...Object.fromEntries(
+          ['a', 'b', 'c'].map((x) => [
+            `CNAME hostingermail-${x}._domainkey.${ZD}`,
+            [`hostingermail-${x}.dkim.mail.hostinger.com.`],
+          ]),
+        ),
+      });
+      let r = await z.post(ZW(`/email/domains/${id}/check`));
+      expect(r.status).toBe(200);
+      expect(r.body.domain.ownershipVerified).toBe(true);
+      // Once ownership passes the TXT drops off; the next check sees the remaining 7.
+      r = await z.post(ZW(`/email/domains/${id}/check`));
+      const recs = r.body.domain.records;
+      expect(recs).toHaveLength(7);
+      expect(recs.filter((x) => x.status !== 'ok')).toEqual([]);
+      expect(r.body.domain.dnsOk).toBe(true);
+    } finally {
+      setProviderFetch();
+      setDnsLookup(lookup);
+    }
   });
 
   it('keeps record results across rebuilds and runs one check per domain at a time', async () => {

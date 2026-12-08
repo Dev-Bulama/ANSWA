@@ -246,7 +246,10 @@ export function matches(rec, answer, accept = null) {
 function relevant(rec, answers) {
   if (rec.purpose === 'spf') return answers.filter((a) => /^v=spf1\b/i.test(a));
   if (rec.purpose === 'dmarc') return answers.filter((a) => /^v=DMARC1/i.test(a));
-  if (rec.purpose === 'dkim') return answers.filter((a) => /^v=DKIM1|k=rsa|p=/i.test(a));
+  // DKIM as TXT: only key records count. DKIM as CNAME (Hostinger, Microsoft 365, …): the answer is the
+  // target host, so every answer is relevant.
+  if (rec.purpose === 'dkim' && rec.type === 'TXT')
+    return answers.filter((a) => /^v=DKIM1|k=rsa|p=/i.test(a));
   if (rec.type === 'TXT' && /^[\w-]+=/.test(rec.value))
     return answers.filter(
       (a) => a.split('=')[0].toLowerCase() === String(rec.value).split('=')[0].toLowerCase(),

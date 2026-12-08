@@ -959,3 +959,8 @@ Checks no longer reset results. `saveRecords` keeps unchanged rows, with their l
 deleting and re-inserting them, which used to flash "0 of N" whenever a check was slow. `checkDomain`
 runs one check per domain at a time, so concurrent callers join the running one. Records and resolvers
 are looked up in parallel, and a transport that fails for a resolver is skipped for 5 minutes.
+
+Root cause of the "4 of 7" Hostinger case: `relevant()` filtered DKIM answers down to TXT key records
+(`v=DKIM1…`) even for DKIM published as CNAME, which Hostinger and Microsoft 365 use. The correct
+target host was thrown away, so those records could never pass. The filter now applies to TXT DKIM
+only. A test runs a Hostinger mailbox domain through the real DNS-over-HTTPS code with that exact zone.
