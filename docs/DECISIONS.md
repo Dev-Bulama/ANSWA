@@ -1001,3 +1001,25 @@ row to `email_inbound_log` (provider, result, recipient, sender, detail; newest 
 `spam`, `forwarded`, `duplicate`, `dropped_<reason>` from `receiveEmail()`, `rejected` (signature or
 missing secret, with which one), `error`. Admin → Business Email shows the last 30 in plain words, and
 when there are none, the provider-specific checklist and the webhook URL.
+
+## D-104: Connected mailboxes (SMTP + IMAP) for mailbox-provider domains
+
+Supersedes the IMAP part of D-095. A business whose mail already lives at a host (Hostinger, Titan,
+Zoho, Google, Microsoft) couldn't send or receive here without moving its MX to the platform's
+provider. Now, on a `mailbox` domain, the owner connects an address with the mailbox password
+(`POST /api/w/:ws/email/domains/:id/mailboxes`, `src/modules/email/connected.js`):
+
+- We log in once (SMTP + IMAP) before saving; the password is AES-GCM encrypted (`password_enc`).
+  Hosts go through `resolvePublic` (no private IPs) and ports are limited to 465/587/25/2525 and
+  993/143. Presets per provider live in `MAILBOX_SERVERS`.
+- Sending: `email.send` and system sends use the connection's SMTP (nodemailer) and append a copy to
+  the mailbox's Sent folder (best effort). No warm-up caps: the host's own limits apply.
+- Receiving: scheduler task `email.mailboxes` (every minute) enqueues `email.mailboxes.poll`, which
+  reads new UIDs over IMAP (imapflow) for connections due every `businessEmail.imapConnect.pollMinutes`
+  (default 2) and passes each message through `receiveEmail()`. The first connect starts at the
+  current UIDNEXT (no history import); a UIDVALIDITY change resets the position. Messages are only
+  read, never moved or flagged, so phone mail apps keep working.
+- A login failure marks the connection `error`, notifies the workspace once, and shows the reason
+  on the domain page; reconnecting with the same UIDVALIDITY keeps the position.
+- Growth Agent and Compose treat a connected address as ready to send.
+- Admins can switch it off with `businessEmail.imapConnect.enabled`.

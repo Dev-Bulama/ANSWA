@@ -26,6 +26,7 @@ import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { cn, timeAgo } from '@/lib/utils';
 import { AddressList } from './Addresses';
+import { ConnectedMailboxes } from './ConnectedMailboxes';
 import { CopyValue, DomainStatus, EmailTabs, PURPOSE_LABEL, RecordStatus } from './common';
 
 const STEPS = ['Domain', 'Option', 'DNS records', 'Addresses', 'Test'];
@@ -964,7 +965,7 @@ function DnsStep({ d, overview, onSaved, onNext, onBack }) {
  * Last step for a full mailbox provider: mail goes straight to the provider (MX points there), so we
  * can't send or receive a test ourselves. Show the DNS checks and how to test at the provider.
  */
-function MailboxDone({ d, overview, onSaved }) {
+function MailboxDone({ d, overview, addresses, onSaved }) {
   const { workspace } = useWorkspace();
   // One click: move this (sub)domain to the Business inbox and go to its new DNS records.
   const switchInbox = useMutation({
@@ -1035,6 +1036,7 @@ function MailboxDone({ d, overview, onSaved }) {
           Go back to the DNS records step to see which ones.
         </Alert>
       )}
+      <ConnectedMailboxes d={d} addresses={addresses} provider={mp} />
       <Card className="space-y-2 p-4">
         <h3 className="font-semibold">Test it at {name}</h3>
         <p className="text-sm text-muted-foreground">
@@ -1300,8 +1302,9 @@ export default function Setup() {
   if (!q.data || !overview.data) return <Skeleton className="h-96" />;
   const d = { ...q.data.domain, demo: overview.data.demo };
   const addresses = q.data.addresses;
+  // Connecting an existing mailbox (step 5) doesn't depend on DNS, so mailbox domains can always reach it.
   const max = Math.max(
-    2,
+    d.option === 'mailbox' ? 5 : 2,
     Math.min(5, d.step ?? 2, d.option ? 5 : 2),
     d.dnsOk ? 4 : d.option ? 3 : 2,
   );
@@ -1384,7 +1387,7 @@ export default function Setup() {
           )}
           {current === 5 &&
             (d.option === 'mailbox' ? (
-              <MailboxDone d={d} overview={overview.data} onSaved={saved} />
+              <MailboxDone d={d} overview={overview.data} addresses={addresses} onSaved={saved} />
             ) : (
               <TestStep d={d} addresses={addresses} onSaved={() => q.refetch()} />
             ))}

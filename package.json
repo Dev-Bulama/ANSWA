@@ -49,6 +49,7 @@
     "express-session": "^1.19.0",
     "file-type": "^22.3.0",
     "helmet": "^8.3.0",
+    "imapflow": "^2.12.2",
     "jszip": "^3.10.2",
     "knex": "^3.3.0",
     "mailparser": "^3.14.5",

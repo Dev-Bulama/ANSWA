@@ -13,6 +13,7 @@ import { enqueue, PermanentJobError } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { readStored } from '../../adapters/storage/index.js';
 import { mailDriver } from '../../adapters/mail/index.js';
+import { connectionForSender, sendViaConnection } from './connected.js';
 import { getSetting } from '../platform/settings.service.js';
 import { emitToWorkspace } from '../../realtime/io.js';
 import { sanitizeEmailHtml, htmlToText, textToHtml, contentSpamScore } from './sanitize.js';
@@ -261,7 +262,10 @@ registerJob('email.send', async ({ emailId }, job) => {
       .map((r) => `<${r}>`)
       .join(' ');
   try {
-    const driver = await mailDriver(d.sending_provider);
+    const conn = await connectionForSender(d, em.from_addr);
+    const driver = conn
+      ? { send: (msg) => sendViaConnection(conn, msg) }
+      : await mailDriver(d.sending_provider);
     const r = await driver.send({
       from: { address: em.from_addr, name: em.from_name },
       to,
@@ -345,8 +349,12 @@ export async function systemSend(
   d,
   { from, to, subject, html, text, replyTo, headers = {}, attachments = [] },
 ) {
-  if (d.sending_paused_at || !d.sending_verified_at) return null;
-  const driver = await mailDriver(d.sending_provider);
+  if (d.sending_paused_at) return null;
+  const conn = await connectionForSender(d, from.address);
+  if (!conn && (d.option === 'mailbox' || !d.sending_verified_at)) return null;
+  const driver = conn
+    ? { send: (msg) => sendViaConnection(conn, msg) }
+    : await mailDriver(d.sending_provider);
   return driver.send({
     from,
     to: [lower(to)],
@@ -367,12 +375,33 @@ export async function sendSetupTest(ws, d, user) {
     .first();
   if (!address) throw new AppError('NO_ADDRESS', 'Create an address first (step 4).', 409);
   await assertCanSend(ws, d);
-  await systemSend(d, {
+  const sent = await systemSend(d, {
     from: { address: addressOf(address, d), name: address.display_name || ws.name },
     to: { address: user.email, name: user.name },
     subject: `Test email from ${addressOf(address, d)}`,
     html: `<p>Hi ${textToHtml(user.name.split(' ')[0])},</p><p>This test was sent from <b>${addressOf(address, d)}</b>. If you can read it, sending works.</p><p>Now reply to this email (or send a new one to ${addressOf(address, d)}) to test receiving.</p>`,
   });
+  // Never report a test as sent when nothing went out (paused, or no sending service).
+  if (!sent)
+    throw new AppError(
+      'EMAIL_NOT_READY',
+      'The test wasn’t sent: this domain can’t send yet. Finish the DNS step first.',
+      409,
+    );
+  const driverName = d.sending_provider ?? 'mock';
+  if (
+    driverName === 'mock' &&
+    !d.simulated &&
+    !(await connectionForSender(d, addressOf(address, d)))
+  ) {
+    const { providersReady } = await import('../../adapters/mail/index.js');
+    if (!(await providersReady()))
+      throw new AppError(
+        'EMAIL_PROVIDER_NOT_CONFIGURED',
+        'The test wasn’t really sent: no email service is connected on this platform yet (Admin → Business Email).',
+        503,
+      );
+  }
   await db('email_domains')
     .where({ id: d.id })
     .update({ test_sent_at: new Date(), setup_step: Math.max(d.setup_step, 5) });

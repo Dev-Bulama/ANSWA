@@ -49,14 +49,15 @@ async function overview(ws) {
     .where('a.workspace_id', ws.id)
     .whereNull('a.deleted_at')
     .whereNot('a.kind', 'personal')
-    .select('a.public_id', 'a.local_part', 'd.domain', 'd.sending_verified_at');
+    .leftJoin('email_mailbox_connections as c', 'c.address_id', 'a.id')
+    .select('a.public_id', 'a.local_part', 'd.domain', 'd.sending_verified_at', 'c.id as conn_id');
   return {
     agent: await serializeAgent(agent),
     stats: await stats(agent),
     addresses: addresses.map((a) => ({
       id: a.public_id,
       address: `${a.local_part}@${a.domain}`,
-      ready: Boolean(a.sending_verified_at),
+      ready: Boolean(a.sending_verified_at || a.conn_id),
     })),
   };
 }

@@ -44,7 +44,9 @@ export async function sendCaps(ws, d) {
   const ageDays = d.warmup_started_at
     ? Math.floor((Date.now() - new Date(d.warmup_started_at).getTime()) / 86_400_000)
     : 0;
-  const warm = ageDays < cfg.warmup.length ? cfg.warmup[ageDays] : Infinity;
+  // Warm-up protects our shared sending service; a connected mailbox sends through its own provider.
+  const warm =
+    d.option !== 'mailbox' && ageDays < cfg.warmup.length ? cfg.warmup[ageDays] : Infinity;
   const daily = Math.min(plan, warm);
   return {
     daily,
@@ -74,7 +76,16 @@ export async function assertCanSend(ws, d, n = 1) {
         : 'Sending from this domain is paused while our team reviews it. You can still read and receive email.',
       423,
     );
-  if (d.option === 'mailbox' || !d.sending_verified_at)
+  if (d.option === 'mailbox') {
+    // Mailbox-provider domains send only through a connected mailbox (D-104).
+    const { hasConnection } = await import('./connected.js');
+    if (!(await hasConnection(d.id)))
+      throw new AppError(
+        'EMAIL_NOT_READY',
+        `Connect a ${d.domain} mailbox first (Business Email → Domains → ${d.domain}).`,
+        409,
+      );
+  } else if (!d.sending_verified_at)
     throw new AppError(
       'EMAIL_NOT_READY',
       'This domain isn’t verified for sending yet. Finish the DNS step first.',

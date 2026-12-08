@@ -155,8 +155,10 @@ export function Composer({
     const own = domains.filter((x) => x.option && x.option !== 'mailbox');
     const empty = own.filter((x) => !addresses.some((a) => a.domainId === x.id));
     const mailboxOnly = domains.filter((x) => x.option === 'mailbox');
-    // A subdomain of another connected domain is the one to move to the Business inbox.
-    const sub = mailboxOnly.find((x) => domains.some((y) => x.domain.endsWith(`.${y.domain}`)));
+    // Prefer the main domain (not a hello. subdomain) for connecting its existing mailboxes.
+    const main =
+      mailboxOnly.find((x) => !domains.some((y) => x.domain.endsWith(`.${y.domain}`))) ??
+      mailboxOnly[0];
     return (
       <Alert variant="warning" title="No address to send from">
         {empty.length > 0 ? (
@@ -177,19 +179,14 @@ export function Composer({
             <p>
               {mailboxOnly.map((x) => x.domain).join(', ')} {mailboxOnly.length > 1 ? 'are' : 'is'}{' '}
               set up with “Use my mailbox provider”, so {mailboxOnly.length > 1 ? 'their' : 'its'}{' '}
-              addresses live at that provider (send from its webmail).{' '}
-              {sub
-                ? `To send from here, switch ${sub.domain} to Business inbox, then add an address on it.`
-                : `To send from here, add a subdomain (like hello.${mailboxOnly[0].domain}) with the Business inbox option.`}
+              addresses live at that provider. Connect one of those mailboxes with its password to
+              send and receive from it here too (no DNS changes).
             </p>
             <Link
-              to={wsPath(
-                workspace,
-                sub ? `email/domains/${sub.id}?switch=inbox` : 'email/domains/new',
-              )}
+              to={wsPath(workspace, `email/domains/${main.id}?step=5`)}
               className={buttonVariants({ size: 'sm', className: 'mt-2' })}
             >
-              {sub ? `Switch ${sub.domain} to Business inbox` : 'Add a subdomain'}
+              Connect a {main.domain} mailbox
             </Link>
           </>
         ) : (

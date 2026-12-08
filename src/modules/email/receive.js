@@ -51,12 +51,20 @@ async function route(email) {
     const [local, host] = rcpt.split('@');
     if (!host) continue;
     const d = await db('email_domains').where({ domain: host }).first();
-    if (!d || d.option === 'mailbox') continue;
+    if (!d) continue;
     const plain = local.replace(/\+.*$/, ''); // sales+orders@ → sales@
     let addr = await db('email_addresses')
       .where({ domain_id: d.id, local_part: plain })
       .whereNull('deleted_at')
       .first();
+    // Mailbox-provider domains: only mail picked up from a connected mailbox is ours (D-104).
+    if (d.option === 'mailbox') {
+      const conn = addr
+        ? await db('email_mailbox_connections').where({ address_id: addr.id }).first('id')
+        : null;
+      if (conn) return { d, addr, rcpt };
+      continue;
+    }
     if (!addr && d.catch_all)
       addr = await db('email_addresses')
         .where({ domain_id: d.id, is_default: true })

@@ -223,6 +223,8 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   (proxied CNAME, doubled host), `DNS_TIPS`, and the read-only "web person" page `share.public.js` (`/dns/:token`).
 - Personal-address threads are private to their owner: always go through `visibleThreads` / `threadFor`.
 - Settings group `businessEmail`; secrets `businessEmail.*`. Permission `email.manage`.
+- Connected mailboxes (D-104): `connected.js` (`connectMailbox`, `pollConnection`, job `email.mailboxes.poll`,
+  `connectionForSender`), adapter `src/adapters/mail/connected.js` (SMTP/IMAP; tests swap with `setMailboxConnector`).
 - SPA: `pages/app/email/*` (webmail `Email.jsx`, wizard `Setup.jsx`, `Settings.jsx`, sandboxed
   `MessageBody.jsx`), admin `pages/admin/BusinessEmail.jsx`. Seeds: `src/db/seeds/email.js`.
 

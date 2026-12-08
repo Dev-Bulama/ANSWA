@@ -86,7 +86,10 @@ function ProvidersCard({ settings, secrets, status, brevoEventsUrl }) {
           <CardDescription>
             One provider sends for every business domain and one receives. New domains use the
             current choice; existing domains keep the provider they were set up with. “Mock” is Demo
-            Mode (nothing leaves the server).
+            Mode (nothing leaves the server). Businesses whose mail is already at a host (Hostinger,
+            Zoho, Titan, Google, Microsoft) don’t need these: they pick “Use my mailbox provider”
+            and connect their mailboxes on the domain page, which sends and receives through their
+            own host.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

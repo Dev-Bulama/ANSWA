@@ -98,7 +98,7 @@ export async function createAddress(ctx, d, body) {
   if (d.option === 'mailbox')
     throw new AppError(
       'WRONG_OPTION',
-      'Mailboxes for this domain are managed at your mailbox provider.',
+      'Mailboxes for this domain live at your mailbox provider: connect one instead (its email and password).',
       409,
     );
   const local = String(body.localPart).trim().toLowerCase();
@@ -188,6 +188,8 @@ export async function updateAddress(ctx, d, a, body) {
 }
 
 export async function deleteAddress(ctx, d, a) {
+  // A connected mailbox stops being read and used for sending (the mailbox itself stays at the provider).
+  await ctx.repo.table('email_mailbox_connections').where({ address_id: a.id }).delete();
   await ctx.repo
     .table('email_addresses')
     .where({ id: a.id })

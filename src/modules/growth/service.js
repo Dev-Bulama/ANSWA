@@ -93,7 +93,10 @@ async function senderFor(agent) {
     .first();
   if (!address) return null;
   const domain = await db('email_domains').where({ id: address.domain_id }).first();
-  return domain ? { address, domain } : null;
+  const connected = Boolean(
+    await db('email_mailbox_connections').where({ address_id: address.id }).first('id'),
+  );
+  return domain ? { address, domain, connected } : null;
 }
 
 /** What's missing before the agent can run (empty when ready). */
@@ -106,7 +109,7 @@ export async function readiness(agent) {
   if (!s.places.length) missing.push('Add at least one city or area');
   const sender = await senderFor(agent);
   if (!sender) missing.push('Choose the Business Email address to send from');
-  else if (!sender.domain.sending_verified_at)
+  else if (!sender.domain.sending_verified_at && !sender.connected)
     missing.push(`Finish setting up sending for ${sender.domain.domain} in Business Email`);
   return missing;
 }

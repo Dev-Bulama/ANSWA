@@ -45,6 +45,7 @@ import {
   shareDomain,
   unshareDomain,
 } from './domains.js';
+import { connectMailbox, connectionsFor, MAILBOX_SERVERS } from './connected.js';
 import {
   addressBy,
   serializeAddress,
@@ -141,7 +142,11 @@ async function addressesFor(repo, domains) {
   const targets = Object.fromEntries(
     rows.map((a) => [a.id, { id: a.public_id, address: addressOf(a, byId[a.domain_id]) }]),
   );
-  return rows.map((a) => serializeAddress(a, byId[a.domain_id], { users, targets }));
+  const conns = await connectionsFor(rows.map((a) => a.id));
+  return rows.map((a) => ({
+    ...serializeAddress(a, byId[a.domain_id], { users, targets }),
+    mailbox: conns[a.id] ?? null,
+  }));
 }
 
 /** An address the current user may send from (personal ones only by their owner). */
@@ -150,7 +155,10 @@ async function sendingAddress(req, publicId) {
   if (a.kind === 'personal' && Number(a.user_id) !== Number(req.ctx.user.id))
     throw forbidden('Only its owner can send from a personal address');
   const d = await req.ctx.repo.table('email_domains').where({ id: a.domain_id }).first();
-  if (d.option === 'mailbox')
+  const connected =
+    d.option === 'mailbox' &&
+    (await db('email_mailbox_connections').where({ address_id: a.id }).first('id'));
+  if (d.option === 'mailbox' && !connected)
     throw new AppError(
       'WRONG_OPTION',
       'This domain’s mailboxes are at your mailbox provider.',
@@ -343,6 +351,7 @@ export function registerEmailRoutes(r) {
         help: p.help,
         steps: p.steps,
         fields: p.fields,
+        servers: MAILBOX_SERVERS[key] ?? null,
       })),
       registrars: Object.entries(REGISTRAR_GUIDES).map(([key, g]) => ({ key, ...g })),
       dnsTips: DNS_TIPS,
@@ -670,6 +679,43 @@ export function registerEmailRoutes(r) {
       const d = await loadDomain(req);
       const a = await createAddress(req.ctx, d, req.valid.body);
       await auditLog(req, 'email.address.add', {
+        targetType: 'email_address',
+        targetId: a.public_id,
+        meta: { address: addressOf(a, d) },
+      });
+      const [out] = (await addressesFor(req.ctx.repo, [d])).filter((x) => x.id === a.public_id);
+      res.status(201).json({ address: out });
+    },
+  );
+
+  /** Connect an existing mailbox (mailbox-provider domains, D-104): log in, then send and receive here. */
+  r.post(
+    '/email/domains/:domainId/mailboxes',
+    MANAGE,
+    rateLimit({
+      name: 'email-mailbox-connect',
+      limit: 20,
+      windowSec: 3600,
+      key: (req) => String(req.ctx.workspace.id),
+      message: 'Too many tries. Wait a little before connecting again.',
+    }),
+    validate({
+      params: DOM,
+      body: z.object({
+        localPart: z.string().trim().min(1).max(64),
+        password: z.string().max(500).optional().default(''),
+        displayName: z.string().trim().max(120).optional(),
+        username: z.string().trim().max(191).optional(),
+        smtpHost: z.string().trim().max(191).optional(),
+        smtpPort: z.coerce.number().int().min(1).max(65535).optional(),
+        imapHost: z.string().trim().max(191).optional(),
+        imapPort: z.coerce.number().int().min(1).max(65535).optional(),
+      }),
+    }),
+    async (req, res) => {
+      const d = await loadDomain(req);
+      const a = await connectMailbox(req.ctx, d, req.valid.body);
+      await auditLog(req, 'email.mailbox.connect', {
         targetType: 'email_address',
         targetId: a.public_id,
         meta: { address: addressOf(a, d) },

@@ -176,6 +176,13 @@ need your own domain. The wizard has five short steps, and you can stop and come
    - Turn on **catch-all** so mail to any other name still reaches you.
 5. **Test.** Send a test email and reply to it. When every check is ticked, you're done.
 
+**Already have mailboxes at Hostinger, Zoho, Titan, Google or Microsoft?** Pick **Full mailbox
+provider**, then on the last step press **Connect a mailbox** and enter the mailbox's own password
+(the one you use for its webmail). The server settings are filled in for you. Nothing changes in your
+DNS. New mail to that address shows up here within a couple of minutes (with AI replies if you turn
+them on), and what you send here goes out through your provider, so it also appears in its Sent
+folder. The Growth Agent can send from it too.
+
 **Using the inbox.** Folders, stars, labels and search. Reply, reply all or forward, with CC and BCC,
 attachments, your signature and scheduled sending. AI can suggest a reply, change its tone, translate
 it or summarise a long thread. Set an address's AI to **Draft for approval**: new emails get a draft
@@ -184,7 +191,8 @@ under **Needs approval**, and you send, edit or discard it. Each address can als
 
 **Good to know.**
 
-- The Business Inbox isn't a mailbox for phone mail apps (there's no IMAP). To send as your domain
+- The Business Inbox isn't a mailbox for phone mail apps (there's no IMAP). If you want both, use a
+  full mailbox provider and connect its mailboxes here. To send as your domain
   from Gmail, use **Settings → Send as your domain** for the SMTP details.
 - Images in emails stay hidden until you tap **Show images**, which stops senders tracking you.
 - Spam goes to the **Spam** folder with the reason. Block or trust senders in Settings.
