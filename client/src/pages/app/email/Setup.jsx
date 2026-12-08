@@ -879,6 +879,101 @@ function DnsStep({ d, overview, onSaved, onNext }) {
 
 // ---------------------------------------------------------------- step 5
 
+/**
+ * Last step for a full mailbox provider: mail goes straight to the provider (MX points there), so we
+ * can't send or receive a test ourselves. Show the DNS checks and how to test at the provider.
+ */
+function MailboxDone({ d, overview }) {
+  const { workspace } = useWorkspace();
+  const mp = overview.mailboxProviders.find((p) => p.key === d.mailboxProvider);
+  const name = mp?.label ?? 'your mailbox provider';
+  const rec = (p) => (d.records ?? []).filter((r) => r.purpose === p);
+  const pass = (p) => rec(p).length > 0 && rec(p).every((r) => r.status === 'ok');
+  const items = [
+    ['SPF', pass('spf')],
+    ['DKIM', pass('dkim') || !rec('dkim').length],
+    ['DMARC', pass('dmarc')],
+    ['Receiving (MX)', pass('mx')],
+  ];
+  const all = items.every(([, ok]) => ok);
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <ul className="grid gap-2 sm:grid-cols-2" aria-label="Checks">
+          {items.map(([label, ok]) => (
+            <li key={label} className="flex items-center gap-2 text-sm">
+              <span
+                className={cn(
+                  'grid size-5 place-items-center rounded-full',
+                  ok ? 'bg-success text-white' : 'bg-muted text-muted-foreground',
+                )}
+                aria-hidden
+              >
+                {ok ? <Check className="size-3.5" /> : '·'}
+              </span>
+              {label}
+              <span className="sr-only">{ok ? 'passed' : 'not yet'}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {all ? (
+        <Alert
+          variant="success"
+          title="You’re all set"
+          action={
+            mp?.webmail && (
+              <a
+                href={mp.webmail}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ size: 'sm' })}
+              >
+                Open {name} webmail <ExternalLink />
+              </a>
+            )
+          }
+        >
+          Email for {d.domain} is handled by {name}, and every record passes. We re-check your DNS
+          every day and tell you if something breaks.
+        </Alert>
+      ) : (
+        <Alert variant="warning" title="Some records still need attention">
+          Go back to the DNS records step to see which ones.
+        </Alert>
+      )}
+      <Card className="space-y-2 p-4">
+        <h3 className="font-semibold">Test it at {name}</h3>
+        <p className="text-sm text-muted-foreground">
+          Your mail goes straight to {name}, not through us, so the test happens there:
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
+          <li>
+            Open {mp?.webmail ? `${name} webmail` : 'your mailbox'} and send an email from your{' '}
+            {d.domain} address to another address you own (for example your Gmail).
+          </li>
+          <li>Check it arrives in the inbox, not in spam.</li>
+          <li>Reply from that other address: the reply should arrive in your {name} mailbox.</li>
+        </ol>
+      </Card>
+      <Card className="space-y-2 p-4">
+        <h3 className="font-semibold">Want AI replies or the Growth Agent on this domain?</h3>
+        <p className="text-sm text-muted-foreground">
+          Those send and receive through our Business inbox, and this domain’s mail goes to {name}.
+          Keep your mailboxes as they are and add a subdomain just for that, like{' '}
+          <b>hello.{d.domain}</b>, with the Business inbox option.
+        </p>
+        <Link
+          to={wsPath(workspace, 'email/domains/new')}
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          Add a subdomain
+        </Link>
+      </Card>
+    </div>
+  );
+}
+
 function TestStep({ d, addresses, onSaved }) {
   const { workspace } = useWorkspace();
   const nav = useNavigate();
@@ -1152,7 +1247,12 @@ export default function Setup() {
               )}
             </div>
           )}
-          {current === 5 && <TestStep d={d} addresses={addresses} onSaved={() => q.refetch()} />}
+          {current === 5 &&
+            (d.option === 'mailbox' ? (
+              <MailboxDone d={d} overview={overview.data} />
+            ) : (
+              <TestStep d={d} addresses={addresses} onSaved={() => q.refetch()} />
+            ))}
         </>
       )}
       {current >= 4 && (

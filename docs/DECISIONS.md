@@ -964,3 +964,9 @@ Root cause of the "4 of 7" Hostinger case: `relevant()` filtered DKIM answers do
 (`v=DKIM1…`) even for DKIM published as CNAME, which Hostinger and Microsoft 365 use. The correct
 target host was thrown away, so those records could never pass. The filter now applies to TXT DKIM
 only. A test runs a Hostinger mailbox domain through the real DNS-over-HTTPS code with that exact zone.
+
+Full mailbox domains (D-101): the last setup step no longer asks for a test email sent and received
+through us, which can't happen because MX points to the provider. It shows the DNS checks, a link to the
+provider's webmail (`webmail` in `MAILBOX_PROVIDERS`) and how to test there. It also explains that AI
+replies and the Growth Agent need the Business inbox option, and suggests a subdomain for it
+(e.g. `hello.domain`), so the provider's mailboxes keep working.

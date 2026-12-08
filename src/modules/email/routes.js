@@ -339,6 +339,7 @@ export function registerEmailRoutes(r) {
         label: p.label,
         price: p.price,
         signup: p.signup,
+        webmail: p.webmail,
         help: p.help,
         steps: p.steps,
         fields: p.fields,

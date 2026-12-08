@@ -47,6 +47,7 @@ export const MAILBOX_PROVIDERS = {
     label: 'Zoho Mail',
     price: 'Free plan for up to 5 users; paid plans from about $1 per user a month',
     signup: 'https://www.zoho.com/mail/zohomail-pricing.html',
+    webmail: 'https://mail.zoho.com/',
     help: 'https://www.zoho.com/mail/help/adminconsole/domain-verification.html',
     steps: [
       'Sign up for Zoho Mail and choose “Sign up with a domain I already own”. Note the address you sign in at (zoho.com, zoho.eu, zoho.in…): that’s your data centre.',
@@ -114,6 +115,7 @@ export const MAILBOX_PROVIDERS = {
     label: 'Google Workspace',
     price: 'From about $7 per user a month (14-day trial)',
     signup: 'https://workspace.google.com/',
+    webmail: 'https://mail.google.com/',
     help: 'https://support.google.com/a/answer/140034',
     steps: [
       'Sign up for Google Workspace with your domain.',
@@ -158,6 +160,7 @@ export const MAILBOX_PROVIDERS = {
     label: 'Microsoft 365',
     price: 'From about $6 per user a month',
     signup: 'https://www.microsoft.com/microsoft-365/business',
+    webmail: 'https://outlook.office.com/mail/',
     help: 'https://learn.microsoft.com/microsoft-365/admin/get-help-with-domains/create-dns-records-at-any-dns-hosting-provider',
     steps: [
       'Sign up for Microsoft 365 and add your domain in the admin centre (Settings → Domains).',
@@ -238,6 +241,7 @@ export const MAILBOX_PROVIDERS = {
     label: 'Titan Email',
     price: 'Often included with hosting; standalone plans from about $1 per mailbox a month',
     signup: 'https://titan.email/',
+    webmail: 'https://app.titan.email/',
     help: 'https://support.titan.email/hc/en-us/articles/900000215446',
     steps: [
       'Create your Titan account (or open it from your hosting panel) and add your domain.',
@@ -267,6 +271,7 @@ export const MAILBOX_PROVIDERS = {
     label: 'Hostinger Email',
     price: 'Included with many Hostinger plans',
     signup: 'https://www.hostinger.com/business-email',
+    webmail: 'https://mail.hostinger.com/',
     help: 'https://support.hostinger.com/en/articles/4456413',
     steps: [
       'In hPanel open Emails, choose your domain and create the mailboxes you need.',
