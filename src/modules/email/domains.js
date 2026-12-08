@@ -290,6 +290,27 @@ export async function checkDomain(d) {
   return { ...d, ...patch, records };
 }
 
+// ---------------------------------------------------------------- "send to my web person"
+
+export const shareUrl = (d) => (d.share_token ? `${env.APP_URL}/dns/${d.share_token}` : null);
+
+/** Create (or reuse) the read-only records link for whoever manages the domain's DNS. */
+export async function shareDomain(d) {
+  if (d.share_token) return shareUrl(d);
+  const share_token = crypto.randomBytes(18).toString('base64url');
+  await db('email_domains').where({ id: d.id }).update({ share_token });
+  return shareUrl({ share_token });
+}
+
+export async function unshareDomain(d) {
+  await db('email_domains').where({ id: d.id }).update({ share_token: null });
+}
+
+export function domainByShareToken(token) {
+  if (!/^[\w-]{20,40}$/.test(String(token))) return null;
+  return db('email_domains').where({ share_token: token }).first();
+}
+
 /** Use the customer's Cloudflare token to add every record that isn't there yet. */
 export async function connectCloudflare(ctx, d, token) {
   const cfg = await getSetting('businessEmail');
@@ -433,6 +454,7 @@ export async function serializeDomain(d, { full = false } = {}) {
     dnsOk: Boolean(d.dns_ok_at),
     dnsMode: d.dns_mode,
     dnsHost: json(d.dns_host),
+    shareUrl: shareUrl(d),
     catchAll: Boolean(d.catch_all),
     mxConfirmed: Boolean(d.mx_confirmed),
     dmarcPolicy: d.dmarc_policy,

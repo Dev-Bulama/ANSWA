@@ -219,6 +219,8 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `src/adapters/dns/` (`dnsLookup`, `setDnsLookup`, `withDomainDns`, Cloudflare, Domain Connect),
   `src/adapters/mailbox/` (reseller scaffolds).
 - Demo domains are `simulated` with DNS from `email_domains.sim_dns` (`_partial` keys = propagating).
+- DNS help (D-101): `dnshost.js` (`detectDnsHost` from nameservers → `REGISTRAR_GUIDES` key), `checkRecord` hints
+  (proxied CNAME, doubled host), `DNS_TIPS`, and the read-only "web person" page `share.public.js` (`/dns/:token`).
 - Personal-address threads are private to their owner: always go through `visibleThreads` / `threadFor`.
 - Settings group `businessEmail`; secrets `businessEmail.*`. Permission `email.manage`.
 - SPA: `pages/app/email/*` (webmail `Email.jsx`, wizard `Setup.jsx`, `Settings.jsx`, sandboxed

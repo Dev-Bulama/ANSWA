@@ -27,7 +27,7 @@ import { emitToWorkspace } from '../../realtime/io.js';
 import { mailDriver, currentProviders } from '../../adapters/mail/index.js';
 import { RESELLERS } from '../../adapters/mailbox/index.js';
 import { LANGUAGES, TONES } from '../inbox/copilot.js';
-import { MAILBOX_PROVIDERS, cleanMailboxValues, REGISTRAR_GUIDES } from './mailboxes.js';
+import { MAILBOX_PROVIDERS, cleanMailboxValues, REGISTRAR_GUIDES, DNS_TIPS } from './mailboxes.js';
 import {
   domainBy,
   startDomain,
@@ -40,6 +40,8 @@ import {
   domainConnectLink,
   serializeDomain,
   rebuildRecords,
+  shareDomain,
+  unshareDomain,
 } from './domains.js';
 import {
   addressBy,
@@ -340,6 +342,7 @@ export function registerEmailRoutes(r) {
         fields: p.fields,
       })),
       registrars: Object.entries(REGISTRAR_GUIDES).map(([key, g]) => ({ key, ...g })),
+      dnsTips: DNS_TIPS,
       resellers: Object.entries(RESELLERS).map(([key, x]) => ({ key, label: x.label })),
       waitlisted: Boolean(waitlist),
     });
@@ -463,6 +466,22 @@ export function registerEmailRoutes(r) {
     const fresh = await req.ctx.repo.table('email_domains').where({ id: d.id }).first();
     res.json({ domain: await serializeDomain(fresh, { full: true }) });
   });
+
+  // "Send to my web person": a read-only link with the records and steps.
+  r.post('/email/domains/:domainId/share', MANAGE, validate({ params: DOM }), async (req, res) => {
+    const d = await loadDomain(req);
+    res.json({ url: await shareDomain(d) });
+  });
+  r.delete(
+    '/email/domains/:domainId/share',
+    MANAGE,
+    validate({ params: DOM }),
+    async (req, res) => {
+      const d = await loadDomain(req);
+      await unshareDomain(d);
+      res.json({ ok: true });
+    },
+  );
 
   r.post(
     '/email/domains/:domainId/cloudflare',

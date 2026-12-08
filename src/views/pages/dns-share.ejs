@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top', { chatUrl: null }) %>
+<main class="wrap dns">
+  <h1>Email records for <%= domain %></h1>
+  <p class="muted"><%= business %> asked you to add these DNS records so email for <b><%= domain %></b> works. This page only shows the records: it gives no access to their account.</p>
+
+  <% if (done) { %>
+    <div class="notice ok" role="status">All done: every record is found. Thank you! <%= business %> has been told.</div>
+  <% } else { %>
+    <div class="notice info dns-progress" role="status">
+      <span><b><%= ok %> of <%= records.length %></b> records found<% if (lastChecked) { %> <span class="muted small">· checked <%= lastChecked %></span><% } %></span>
+      <form method="post" action="/dns/<%= token %>/check"><button class="btn sm" type="submit">Check again</button></form>
+    </div>
+    <% if (checked) { %><p class="small muted">Checked just now. New records can take from a few minutes to a few hours to show.</p><% } %>
+  <% } %>
+
+  <section class="card dns-where">
+    <h2><% if (host) { %>Where to add them: <%= host.label %><% } else { %>Where to add them<% } %></h2>
+    <% if (host) { %>
+      <p class="small muted">We looked it up: <%= domain %>’s DNS is managed at <b><%= host.label %></b> (nameservers <%= host.nameservers.join(', ') %>). Add the records there, even if the domain was bought somewhere else.</p>
+    <% } else { %>
+      <p class="small muted">Add them wherever <%= domain %>’s DNS is managed (the company its nameservers point to).</p>
+    <% } %>
+    <% if (guide) { %>
+      <ol class="dns-steps"><% guide.steps.forEach(function (s) { %><li><%= s %></li><% }) %></ol>
+      <% if (guide.url) { %><a class="btn ghost sm" href="<%= guide.url %>" target="_blank" rel="noreferrer">Open <%= guide.label %></a><% } %>
+    <% } %>
+    <details class="dns-tips"><summary>Tips that apply everywhere</summary>
+      <ul><% tips.forEach(function (t) { %><li><%= t %></li><% }) %></ul>
+    </details>
+  </section>
+
+  <h2 class="dns-h">The records (<%= records.length %>)</h2>
+  <ol class="dns-list">
+    <% records.forEach(function (r, i) { %>
+      <li class="card dns-rec">
+        <div class="dns-head">
+          <b><%= i + 1 %>. <%= r.type %> · <%= r.purpose %></b>
+          <span class="tag <%= r.tone %>"><%= r.label %></span>
+        </div>
+        <div class="dns-field"><span class="muted small">Type</span><code><%= r.type %></code></div>
+        <div class="dns-field"><span class="muted small">Name / Host</span>
+          <span class="dns-val"><code><%= r.host %></code><button type="button" class="btn ghost sm" data-copy="<%= r.host %>">Copy</button></span>
+        </div>
+        <div class="dns-field"><span class="muted small">Value<% if (r.priority != null) { %> · Priority <b><%= r.priority %></b><% } %></span>
+          <span class="dns-val"><code><%= r.value %></code><button type="button" class="btn ghost sm" data-copy="<%= r.value %>">Copy</button></span>
+        </div>
+        <% if (r.note) { %><p class="small muted"><%= r.note %></p><% } %>
+        <% if (r.hint) { %><p class="small dns-bad"><%= r.hint %></p><% } %>
+        <% if (r.status === 'wrong' && r.found.length) { %><p class="small dns-bad">Found instead: <%= r.found.join(' | ') %></p><% } %>
+      </li>
+    <% }) %>
+  </ol>
+  <p class="small muted">“@” means <%= domain %> itself. Full names, if your provider asks for them: <% records.forEach(function (r, i) { %><code><%= r.fqdn %></code><%= i < records.length - 1 ? ', ' : '' %><% }) %>.</p>
+</main>
+<footer class="foot">Sent from <%= business %>’s email setup.</footer>
+<script src="/js/dns-share.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

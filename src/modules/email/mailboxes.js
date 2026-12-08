@@ -289,6 +289,15 @@ export const MAILBOX_PROVIDERS = {
   },
 };
 
+/** Tips that apply at every DNS provider (shown under the provider's steps). */
+export const DNS_TIPS = [
+  'Our “Host” is called Name, Host name or Record name at most providers. If they show your domain after the box, type only our host.',
+  '“@” means the domain itself. If your provider doesn’t accept @, leave the name empty.',
+  'Use the copy buttons so no character is lost, and don’t add quotes or spaces.',
+  'Keep only one SPF record (a TXT that starts with v=spf1): edit the one you have instead of adding another.',
+  'Changes usually show within an hour, sometimes up to 48 hours. Nothing breaks while you wait.',
+];
+
 /** Registrar-specific "add a DNS record" guides (steps; the dashboard shows them next to the table). */
 export const REGISTRAR_GUIDES = {
   namecheap: {
@@ -314,9 +323,15 @@ export const REGISTRAR_GUIDES = {
     label: 'Hostinger hPanel',
     url: 'https://hpanel.hostinger.com/domains',
     steps: [
-      'Open hPanel → Domains → your domain → DNS / Nameservers.',
-      'In Manage DNS records choose the type, paste Name and Points to / Content, set Priority for MX records.',
-      'Click Add Record. To replace existing MX records, delete the old ones first.',
+      'Sign in at hpanel.hostinger.com. In the left menu click the globe icon (Domains), choose your domain, then open DNS / Nameservers.',
+      'Scroll to Manage DNS records. You’ll see a row with Type, Name, Value (also called “Points to” or “Content”) and TTL. Click “+ Add more records” if you want several empty rows at once.',
+      'Type: choose the type from our table (TXT, MX or CNAME).',
+      'Name: type only the Host from our table. Hostinger already shows “.yourdomain” after the box, so for hostingermail-a._domainkey type exactly that, never the full domain. Where our Host is @, type @.',
+      'Value: tap the copy button next to our Value and paste it. For MX records also fill Priority with the number we show. Leave TTL as it is (14400).',
+      'Click Add Record (or Save when you filled several rows). Repeat until every record in our table is added.',
+      'If Hostinger says the record already exists, find it in the list under the form: edit or delete it, then add ours. Keep only one TXT record that starts with v=spf1: edit it to our SPF value instead of adding a second one. The ownership record (site-verification=…) is a separate, new TXT record at @.',
+      'Using Hostinger Email? hPanel → Emails → your domain can also add Hostinger’s own records (MX, SPF and the three DKIM records) for you.',
+      'Come back here. Hostinger records usually turn green within 5–30 minutes; this page checks every 20 seconds.',
     ],
   },
   cloudflare: {

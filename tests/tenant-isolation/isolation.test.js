@@ -1036,6 +1036,8 @@ describe('tenant isolation', () => {
       ['patch', `/email/domains/${b.domainId}`, { catchAll: true }],
       ['delete', `/email/domains/${b.domainId}`],
       ['post', `/email/domains/${b.domainId}/check`],
+      ['post', `/email/domains/${b.domainId}/share`],
+      ['delete', `/email/domains/${b.domainId}/share`],
       ['post', `/email/domains/${b.domainId}/test`],
       ['post', `/email/domains/${b.domainId}/addresses`, { localPart: 'pwned' }],
       [

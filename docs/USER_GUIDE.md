@@ -157,9 +157,13 @@ need your own domain. The wizard has five short steps, and you can stop and come
    - **Forward to my inbox**: email goes to Gmail or another inbox you already use.
    - **Full mailbox provider**: Zoho Mail (has a free plan), Google Workspace, Microsoft 365, Titan
      or Hostinger, if you want mailboxes in phone mail apps. You pay the provider.
-3. **DNS records.** Copy each record into your DNS provider. Pick your provider from the list for
-   step-by-step instructions. If your DNS is on Cloudflare, paste an API token and we add them all
-   for you. Each record shows ✅ Found, Propagating (some of the internet already sees it),
+3. **DNS records.** Copy each record into your DNS provider. We look up where your domain's DNS is
+   managed and show that company's step-by-step instructions, with a button that opens its DNS
+   page. You can pick another company from the list. If your DNS is on Cloudflare, paste an API
+   token and we add them all for you. Not your thing? **Send to my web person** creates a link
+   (WhatsApp, email or copy) to a page with every record, the steps and a live checklist. The link
+   needs no account, and you can turn it off at any time. When a record can't be found because
+   Cloudflare proxies it or the host has your domain typed twice, the record says what to change. Each record shows ✅ Found, Propagating (some of the internet already sees it),
    Wrong value or Not found. We re-check every few minutes and tell you when everything passes.
    Records usually show within an hour, sometimes up to 48 hours.
    - If your domain already receives email somewhere else, we warn you before moving it.

@@ -13,12 +13,13 @@ import {
   RefreshCw,
   Send,
   ServerCog,
+  Share2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -443,6 +444,121 @@ function CloudflareConnect({ d, onSaved }) {
   );
 }
 
+/** "Send to my web person": a read-only link with the records, steps and live status. */
+function ShareRecords({ d, detected }) {
+  const { workspace } = useWorkspace();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState(d.shareUrl);
+  useEffect(() => {
+    setUrl(d.shareUrl);
+  }, [d.shareUrl]);
+  const create = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/email/domains/${d.id}/share`),
+    onSuccess: (r) => {
+      setUrl(r.url);
+      setOpen(true);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const revoke = useMutation({
+    mutationFn: () => api.delete(`/w/${workspace.id}/email/domains/${d.id}/share`),
+    onSuccess: () => {
+      setUrl(null);
+      setOpen(false);
+      qc.invalidateQueries({ queryKey: ['email'] });
+      toast.success('Link turned off');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const message = url
+    ? `Hi! Please add the email DNS records for ${d.domain}${
+        detected?.label ? ` (its DNS is at ${detected.label})` : ''
+      }. Everything you need, with steps, is here: ${url}`
+    : '';
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      toast.success('Message copied');
+    } catch {
+      toast.error('Couldn’t copy. Select the text and copy it.');
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
+      <Share2 className="size-5 shrink-0 text-primary" aria-hidden />
+      <div className="min-w-[14rem] flex-1">
+        <p className="font-medium">Not your thing? Send it to your web person</p>
+        <p className="text-sm text-muted-foreground">
+          Whoever built your website or manages your domain gets a page with every record, the steps
+          for {detected?.label ?? 'their provider'} and a live checklist. We tell you when it’s
+          done.
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        onClick={() => (url ? setOpen(true) : create.mutate())}
+        loading={create.isPending}
+      >
+        <Share2 /> Send to my web person
+      </Button>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Send the records to your web person"
+        description="They don’t need an account. The page shows only the records and steps, nothing else from your account."
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              className="mr-auto text-danger"
+              onClick={() => revoke.mutate()}
+              loading={revoke.isPending}
+            >
+              Turn off link
+            </Button>
+            <Button variant="outline" onClick={copy}>
+              Copy message
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm break-words">
+            {message}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              className={buttonVariants({ size: 'sm' })}
+              href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Send on WhatsApp
+            </a>
+            <a
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              href={`mailto:?subject=${encodeURIComponent(
+                `Email DNS records for ${d.domain}`,
+              )}&body=${encodeURIComponent(message)}`}
+            >
+              Send by email
+            </a>
+            <a
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              href={url ?? '#'}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Preview page <ExternalLink />
+            </a>
+          </div>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
 function DnsStep({ d, overview, onSaved, onNext }) {
   const { workspace } = useWorkspace();
   const detected = d.dnsHost;
@@ -518,6 +634,8 @@ function DnsStep({ d, overview, onSaved, onNext }) {
         </div>
       )}
 
+      {!d.dnsOk && <ShareRecords d={d} detected={detected} />}
+
       {d.option === 'mailbox' && <MailboxValues d={d} overview={overview} onSaved={onSaved} />}
 
       {d.mxConflict?.length > 0 && (
@@ -544,7 +662,7 @@ function DnsStep({ d, overview, onSaved, onNext }) {
 
       <Card className="min-w-0 overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[14rem] flex-1">
             <h3 className="font-semibold">
               {detected
                 ? `Add these records at ${detected.label}`
@@ -595,6 +713,18 @@ function DnsStep({ d, overview, onSaved, onNext }) {
               </a>
             )}
           </div>
+        )}
+        {overview.dnsTips?.length > 0 && (
+          <details className="border-b border-border px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium">
+              Tips that apply at every provider
+            </summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+              {overview.dnsTips.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </details>
         )}
         {/* Desktop table */}
         <div className="hidden md:block">

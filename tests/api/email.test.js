@@ -264,6 +264,31 @@ describe('business email', () => {
     expect(sent.at(-1).headers['Auto-Submitted']).toBe('auto-generated');
   });
 
+  it('shares a read-only records page with the owner’s web person', async () => {
+    const app = await getApp();
+    // Agents can't create the link.
+    expect((await b.post(W(`/email/domains/${domainId}/share`))).status).toBe(403);
+    const r = await a.post(W(`/email/domains/${domainId}/share`));
+    expect(r.status).toBe(200);
+    const token = r.body.url.split('/dns/')[1];
+    expect(token).toMatch(/^[\w-]{20,40}$/);
+    // Same link on the second click, and it's in the domain payload.
+    expect((await a.post(W(`/email/domains/${domainId}/share`))).body.url).toBe(r.body.url);
+    expect((await a.get(W(`/email/domains/${domainId}`))).body.domain.shareUrl).toBe(r.body.url);
+    const page = await request(app).get(`/dns/${token}`);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain(DOMAIN);
+    expect(page.text).toContain('noindex');
+    expect(page.text).not.toMatch(/inbound_secret|csrf/i);
+    const check = await request(app).post(`/dns/${token}/check`);
+    expect(check.status).toBe(303);
+    expect(check.headers.location).toBe(`/dns/${token}?checked=1`);
+    // Turned off: the page is gone.
+    expect((await a.delete(W(`/email/domains/${domainId}/share`))).status).toBe(200);
+    expect((await request(app).get(`/dns/${token}`)).status).toBe(404);
+    expect((await request(app).get('/dns/short')).status).toBe(404);
+  });
+
   it('receives email through the signed Cloudflare worker and Postmark webhooks', async () => {
     const d = await db('email_domains').where({ public_id: domainId }).first();
     const app = request(await getApp());
