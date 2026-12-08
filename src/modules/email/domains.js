@@ -156,6 +156,14 @@ export async function chooseOption(
     status: d.status === 'active' ? 'active' : 'verifying',
     next_check_at: new Date(),
   };
+  // A different option means a different set of records: start the checks afresh, so the
+  // switch doesn't read as "a record broke" (and the done step waits for the new records).
+  if (d.option && d.option !== option) {
+    Object.assign(patch, {
+      status: d.status === 'paused' ? 'paused' : 'verifying',
+      dns_ok_at: null,
+    });
+  }
   if (option !== 'mailbox') {
     const plan = await (await import('../billing/limits.js')).effectiveLimits(ctx.workspace);
     if (!plan.limits.email_addresses)

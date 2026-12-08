@@ -159,9 +159,9 @@ const OPTIONS = [
   },
 ];
 
-function OptionStep({ d, overview, onSaved }) {
+function OptionStep({ d, overview, onSaved, prefer }) {
   const { workspace } = useWorkspace();
-  const [option, setOption] = useState(d.option ?? 'inbox');
+  const [option, setOption] = useState(prefer ?? d.option ?? 'inbox');
   const [forwardMode, setForwardMode] = useState(d.forwardMode ?? 'builtin');
   const [provider, setProvider] = useState(d.mailboxProvider ?? 'zoho');
   const waitlist = useMutation({
@@ -306,7 +306,8 @@ function OptionStep({ d, overview, onSaved }) {
         </Button>
       </Card>
       <Button onClick={() => save.mutate()} loading={save.isPending}>
-        Continue <ArrowRight />
+        {d.option === 'mailbox' && option === 'inbox' ? 'Switch to Business inbox' : 'Continue'}{' '}
+        <ArrowRight />
       </Button>
     </div>
   );
@@ -890,8 +891,18 @@ function DnsStep({ d, overview, onSaved, onNext }) {
  * Last step for a full mailbox provider: mail goes straight to the provider (MX points there), so we
  * can't send or receive a test ourselves. Show the DNS checks and how to test at the provider.
  */
-function MailboxDone({ d, overview, onSwitch }) {
+function MailboxDone({ d, overview, onSaved }) {
   const { workspace } = useWorkspace();
+  // One click: move this (sub)domain to the Business inbox and go to its new DNS records.
+  const switchInbox = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/email/domains/${d.id}/option`, { option: 'inbox' }),
+    onSuccess: (r) => {
+      toast.success(`${d.domain} now uses the Business inbox. Add the new DNS records next.`);
+      onSaved(r.domain, 3);
+    },
+    onError: (e) => toast.error(e.message),
+  });
   // Subdomains (hello.example.com) are usually added for the Business inbox.
   const isSub = (overview.domains ?? []).some((x) => d.domain.endsWith(`.${x.domain}`));
   const mp = overview.mailboxProviders.find((p) => p.key === d.mailboxProvider);
@@ -973,7 +984,12 @@ function MailboxDone({ d, overview, onSwitch }) {
             can’t send from it. Switch it to the Business inbox: you’ll get a few new DNS records to
             add, then you can create addresses like team@{d.domain} here.
           </p>
-          <Button size="sm" onClick={onSwitch}>
+          <p className="text-sm text-muted-foreground">
+            In your DNS, remove the old {name} records for this subdomain (its MX, DKIM and SPF) and
+            add the new ones. Mail to @{d.domain} then arrives here instead of {name}; your other
+            domains aren’t affected.
+          </p>
+          <Button size="sm" onClick={() => switchInbox.mutate()} loading={switchInbox.isPending}>
             Switch to Business inbox
           </Button>
         </Card>
@@ -1175,8 +1191,14 @@ export default function Setup() {
   const qc = useQueryClient();
   const canManage = ['owner', 'admin'].includes(workspace.role);
   // ?step=4 opens a given step (e.g. "Add an address" from the composer).
+  // ?switch=inbox opens the option step with the Business inbox picked (composer's switch link).
+  const [prefer] = useState(() =>
+    new URLSearchParams(window.location.search).get('switch') === 'inbox' ? 'inbox' : null,
+  );
   const [step, setStep] = useState(
-    () => Number(new URLSearchParams(window.location.search).get('step')) || null,
+    () =>
+      (prefer ? 2 : null) ??
+      (Number(new URLSearchParams(window.location.search).get('step')) || null),
   );
   const [removing, setRemoving] = useState(false);
   const overview = useQuery({
@@ -1255,7 +1277,14 @@ export default function Setup() {
             option={d.option}
             onPick={setStep}
           />
-          {current === 2 && <OptionStep d={d} overview={overview.data} onSaved={saved} />}
+          {current === 2 && (
+            <OptionStep
+              d={d}
+              overview={overview.data}
+              onSaved={saved}
+              prefer={prefer ?? undefined}
+            />
+          )}
           {current === 3 && (
             <DnsStep
               d={d}
@@ -1276,7 +1305,7 @@ export default function Setup() {
           )}
           {current === 5 &&
             (d.option === 'mailbox' ? (
-              <MailboxDone d={d} overview={overview.data} onSwitch={() => setStep(2)} />
+              <MailboxDone d={d} overview={overview.data} onSaved={saved} />
             ) : (
               <TestStep d={d} addresses={addresses} onSaved={() => q.refetch()} />
             ))}

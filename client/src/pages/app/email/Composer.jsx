@@ -183,7 +183,10 @@ export function Composer({
                 : `To send from here, add a subdomain (like hello.${mailboxOnly[0].domain}) with the Business inbox option.`}
             </p>
             <Link
-              to={wsPath(workspace, sub ? `email/domains/${sub.id}?step=2` : 'email/domains/new')}
+              to={wsPath(
+                workspace,
+                sub ? `email/domains/${sub.id}?switch=inbox` : 'email/domains/new',
+              )}
               className={buttonVariants({ size: 'sm', className: 'mt-2' })}
             >
               {sub ? `Switch ${sub.domain} to Business inbox` : 'Add a subdomain'}

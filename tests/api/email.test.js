@@ -335,9 +335,18 @@ describe('business email', () => {
       .post(ZW(`/email/domains/${id}/addresses`))
       .send({ localPart: 'team', kind: 'shared' });
     expect(refused.status).toBe(409);
+    // As if its Hostinger records all passed (the support case).
+    await db('email_domains')
+      .where({ public_id: id })
+      .update({ status: 'active', dns_ok_at: new Date(), setup_step: 5 });
     const sw = await z.post(ZW(`/email/domains/${id}/option`)).send({ option: 'inbox' });
     expect(sw.status).toBe(200);
     expect(sw.body.domain.option).toBe('inbox');
+    expect(sw.body.domain.status).not.toBe('active');
+    const scary = await db('notifications')
+      .where({ workspace_id: owner3.ws.id })
+      .where('title', 'like', 'Check the DNS records%');
+    expect(scary).toEqual([]);
     const mx = sw.body.domain.records.filter((r) => r.purpose === 'mx' || r.type === 'MX');
     expect(mx.length).toBeGreaterThan(0);
     expect(mx.some((r) => /hostinger/i.test(r.value))).toBe(false);
