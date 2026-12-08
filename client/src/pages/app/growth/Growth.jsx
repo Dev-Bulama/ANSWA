@@ -65,9 +65,29 @@ export default function Growth() {
     onError: errorToast,
   });
 
+  const sendNow = useMutation({
+    mutationFn: () => api.post(`${base}/send-now`),
+    onSuccess: (r) => {
+      qc.setQueryData(['growth', workspace.id], r);
+      qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
+      const { sent = 0, pending = 0 } = r.result ?? {};
+      if (r.error) toast.error(r.error);
+      else if (sent) toast.success(`Sending ${sent} email${sent === 1 ? '' : 's'} now.`);
+      else if (pending)
+        toast.success(
+          `${pending} email${pending === 1 ? ' is' : 's are'} waiting for your approval.`,
+        );
+      else if (r.result?.capped)
+        toast.error('Today’s sending limit is reached. More go out tomorrow.');
+      else toast('Nobody is due an email right now.');
+      if (pending) setTab('approvals');
+    },
+    onError: errorToast,
+  });
+
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   if (!q.data) return <Skeleton className="h-96 rounded-xl" />;
-  const { agent, stats } = q.data;
+  const { agent, stats, sending } = q.data;
   const current =
     tab ?? (agent.status === 'setup' ? 'setup' : stats.pendingApproval ? 'approvals' : 'prospects');
   const [label, variant] = AGENT[agent.status];
@@ -137,6 +157,27 @@ export default function Growth() {
         {agent.lastError && (
           <Alert variant="warning" title="Something needs attention">
             {agent.lastError}
+          </Alert>
+        )}
+        {agent.status === 'running' && sending && !sending.open && (
+          <Alert
+            title="Emails go out during business hours"
+            action={
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => sendNow.mutate()}
+                loading={sendNow.isPending}
+              >
+                <Send className="size-4" /> Send now
+              </Button>
+            }
+          >
+            The agent writes on weekdays between 08:00 and 18:00 ({sending.timezone}), when people
+            read their email.
+            {sending.nextAt &&
+              ` Next: ${new Date(sending.nextAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`}{' '}
+            Press Send now to write to everyone who is due right away.
           </Alert>
         )}
       </div>

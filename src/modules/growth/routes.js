@@ -18,6 +18,8 @@ import {
   listProspects,
   pause,
   resume,
+  runAgent,
+  sendingWindow,
   serializeAgent,
   serializeProspect,
   settingsSchema,
@@ -52,9 +54,11 @@ async function overview(ws) {
     .whereNot('a.kind', 'personal')
     .leftJoin('email_mailbox_connections as c', 'c.address_id', 'a.id')
     .select('a.public_id', 'a.local_part', 'd.domain', 'd.sending_verified_at', 'c.id as conn_id');
+  const win = sendingWindow(ws.timezone);
   return {
     agent: await serializeAgent(agent),
     stats: await stats(agent),
+    sending: { open: win.open, nextAt: win.nextAt, timezone: win.timezone },
     addresses: addresses.map((a) => ({
       id: a.public_id,
       address: `${a.local_part}@${a.domain}`,
@@ -104,6 +108,18 @@ export function registerGrowthRoutes(r) {
     await pause(req.ctx.workspace, 'Paused by you');
     await auditLog(req, 'growth.pause', { targetType: 'growth_agent' });
     res.json(await overview(req.ctx.workspace));
+  });
+
+  // Write to the prospects that are due now, even outside business hours (daily caps still apply).
+  r.post('/growth/send-now', MANAGE, validate({ params: WS }), async (req, res) => {
+    const ws = req.ctx.workspace;
+    let agent = await getAgent(ws);
+    if (agent.status !== 'running') await resume(ws);
+    agent = await getAgent(ws);
+    const result = await runAgent(agent, { ignoreHours: true });
+    await auditLog(req, 'growth.send_now', { targetType: 'growth_agent', meta: result });
+    const fresh = await getAgent(ws);
+    res.json({ result, error: fresh.last_error ?? null, ...(await overview(ws)) });
   });
 
   // Look for new businesses now instead of waiting for the next daily run.

@@ -25,7 +25,7 @@ import { createOutgoing, queueSend, reSubject } from '../email/send.js';
 import { contactForEmail } from '../email/threads.js';
 import { suppress, suppressed } from '../email/deliverability.js';
 import { zonedParts } from '../bookings/time.js';
-import { enrichSite, hostOf } from './enrich.js';
+import { enrichSite, hostOf, notBusinessEmail } from './enrich.js';
 import { CATEGORY_KEYS, categoryBy } from './catalog.js';
 import { writeEmail, render } from './compose.js';
 
@@ -625,6 +625,11 @@ async function advance(ws, agent, p) {
     .first('id');
   if (pending) return 'waiting';
   const step = p.step + 1;
+  // Never start writing to another company's reporting/legal/hiring address picked up from a site.
+  if (step === 1 && p.email && notBusinessEmail(p.email, p.domain)) {
+    await skip(p, 'Email belongs to another company (not this business)');
+    return 'finished';
+  }
   const previous = await lastSent(p);
   const mail = await writeEmail(ws, p, { ...s, steps }, step, previous);
   const subject = step > 1 && previous ? reSubject(previous.subject) : mail.subject;
@@ -675,10 +680,23 @@ async function checkBounces(agent) {
   return rows.length;
 }
 
-const inHours = (tz) => {
-  const p = zonedParts(new Date(), tz || 'Africa/Lagos');
+const inHours = (tz, at = new Date()) => {
+  const p = zonedParts(at, tz || 'Africa/Lagos');
   return !['sat', 'sun'].includes(p.weekday) && p.hh >= 8 && p.hh < 18;
 };
+
+/** When the agent sends: weekdays 08:00–18:00 in the workspace's time zone. */
+export function sendingWindow(tz, now = new Date()) {
+  if (inHours(tz, now)) return { open: true, nextAt: null, timezone: tz || 'Africa/Lagos' };
+  // The next full hour that is inside the window (at most a weekend away).
+  const t = new Date(now);
+  t.setUTCMinutes(0, 0, 0);
+  for (let i = 0; i < 24 * 4; i += 1) {
+    t.setUTCHours(t.getUTCHours() + 1);
+    if (inHours(tz, t)) return { open: false, nextAt: t, timezone: tz || 'Africa/Lagos' };
+  }
+  return { open: false, nextAt: null, timezone: tz || 'Africa/Lagos' };
+}
 
 export async function runAgent(agent, { ignoreHours = false } = {}) {
   const ws = await db('workspaces').where({ id: agent.workspace_id }).first();

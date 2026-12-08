@@ -1070,3 +1070,17 @@ places.internationalPhoneNumber,places.addressComponents,nextPageToken`) is used
   `source = 'manual'`: qualification skips the fit score and the "already in your CRM" check but keeps
   no-reply, blocked-country and suppression rules. Emails greet the person ("Hi Ada," / "Hi there,") and
   the AI is told the sender knows them.
+
+## D-107: Growth Agent sending hours made visible, "Send now", and other companies' addresses skipped
+
+- The agent only writes on weekdays 08:00–18:00 in the workspace time zone (unchanged), but this was invisible:
+  a user who set it up in the evening saw "Ready" prospects and no emails. `GET /growth` now returns
+  `sending: {open, nextAt, timezone}` (`sendingWindow()`), and the page shows when emails will start.
+- `POST /growth/send-now` runs one agent pass now, ignoring the hours (caps, approval, consent and
+  suppression still apply). With approval on, the drafts land in "To approve". Audited as `growth.send_now`.
+- Websites often link to a third party's compliance address (for example an auditor's whistle-blowing
+  mailbox). An address on another company's domain whose local part looks like tip-offs/ethics/legal/
+  privacy/careers/press etc. (`notBusinessEmail()`) is not picked when enriching, and a prospect that already
+  has one is skipped ("Email belongs to another company") instead of being emailed.
+- End-to-end test (`tests/api/email-mailbox.test.js`): agent → connected mailbox SMTP (From, greeting,
+  unsubscribe link, Sent copy) → statuses → reply over IMAP → prospect "replied".

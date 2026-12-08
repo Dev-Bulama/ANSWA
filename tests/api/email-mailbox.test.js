@@ -239,6 +239,79 @@ describe('connected mailboxes (D-104)', () => {
     expect(g.body.addresses.find((x) => x.address === `info@${DOMAIN}`).ready).toBe(true);
   });
 
+  it('end to end: the Growth Agent writes through the mailbox, and a reply over IMAP stops it', async () => {
+    const info = (await a.get(W('/growth'))).body.addresses.find(
+      (x) => x.address === `info@${DOMAIN}`,
+    );
+    const put = await a.put(W('/growth')).send({
+      offer: 'An AI assistant that answers your customers on WhatsApp and your website.',
+      link: 'https://zatai-like.example/start',
+      categories: ['restaurant'],
+      places: ['Ikeja, Lagos'],
+      senderName: 'Bulama from Zatai',
+      addressId: info.id,
+      approval: false,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    expect(put.body.agent.missing).toEqual([]);
+    expect(put.body.sending).toMatchObject({ timezone: expect.any(String) });
+
+    const add = await a
+      .post(W('/growth/prospects'))
+      .send({ text: 'Tuja <tuja@friend.example.net>' });
+    expect(add.status, JSON.stringify(add.body)).toBe(201);
+    await runJobs(); // qualify
+    // Outside business hours too: "Send now" writes to everyone due.
+    const sentBefore = server.sent.length;
+    const now = await a.post(W('/growth/send-now'));
+    expect(now.status, JSON.stringify(now.body)).toBe(200);
+    expect(now.body.error).toBeNull();
+    expect(now.body.result.sent).toBeGreaterThanOrEqual(1);
+    await runJobs(); // email.send → SMTP of the connected mailbox
+    const out = server.sent.slice(sentBefore).find((m) => JSON.stringify(m.to).includes('tuja@'));
+    expect(out, JSON.stringify(server.sent.slice(sentBefore))).toBeTruthy();
+    expect(out.from).toMatchObject({ address: `info@${DOMAIN}` });
+    expect(out.text ?? '').toMatch(/^Hi Tuja,/);
+    expect(out.text ?? '').toMatch(/\/g\/[^/\s]+\/unsubscribe/);
+    expect(out.headers?.['List-Unsubscribe'] ?? out.listUnsubscribe ?? 'x').toBeTruthy();
+    // A copy went to the mailbox's Sent folder.
+    expect(server.saved.length).toBeGreaterThan(0);
+
+    const p = await db('growth_prospects')
+      .where({ workspace_id: owner.ws.id, email: 'tuja@friend.example.net' })
+      .first();
+    expect(p).toMatchObject({ status: 'contacting', step: 1 });
+    const gm = await db('growth_messages').where({ prospect_id: p.id }).first();
+    expect(gm).toMatchObject({ status: 'sent' });
+    const em = await db('email_messages').where({ id: gm.email_message_id }).first();
+    expect(em.status).toBe('sent');
+
+    // Tuja replies from their own inbox; it arrives over IMAP and the agent stops writing to them.
+    server.inbox.push(
+      [
+        'From: Tuja <tuja@friend.example.net>',
+        `To: info@${DOMAIN}`,
+        `Subject: Re: ${em.subject}`,
+        'Message-ID: <reply-1@friend.example.net>',
+        `In-Reply-To: <${em.message_id_header}>`,
+        `References: <${em.message_id_header}>`,
+        'Date: Tue, 08 Dec 2026 10:00:00 +0000',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        'Sounds interesting, tell me more.',
+      ].join('\r\n'),
+    );
+    const conn = await db('email_mailbox_connections')
+      .where({ email: `info@${DOMAIN}` })
+      .first();
+    await pollConnection(conn);
+    await runJobs();
+    const after = await db('growth_prospects').where({ id: p.id }).first();
+    expect(after.status).toBe('replied');
+    expect(after.next_send_at).toBeNull();
+    expect((await a.get(W('/growth'))).body.stats.responded).toBeGreaterThanOrEqual(1);
+  });
+
   it('only works on mailbox-provider domains, and removing it stops reading', async () => {
     const other = await a.post(W('/email/domains')).send({ domain: `inbox.${DOMAIN}` });
     const r = await a

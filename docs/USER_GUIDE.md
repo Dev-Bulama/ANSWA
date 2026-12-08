@@ -219,6 +219,9 @@ The Growth Agent finds businesses that could use what you sell, emails them, and
 5. Each business gets up to four short emails over about two weeks, on weekdays during business hours.
    The agent stops as soon as they reply, click your link, unsubscribe or the email bounces. Replies and
    clicks become leads in your CRM and you get a notification.
+   Business hours are 08:00–18:00, Monday to Friday, in your workspace time zone (Settings → Business
+   profile), for every prospect wherever they are. Outside those hours the page shows when sending starts;
+   press **Send now** to write to everyone who is due right away.
 
 Pause or resume at any time. Businesses in countries that require consent for cold email (EU, UK,
 Canada, Australia, South Africa) are skipped automatically.

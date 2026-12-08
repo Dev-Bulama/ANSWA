@@ -49,8 +49,14 @@ export function pickEmails(html, siteHost) {
       return 0;
     return FREEMAIL.test(d) ? 1 : 2;
   };
-  return [...found].sort((a, b) => rank(a) - rank(b));
+  // Another company's reporting, legal or recruitment address (e.g. an auditor's whistle-blowing line in
+  // the footer) isn't the business: never write to those.
+  const notTheBusiness = (e) => rank(e) === 2 && notBusinessEmail(e, siteHost);
+  return [...found].filter((e) => !notTheBusiness(e)).sort((a, b) => rank(a) - rank(b));
 }
+
+const NOT_SALES =
+  /tip-?offs?|whistle|ethics|complian|legal|privacy|gdpr|dpo|abuse|fraud|report|careers?|jobs?|recruit|hr$|press|media|investor|webmaster/i;
 
 export function readPage(html, siteHost) {
   const text = String(html);
@@ -108,4 +114,13 @@ export async function enrichSite(website, { userAgent } = {}) {
   } catch {
     return { reachable: false, host };
   }
+}
+
+/** An address on another company's domain used for reporting, legal or hiring: not the business. */
+export function notBusinessEmail(email, siteHost) {
+  const [local, d] = String(email).toLowerCase().split('@');
+  if (!d || FREEMAIL.test(d)) return false;
+  if (siteHost && (d === siteHost || d.endsWith(`.${siteHost}`) || siteHost.endsWith(d)))
+    return false;
+  return NOT_SALES.test(local);
 }
