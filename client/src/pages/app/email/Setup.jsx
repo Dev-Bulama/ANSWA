@@ -471,6 +471,22 @@ function ShareRecords({ d, detected }) {
     },
     onError: (e) => toast.error(e.message),
   });
+  const [to, setTo] = useState('');
+  const [toName, setToName] = useState('');
+  const sendEmail = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/email/domains/${d.id}/share/email`, {
+        email: to.trim(),
+        ...(toName.trim() ? { name: toName.trim() } : {}),
+      }),
+    onSuccess: (r) => {
+      setUrl(r.url);
+      toast.success(`Sent to ${to.trim()}`);
+      setTo('');
+      setToName('');
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const message = url
     ? `Hi! Please add the email DNS records for ${d.domain}${
         detected?.label ? ` (its DNS is at ${detected.label})` : ''
@@ -538,14 +554,6 @@ function ShareRecords({ d, detected }) {
             </a>
             <a
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
-              href={`mailto:?subject=${encodeURIComponent(
-                `Email DNS records for ${d.domain}`,
-              )}&body=${encodeURIComponent(message)}`}
-            >
-              Send by email
-            </a>
-            <a
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
               href={url ?? '#'}
               target="_blank"
               rel="noreferrer"
@@ -553,6 +561,37 @@ function ShareRecords({ d, detected }) {
               Preview page <ExternalLink />
             </a>
           </div>
+          <form
+            className="space-y-2 border-t border-border pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (sendEmail.isPending) return;
+              sendEmail.mutate();
+            }}
+          >
+            <p className="text-sm font-medium">Or we email it to them</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="Their email" className="min-w-[12rem] flex-1">
+                {(f) => (
+                  <Input
+                    {...f}
+                    type="email"
+                    required
+                    autoComplete="off"
+                    placeholder="webdesigner@example.com"
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Their name (optional)" className="min-w-[10rem] flex-1">
+                {(f) => <Input {...f} value={toName} onChange={(e) => setToName(e.target.value)} />}
+              </Field>
+            </div>
+            <Button type="submit" size="sm" loading={sendEmail.isPending} disabled={!to}>
+              <Send /> Send email
+            </Button>
+          </form>
         </div>
       </Dialog>
     </div>

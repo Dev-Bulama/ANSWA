@@ -1037,6 +1037,7 @@ describe('tenant isolation', () => {
       ['delete', `/email/domains/${b.domainId}`],
       ['post', `/email/domains/${b.domainId}/check`],
       ['post', `/email/domains/${b.domainId}/share`],
+      ['post', `/email/domains/${b.domainId}/share/email`, { email: 'x@evil.example' }],
       ['delete', `/email/domains/${b.domainId}/share`],
       ['post', `/email/domains/${b.domainId}/test`],
       ['post', `/email/domains/${b.domainId}/addresses`, { localPart: 'pwned' }],

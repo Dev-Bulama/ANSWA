@@ -941,4 +941,6 @@ to `/dns/:token` (`email/share.public.js`). The page is noindex and needs no sig
 records, the detected provider's steps, general tips (`DNS_TIPS`) and live status, and has a
 rate-limited "Check again" button. It reveals only what anyone can already read from public DNS. The
 owner can turn the link off with `DELETE …/share`. The existing `email_ready` notification tells the
-owner when every record passes.
+owner when every record passes. The dialog can also email the link itself (`POST …/share/email`,
+system template `dns_records_request`, limited to 10 an hour per workspace), because a `mailto:` link
+does nothing on phones without a mail app.

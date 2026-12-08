@@ -283,6 +283,27 @@ describe('business email', () => {
     const check = await request(app).post(`/dns/${token}/check`);
     expect(check.status).toBe(303);
     expect(check.headers.location).toBe(`/dns/${token}?checked=1`);
+    // "We email it to them": a system email with the link.
+    expect(
+      (await b.post(W(`/email/domains/${domainId}/share/email`)).send({ email: 'web@dev.test' }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await a.post(W(`/email/domains/${domainId}/share/email`)).send({ email: 'not-an-email' }))
+        .status,
+    ).toBe(422);
+    const sent = await a
+      .post(W(`/email/domains/${domainId}/share/email`))
+      .send({ email: 'web@dev.test', name: 'Tunde' });
+    expect(sent.status).toBe(200);
+    expect(sent.body.url).toBe(r.body.url);
+    const job = await db('jobs').where({ name: 'mail.send' }).orderBy('id', 'desc').first();
+    const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload;
+    expect(payload).toMatchObject({
+      template: 'dns_records_request',
+      to: 'web@dev.test',
+      vars: { domain: DOMAIN, greeting: ' Tunde', buttonUrl: r.body.url },
+    });
     // Turned off: the page is gone.
     expect((await a.delete(W(`/email/domains/${domainId}/share`))).status).toBe(200);
     expect((await request(app).get(`/dns/${token}`)).status).toBe(404);

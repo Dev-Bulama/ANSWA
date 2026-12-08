@@ -108,6 +108,23 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'subject', 'headline', 'intro', 'details', 'business', 'buttonUrl'],
   },
   {
+    key: 'dns_records_request',
+    name: 'DNS records request (to the owner’s web person)',
+    subject: '{{sender}} needs DNS records added for {{domain}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Please add the email DNS records for {{domain}}</h1><p>Hi{{greeting}}, {{sender}} of <strong>{{business}}</strong> is setting up business email and asked you to add a few DNS records for <strong>{{domain}}</strong>{{where}}.</p><p>The page below lists every record with copy buttons, the steps for the DNS provider and a live checklist that turns green as the records are found.</p>{{{button}}}<p>{{note}}</p><p style="color:#6b7280;font-size:13px">The page shows only the DNS records: it gives no access to {{business}}’s account. Reply to {{senderEmail}} with any questions.</p>',
+    variables: [
+      'sender',
+      'senderEmail',
+      'business',
+      'domain',
+      'greeting',
+      'where',
+      'note',
+      'buttonUrl',
+    ],
+  },
+  {
     key: 'monitor_alert',
     name: 'Website monitor alert (to escalation contacts)',
     subject: '{{title}}',

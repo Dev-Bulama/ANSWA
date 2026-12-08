@@ -14,6 +14,8 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
+import { sendTemplate } from '../mail/mailer.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
 import { requirePermission } from '../../middleware/tenant.js';
@@ -472,6 +474,48 @@ export function registerEmailRoutes(r) {
     const d = await loadDomain(req);
     res.json({ url: await shareDomain(d) });
   });
+  r.post(
+    '/email/domains/:domainId/share/email',
+    MANAGE,
+    rateLimit({
+      name: 'dns-share-email',
+      limit: 10,
+      windowSec: 3600,
+      key: (req) => String(req.ctx.workspace.id),
+      message: 'You’ve sent this a lot in the last hour. Try again later or copy the link instead.',
+    }),
+    validate({
+      params: DOM,
+      body: z.object({
+        email: z.email().max(190),
+        name: z.string().trim().max(80).optional(),
+        note: z.string().trim().max(500).optional(),
+      }),
+    }),
+    async (req, res) => {
+      const d = await loadDomain(req);
+      const url = await shareDomain(d);
+      const host = json(d.dns_host);
+      const user = req.ctx.user;
+      await sendTemplate(
+        'dns_records_request',
+        req.body.email,
+        {
+          sender: user.name || user.email,
+          senderEmail: user.email,
+          business: req.ctx.workspace.name,
+          domain: d.domain,
+          greeting: req.body.name ? ` ${req.body.name}` : '',
+          where: host?.label ? ` (its DNS is managed at ${host.label})` : '',
+          note: req.body.note ? `Their note: “${req.body.note}”` : '',
+          buttonUrl: url,
+          buttonLabel: 'Open the records',
+        },
+        { workspaceId: req.ctx.workspace.id },
+      );
+      res.json({ ok: true, url });
+    },
+  );
   r.delete(
     '/email/domains/:domainId/share',
     MANAGE,
