@@ -1034,3 +1034,20 @@ provider. Now, on a `mailbox` domain, the owner connects an address with the mai
 - When the AI reply job fails (no AI key, quota), owners and admins get one notification per address
   every 6 hours with the reason; "Reply automatically" still sends only grounded answers and leaves
   the rest under Needs approval (the notification says so).
+
+## D-105: Growth Agent discovery that the OSM services accept, and every place per run
+
+Overpass (overpass-api.de) answers 406 to generic or browser-like User-Agents and bans clients that keep
+retrying, which is what our `Mozilla/5.0 (compatible; GrowthAgent/1.0…)` header got. Now:
+
+- Nominatim and Overpass get `<Brand>-GrowthAgent/1.0 (+APP_URL)` plus a `Referer` of APP_URL
+  (`growth.osm.userAgent` overrides). Website enrichment keeps the browser-like `growth.userAgent`.
+- Overpass servers are tried in turn (`osm.overpassUrl`, then `osm.overpassFallbacks`, default
+  overpass.private.coffee). A server that answers 406/403/429 is skipped for 30 minutes (the policy asks
+  clients to back off); 5xx/timeouts for 2 minutes.
+- A place whose bounding box is bigger than `osm.maxSpanDeg` (0.6°, roughly a large city) is searched
+  around its centre point, so "Texas" or "Nigeria" don't send state- or country-sized queries.
+- `discover()` searches all of an agent's places in one run (4-minute budget, the batch shared between
+  them, starting place rotating), instead of one place per day. A failed or unknown place is reported in
+  plain words (`osmProblem`, never the server's HTML) and the agent tries again after
+  `retryAfterErrorMinutes` (60) instead of `discoveryEveryHours` (24).

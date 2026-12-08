@@ -13,7 +13,7 @@
  */
 import { providerFetch } from '../http.js';
 import { env } from '../../config/env.js';
-import { getSetting, getSecret } from '../../modules/platform/settings.service.js';
+import { getSetting, getSecret, brandName } from '../../modules/platform/settings.service.js';
 
 let override = null;
 /** Replace discovery in tests: fn({ categories, place, country, limit }) → listings. */
@@ -22,6 +22,43 @@ export function setProspectSource(fn) {
 }
 
 let lastOsmCall = 0;
+// Overpass servers that refused us recently (406/429): left alone for a while, as their policy asks.
+const coolDown = new Map();
+
+/** OSM services want a User-Agent that names the app and how to reach it. */
+async function osmHeaders(cfg) {
+  let ua = cfg.osm?.userAgent;
+  if (!ua) {
+    const brand = (await brandName()).replace(/[^A-Za-z0-9.-]+/g, '') || 'App';
+    ua = `${brand}-GrowthAgent/1.0 (+${env.APP_URL})`;
+  }
+  return { 'user-agent': ua, referer: env.APP_URL };
+}
+
+/** Plain-words reason for a failed map search (never the server's HTML page). */
+export function osmProblem(err) {
+  const s = Number(err?.status);
+  if (s === 406 || s === 403 || s === 429)
+    return 'the free map service is limiting requests from this server';
+  if (s >= 500 || /timeout|abort/i.test(String(err?.message)))
+    return 'the free map service is busy';
+  return String(err?.message ?? 'unknown error')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+/** Keep the search box to a city-sized area around the place's centre. */
+export function clampBox(box, center, maxSpan) {
+  const span = Math.max(0.05, Number(maxSpan) || 0.6);
+  if (box.north - box.south <= span && box.east - box.west <= span)
+    return { ...box, clamped: false };
+  const lat = center?.lat ?? (box.north + box.south) / 2;
+  const lon = center?.lon ?? (box.east + box.west) / 2;
+  const h = span / 2;
+  return { ...box, south: lat - h, north: lat + h, west: lon - h, east: lon + h, clamped: true };
+}
 async function politeGap(ms) {
   const wait = lastOsmCall + ms - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -33,17 +70,19 @@ export async function geocode(place, cfg) {
   await politeGap(cfg.osm.minGapMs);
   const q = new URLSearchParams({ q: place, format: 'jsonv2', limit: '1', addressdetails: '1' });
   const { json } = await providerFetch(`${cfg.osm.nominatimUrl}?${q}`, {
-    headers: { 'user-agent': cfg.userAgent, 'accept-language': 'en' },
+    headers: { ...(await osmHeaders(cfg)), 'accept-language': 'en' },
     timeoutMs: 15_000,
   });
   const hit = Array.isArray(json) ? json[0] : null;
   if (!hit?.boundingbox) return null;
   const [south, north, west, east] = hit.boundingbox.map(Number);
+  const box = clampBox(
+    { south, west, north, east },
+    { lat: Number(hit.lat), lon: Number(hit.lon) },
+    cfg.osm.maxSpanDeg,
+  );
   return {
-    south,
-    west,
-    north,
-    east,
+    ...box,
     country: String(hit.address?.country_code ?? '').toUpperCase() || null,
     label: hit.display_name ?? place,
   };
@@ -93,22 +132,48 @@ export function fromOverpass(elements, { category, country, city }) {
     });
 }
 
+/** POST a query to the first Overpass server that answers; skips servers cooling down. */
+async function overpass(query, cfg) {
+  const urls = [cfg.osm.overpassUrl, ...(cfg.osm.overpassFallbacks ?? [])].filter(Boolean);
+  const headers = {
+    ...(await osmHeaders(cfg)),
+    'content-type': 'application/x-www-form-urlencoded',
+    accept: 'application/json',
+  };
+  let last = null;
+  for (const url of urls) {
+    if ((coolDown.get(url) ?? 0) > Date.now()) continue;
+    try {
+      const { json } = await providerFetch(url, {
+        method: 'POST',
+        headers,
+        body: `data=${encodeURIComponent(query)}`,
+        timeoutMs: 40_000,
+      });
+      return json;
+    } catch (err) {
+      last = err;
+      const s = Number(err.status);
+      // Refused: leave this server alone for 30 minutes. Overloaded: a couple of minutes.
+      if (s === 406 || s === 429 || s === 403) coolDown.set(url, Date.now() + 30 * 60_000);
+      else if (!s || s >= 500) coolDown.set(url, Date.now() + 2 * 60_000);
+      else throw err; // a real error in our query: another server won't help
+    }
+  }
+  throw last ?? Object.assign(new Error('busy'), { status: 503 });
+}
+
+/** Tests: forget servers that are cooling down. */
+export const resetOverpassCoolDown = () => coolDown.clear();
+
 async function osmFind({ categories, place, limit }, cfg) {
   const box = await geocode(place, cfg);
-  if (!box) return { listings: [], placeLabel: null, country: null };
+  if (!box) return { listings: [], placeLabel: null, country: null, notFound: true };
   const out = [];
   for (const c of categories) {
     if (out.length >= limit) break;
     await politeGap(cfg.osm.minGapMs);
-    const { json } = await providerFetch(cfg.osm.overpassUrl, {
-      method: 'POST',
-      headers: {
-        'user-agent': cfg.userAgent,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: `data=${encodeURIComponent(overpassQuery(c.osm, box, limit - out.length))}`,
-      timeoutMs: 40_000,
-    });
+    const json = await overpass(overpassQuery(c.osm, box, limit - out.length), cfg);
     out.push(
       ...fromOverpass(json?.elements, {
         category: c.key,
@@ -117,7 +182,12 @@ async function osmFind({ categories, place, limit }, cfg) {
       }),
     );
   }
-  return { listings: out.slice(0, limit), placeLabel: box.label, country: box.country };
+  return {
+    listings: out.slice(0, limit),
+    placeLabel: box.label,
+    country: box.country,
+    clamped: box.clamped,
+  };
 }
 
 async function braveFind({ categories, place, limit }, cfg) {

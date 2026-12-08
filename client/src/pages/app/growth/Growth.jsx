@@ -569,7 +569,7 @@ function Setup({ base, data }) {
           <Field
             label="Where to look"
             error={errors.places}
-            hint="One city or area per line, e.g. “Ikeja, Lagos” or “Austin, Texas”. Countries that need prior consent for cold email (UK, EU, Canada, Australia, South Africa) are skipped."
+            hint="One city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Austin, Texas”. A whole country or state is only searched around its centre, so list cities. Countries that need prior consent for cold email (UK, EU, Canada, Australia, South Africa) are skipped."
           >
             {(p) => (
               <Textarea

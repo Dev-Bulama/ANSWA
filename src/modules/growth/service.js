@@ -20,7 +20,7 @@ import { getSetting } from '../platform/settings.service.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { effectiveLimits } from '../billing/limits.js';
 import { limitError } from '../../lib/planLimits.js';
-import { findBusinesses } from '../../adapters/prospects/index.js';
+import { findBusinesses, osmProblem } from '../../adapters/prospects/index.js';
 import { createOutgoing, queueSend, reSubject } from '../email/send.js';
 import { contactForEmail } from '../email/threads.js';
 import { suppress, suppressed } from '../email/deliverability.js';
@@ -243,37 +243,69 @@ export async function discover(agentId) {
   }
   const categories = s.categories.map(categoryBy).filter(Boolean);
   const limit = Math.min(room, cfg.discoveryBatch);
-  // One place per run, in turn, so every area gets its share over time.
-  const place = s.places[(s.placeIndex ?? 0) % s.places.length];
+  // Every place each run (fairly: the starting place rotates), within a time budget.
+  const start = (s.placeIndex ?? 0) % s.places.length;
+  const order = s.places.map((_, i) => s.places[(start + i) % s.places.length]);
+  const budget = Date.now() + 4 * 60_000;
   let found = 0;
-  let error = null;
-  try {
-    const { listings, country } = await findBusinesses({ categories, place, limit: limit * 2 });
-    for (const l of listings) {
-      if (found >= limit) break;
-      const id = await insertProspect(agent, { ...l, country: l.country ?? country });
-      if (id) {
-        found += 1;
-        await enqueue(
-          'growth.qualify',
-          { prospectId: id },
-          { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
+  const problems = [];
+  const searched = [];
+  for (const place of order) {
+    if (found >= limit || Date.now() > budget) break;
+    // Share the batch between the places still to search.
+    const left = order.length - searched.length - problems.length;
+    const share = Math.max(5, Math.ceil((limit - found) / Math.max(1, left)));
+    try {
+      const { listings, country, notFound } = await findBusinesses({
+        categories,
+        place,
+        limit: share * 2,
+      });
+      if (notFound) {
+        problems.push(
+          `We couldn’t find “${place}” on the map. Check the spelling, or add the country.`,
         );
+        continue;
       }
+      searched.push(place);
+      let here = 0;
+      for (const l of listings) {
+        if (found >= limit || here >= share) break;
+        const id = await insertProspect(agent, { ...l, country: l.country ?? country });
+        if (id) {
+          found += 1;
+          here += 1;
+          await enqueue(
+            'growth.qualify',
+            { prospectId: id },
+            {
+              queue: 'crawl',
+              workspaceId: ws.id,
+              maxAttempts: 2,
+              uniqueKey: `growth.qualify:${id}`,
+            },
+          );
+        }
+      }
+    } catch (err) {
+      logger.warn({ err, agentId }, 'growth discovery failed');
+      problems.push(`Couldn’t search ${place} right now (${osmProblem(err)}).`);
     }
-  } catch (err) {
-    logger.warn({ err, agentId }, 'growth discovery failed');
-    error = `Couldn’t search ${place} right now (${String(err.message).slice(0, 120)}). We’ll try again later.`;
   }
+  const failedAll = problems.length && !searched.length;
+  const soon = new Date(Date.now() + (cfg.retryAfterErrorMinutes ?? 60) * 60_000);
   await db('growth_agents')
     .where({ id: agent.id })
     .update({
       settings: JSON.stringify({ ...s, placeIndex: ((s.placeIndex ?? 0) + 1) % 1000 }),
       last_discovery_at: new Date(),
-      next_discovery_at: next,
-      last_error: error,
+      // Something failed: try again within the hour instead of tomorrow.
+      next_discovery_at: problems.length ? soon : next,
+      last_error: problems.length
+        ? `${problems.slice(0, 3).join(' ')}${failedAll ? ' We’ll try again within the hour.' : ' The other places were searched; we’ll retry these within the hour.'}`
+        : null,
     });
-  return { found, place };
+  return { found, searched, problems };
 }
 
 async function insertProspect(agent, l) {

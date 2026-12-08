@@ -497,8 +497,15 @@ export const SETTING_DEFAULTS = {
     osm: {
       nominatimUrl: 'https://nominatim.openstreetmap.org/search',
       overpassUrl: 'https://overpass-api.de/api/interpreter',
+      // Tried in turn when the main server refuses (406/429) or is overloaded (5xx, timeout).
+      overpassFallbacks: ['https://overpass.private.coffee/api/interpreter'],
       // Nominatim's usage policy allows at most 1 request a second.
       minGapMs: 1100,
+      // OSM services reject generic or browser-like User-Agents (406/403). Empty = built from the
+      // brand and APP_URL, e.g. "Acme-GrowthAgent/1.0 (+https://app.acme.com)".
+      userAgent: '',
+      // Big areas (a state or country) are searched around their centre, this many degrees wide.
+      maxSpanDeg: 0.6,
     },
     brave: { enabled: false, apiBase: 'https://api.search.brave.com/res/v1/web/search' },
     // Days after the previous email for each step (first email, then follow-ups). Max 4 emails.
@@ -507,6 +514,7 @@ export const SETTING_DEFAULTS = {
     dailyCap: 40, // emails a day per agent (also limited by the plan's emails_per_day and warm-up)
     discoveryBatch: 30, // places checked per discovery run
     discoveryEveryHours: 24,
+    retryAfterErrorMinutes: 60, // a place that failed is tried again this soon
     minFitScore: 50,
     // Unsolicited marketing email needs prior consent there (GDPR/PECR, CASL, Spam Act, POPIA).
     blockedCountries: [

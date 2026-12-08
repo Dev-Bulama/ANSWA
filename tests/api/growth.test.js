@@ -369,6 +369,46 @@ describe('growth agent', () => {
     expect(res.body.error.code).toBe('PLAN_LIMIT');
   });
 
+  it('searches every place in one run and retries failed places within the hour', async () => {
+    const agent = await agentRow();
+    const settings =
+      typeof agent.settings === 'string' ? JSON.parse(agent.settings) : agent.settings;
+    await db('growth_agents')
+      .where({ id: agent.id })
+      .update({
+        status: 'running',
+        settings: JSON.stringify({
+          ...settings,
+          placeIndex: 0,
+          places: ['Ikeja, Lagos', 'Texas', 'Atlantis Nowhere'],
+        }),
+      });
+    const asked = [];
+    setProspectSource(async ({ place }) => {
+      asked.push(place);
+      if (place === 'Texas')
+        throw Object.assign(new Error('406 <html><title>406 Not Acceptable</title></html>'), {
+          status: 406,
+        });
+      if (place === 'Atlantis Nowhere') return { listings: [], notFound: true };
+      return { listings: [listing('Ikeja Grill', { city: 'Ikeja' })], country: 'NG' };
+    });
+    const r = await discover(agent.id);
+    setProspectSource(async ({ limit }) => ({ listings: LISTINGS.slice(0, limit), country: 'NG' }));
+    expect(asked).toEqual(['Ikeja, Lagos', 'Texas', 'Atlantis Nowhere']);
+    expect(r).toMatchObject({ found: 1, searched: ['Ikeja, Lagos'] });
+    const after = await agentRow();
+    expect(after.last_error).toMatch(
+      /Couldn’t search Texas right now \(the free map service is limiting/,
+    );
+    expect(after.last_error).toMatch(/couldn’t find “Atlantis Nowhere”/);
+    expect(after.last_error).not.toMatch(/<html>/);
+    const inMinutes = (new Date(after.next_discovery_at) - Date.now()) / 60_000;
+    expect(inMinutes).toBeGreaterThan(50);
+    expect(inMinutes).toBeLessThan(61);
+    expect(await prospect('Ikeja Grill')).toBeTruthy();
+  });
+
   it('keeps workspaces apart', async () => {
     const other = await makeUser({ name: 'Other Biz' });
     const o = await loginAs(other);

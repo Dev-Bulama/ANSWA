@@ -1,0 +1,91 @@
+/** OSM discovery (D-100/D-105): identifying User-Agent, Overpass fallback after a 406, big areas clamped. */
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { setProviderFetch } from '../../src/adapters/http.js';
+import {
+  clampBox,
+  findBusinesses,
+  osmProblem,
+  resetOverpassCoolDown,
+} from '../../src/adapters/prospects/index.js';
+import { env } from '../../src/config/env.js';
+
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+describe('OSM business discovery', () => {
+  const calls = [];
+  afterEach(() => {
+    setProviderFetch();
+    resetOverpassCoolDown();
+    calls.length = 0;
+  });
+  afterAll(() => setProviderFetch());
+
+  it.skipIf(env.DEMO_MODE === 'on')(
+    'names the app, falls back to the second server after a 406, and clamps big areas',
+    async () => {
+      setProviderFetch(async (url, init) => {
+        calls.push({ url: String(url), headers: init.headers, body: init.body });
+        if (String(url).includes('nominatim'))
+          // Texas: a huge bounding box; its centre point is what we search around.
+          return json([
+            {
+              boundingbox: ['25.8', '36.5', '-106.6', '-93.5'],
+              lat: '31.0',
+              lon: '-100.0',
+              display_name: 'Texas, United States',
+              address: { country_code: 'us' },
+            },
+          ]);
+        if (String(url).includes('overpass-api.de'))
+          return new Response('<html><title>406 Not Acceptable</title></html>', { status: 406 });
+        return json({
+          elements: [
+            {
+              type: 'node',
+              id: 1,
+              tags: { name: 'Austin Diner', website: 'https://diner.example' },
+            },
+          ],
+        });
+      });
+      const q = {
+        categories: [
+          { key: 'restaurant', label: 'Restaurants', osm: ['["amenity"="restaurant"]'] },
+        ],
+        place: 'Texas',
+        limit: 10,
+      };
+      const r = await findBusinesses(q);
+      expect(r.listings.map((l) => l.name)).toEqual(['Austin Diner']);
+      expect(r).toMatchObject({ country: 'US', clamped: true });
+      const ua = calls[0].headers['user-agent'];
+      expect(ua).toMatch(/GrowthAgent\/1\.0 \(\+http/);
+      expect(ua).not.toMatch(/Mozilla/);
+      expect(ua).toContain(env.APP_URL);
+      const servers = calls.slice(1).map((c) => new URL(c.url).host);
+      expect(servers).toEqual(['overpass-api.de', 'overpass.private.coffee']);
+      // The search box is city-sized around the centre, not the whole state.
+      const query = decodeURIComponent(calls[1].body.slice(5));
+      expect(query).toContain('(30.7,-100.3,31.3,-99.7)');
+
+      // The refusing server is left alone for a while: the next search goes straight to the fallback.
+      calls.length = 0;
+      await findBusinesses(q);
+      expect(calls.slice(1).map((c) => new URL(c.url).host)).toEqual(['overpass.private.coffee']);
+    },
+  );
+
+  it('says what went wrong in plain words', () => {
+    expect(
+      osmProblem({ status: 406, message: '406 <html><body>Not Acceptable</body></html>' }),
+    ).toBe('the free map service is limiting requests from this server');
+    expect(osmProblem({ status: 504, message: 'x' })).toBe('the free map service is busy');
+    expect(osmProblem({ message: '<b>odd</b> failure' })).toBe('odd failure');
+  });
+
+  it('leaves small areas alone', () => {
+    const box = { south: 6.55, west: 3.3, north: 6.65, east: 3.4 };
+    expect(clampBox(box, { lat: 6.6, lon: 3.35 }, 0.6)).toEqual({ ...box, clamped: false });
+  });
+});
