@@ -14,6 +14,7 @@
  */
 import dns from 'node:dns';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { dohAsk, DOH_ENDPOINTS } from './doh.js';
 
 export const RESOLVERS = ['1.1.1.1', '8.8.8.8', '9.9.9.9'];
 
@@ -51,19 +52,26 @@ async function authoritativeIps(fqdn) {
     const hit = authCache.get(zone);
     if (hit && hit.at > Date.now() - AUTH_TTL) return hit.ips;
     let ns = [];
-    for (const server of [RESOLVERS[0], null]) {
-      try {
-        ns = await ask(server, 'NS', zone);
-        break;
-      } catch {
-        // try the next resolver
+    try {
+      ns = await dohAsk(DOH_ENDPOINTS['8.8.8.8'], 'NS', zone);
+    } catch {
+      for (const server of [RESOLVERS[0], null]) {
+        try {
+          ns = await ask(server, 'NS', zone);
+          break;
+        } catch {
+          // try the next resolver
+        }
       }
     }
     if (!ns.length) continue;
     const ips = [];
     for (const host of ns.slice(0, 2)) {
       try {
-        ips.push(...(await dns.promises.resolve4(host)).slice(0, 1));
+        const v4 = await dohAsk(DOH_ENDPOINTS['8.8.8.8'], 'A', host).catch(() =>
+          dns.promises.resolve4(host),
+        );
+        ips.push(...v4.slice(0, 1));
       } catch {
         // skip this nameserver
       }
@@ -76,9 +84,17 @@ async function authoritativeIps(fqdn) {
 
 async function realLookup(type, fqdn) {
   const out = [];
+  // Each public resolver over HTTPS first (shared hosts often block or intercept plain DNS and answer
+  // from a stale cache), then over plain DNS if HTTPS can't reach it.
   for (const server of RESOLVERS) {
     try {
-      out.push({ server, answers: await ask(server, type, fqdn) });
+      out.push({ server, via: 'https', answers: await dohAsk(DOH_ENDPOINTS[server], type, fqdn) });
+      continue;
+    } catch {
+      // fall back to plain DNS for this resolver
+    }
+    try {
+      out.push({ server, via: 'udp', answers: await ask(server, type, fqdn) });
     } catch {
       out.push({ server, answers: [], error: true });
     }

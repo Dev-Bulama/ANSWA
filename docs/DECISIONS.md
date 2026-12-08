@@ -949,3 +949,8 @@ The checker also asks the domain's own (authoritative) nameserver along with the
 Only a positive answer from it counts, so a record that was just added shows as "propagating" at once,
 instead of "missing" while public resolvers still hold a cached answer. The TXT set at `@` stays cached
 for its TTL (often an hour), and a "not found" answer stays cached as well.
+
+Lookups go over DNS-over-HTTPS first (`src/adapters/dns/doh.js`, the JSON endpoints of Cloudflare,
+Google and Quad9), falling back to plain UDP per resolver. On shared hosting (Hostinger) a domain stayed at
+"4 of 8" although every public resolver already returned the new records: plain DNS from the server is
+blocked or intercepted and answered from a stale cache, while HTTPS gets through.
