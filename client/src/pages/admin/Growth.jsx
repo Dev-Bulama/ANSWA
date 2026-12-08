@@ -16,6 +16,7 @@ export default function AdminGrowth() {
   const q = useQuery({ queryKey: ['admin-growth'], queryFn: () => api.get('/admin/growth') });
   const [s, setS] = useState(null);
   const [braveKey, setBraveKey] = useState('');
+  const [googleKey, setGoogleKey] = useState('');
   useEffect(() => {
     if (q.data) setS({ ...q.data.settings, blocked: q.data.settings.blockedCountries.join(', ') });
   }, [q.data]);
@@ -24,6 +25,7 @@ export default function AdminGrowth() {
     onSuccess: (r) => {
       qc.setQueryData(['admin-growth'], r);
       setBraveKey('');
+      setGoogleKey('');
       toast.success('Saved');
     },
     onError: errorToast,
@@ -50,6 +52,8 @@ export default function AdminGrowth() {
         .filter(Boolean),
       brave: { enabled: s.brave.enabled },
       ...(braveKey ? { braveApiKey: braveKey } : {}),
+      google: { enabled: s.google?.enabled !== false },
+      ...(googleKey ? { googleApiKey: googleKey } : {}),
     });
   const paused = q.data.settings.globalPaused;
   return (
@@ -168,6 +172,38 @@ export default function AdminGrowth() {
                   rows={3}
                   value={s.blocked}
                   onChange={(e) => set({ blocked: e.target.value })}
+                />
+              )}
+            </Field>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Use Google Places first</p>
+                <p className="text-xs text-muted-foreground">
+                  Most reliable source of businesses with websites. OpenStreetMap (free) tops it up
+                  and is used when there is no key.
+                </p>
+              </div>
+              <Switch
+                label="Google Places"
+                checked={s.google?.enabled !== false}
+                onChange={(v) => set({ google: { ...s.google, enabled: v } })}
+              />
+            </div>
+            <Field
+              label="Google Places API key"
+              hint={
+                q.data.googleKeySet
+                  ? 'A key is saved. Type a new one to replace it.'
+                  : 'Google Cloud console → enable “Places API (New)” → Credentials → API key (restrict it to that API). Google bills after its monthly free usage.'
+              }
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  type="password"
+                  autoComplete="off"
+                  value={googleKey}
+                  onChange={(e) => setGoogleKey(e.target.value)}
                 />
               )}
             </Field>

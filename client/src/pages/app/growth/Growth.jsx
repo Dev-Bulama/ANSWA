@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Pause, Play, Search, Send, Sparkles } from 'lucide-react';
+import { Pause, Play, Search, Send, Sparkles, UserPlus } from 'lucide-react';
+import { Dialog } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -271,12 +272,73 @@ function Draft({ base, m }) {
   );
 }
 
+/** Paste the user's own contacts: the agent writes to them too (no fit check, same safety rules). */
+function AddContacts({ base, onClose }) {
+  const { workspace } = useWorkspace();
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  const add = useMutation({
+    mutationFn: () => api.post(`${base}/prospects`, { text }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
+      const extra = [
+        r.duplicates ? `${r.duplicates} already on your list` : '',
+        r.invalid.length ? `${r.invalid.length} without an email address` : '',
+        r.overLimit ? `${r.overLimit} over this month’s limit` : '',
+      ].filter(Boolean);
+      toast.success(
+        `Added ${r.added} contact${r.added === 1 ? '' : 's'}${extra.length ? ` (${extra.join(', ')})` : ''}. The agent writes to them next.`,
+      );
+      onClose();
+    },
+  });
+  const n = text.split(/\n/).filter((l) => l.includes('@')).length;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Add your own contacts"
+      description="People or businesses you know or have met. The agent writes to them personally, follows up, and stops when they reply or unsubscribe."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => add.mutate()} loading={add.isPending} disabled={!n}>
+            Add {n || ''} contact{n === 1 ? '' : 's'}
+          </Button>
+        </>
+      }
+    >
+      <Field
+        label="Email addresses"
+        error={
+          add.error?.fields?.text ??
+          (add.error && !add.error.fields?.text ? add.error.message : null)
+        }
+        hint="One per line. Add a name or website after a comma if you like, e.g. “ada@shop.com, Ada, shop.com”. Only add people who’d expect to hear from you."
+      >
+        {(p) => (
+          <Textarea
+            {...p}
+            rows={8}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={'ada@lekkibakes.com, Ada\nhello@primehomes.ng\nTunde <tunde@example.com>'}
+          />
+        )}
+      </Field>
+    </Dialog>
+  );
+}
+
 function Prospects({ base }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [adding, setAdding] = useState(false);
   const params = new URLSearchParams({ page: String(page) });
   if (status) params.set('status', status);
   if (search.trim()) params.set('q', search.trim());
@@ -323,7 +385,11 @@ function Prospects({ base }) {
               </option>
             ))}
           </Select>
+          <Button variant="outline" className="shrink-0" onClick={() => setAdding(true)}>
+            <UserPlus className="size-4" /> Add contacts
+          </Button>
         </div>
+        {adding && <AddContacts base={base} onClose={() => setAdding(false)} />}
         {q.error ? (
           <ErrorState error={q.error} onRetry={q.refetch} />
         ) : !q.data ? (
@@ -332,7 +398,12 @@ function Prospects({ base }) {
           <EmptyState
             icon={Search}
             title="No prospects yet"
-            description="Once the agent is running, businesses it finds show up here."
+            description="Once the agent is running, businesses it finds show up here. You can also add people you know with “Add contacts”."
+            action={
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <UserPlus className="size-4" /> Add contacts
+              </Button>
+            }
           />
         ) : (
           <>

@@ -11,10 +11,16 @@ import { categoryBy } from './catalog.js';
 export const LINK = '{{link}}';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
-const greet = (p) => `Hi ${p.name} team,`;
+const manual = (p) => p.source === 'manual';
+const who = (p) => (manual(p) && !json(p.signals).named ? 'you' : p.name);
+// Contacts the user added are people (maybe without a business name): greet them, not a "team".
+const greet = (p) =>
+  manual(p) ? (json(p.signals).named ? `Hi ${p.name},` : 'Hi there,') : `Hi ${p.name} team,`;
 
 function observation(p) {
   const s = json(p.signals);
+  if (manual(p) && !p.website)
+    return `I wanted to reach out personally and ask how you currently handle customer enquiries`;
   const cat = categoryBy(p.category);
   if (s.hasChat === false)
     return `I had a look at your website and noticed there's no quick way for customers to chat with you or get an answer outside opening hours`;
@@ -31,19 +37,19 @@ export function templateEmail(p, settings, step) {
   const cat = categoryBy(p.category);
   const bodies = {
     1: {
-      subject: `Quick question for ${p.name}`,
-      body: `${greet(p)}\n\n${observation(p)}.\n\n${offer}\n\nWould it be useful for ${p.name}? You can see how it works here: ${LINK}\n\nBest regards,\n${from}`,
+      subject: `Quick question for ${who(p)}`,
+      body: `${greet(p)}\n\n${observation(p)}.\n\n${offer}\n\nWould it be useful for ${who(p)}? You can see how it works here: ${LINK}\n\nBest regards,\n${from}`,
     },
     2: {
-      subject: `Re: Quick question for ${p.name}`,
+      subject: `Re: Quick question for ${who(p)}`,
       body: `${greet(p)}\n\nJust following up on my note from a few days ago. Most ${cat?.label.toLowerCase() ?? 'businesses'} we speak to lose enquiries about ${cat?.pitch ?? 'their services'} simply because nobody is free to reply in time.\n\nHappy to show you in five minutes how we fix that: ${LINK}\n\n${from}`,
     },
     3: {
-      subject: `Re: Quick question for ${p.name}`,
+      subject: `Re: Quick question for ${who(p)}`,
       body: `${greet(p)}\n\nOne idea you could use either way: reply to every new enquiry within five minutes, even with a short "we'll get back to you today". Customers who get a fast answer are far more likely to buy.\n\nIf you'd like that to happen automatically, here's how: ${LINK}\n\n${from}`,
     },
     4: {
-      subject: `Re: Quick question for ${p.name}`,
+      subject: `Re: Quick question for ${who(p)}`,
       body: `${greet(p)}\n\nI haven't heard back, so I'll assume the timing isn't right and won't write again.\n\nIf things change, everything is here: ${LINK}\n\nAll the best,\n${from}`,
     },
   };
@@ -67,6 +73,9 @@ function prompt(p, settings, step, previous) {
     `What we offer: ${settings.offer}`,
     settings.idealCustomer ? `Who we help: ${settings.idealCustomer}` : '',
     `Recipient: ${p.name} (${categoryBy(p.category)?.label ?? p.category ?? 'business'})${p.city ? `, ${p.city}` : ''}.`,
+    manual(p)
+      ? 'The sender added this contact themselves (someone they know or met): write warmly and personally, not as a cold email to a stranger, and do not invent details about them.'
+      : '',
     s.title ? `Their website title: ${s.title}` : '',
     s.description ? `Their website says: ${s.description}` : '',
     `Their site has a chat widget: ${s.hasChat ? 'yes' : 'no'}. Online booking: ${s.hasBooking ? 'yes' : 'no'}.`,

@@ -18,7 +18,7 @@ import { mockMailDriver } from '../../src/adapters/mail/providers.js';
 import { readPage } from '../../src/modules/growth/enrich.js';
 import { render, templateEmail } from '../../src/modules/growth/compose.js';
 import { contentSpamScore } from '../../src/modules/email/sanitize.js';
-import { discover, runAgent, tick } from '../../src/modules/growth/service.js';
+import { discover, parseContacts, runAgent, tick } from '../../src/modules/growth/service.js';
 
 const sent = [];
 const listing = (name, extra = {}) => {
@@ -407,6 +407,53 @@ describe('growth agent', () => {
     expect(inMinutes).toBeGreaterThan(50);
     expect(inMinutes).toBeLessThan(61);
     expect(await prospect('Ikeja Grill')).toBeTruthy();
+  });
+
+  it('parses pasted contacts', () => {
+    const { entries, invalid } = parseContacts(
+      'ada@lekkibakes.com, Ada, lekkibakes.com\nTunde <TUNDE@example.com>\n\nnot an email\nfriend@gmail.com',
+    );
+    expect(entries).toEqual([
+      { email: 'ada@lekkibakes.com', name: 'Ada', website: 'https://lekkibakes.com' },
+      { email: 'tunde@example.com', name: 'Tunde', website: null },
+      { email: 'friend@gmail.com', name: null, website: null },
+    ]);
+    expect(invalid).toEqual(['not an email']);
+  });
+
+  it('adds the user’s own contacts and writes to them personally', async () => {
+    const r = await a.post(W('/growth/prospects')).send({
+      text: 'Bisi <bisi@gmail.com>\ncousin@gmail.com\nbisi@gmail.com\nnoreply@shop.example\nbad line',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body).toMatchObject({ added: 3, duplicates: 1, invalid: ['bad line'] });
+    await runJobs();
+    const bisi = await db('growth_prospects')
+      .where({ workspace_id: owner.ws.id, email: 'bisi@gmail.com' })
+      .first();
+    expect(bisi).toMatchObject({
+      source: 'manual',
+      status: 'qualified',
+      name: 'Bisi',
+      fit_score: 100,
+    });
+    // Two gmail addresses aren't "the same business".
+    const cousin = await db('growth_prospects')
+      .where({ workspace_id: owner.ws.id, email: 'cousin@gmail.com' })
+      .first();
+    expect(cousin).toMatchObject({ status: 'qualified', name: 'cousin' });
+    // Safety rules still apply.
+    const noreply = await db('growth_prospects')
+      .where({ workspace_id: owner.ws.id, email: 'noreply@shop.example' })
+      .first();
+    expect(noreply.status).toBe('skipped');
+    // Greeting for a person, not a "team".
+    const t = templateEmail(bisi, { offer: 'We help.', senderName: 'Ada' }, 1);
+    expect(t.body).toMatch(/^Hi Bisi,/);
+    expect(templateEmail(cousin, { offer: 'We help.' }, 1).body).toMatch(/^Hi there,/);
+    expect(templateEmail(cousin, { offer: 'We help.' }, 1).subject).toBe('Quick question for you');
+    const bad = await a.post(W('/growth/prospects')).send({ text: 'nothing here' });
+    expect(bad.status).toBe(422);
   });
 
   it('keeps workspaces apart', async () => {

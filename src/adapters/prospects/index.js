@@ -38,10 +38,16 @@ async function osmHeaders(cfg) {
 /** Plain-words reason for a failed map search (never the server's HTML page). */
 export function osmProblem(err) {
   const s = Number(err?.status);
+  if (err?.source === 'google') {
+    if (s === 400 || s === 401 || s === 403)
+      return 'Google Places refused the key: check it and that “Places API (New)” is enabled';
+    if (s === 429) return 'Google Places usage limit reached for today';
+    return 'Google Places is busy';
+  }
   if (s === 406 || s === 403 || s === 429)
     return 'the free map service is limiting requests from this server';
   if (s >= 500 || /timeout|abort/i.test(String(err?.message)))
-    return 'the free map service is busy';
+    return `the free map service is busy (${s || 'no answer in time'})`;
   return String(err?.message ?? 'unknown error')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
@@ -190,6 +196,62 @@ async function osmFind({ categories, place, limit }, cfg) {
   };
 }
 
+const GOOGLE_FIELDS = [
+  'places.id',
+  'places.displayName',
+  'places.websiteUri',
+  'places.internationalPhoneNumber',
+  'places.addressComponents',
+  'nextPageToken',
+].join(',');
+
+const component = (place, type) =>
+  (place.addressComponents ?? []).find((c) => (c.types ?? []).includes(type));
+
+/** Google Places API (New) Text Search: "<category> in <place>", up to 20 a page, 2 pages. */
+async function googleFind({ categories, place, limit }, cfg, key) {
+  const out = [];
+  for (const c of categories) {
+    let pageToken;
+    for (let page = 0; page < 2 && out.length < limit; page += 1) {
+      const { json } = await providerFetch(cfg.google.apiBase, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': key,
+          'x-goog-fieldmask': GOOGLE_FIELDS,
+        },
+        body: JSON.stringify({
+          textQuery: `${c.label} in ${place}`,
+          pageSize: 20,
+          languageCode: 'en',
+          ...(pageToken ? { pageToken } : {}),
+        }),
+        timeoutMs: 20_000,
+      });
+      for (const g of json?.places ?? []) {
+        if (!g.websiteUri) continue; // we need a website to find an email and say something useful
+        out.push({
+          name: String(g.displayName?.text ?? '').slice(0, 200) || g.websiteUri,
+          category: c.key,
+          website: g.websiteUri,
+          email: null,
+          phone: g.internationalPhoneNumber ?? null,
+          city: component(g, 'locality')?.longText ?? place.split(',')[0].trim(),
+          country: component(g, 'country')?.shortText?.toUpperCase() ?? null,
+          socials: {},
+          source: 'google',
+          sourceRef: `g/${g.id}`.slice(0, 120),
+        });
+      }
+      pageToken = json?.nextPageToken;
+      if (!pageToken) break;
+    }
+    if (out.length >= limit) break;
+  }
+  return out.slice(0, limit);
+}
+
 async function braveFind({ categories, place, limit }, cfg) {
   const key = await getSecret('growth.brave.apiKey');
   if (!cfg.brave.enabled || !key) return [];
@@ -230,9 +292,38 @@ export async function findBusinesses(q) {
   if (override) return override(q);
   if (env.DEMO_MODE === 'on') return demoFind(q);
   const cfg = await getSetting('growth');
-  const osm = await osmFind(q, cfg);
-  const more = osm.listings.length < q.limit ? await braveFind(q, cfg).catch(() => []) : [];
-  return { ...osm, listings: [...osm.listings, ...more].slice(0, q.limit) };
+  const googleKey = cfg.google?.enabled !== false ? await getSecret('growth.google.apiKey') : null;
+  let listings = [];
+  let country = null;
+  let placeLabel = null;
+  let clamped = false;
+  let firstError = null;
+  if (googleKey) {
+    try {
+      listings = await googleFind(q, cfg, googleKey);
+      country = listings.find((l) => l.country)?.country ?? null;
+    } catch (err) {
+      err.source = 'google';
+      firstError = err;
+    }
+  }
+  // OpenStreetMap: free, tops up Google (or is the only source without a key).
+  if (listings.length < q.limit) {
+    try {
+      const osm = await osmFind({ ...q, limit: q.limit - listings.length }, cfg);
+      if (osm.notFound && !listings.length && !firstError) return osm;
+      listings = [...listings, ...osm.listings];
+      country = country ?? osm.country;
+      placeLabel = osm.placeLabel;
+      clamped = osm.clamped;
+    } catch (err) {
+      firstError = firstError ?? err;
+    }
+  }
+  if (listings.length < q.limit) listings.push(...(await braveFind(q, cfg).catch(() => [])));
+  // Only report a failure when nothing worked.
+  if (!listings.length && firstError) throw firstError;
+  return { listings: listings.slice(0, q.limit), placeLabel, country, clamped };
 }
 
 // ---------------------------------------------------------------- demo

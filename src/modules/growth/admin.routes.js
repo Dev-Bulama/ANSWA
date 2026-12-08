@@ -27,6 +27,8 @@ const SETTINGS = z.object({
   blockedCountries: z.array(COUNTRY).max(100).optional(),
   brave: z.object({ enabled: z.boolean() }).optional(),
   braveApiKey: z.string().trim().max(200).optional(),
+  google: z.object({ enabled: z.boolean() }).optional(),
+  googleApiKey: z.string().trim().max(200).optional(),
 });
 
 async function overview() {
@@ -64,6 +66,7 @@ async function overview() {
   return {
     settings: cfg,
     braveKeySet: Boolean(secrets['growth.brave.apiKey']?.masked),
+    googleKeySet: Boolean(secrets['growth.google.apiKey']?.masked),
     house: house ? { id: house.public_id, name: house.name } : null,
     agents,
   };
@@ -79,7 +82,7 @@ export function registerAdminGrowthRoutes(r) {
     requirePlatform('admin.settings.write'),
     validate({ body: SETTINGS }),
     async (req, res) => {
-      const { braveApiKey, ...rest } = req.valid.body;
+      const { braveApiKey, googleApiKey, ...rest } = req.valid.body;
       if (
         rest.houseWorkspaceId &&
         !(await db('workspaces').where({ public_id: rest.houseWorkspaceId }).first('id'))
@@ -88,10 +91,12 @@ export function registerAdminGrowthRoutes(r) {
       if (Object.keys(rest).length) await setSetting('growth', rest, req.ctx.user.id);
       if (braveApiKey !== undefined)
         await setSecret('growth.brave.apiKey', braveApiKey, req.ctx.user.id);
+      if (googleApiKey !== undefined)
+        await setSecret('growth.google.apiKey', googleApiKey, req.ctx.user.id);
       await audit(req, 'admin.growth.settings', {
         targetType: 'platform_settings',
         targetId: 'growth',
-        meta: { keys: Object.keys(req.valid.body).filter((k) => k !== 'braveApiKey') },
+        meta: { keys: Object.keys(req.valid.body).filter((k) => !/ApiKey$/.test(k)) },
       });
       res.json(await overview());
     },

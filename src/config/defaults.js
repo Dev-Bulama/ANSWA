@@ -508,6 +508,9 @@ export const SETTING_DEFAULTS = {
       maxSpanDeg: 0.6,
     },
     brave: { enabled: false, apiBase: 'https://api.search.brave.com/res/v1/web/search' },
+    // Google Places API (New) Text Search: used first when an admin saves a key (reliable, paid after
+    // Google's monthly free usage). OpenStreetMap tops up and is the fallback.
+    google: { enabled: true, apiBase: 'https://places.googleapis.com/v1/places:searchText' },
     // Days after the previous email for each step (first email, then follow-ups). Max 4 emails.
     stepDays: [0, 3, 7, 14],
     maxSteps: 4,
@@ -724,6 +727,7 @@ export const SECRET_KEYS = [
   'billingOutreach.sms.apiKey',
   'billingOutreach.whatsapp.accessToken',
   'growth.brave.apiKey',
+  'growth.google.apiKey',
   'toolkit.psi.apiKey',
   'toolkit.safeBrowsing.apiKey',
   'businessEmail.resend.apiKey',

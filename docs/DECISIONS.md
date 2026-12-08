@@ -1051,3 +1051,22 @@ retrying, which is what our `Mozilla/5.0 (compatible; GrowthAgent/1.0…)` heade
   them, starting place rotating), instead of one place per day. A failed or unknown place is reported in
   plain words (`osmProblem`, never the server's HTML) and the agent tries again after
   `retryAfterErrorMinutes` (60) instead of `discoveryEveryHours` (24).
+
+## D-106: Google Places as a discovery source, and the user's own contacts
+
+The public Overpass servers were often busy (504/timeouts) or limited our server, so discovery could fail
+for every place.
+
+- **Google Places API (New) Text Search** (`POST places.googleapis.com/v1/places:searchText`, headers
+  `X-Goog-Api-Key` and `X-Goog-FieldMask: places.id,places.displayName,places.websiteUri,
+places.internationalPhoneNumber,places.addressComponents,nextPageToken`) is used first when an admin saves
+  `growth.google.apiKey` (switch `growth.google.enabled`). Query "<category label> in <place>", 20 a page, up to
+  2 pages; places without a website are dropped (we need the site to find an email). OSM tops up, Brave
+  after that; a run only fails when every source returned nothing and one errored. Google errors are
+  explained separately (bad key / API not enabled, quota).
+- **Manual contacts**: `POST /api/w/:ws/growth/prospects { text }` takes pasted lines ("email",
+  "email, name, website", "Name <email>"), up to 200, counted against the monthly prospect limit,
+  deduplicated by email (free-mail domains are not used as a business domain). They are prospects with
+  `source = 'manual'`: qualification skips the fit score and the "already in your CRM" check but keeps
+  no-reply, blocked-country and suppression rules. Emails greet the person ("Hi Ada," / "Hi there,") and
+  the AI is told the sender knows them.

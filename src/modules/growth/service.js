@@ -308,6 +308,85 @@ export async function discover(agentId) {
   return { found, searched, problems };
 }
 
+const EMAIL_RE = /^[^\s@<>(),;:"]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+const URL_RE = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i;
+
+/**
+ * Parse pasted contacts: one per line, "email", "email, name", "name <email>", or with a website.
+ * @returns {{ entries: {email:string,name:string|null,website:string|null}[], invalid: string[] }}
+ */
+export function parseContacts(text) {
+  const entries = [];
+  const invalid = [];
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const angle = line.match(/^(.*)<([^>]+)>(.*)$/);
+    const parts = (angle ? [angle[2], angle[1], angle[3]] : line.split(/[,;\t]/))
+      .map((x) => x.trim().replace(/^["']|["']$/g, ''))
+      .filter(Boolean);
+    const email = parts.find((x) => EMAIL_RE.test(x));
+    if (!email) {
+      invalid.push(line.slice(0, 120));
+      continue;
+    }
+    const rest = parts.filter((x) => x !== email);
+    const website = rest.find((x) => URL_RE.test(x) && !x.includes(' ')) ?? null;
+    const name = rest.find((x) => x !== website) ?? null;
+    entries.push({
+      email: email.toLowerCase(),
+      name: name ? name.slice(0, 200) : null,
+      website: website ? (/^https?:/i.test(website) ? website : `https://${website}`) : null,
+    });
+  }
+  return { entries, invalid };
+}
+
+/** The user's own contacts (people they know or met): added straight to the agent's list. */
+export async function addManualProspects(ws, { text, category = null }) {
+  const agent = await getAgent(ws);
+  const { entries, invalid } = parseContacts(text);
+  if (!entries.length)
+    throw new AppError('VALIDATION_FAILED', 'Add at least one email address', 422, {
+      details: { fields: { text: 'Add at least one email address, one per line' } },
+    });
+  if (entries.length > 200)
+    throw new AppError('VALIDATION_FAILED', 'Up to 200 contacts at a time', 422, {
+      details: { fields: { text: 'Up to 200 contacts at a time' } },
+    });
+  const { room } = await prospectRoom(ws);
+  if (room <= 0) await assertProspectRoom(ws);
+  let added = 0;
+  let duplicates = 0;
+  let overLimit = 0;
+  for (const e of entries) {
+    if (added >= room) {
+      overLimit += 1;
+      continue;
+    }
+    const [local, host] = e.email.split('@');
+    const id = await insertProspect(agent, {
+      name: e.name || (FREE_MAIL.test(e.email) ? local : host.split('.')[0]),
+      category,
+      website: e.website,
+      email: e.email,
+      signals: { manual: true, named: Boolean(e.name) },
+      source: 'manual',
+    });
+    if (!id) {
+      duplicates += 1;
+      continue;
+    }
+    added += 1;
+    await enqueue(
+      'growth.qualify',
+      { prospectId: id },
+      { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
+    );
+  }
+  return { added, duplicates, invalid, overLimit };
+}
+
 async function insertProspect(agent, l) {
   const domain = l.website ? hostOf(l.website) : null;
   const email = l.email ? String(l.email).toLowerCase().slice(0, 254) : null;
@@ -417,6 +496,16 @@ export async function qualify(prospectId) {
     return skip(p, `Cold email needs prior consent in ${p.country}`);
   if ((await suppressed(p.workspace_id, [p.email])).size)
     return skip(p, 'Unsubscribed or bounced before');
+  if (p.source === 'manual') {
+    // Added by the user (someone they know): no fit score or CRM check, the safety rules above still apply.
+    await db('growth_prospects').where({ id: p.id }).update({
+      status: 'qualified',
+      fit_score: 100,
+      fit_reason: 'Added by you',
+      next_send_at: new Date(),
+    });
+    return { status: 'qualified', score: 100 };
+  }
   const known = await db('contacts')
     .where({ workspace_id: p.workspace_id, email: p.email })
     .whereNull('deleted_at')

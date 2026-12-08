@@ -211,7 +211,8 @@ The Growth Agent finds businesses that could use what you sell, emails them, and
    and the cities or areas to search, and choose the address to send from. Not sure what to write?
    Press **Write with AI** for a draft (from your website, products and services), then edit it. Add a signature with your
    name, company and address.
-3. Press **Start**. The agent searches public business listings (OpenStreetMap) and reads each business's
+3. Press **Start**. The agent searches public business listings (Google Places when the platform has it,
+   and OpenStreetMap) for every city you listed, and reads each business's
    website for a public email address and whether they already have live chat or online booking.
 4. New agents ask you to **approve** every email (the **To approve** tab). Edit, send or choose
    **Don't contact**. Turn approval off in Setup once you trust what it writes.
@@ -221,6 +222,11 @@ The Growth Agent finds businesses that could use what you sell, emails them, and
 
 Pause or resume at any time. Businesses in countries that require consent for cold email (EU, UK,
 Canada, Australia, South Africa) are skipped automatically.
+
+**Your own contacts.** On the **Prospects** tab, press **Add contacts** and paste email addresses, one per
+line (add a name or website after a comma, e.g. `ada@shop.com, Ada, shop.com`). The agent writes to them
+personally ("Hi Ada,") with the same follow-ups and stop rules. Only add people who'd expect to hear from you;
+unsubscribed, bounced and no-reply addresses are still skipped.
 
 ## 12. Team and settings
 

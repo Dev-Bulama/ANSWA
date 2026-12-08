@@ -8,6 +8,7 @@ import {
   resetOverpassCoolDown,
 } from '../../src/adapters/prospects/index.js';
 import { env } from '../../src/config/env.js';
+import { setSecret } from '../../src/modules/platform/settings.service.js';
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -76,11 +77,67 @@ describe('OSM business discovery', () => {
     },
   );
 
+  it('uses Google Places first when a key is saved, and keeps going when OSM is down', async () => {
+    await setSecret('growth.google.apiKey', 'test-google-key');
+    try {
+      setProviderFetch(async (url, init) => {
+        calls.push({ url: String(url), headers: init.headers, body: init.body });
+        if (String(url).includes('places.googleapis.com'))
+          return json({
+            places: [
+              {
+                id: 'abc',
+                displayName: { text: 'Ikeja Bakes' },
+                websiteUri: 'https://ikejabakes.example',
+                internationalPhoneNumber: '+234 800 000 0000',
+                addressComponents: [
+                  { longText: 'Ikeja', shortText: 'Ikeja', types: ['locality'] },
+                  { longText: 'Nigeria', shortText: 'NG', types: ['country', 'political'] },
+                ],
+              },
+              { id: 'nosite', displayName: { text: 'No Site' } },
+            ],
+          });
+        return new Response('busy', { status: 504 });
+      });
+      const r = await findBusinesses({
+        categories: [
+          { key: 'restaurant', label: 'Restaurants', osm: ['["amenity"="restaurant"]'] },
+        ],
+        place: 'Ikeja, Lagos',
+        limit: 5,
+      });
+      expect(r.listings).toEqual([
+        expect.objectContaining({
+          name: 'Ikeja Bakes',
+          website: 'https://ikejabakes.example',
+          city: 'Ikeja',
+          country: 'NG',
+          source: 'google',
+          sourceRef: 'g/abc',
+        }),
+      ]);
+      const g = calls.find((c) => c.url.includes('places.googleapis.com'));
+      expect(g.headers['x-goog-api-key']).toBe('test-google-key');
+      expect(g.headers['x-goog-fieldmask']).toContain('places.websiteUri');
+      expect(JSON.parse(g.body)).toMatchObject({
+        textQuery: 'Restaurants in Ikeja, Lagos',
+        pageSize: 20,
+      });
+    } finally {
+      await setSecret('growth.google.apiKey', '');
+    }
+  });
+
+  it('reports a bad Google key in plain words', () => {
+    expect(osmProblem({ status: 403, source: 'google' })).toMatch(/Google Places refused the key/);
+  });
+
   it('says what went wrong in plain words', () => {
     expect(
       osmProblem({ status: 406, message: '406 <html><body>Not Acceptable</body></html>' }),
     ).toBe('the free map service is limiting requests from this server');
-    expect(osmProblem({ status: 504, message: 'x' })).toBe('the free map service is busy');
+    expect(osmProblem({ status: 504, message: 'x' })).toBe('the free map service is busy (504)');
     expect(osmProblem({ message: '<b>odd</b> failure' })).toBe('odd failure');
   });
 
