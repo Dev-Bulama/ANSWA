@@ -32,7 +32,7 @@ export function joinTxt(data) {
     .replace(/\\(.)/g, '$1');
 }
 
-export async function dohAsk(endpoint, type, fqdn, { fetchImpl, timeoutMs = 6000 } = {}) {
+export async function dohAsk(endpoint, type, fqdn, { fetchImpl, timeoutMs = 5000 } = {}) {
   const code = TYPE_CODES[type];
   if (!code) return [];
   const url = `${endpoint}?name=${encodeURIComponent(fqdn)}&type=${type}`;

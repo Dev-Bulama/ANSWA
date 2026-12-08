@@ -223,7 +223,20 @@ export async function mxConflict(d) {
 }
 
 /** Run the live checker for one domain and move it forward when everything passes. */
-export async function checkDomain(d) {
+// One DNS check per domain at a time: "Check now", the page's 20-second poll, the shared page and the
+// scheduled job all join the check that is already running.
+const inFlight = new Map();
+
+/** Check the domain's DNS now (or join the check already running). */
+export function checkDomain(d) {
+  const running = inFlight.get(d.id);
+  if (running) return running;
+  const p = runCheck(d).finally(() => inFlight.delete(d.id));
+  inFlight.set(d.id, p);
+  return p;
+}
+
+async function runCheck(d) {
   const { allOk, records } = await runDnsCheck(d);
   const patch = { last_checked_at: new Date() };
   // Where the DNS lives (nameservers can move, so re-read it on every check).

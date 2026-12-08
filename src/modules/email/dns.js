@@ -183,23 +183,43 @@ export async function desiredRecords(d, parts) {
   return out.map((r, i) => ({ ...r, sort: i }));
 }
 
+/**
+ * Store the records the wizard asks for. Records that didn't change keep their row and last check
+ * result, so rebuilding before a check never flashes everything back to "not found".
+ */
 export async function saveRecords(d, records) {
-  await db('email_dns_records').where({ domain_id: d.id }).del();
-  if (!records.length) return;
-  await db('email_dns_records').insert(
-    records.map((r) => ({
-      workspace_id: d.workspace_id,
-      domain_id: d.id,
-      purpose: r.purpose,
-      type: r.type,
-      host: r.host,
-      value: r.value,
-      priority: r.priority ?? null,
-      required: r.required ?? true,
-      note: r.note ?? null,
-      sort: r.sort ?? 0,
-    })),
-  );
+  const key = (r) => [r.purpose, r.type, r.host, r.value, r.priority ?? ''].join('|');
+  await db.transaction(async (trx) => {
+    const existing = await trx('email_dns_records').where({ domain_id: d.id });
+    const byKey = new Map(existing.map((r) => [key(r), r]));
+    const keep = new Set();
+    for (const r of records) {
+      const fields = {
+        required: r.required ?? true,
+        note: r.note ?? null,
+        sort: r.sort ?? 0,
+      };
+      const old = byKey.get(key(r));
+      if (old && !keep.has(old.id)) {
+        keep.add(old.id);
+        await trx('email_dns_records').where({ id: old.id }).update(fields);
+      } else {
+        const [id] = await trx('email_dns_records').insert({
+          workspace_id: d.workspace_id,
+          domain_id: d.id,
+          purpose: r.purpose,
+          type: r.type,
+          host: r.host,
+          value: r.value,
+          priority: r.priority ?? null,
+          ...fields,
+        });
+        keep.add(id);
+      }
+    }
+    const gone = existing.filter((r) => !keep.has(r.id)).map((r) => r.id);
+    if (gone.length) await trx('email_dns_records').whereIn('id', gone).del();
+  });
 }
 
 // ---------------------------------------------------------------- the checker
@@ -283,11 +303,14 @@ export async function runDnsCheck(d) {
     const accept = d.option === 'mailbox' ? MAILBOX_PROVIDERS[d.mailbox_provider]?.accept : null;
     const now = new Date();
     let changed = false;
-    for (const rec of recs) {
-      const r = await checkRecord(rec, d.domain, accept).catch(() => ({
-        status: rec.status,
-        found: [],
-      }));
+    // Look every record up at once (each lookup asks several resolvers): a check takes seconds, not minutes.
+    const results = await Promise.all(
+      recs.map((rec) =>
+        checkRecord(rec, d.domain, accept).catch(() => ({ status: rec.status, found: [] })),
+      ),
+    );
+    for (const [i, rec] of recs.entries()) {
+      const r = results[i];
       if (r.status !== rec.status) changed = true;
       await db('email_dns_records')
         .where({ id: rec.id })

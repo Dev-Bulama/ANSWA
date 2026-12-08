@@ -8,6 +8,7 @@ import { mockMailDriver } from '../../src/adapters/mail/providers.js';
 import { signWorker, parsePostmark } from '../../src/adapters/mail/inbound.js';
 import { mergeSpf, checkRecord, matches } from '../../src/modules/email/dns.js';
 import { detectDnsHost } from '../../src/modules/email/dnshost.js';
+import { rebuildRecords, checkDomain } from '../../src/modules/email/domains.js';
 import { MAILBOX_PROVIDERS, cleanMailboxValues } from '../../src/modules/email/mailboxes.js';
 import { sanitizeEmailHtml, stripQuoted } from '../../src/modules/email/sanitize.js';
 import { recordDeliveryEvent } from '../../src/modules/email/deliverability.js';
@@ -262,6 +263,23 @@ describe('business email', () => {
     expect(r.body.sentTo).toBe(owner.email);
     expect(sent.at(-1).from.address).toBe(`info@${DOMAIN}`);
     expect(sent.at(-1).headers['Auto-Submitted']).toBe('auto-generated');
+  });
+
+  it('keeps record results across rebuilds and runs one check per domain at a time', async () => {
+    const d = await db('email_domains').where({ public_id: domainId }).first();
+    const before = await db('email_dns_records')
+      .where({ domain_id: d.id })
+      .orderBy('sort')
+      .select('id', 'status');
+    expect(before.some((r) => r.status === 'ok')).toBe(true);
+    await rebuildRecords(d);
+    const after = await db('email_dns_records')
+      .where({ domain_id: d.id })
+      .orderBy('sort')
+      .select('id', 'status');
+    expect(after).toEqual(before);
+    const [x, y] = await Promise.all([checkDomain(d), checkDomain(d)]);
+    expect(x).toBe(y);
   });
 
   it('shares a read-only records page with the owner’s web person', async () => {

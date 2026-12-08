@@ -954,3 +954,8 @@ Lookups go over DNS-over-HTTPS first (`src/adapters/dns/doh.js`, the JSON endpoi
 Google and Quad9), falling back to plain UDP per resolver. On shared hosting (Hostinger) a domain stayed at
 "4 of 8" although every public resolver already returned the new records: plain DNS from the server is
 blocked or intercepted and answered from a stale cache, while HTTPS gets through.
+
+Checks no longer reset results. `saveRecords` keeps unchanged rows, with their last status, instead of
+deleting and re-inserting them, which used to flash "0 of N" whenever a check was slow. `checkDomain`
+runs one check per domain at a time, so concurrent callers join the running one. Records and resolvers
+are looked up in parallel, and a transport that fails for a resolver is skipped for 5 minutes.

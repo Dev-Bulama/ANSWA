@@ -24,7 +24,7 @@ const clean = (h) =>
     .replace(/\.$/, '');
 
 async function ask(server, type, fqdn) {
-  const r = new dns.promises.Resolver({ timeout: 4000, tries: 2 });
+  const r = new dns.promises.Resolver({ timeout: 3000, tries: 1 });
   if (server) r.setServers([server]);
   try {
     if (type === 'TXT') return (await r.resolveTxt(fqdn)).map((chunks) => chunks.join(''));
@@ -82,23 +82,36 @@ async function authoritativeIps(fqdn) {
   return [];
 }
 
-async function realLookup(type, fqdn) {
-  const out = [];
-  // Each public resolver over HTTPS first (shared hosts often block or intercept plain DNS and answer
-  // from a stale cache), then over plain DNS if HTTPS can't reach it.
-  for (const server of RESOLVERS) {
+// A transport that just failed for a resolver is skipped for a few minutes, so a blocked route costs one
+// timeout, not one per record.
+const down = new Map();
+const DOWN_MS = 5 * 60_000;
+const isDown = (k) => (down.get(k) ?? 0) > Date.now();
+
+async function askResolver(server, type, fqdn) {
+  const endpoint = DOH_ENDPOINTS[server];
+  if (endpoint && !isDown(`https ${server}`)) {
     try {
-      out.push({ server, via: 'https', answers: await dohAsk(DOH_ENDPOINTS[server], type, fqdn) });
-      continue;
+      return { server, via: 'https', answers: await dohAsk(endpoint, type, fqdn) };
     } catch {
-      // fall back to plain DNS for this resolver
-    }
-    try {
-      out.push({ server, via: 'udp', answers: await ask(server, type, fqdn) });
-    } catch {
-      out.push({ server, answers: [], error: true });
+      down.set(`https ${server}`, Date.now() + DOWN_MS);
     }
   }
+  if (!isDown(`udp ${server}`)) {
+    try {
+      return { server, via: 'udp', answers: await ask(server, type, fqdn) };
+    } catch (err) {
+      if (err.code === 'ETIMEOUT' || err.code === 'ECONNREFUSED')
+        down.set(`udp ${server}`, Date.now() + DOWN_MS);
+    }
+  }
+  return { server, answers: [], error: true };
+}
+
+async function realLookup(type, fqdn) {
+  // Each public resolver over HTTPS first (shared hosts often block or intercept plain DNS and answer
+  // from a stale cache), then over plain DNS if HTTPS can't reach it. All resolvers are asked at once.
+  const out = await Promise.all(RESOLVERS.map((server) => askResolver(server, type, fqdn)));
   // Ask the domain's own nameservers too (no caches in between): a record the owner just added shows as
   // "propagating" right away instead of "missing" while public resolvers still remember the old answer.
   try {
