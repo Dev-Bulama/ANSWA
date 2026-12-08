@@ -155,6 +155,8 @@ export function Composer({
     const own = domains.filter((x) => x.option && x.option !== 'mailbox');
     const empty = own.filter((x) => !addresses.some((a) => a.domainId === x.id));
     const mailboxOnly = domains.filter((x) => x.option === 'mailbox');
+    // A subdomain of another connected domain is the one to move to the Business inbox.
+    const sub = mailboxOnly.find((x) => domains.some((y) => x.domain.endsWith(`.${y.domain}`)));
     return (
       <Alert variant="warning" title="No address to send from">
         {empty.length > 0 ? (
@@ -171,11 +173,22 @@ export function Composer({
             </Link>
           </>
         ) : mailboxOnly.length > 0 && !own.length ? (
-          <p>
-            Mail for {mailboxOnly.map((x) => x.domain).join(', ')} is handled by your mailbox
-            provider: send from its webmail. To send from here, add a subdomain (like hello.
-            {mailboxOnly[0].domain}) with the Business inbox option in the Domains tab.
-          </p>
+          <>
+            <p>
+              {mailboxOnly.map((x) => x.domain).join(', ')} {mailboxOnly.length > 1 ? 'are' : 'is'}{' '}
+              set up with “Use my mailbox provider”, so {mailboxOnly.length > 1 ? 'their' : 'its'}{' '}
+              addresses live at that provider (send from its webmail).{' '}
+              {sub
+                ? `To send from here, switch ${sub.domain} to Business inbox, then add an address on it.`
+                : `To send from here, add a subdomain (like hello.${mailboxOnly[0].domain}) with the Business inbox option.`}
+            </p>
+            <Link
+              to={wsPath(workspace, sub ? `email/domains/${sub.id}?step=2` : 'email/domains/new')}
+              className={buttonVariants({ size: 'sm', className: 'mt-2' })}
+            >
+              {sub ? `Switch ${sub.domain} to Business inbox` : 'Add a subdomain'}
+            </Link>
+          </>
         ) : (
           <p>
             Add an address on a verified domain first (Domains tab). Personal addresses can only be

@@ -321,6 +321,32 @@ describe('business email', () => {
     }
   });
 
+  it('switches a mailbox-provider subdomain to the Business inbox so it can hold addresses', async () => {
+    const owner3 = await makeUser({ name: 'Switcher', plan: 'growth' });
+    const z = await loginAs(owner3);
+    const ZW = (p) => `/api/w/${owner3.ws.public_id}${p}`;
+    const created = await z.post(ZW('/email/domains')).send({ domain: 'hello.switch.example.org' });
+    const id = created.body.domain.id;
+    await z
+      .post(ZW(`/email/domains/${id}/option`))
+      .send({ option: 'mailbox', mailboxProvider: 'hostinger' })
+      .expect(200);
+    const refused = await z
+      .post(ZW(`/email/domains/${id}/addresses`))
+      .send({ localPart: 'team', kind: 'shared' });
+    expect(refused.status).toBe(409);
+    const sw = await z.post(ZW(`/email/domains/${id}/option`)).send({ option: 'inbox' });
+    expect(sw.status).toBe(200);
+    expect(sw.body.domain.option).toBe('inbox');
+    const mx = sw.body.domain.records.filter((r) => r.purpose === 'mx' || r.type === 'MX');
+    expect(mx.length).toBeGreaterThan(0);
+    expect(mx.some((r) => /hostinger/i.test(r.value))).toBe(false);
+    const added = await z
+      .post(ZW(`/email/domains/${id}/addresses`))
+      .send({ localPart: 'team', kind: 'shared' });
+    expect(added.status).toBe(201);
+  });
+
   it('keeps record results across rebuilds and runs one check per domain at a time', async () => {
     const d = await db('email_domains').where({ public_id: domainId }).first();
     const before = await db('email_dns_records')

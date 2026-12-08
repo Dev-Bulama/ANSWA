@@ -205,6 +205,13 @@ function OptionStep({ d, overview, onSaved }) {
           </label>
         ))}
       </fieldset>
+      {d.option === 'mailbox' && option !== 'mailbox' && (
+        <Alert variant="warning" title={`Mail for ${d.domain} will move here`}>
+          After you save, the next step shows new DNS records (including MX). Once they’re in, email
+          to {d.domain} arrives in this dashboard instead of your mailbox provider, and any mailbox
+          you created for {d.domain} at that provider stops receiving.
+        </Alert>
+      )}
       {option === 'inbox' && (
         <Alert variant="info" title="Good to know">
           This is a team inbox in your dashboard, not a mailbox for phone mail apps (there’s no
@@ -883,8 +890,10 @@ function DnsStep({ d, overview, onSaved, onNext }) {
  * Last step for a full mailbox provider: mail goes straight to the provider (MX points there), so we
  * can't send or receive a test ourselves. Show the DNS checks and how to test at the provider.
  */
-function MailboxDone({ d, overview }) {
+function MailboxDone({ d, overview, onSwitch }) {
   const { workspace } = useWorkspace();
+  // Subdomains (hello.example.com) are usually added for the Business inbox.
+  const isSub = (overview.domains ?? []).some((x) => d.domain.endsWith(`.${x.domain}`));
   const mp = overview.mailboxProviders.find((p) => p.key === d.mailboxProvider);
   const name = mp?.label ?? 'your mailbox provider';
   const rec = (p) => (d.records ?? []).filter((r) => r.purpose === p);
@@ -956,20 +965,34 @@ function MailboxDone({ d, overview }) {
           <li>Reply from that other address: the reply should arrive in your {name} mailbox.</li>
         </ol>
       </Card>
-      <Card className="space-y-2 p-4">
-        <h3 className="font-semibold">Want AI replies or the Growth Agent on this domain?</h3>
-        <p className="text-sm text-muted-foreground">
-          Those send and receive through our Business inbox, and this domain’s mail goes to {name}.
-          Keep your mailboxes as they are and add a subdomain just for that, like{' '}
-          <b>hello.{d.domain}</b>, with the Business inbox option.
-        </p>
-        <Link
-          to={wsPath(workspace, 'email/domains/new')}
-          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-        >
-          Add a subdomain
-        </Link>
-      </Card>
+      {isSub ? (
+        <Card className="space-y-2 border-primary/40 p-4">
+          <h3 className="font-semibold">Want to send from {d.domain} in this dashboard?</h3>
+          <p className="text-sm text-muted-foreground">
+            This subdomain is set to use {name}, so its addresses live there and the Growth Agent
+            can’t send from it. Switch it to the Business inbox: you’ll get a few new DNS records to
+            add, then you can create addresses like team@{d.domain} here.
+          </p>
+          <Button size="sm" onClick={onSwitch}>
+            Switch to Business inbox
+          </Button>
+        </Card>
+      ) : (
+        <Card className="space-y-2 p-4">
+          <h3 className="font-semibold">Want AI replies or the Growth Agent on this domain?</h3>
+          <p className="text-sm text-muted-foreground">
+            Those send and receive through our Business inbox, and this domain’s mail goes to {name}
+            . Keep your mailboxes as they are and add a subdomain just for that, like{' '}
+            <b>hello.{d.domain}</b>, with the Business inbox option.
+          </p>
+          <Link
+            to={wsPath(workspace, 'email/domains/new')}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Add a subdomain
+          </Link>
+        </Card>
+      )}
     </div>
   );
 }
@@ -1253,7 +1276,7 @@ export default function Setup() {
           )}
           {current === 5 &&
             (d.option === 'mailbox' ? (
-              <MailboxDone d={d} overview={overview.data} />
+              <MailboxDone d={d} overview={overview.data} onSwitch={() => setStep(2)} />
             ) : (
               <TestStep d={d} addresses={addresses} onSaved={() => q.refetch()} />
             ))}
