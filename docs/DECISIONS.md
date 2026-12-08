@@ -970,3 +970,16 @@ through us, which can't happen because MX points to the provider. It shows the D
 provider's webmail (`webmail` in `MAILBOX_PROVIDERS`) and how to test there. It also explains that AI
 replies and the Growth Agent need the Business inbox option, and suggests a subdomain for it
 (e.g. `hello.domain`), so the provider's mailboxes keep working.
+
+## D-102: Fill in missing plan limits at startup
+
+Plans are created once, on an empty database. Live installs created before Business Email had no
+`email_domains`/`email_addresses` keys in their plans, and a missing limit reads as 0, so Pro
+customers were told the Business Inbox wasn't in their plan. `prepareDatabase()` now calls
+`backfillPlanLimits()` on every start: for each built-in plan it adds any limit key the defaults have
+and the stored plan lacks. Keys that exist (admin edits, including 0) are never changed, and custom
+plans are left alone. New limit keys only need adding to `PLANS`.
+
+Business email domains can also switch option after setup (mailbox provider → Business inbox, for
+subdomains): the switch restarts the DNS checks (`status` verifying, `dns_ok_at` cleared), so it
+doesn't raise the "a record broke" alert.

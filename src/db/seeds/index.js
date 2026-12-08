@@ -31,6 +31,31 @@ const BRANDING = {
   address: 'Yaba, Lagos, Nigeria',
 };
 
+/**
+ * Give existing plans the limit keys added since they were created (e.g. Business Email's
+ * email_domains / email_addresses), using the built-in defaults. Keys already set (including
+ * an admin's edits, and 0) are never changed; plans not in PLANS are left alone.
+ * @returns {Promise<string[]>} codes of the plans that changed
+ */
+export async function backfillPlanLimits(knex) {
+  const changed = [];
+  const rows = await knex('plans').whereIn(
+    'code',
+    PLANS.map((p) => p.code),
+  );
+  for (const row of rows) {
+    const def = PLANS.find((p) => p.code === row.code);
+    const limits = (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) ?? {};
+    const missing = Object.entries(def.limits).filter(([k]) => limits[k] === undefined);
+    if (!missing.length) continue;
+    await knex('plans')
+      .where({ id: row.id })
+      .update({ limits: JSON.stringify({ ...limits, ...Object.fromEntries(missing) }) });
+    changed.push(row.code);
+  }
+  return changed;
+}
+
 export async function seedBase(knex, { log = () => {} } = {}) {
   for (const p of PLANS) {
     const row = {

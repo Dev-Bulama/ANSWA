@@ -27,9 +27,17 @@ export async function prepareDatabase() {
     logger.info({ pending: pending.length }, 'running database migrations');
     await db.migrate.latest();
   }
-  if (!env.AUTO_SETUP) return;
-  const { runSeeds, seedStaff } = await import('./src/db/seeds/index.js');
+  const { runSeeds, seedStaff, backfillPlanLimits } = await import('./src/db/seeds/index.js');
   const plans = await db('plans').count({ n: '*' }).first();
+  if (Number(plans?.n)) {
+    // Plans made before a feature existed have no limit for it (read as 0): add the defaults.
+    const changed = await backfillPlanLimits(db).catch((err) => {
+      logger.warn({ err: err.message }, 'could not add new plan limits');
+      return [];
+    });
+    if (changed.length) logger.info({ plans: changed }, 'added new plan limits');
+  }
+  if (!env.AUTO_SETUP) return;
   if (!Number(plans?.n)) {
     logger.info('empty database: creating plans, settings and the admin account');
     await runSeeds(db, { demo: false, log: (m) => logger.info(m.trim()) });
