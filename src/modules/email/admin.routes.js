@@ -56,7 +56,17 @@ export function registerAdminEmailRoutes(r) {
       .orderBy('f.created_at', 'desc')
       .limit(200)
       .select('w.name as workspace', 'f.note', 'f.created_at');
+    const inboundLog = await db('email_inbound_log').orderBy('id', 'desc').limit(30);
     res.json({
+      inboundLog: inboundLog.map((x) => ({
+        provider: x.provider,
+        result: x.result,
+        recipient: x.recipient,
+        sender: x.sender,
+        detail: x.detail,
+        at: x.created_at,
+      })),
+      inboundUrl: `${env.APP_URL}/webhooks/email/${cfg.inboundProvider}`,
       sendingProvider: cfg.sendingProvider,
       inboundProvider: cfg.inboundProvider,
       providers,

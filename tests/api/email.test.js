@@ -494,6 +494,13 @@ describe('business email', () => {
       .set('x-mail-signature', sig.signature)
       .send(mime);
 
+    // Admin → Business Email shows what happened to each delivery (D-103).
+    const log = await db('email_inbound_log').orderBy('id', 'desc').limit(3);
+    expect(log.map((x) => x.result)).toEqual(['duplicate', 'received', 'rejected']);
+    expect(log[1]).toMatchObject({ provider: 'cloudflare', sender: 'ada@customer.example.net' });
+    expect(log[1].recipient).toContain(`hello@${DOMAIN}`);
+    expect(log[2].detail).toMatch(/signature/i);
+
     let r = await a.get(W('/email/threads'));
     const t = r.body.threads.find((x) => x.subject === 'Wedding cake for Saturday');
     expect(t).toMatchObject({

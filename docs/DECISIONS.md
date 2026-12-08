@@ -992,3 +992,12 @@ Domains that already got them are flagged `placeholder` and the DNS step shows a
 the records, with "Get the real records" (re-saves the option once a provider is connected).
 Hosts are shown relative to the zone that holds them (`zoneHost`, zone from `detectDnsHost`): a
 subdomain's `@` reads `hello`, `_dmarc` reads `_dmarc.hello`.
+
+## D-103: Incoming mail log
+
+"Mail doesn't arrive" has four silent causes: the MX record, the provider's webhook not set up, a
+wrong signing secret, or no matching address. Every `/webhooks/email/*` inbound attempt now writes a
+row to `email_inbound_log` (provider, result, recipient, sender, detail; newest 200 kept): `received`,
+`spam`, `forwarded`, `duplicate`, `dropped_<reason>` from `receiveEmail()`, `rejected` (signature or
+missing secret, with which one), `error`. Admin → Business Email shows the last 30 in plain words, and
+when there are none, the provider-specific checklist and the webhook URL.

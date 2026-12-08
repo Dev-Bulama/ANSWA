@@ -15,7 +15,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { formatDate } from '@/lib/utils';
+import { formatDate, timeAgo } from '@/lib/utils';
 import { SecretField, useGroup } from './Settings';
 
 const PROVIDERS = {
@@ -210,6 +210,82 @@ function ProvidersCard({ settings, secrets, status, brevoEventsUrl }) {
   );
 }
 
+/** Plain-words meaning of each incoming-mail result (D-103). */
+const INBOUND_RESULTS = {
+  received: ['Delivered to the inbox', 'success'],
+  spam: ['Delivered, marked as spam', 'warning'],
+  forwarded: ['Forwarded', 'success'],
+  duplicate: ['Already received (repeat)', 'secondary'],
+  rejected: ['Rejected: signature check failed', 'danger'],
+  error: ['Failed while processing (the service will retry)', 'danger'],
+  dropped_no_address: ['Dropped: no address or domain here matches the recipient', 'danger'],
+  dropped_no_workspace: ['Dropped: the workspace was deleted', 'danger'],
+  dropped_blocked: ['Dropped: the sender is on the block list', 'warning'],
+};
+
+function InboundLogCard({ log, url, provider }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Incoming mail log</CardTitle>
+        <CardDescription>
+          Every email the receiving provider passed to us, newest first. If you sent a test and
+          nothing shows here, the provider never reached this server.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!log.length ? (
+          <Alert variant="warning" title="No incoming mail has reached this server yet">
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>
+                The domain’s MX record points to the receiving provider (Business Email → the domain
+                → DNS records shows it as Found).
+              </li>
+              <li>
+                {provider === 'resend'
+                  ? 'In Resend: Domains → your domain → turn on Receiving. Then Webhooks → Add endpoint with this URL and the event email.received, and paste its signing secret (whsec_…) above.'
+                  : provider === 'mailgun'
+                    ? 'In Mailgun the route is created for you when the domain is set up: Receiving → Routes should list it, sending to this URL. Paste the HTTP webhook signing key above.'
+                    : provider === 'postmark'
+                      ? 'In Postmark: your server → Default Inbound Stream → Settings → set the webhook URL to this URL with the user postmark and the inbound password above.'
+                      : 'Point the provider’s inbound webhook at this URL.'}
+                <code className="mt-1 block break-all">{url}</code>
+              </li>
+              <li>This server’s address (APP_URL) must be the public https address of the app.</li>
+            </ol>
+          </Alert>
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {log.map((x, i) => {
+              const [label, tone] = INBOUND_RESULTS[x.result] ?? [x.result, 'secondary'];
+              return (
+                <li key={i} className="space-y-1 p-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={tone} className="whitespace-normal">
+                      {label}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {x.provider} · {timeAgo(x.at)}
+                    </span>
+                  </div>
+                  {(x.sender || x.recipient) && (
+                    <p className="min-w-0 break-all text-xs text-muted-foreground">
+                      {x.sender ? `From ${x.sender}` : ''}
+                      {x.sender && x.recipient ? ' → ' : ''}
+                      {x.recipient ? `to ${x.recipient}` : ''}
+                    </p>
+                  )}
+                  {x.detail && <p className="break-all text-xs">{x.detail}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function LimitsCard({ settings }) {
   const g = useGroup('businessEmail', settings);
   const num = Number;
@@ -369,6 +445,9 @@ export default function AdminBusinessEmail() {
           Business email uses the mock provider: domains verify with simulated records and nothing
           is really sent.
         </Alert>
+      )}
+      {d.inboundProvider !== 'mock' && (
+        <InboundLogCard log={d.inboundLog ?? []} url={d.inboundUrl} provider={d.inboundProvider} />
       )}
       <div className="grid gap-3 sm:grid-cols-4">
         {['active', 'verifying', 'setup', 'paused'].map((k) => (
