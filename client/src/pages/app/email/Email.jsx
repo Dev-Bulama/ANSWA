@@ -137,6 +137,8 @@ function ThreadList({ folder, label, q, address, activeId }) {
   const list = useQuery({
     queryKey: ['email', workspace.id, 'threads', folder, label, q, address, page],
     queryFn: () => api.get(`/w/${workspace.id}/email/threads?${params}`),
+    // Also asks the server to check connected mailboxes (Hostinger etc.) for new mail.
+    refetchInterval: 30_000,
   });
   if (list.isError) return <ErrorState error={list.error} onRetry={list.refetch} />;
   if (!list.data) return <Skeleton className="h-64" />;

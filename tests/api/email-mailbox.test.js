@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeUser, loginAs, db, drainJobs } from '../helpers/index.js';
 import { setDnsLookup, RESOLVERS } from '../../src/adapters/dns/index.js';
 import { setMailboxConnector } from '../../src/adapters/mail/connected.js';
-import { pollConnection, explain } from '../../src/modules/email/connected.js';
+import { pollConnection, explain, resetMailboxChecks } from '../../src/modules/email/connected.js';
 
 const DOMAIN = 'zatai-like-mailbox.example.org';
 
@@ -183,6 +183,41 @@ describe('connected mailboxes (D-104)', () => {
     const fixed = await db('email_mailbox_connections').where({ id: conn.id }).first();
     expect(fixed.status).toBe('active');
     expect(Number(fixed.last_uid)).toBe(3); // kept its place
+  });
+
+  it('checks for new mail while the inbox is open, and can turn on AI replies', async () => {
+    const re = await a
+      .post(W(`/email/domains/${domainId}/mailboxes`))
+      .send({ localPart: 'info', aiMode: 'auto' });
+    expect(re.status).toBe(201);
+    expect(re.body.address.aiMode).toBe('auto');
+    server.inbox.push(mime(7, `info@${DOMAIN}`));
+    resetMailboxChecks();
+    await a.get(W('/email/threads')).expect(200);
+    await new Promise((r) => setTimeout(r, 50));
+    const job = await db('jobs')
+      .where({ name: 'email.mailboxes.poll', workspace_id: owner.ws.id })
+      .orderBy('id', 'desc')
+      .first();
+    expect(typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload).toEqual({
+      workspaceId: owner.ws.id,
+    });
+    // Checked a moment ago: the on-demand job waits 15 s between checks of the same mailbox.
+    await db('email_mailbox_connections')
+      .where({ email: `info@${DOMAIN}` })
+      .update({ last_polled_at: new Date(Date.now() - 20_000) });
+    await runJobs();
+    const t = await a.get(W('/email/threads'));
+    expect(t.body.threads.map((x) => x.subject)).toContain('Order question 7');
+    const ai = await db('jobs')
+      .where({ name: 'email.ai_reply', workspace_id: owner.ws.id })
+      .first();
+    expect(ai).toBeTruthy();
+    // A second page view right away doesn't queue another check.
+    const before = await db('jobs').where({ name: 'email.mailboxes.poll' }).count({ n: '*' });
+    await a.get(W('/email/threads')).expect(200);
+    const after = await db('jobs').where({ name: 'email.mailboxes.poll' }).count({ n: '*' });
+    expect(after[0].n).toBe(before[0].n);
   });
 
   it('lets the Growth Agent use the connected address', async () => {

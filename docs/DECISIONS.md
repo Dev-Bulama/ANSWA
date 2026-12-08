@@ -1016,10 +1016,15 @@ provider. Now, on a `mailbox` domain, the owner connects an address with the mai
   the mailbox's Sent folder (best effort). No warm-up caps: the host's own limits apply.
 - Receiving: scheduler task `email.mailboxes` (every minute) enqueues `email.mailboxes.poll`, which
   reads new UIDs over IMAP (imapflow) for connections due every `businessEmail.imapConnect.pollMinutes`
-  (default 2) and passes each message through `receiveEmail()`. The first connect starts at the
+  (default 1) and passes each message through `receiveEmail()`. The first connect starts at the
   current UIDNEXT (no history import); a UIDVALIDITY change resets the position. Messages are only
   read, never moved or flagged, so phone mail apps keep working.
 - A login failure marks the connection `error`, notifies the workspace once, and shows the reason
   on the domain page; reconnecting with the same UIDVALIDITY keeps the position.
 - Growth Agent and Compose treat a connected address as ready to send.
 - Admins can switch it off with `businessEmail.imapConnect.enabled`.
+- On demand: listing the webmail inbox (page 1) calls `checkMailboxesSoon(ws)` (at most every 20 s per
+  workspace), which enqueues `email.mailboxes.poll` for that workspace (mailboxes not checked in the last
+  15 s); the SPA refetches the list every 30 s. Shared hosting can sleep the process between requests, so
+  this gets mail in within seconds while someone is looking, even when the cron backup is missing.
+- The connect dialog sets the address's AI mode (off / draft for approval / auto), defaulting to off.

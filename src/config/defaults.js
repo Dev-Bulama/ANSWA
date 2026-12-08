@@ -657,7 +657,7 @@ export const SETTING_DEFAULTS = {
     },
     autoReplyEveryDays: 4,
     domainConnect: { enabled: false, providerId: '', serviceId: '', keyHost: '_dcpubkeyv1' },
-    imapConnect: { enabled: true, pollMinutes: 2 },
+    imapConnect: { enabled: true, pollMinutes: 1 },
     reseller: {
       zoho: { costMinor: 0, markupPercent: 30, currency: 'USD' },
       titan: { costMinor: 0, markupPercent: 30, currency: 'USD' },

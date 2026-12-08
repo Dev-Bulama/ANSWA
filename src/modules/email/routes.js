@@ -45,7 +45,12 @@ import {
   shareDomain,
   unshareDomain,
 } from './domains.js';
-import { connectMailbox, connectionsFor, MAILBOX_SERVERS } from './connected.js';
+import {
+  checkMailboxesSoon,
+  connectMailbox,
+  connectionsFor,
+  MAILBOX_SERVERS,
+} from './connected.js';
 import {
   addressBy,
   serializeAddress,
@@ -710,6 +715,7 @@ export function registerEmailRoutes(r) {
         smtpPort: z.coerce.number().int().min(1).max(65535).optional(),
         imapHost: z.string().trim().max(191).optional(),
         imapPort: z.coerce.number().int().min(1).max(65535).optional(),
+        aiMode: z.enum(['off', 'approve', 'auto']).optional(),
       }),
     }),
     async (req, res) => {
@@ -785,6 +791,9 @@ export function registerEmailRoutes(r) {
     }),
     async (req, res) => {
       const { folder, label, q, address, page } = req.valid.query;
+      // Someone is looking at their mail: fetch new mail from connected mailboxes now.
+      if (folder === 'inbox' && page === 1)
+        checkMailboxesSoon(req.ctx.workspace.id).catch(() => {});
       const per = 30;
       const repo = req.ctx.repo;
       let qb = visibleThreads(repo, req.ctx.user)

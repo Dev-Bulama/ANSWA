@@ -7,7 +7,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge } from '@/components/ui/misc';
 import { timeAgo } from '@/lib/utils';
 
@@ -55,14 +55,17 @@ export function ConnectedMailboxes({ d, addresses, provider }) {
                     ? a.mailbox.lastError
                     : a.mailbox.lastPolledAt
                       ? `Checked for new mail ${timeAgo(a.mailbox.lastPolledAt)}`
-                      : 'Checks for new mail every couple of minutes'}
+                      : 'Checks for new mail every minute'}
                 </p>
               </div>
+              {a.aiMode !== 'off' && (
+                <Badge variant="secondary">AI {a.aiMode === 'auto' ? 'replies' : 'drafts'}</Badge>
+              )}
               <Badge variant={a.mailbox.status === 'error' ? 'danger' : 'success'}>
                 {a.mailbox.status === 'error' ? 'Needs attention' : 'Connected'}
               </Badge>
               <Button size="sm" variant="outline" onClick={() => setEditing(a)}>
-                {a.mailbox.status === 'error' ? 'Fix' : 'Change'}
+                {a.mailbox.status === 'error' ? 'Fix' : 'Edit'}
               </Button>
               <Button
                 size="icon"
@@ -115,6 +118,7 @@ function ConnectDialog({ d, provider, address, onClose }) {
     smtpPort: m?.smtpPort ?? preset.smtpPort ?? 465,
     imapHost: m?.imapHost ?? preset.imapHost ?? '',
     imapPort: m?.imapPort ?? preset.imapPort ?? 993,
+    aiMode: address?.aiMode ?? 'off',
   });
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
   const save = useMutation({
@@ -195,8 +199,20 @@ function ConnectDialog({ d, provider, address, onClose }) {
             />
           )}
         </Field>
-        <Field label="Name people see" optional hint="E.g. “Zatai Support”.">
+        <Field label="Name people see" optional hint="E.g. “Support team”.">
           {(f) => <Input {...f} value={v.displayName} onChange={set('displayName')} />}
+        </Field>
+        <Field
+          label="AI replies"
+          hint="AI answers from your knowledge base, like on your other channels. Auto-replies never go to newsletters or no-reply senders."
+        >
+          {(f) => (
+            <Select {...f} value={v.aiMode} onChange={set('aiMode')}>
+              <option value="off">Off</option>
+              <option value="approve">Draft a reply for me to approve</option>
+              <option value="auto">Reply automatically</option>
+            </Select>
+          )}
         </Field>
         <details className="rounded-lg border border-border p-3 text-sm">
           <summary className="cursor-pointer font-medium">Server settings</summary>

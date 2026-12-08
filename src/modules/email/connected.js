@@ -14,6 +14,7 @@ import { logger } from '../../lib/logger.js';
 import { newPublicId } from '../../lib/ids.js';
 import { assertWithinLimit } from '../../lib/planLimits.js';
 import { registerJob } from '../../jobs/registry.js';
+import { enqueue } from '../../jobs/queue.js';
 import { mailboxConnector } from '../../adapters/mail/connected.js';
 import { parseMime } from '../../adapters/mail/inbound.js';
 import { getSetting } from '../platform/settings.service.js';
@@ -245,6 +246,7 @@ export async function connectMailbox(ctx, d, body) {
       .update({
         ...addrRow,
         display_name: addrRow.display_name ?? existing.display_name,
+        ...(body.aiMode ? { ai_mode: body.aiMode } : {}),
         ...(existing.deleted_at ? { is_default: !hasDefault } : {}),
       });
     addressId = existing.id;
@@ -253,7 +255,7 @@ export async function connectMailbox(ctx, d, body) {
       public_id: newPublicId(),
       domain_id: d.id,
       local_part: local,
-      ai_mode: 'off',
+      ai_mode: body.aiMode ?? 'off',
       is_default: !hasDefault,
       ...addrRow,
     });
@@ -364,13 +366,40 @@ export async function pollConnection(conn) {
   return { received };
 }
 
+const lastAsked = new Map();
+/** Tests: forget the 20 s throttle. */
+export const resetMailboxChecks = () => lastAsked.clear();
+
+/**
+ * Check a workspace's connected mailboxes now (at most every 20 s), e.g. while someone has the
+ * inbox open. Shared hosting can put the process to sleep between requests, so the timer alone
+ * may lag; a page view wakes it and gets new mail in within seconds.
+ */
+export async function checkMailboxesSoon(workspaceId) {
+  const now = Date.now();
+  if (now - (lastAsked.get(workspaceId) ?? 0) < 20_000) return false;
+  lastAsked.set(workspaceId, now);
+  if (lastAsked.size > 5000) lastAsked.clear();
+  const has = await db('email_mailbox_connections')
+    .where({ workspace_id: workspaceId })
+    .whereNot('status', 'paused')
+    .first('id');
+  if (!has) return false;
+  await enqueue('email.mailboxes.poll', { workspaceId }, { workspaceId, maxAttempts: 1 });
+  return true;
+}
+
 /** Every minute: poll the connections that are due (pollMinutes), within a time budget. */
-registerJob('email.mailboxes.poll', async () => {
+registerJob('email.mailboxes.poll', async (payload = {}) => {
   const cfg = await getSetting('businessEmail');
   if (cfg.imapConnect?.enabled === false) return;
-  const every = Math.max(1, Number(cfg.imapConnect?.pollMinutes ?? 2));
-  const due = new Date(Date.now() - every * 60_000 + 5_000);
+  const every = Math.max(1, Number(cfg.imapConnect?.pollMinutes ?? 1));
+  // On demand (someone has the inbox open): one workspace, anything not checked in the last 15 s.
+  const due = payload.workspaceId
+    ? new Date(Date.now() - 15_000)
+    : new Date(Date.now() - every * 60_000 + 5_000);
   const rows = await db('email_mailbox_connections as c')
+    .modify((q) => payload.workspaceId && q.where('c.workspace_id', payload.workspaceId))
     .join('email_addresses as a', 'a.id', 'c.address_id')
     .join('workspaces as w', 'w.id', 'c.workspace_id')
     .whereNull('a.deleted_at')

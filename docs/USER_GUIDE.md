@@ -179,9 +179,10 @@ need your own domain. The wizard has five short steps, and you can stop and come
 **Already have mailboxes at Hostinger, Zoho, Titan, Google or Microsoft?** Pick **Full mailbox
 provider**, then on the last step press **Connect a mailbox** and enter the mailbox's own password
 (the one you use for its webmail). The server settings are filled in for you. Nothing changes in your
-DNS. New mail to that address shows up here within a couple of minutes (with AI replies if you turn
-them on), and what you send here goes out through your provider, so it also appears in its Sent
-folder. The Growth Agent can send from it too.
+DNS. New mail to that address shows up here within about a minute, and within seconds while you
+have the inbox open. What you send here goes out through your provider, so it also appears in its
+Sent folder. The Growth Agent can send from it too. To let AI answer, set **AI replies** in the same
+dialog (press **Edit** next to the mailbox): "Draft a reply for me to approve" or "Reply automatically".
 
 **Using the inbox.** Folders, stars, labels and search. Reply, reply all or forward, with CC and BCC,
 attachments, your signature and scheduled sending. AI can suggest a reply, change its tone, translate
