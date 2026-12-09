@@ -266,6 +266,10 @@ describe('connected mailboxes (D-104)', () => {
     expect(before.ready).toBeGreaterThanOrEqual(1);
     // Outside business hours too: "Send now" writes to everyone due.
     const sentBefore = server.sent.length;
+    // A failed place search earlier is not a sending error.
+    await db('growth_agents').where({ workspace_id: owner.ws.id }).update({
+      last_error: 'Couldn’t search Texas right now (the free map service is busy (504)).',
+    });
     const now = await a.post(W('/growth/send-now'));
     expect(now.status, JSON.stringify(now.body)).toBe(200);
     expect(now.body.error).toBeNull();

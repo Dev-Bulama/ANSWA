@@ -122,8 +122,8 @@ export function registerGrowthRoutes(r) {
     agent = await getAgent(ws);
     const result = await runAgent(agent, { ignoreHours: true });
     await auditLog(req, 'growth.send_now', { targetType: 'growth_agent', meta: result });
-    const fresh = await getAgent(ws);
-    res.json({ result, error: fresh.last_error ?? null, ...(await overview(ws)) });
+    // Only a sending problem from this run: a place search that failed earlier is not about sending.
+    res.json({ result, error: result.error ?? null, ...(await overview(ws)) });
   });
 
   // Look for new businesses now instead of waiting for the next daily run.

@@ -167,7 +167,7 @@ export default function Growth() {
       qc.setQueryData(['growth', workspace.id], r);
       qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
       const { sent = 0, pending = 0, followUps = 0 } = r.result ?? {};
-      if (r.error) toast.error(r.error);
+      if (r.error && !sent) toast.error(r.error);
       else if (sent)
         toast.success(
           `Sending ${sent} email${sent === 1 ? '' : 's'} now${followUps ? ` (${followUps} follow-up${followUps === 1 ? '' : 's'})` : ''}.`,
@@ -179,6 +179,7 @@ export default function Growth() {
       else if (r.result?.capped)
         toast.error('Today’s sending limit is reached. More go out tomorrow.');
       else toast('Nobody is due an email right now.');
+      if (r.error && sent) toast.error(r.error);
       if (pending) setTab('approvals');
     },
     onError: errorToast,
@@ -258,7 +259,14 @@ export default function Growth() {
           </Alert>
         )}
         {agent.lastError && (
-          <Alert variant="warning" title="Something needs attention">
+          <Alert
+            variant="warning"
+            title={
+              /^Couldn/.test(agent.lastError)
+                ? 'Some places couldn’t be searched (sending isn’t affected)'
+                : 'Something needs attention'
+            }
+          >
             {agent.lastError}
           </Alert>
         )}

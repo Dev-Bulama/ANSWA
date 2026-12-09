@@ -820,6 +820,7 @@ export async function runAgent(agent, { ignoreHours = false } = {}) {
       await db('growth_agents')
         .where({ id: agent.id })
         .update({ last_error: String(err.message).slice(0, 500) });
+      out.error = String(err.message).slice(0, 500);
       if (['EMAIL_PAUSED', 'EMAIL_NOT_READY', 'EMAIL_LOOKS_LIKE_SPAM'].includes(err.code))
         await pause(agent, String(err.message).slice(0, 300));
       break;
