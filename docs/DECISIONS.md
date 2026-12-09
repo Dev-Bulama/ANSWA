@@ -1121,3 +1121,29 @@ places.internationalPhoneNumber,places.addressComponents,nextPageToken`) is used
   stored settings that still hold the exact old defaults. The plan's `emails_per_day`, the domain warm-up
   (shared sending) and the mailbox provider's own limit still apply on top.
 - "Send now" writes up to 25 emails per press (the 10-minute tick does up to 10 each time).
+
+## D-110: Utility products (tokens, airtime, data, TV) sold in chat
+
+- A product kind `utility` with its settings in `products.utility` (service, account label, meter type,
+  custom amount min/max or fixed price/plans, service charge, delivery manual|auto, provider service ID,
+  instructions). Utilities never track stock and are never pay-on-delivery.
+- Each purchase is its own cart line with the customer's details (`items[].utility`, key per line); the order
+  line keeps them in `order_items.details`, what was sent in `order_items.delivery`, and progress in
+  `fulfil_status` (pending → awaiting | processing → delivered | failed).
+- Chat: a deterministic step-by-step flow (`utility-chat.js`, state in `conversations.meta.utility`, 30 min)
+  runs before the AI on every channel: plan → account → meter type → amount → confirm → order + payment link.
+  An unrelated question during the flow goes to the assistant and the purchase stays open.
+- Fulfilment on `order.paid` (job `commerce.utility.fulfil`): manual products alert the team, who type the
+  token on the order page; automatic products buy from the business's own VTpass wallet (adapter
+  `src/adapters/utilities/`, demo driver in Demo Mode). Pending provider transactions are re-checked by
+  request id (`commerce.utility.requery`), never bought twice; failures go to the team with a retry button.
+  The order completes when every line is delivered and nothing needs shipping.
+- Why the business's own VTU account: the platform never holds money for tokens; payments go to the
+  business's gateway and purchases come from its own wallet.
+- VTpass: the developer pages couldn't be fetched from the build environment, so field names come from the
+  VTpass documentation as indexed by search (POST `/pay` with request_id, serviceID, billersCode,
+  variation_code, amount, phone; `api-key` + `secret-key` headers for POST, `api-key` + `public-key` for GET;
+  code "000" with `content.transactions.status`; token in `purchased_code`/`mainToken`/`token`). The
+  `/merchant-verify`, `/service-variations`, `/requery` and `/balance` paths and the Lagos-time request id
+  prefix follow the same docs but should be confirmed against a sandbox account before going live. Base URLs
+  are in platform settings (`utilities.vtpass`).

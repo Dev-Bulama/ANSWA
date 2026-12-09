@@ -292,6 +292,18 @@ kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.ca
 - API `/api/w/:ws/payments/alerts` (+ `/test`) in `commerce/routes.js`. SPA: `settings/PaymentAlertsCard.jsx`,
   `components/layout/PaymentAlarm.jsx`, sounds in `lib/alarm.js`.
 
+## Where things live (utility products, D-110)
+
+- `src/modules/commerce/utility.js` (SERVICES, `utilitySchema`, `utilityOf`, `validateInputs`, `lineName`,
+  `deliveryText`), `utility-chat.js` (`utilityChat`, called first in `chatAction`; buttons `shop:util|uacct|umeter|
+uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `fulfilOrder`, `deliverItem`,
+  `retryItem`, jobs `commerce.utility.fulfil|requery`, listener `order.paid`).
+- Adapter `src/adapters/utilities/{index,vtpass,mock}.js` (`utilityDriver`, `setUtilityDriverFactory`,
+  `newRequestId`). Settings group `utilities`.
+- API: `/commerce/utility` (+ `/provider`, `/plans`), `/orders/:orderId/lines/:lineId/{deliver,retry}`.
+- SPA: `commerce/UtilitySettings.jsx` (editor card + presets), `UtilityProviderCard.jsx`, `UtilityLine` in
+  `OrderDetail.jsx`. Shop form in `shop.ejs` + `public/js/shop.js`. Tests: `tests/api/utility-products.test.js`.
+
 ## Where things live (Growth Agent, D-100)
 
 - `src/modules/growth/`: `catalog.js` categories + OSM tags, `enrich.js` (`enrichSite`, `readPage`),

@@ -21,6 +21,8 @@ import * as orders from './orders.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
+import * as utilityFulfil from './utility-fulfil.js';
+import { SERVICES as UTILITY_SERVICES } from './utility.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -746,6 +748,98 @@ export function registerCommerceRoutes(r) {
         .set('content-type', 'application/pdf')
         .set('content-disposition', `inline; filename="order-${o.number}.pdf"`)
         .send(pdf);
+    },
+  );
+
+  // ---------------- utility products (D-110) ----------------
+  const LP = z.object({ ws: ULID, orderId: ULID, lineId: z.coerce.number().int().positive() });
+  async function orderLine(req) {
+    const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
+    const item = await req.ctx.repo
+      .table('order_items')
+      .where({ order_id: o.id, id: req.valid.params.lineId })
+      .whereNotNull('fulfil_status')
+      .first();
+    if (!item) throw notFound('Order line');
+    return { o, item };
+  }
+  r.post(
+    '/orders/:orderId/lines/:lineId/deliver',
+    requirePermission('inbox.reply'),
+    validate({
+      params: LP,
+      body: z.object({
+        token: z.string().trim().max(200).nullish(),
+        units: z.string().trim().max(40).nullish(),
+        note: z.string().trim().max(500).nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const { o, item } = await orderLine(req);
+      if (o.payment_status !== 'paid')
+        throw new AppError('NOT_PAID', 'Wait for the payment before sending this.', 409);
+      await utilityFulfil.deliverItem(req.ctx.workspace, o, item, {
+        ...req.valid.body,
+        by: 'team',
+        userId: req.ctx.user.id,
+      });
+      res.json({
+        order: await orders.orderDetail(await orders.getOrder(req.ctx.repo, o.public_id)),
+      });
+    },
+  );
+  r.post(
+    '/orders/:orderId/lines/:lineId/retry',
+    requirePermission('inbox.reply'),
+    validate({ params: LP }),
+    async (req, res) => {
+      const { o, item } = await orderLine(req);
+      await utilityFulfil.retryItem(req.ctx.workspace, o, item);
+      res.json({
+        order: await orders.orderDetail(await orders.getOrder(req.ctx.repo, o.public_id)),
+      });
+    },
+  );
+  r.get('/commerce/utility', requirePermission('workspace.read'), async (req, res) => {
+    res.json({
+      provider: await utilityFulfil.providerStatus(req.ctx.workspace.id),
+      services: Object.fromEntries(
+        Object.entries(UTILITY_SERVICES).map(([k, v]) => [
+          k,
+          {
+            label: v.label,
+            account: v.account,
+            presets: v.presets,
+            providers: v.providers.map(([id, name]) => ({ id, name })),
+          },
+        ]),
+      ),
+    });
+  });
+  r.put(
+    '/commerce/utility/provider',
+    requirePermission('settings.manage'),
+    rateLimit({ name: 'utility-connect', limit: 10, windowSec: 600 }),
+    validate({ body: utilityFulfil.providerCredentials }),
+    async (req, res) => {
+      const provider = await utilityFulfil.connectProvider(req.ctx.workspace, req.valid.body);
+      await audit(req, 'integration.connected', { meta: { provider: 'vtpass' } });
+      res.json({ provider });
+    },
+  );
+  r.delete('/commerce/utility/provider', requirePermission('settings.manage'), async (req, res) => {
+    const provider = await utilityFulfil.disconnectProvider(req.ctx.workspace);
+    await audit(req, 'integration.disconnected', { meta: { provider: 'vtpass' } });
+    res.json({ provider });
+  });
+  r.get(
+    '/commerce/utility/plans',
+    requirePermission('workspace.read'),
+    validate({ query: z.object({ serviceId: z.string().trim().min(2).max(60) }) }),
+    async (req, res) => {
+      res.json({
+        plans: await utilityFulfil.providerPlans(req.ctx.workspace, req.valid.query.serviceId),
+      });
     },
   );
 

@@ -504,7 +504,11 @@ class Widget {
                 onclick: () =>
                   this.press(
                     c.buttonId,
-                    c.buttonTitle === 'Notify me' ? `Notify me about ${c.name}` : `Add ${c.name}`,
+                    c.buttonTitle === 'Notify me'
+                      ? `Notify me about ${c.name}`
+                      : c.buttonTitle === 'Buy now'
+                        ? `Buy ${c.name}`
+                        : `Add ${c.name}`,
                   ),
               },
               c.buttonTitle,

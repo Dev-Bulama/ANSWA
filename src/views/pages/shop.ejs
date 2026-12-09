@@ -22,7 +22,25 @@
       <div><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %></div>
       <% if (p.description) { %><div class="desc"><%= p.description %></div><% } %>
       <div class="row">
-        <% if (!p.inStock) { %><span class="tag bad">Sold out</span>
+        <% if (p.utility) { %>
+        <form class="ubuy" data-ubuy="<%= p.id %>" novalidate>
+          <% if (p.variants.length) { %>
+          <select aria-label="Plan for <%= p.name %>" data-variants>
+            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>"><%= v.name %> · <%= v.priceLabel %></option><% }) %>
+          </select>
+          <% } %>
+          <input name="account" inputmode="<%= p.utility.service === 'other' ? 'text' : 'numeric' %>" autocomplete="off" placeholder="<%= p.utility.accountLabel %>" aria-label="<%= p.utility.accountLabel %>">
+          <% if (p.utility.service === 'electricity' && p.utility.meterType === 'ask') { %>
+          <select name="meterType" aria-label="Meter type"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select>
+          <% } %>
+          <% if (p.utility.amountMode === 'custom' && !p.variants.length) { %>
+          <input name="amount" inputmode="decimal" placeholder="Amount (<%= p.priceLabel %>)" aria-label="Amount">
+          <% } %>
+          <% if (p.utility.fee) { %><span class="muted small">+ service charge</span><% } %>
+          <span class="err" role="alert"></span>
+          <button class="btn sm" type="submit">Buy</button>
+        </form>
+        <% } else if (!p.inStock) { %><span class="tag bad">Sold out</span>
         <% } else { %>
           <% if (p.variants.length) { %>
           <select aria-label="<%= (p.options[0] && p.options[0].name) || 'Option' %> for <%= p.name %>" data-variants>

@@ -328,6 +328,17 @@ export const SETTING_DEFAULTS = {
     /** Minutes a booking slot is held while the deposit is paid. */
     depositHoldMinutes: 30,
   },
+  /**
+   * Utility products (D-110): businesses connect their own VTU account to deliver tokens, airtime, data
+   * and TV renewals automatically. Base URLs per VTpass docs (live vtpass.com/api, sandbox sandbox.vtpass.com/api).
+   */
+  utilities: {
+    providers: { vtpass: true },
+    vtpass: { liveUrl: 'https://vtpass.com/api', sandboxUrl: 'https://sandbox.vtpass.com/api' },
+    /** Automatic delivery: re-check a pending provider transaction this many times, minutes apart. */
+    requeryAttempts: 6,
+    requeryMinutes: 2,
+  },
   /** Broadcasts and drips (D-068). Rates are estimates for the cost preview: check the providers' price lists. */
   campaigns: {
     // USD per SMS segment by country (160 GSM-7 / 70 Unicode characters per segment).

@@ -45,19 +45,31 @@
           '<div class="line"><span class="name">' +
           esc(l.name) +
           '<br><span class="muted small">' +
-          esc(l.unitLabel) +
+          esc(
+            l.utility
+              ? l.feeLabel
+                ? 'includes ' + l.feeLabel + ' service charge'
+                : ''
+              : l.unitLabel,
+          ) +
           '</span></span>' +
-          '<span class="qty"><button type="button" aria-label="Fewer ' +
-          esc(l.name) +
-          '" data-q="' +
-          i +
-          '" data-d="-1">−</button><span>' +
-          l.qty +
-          '</span><button type="button" aria-label="More ' +
-          esc(l.name) +
-          '" data-q="' +
-          i +
-          '" data-d="1">+</button></span>' +
+          (l.key
+            ? '<button type="button" class="btn ghost sm" aria-label="Remove ' +
+              esc(l.name) +
+              '" data-q="' +
+              i +
+              '" data-d="-1">Remove</button>'
+            : '<span class="qty"><button type="button" aria-label="Fewer ' +
+              esc(l.name) +
+              '" data-q="' +
+              i +
+              '" data-d="-1">−</button><span>' +
+              l.qty +
+              '</span><button type="button" aria-label="More ' +
+              esc(l.name) +
+              '" data-q="' +
+              i +
+              '" data-d="1">+</button></span>') +
           '<span class="amt">' +
           esc(l.totalLabel) +
           '</span></div>'
@@ -95,6 +107,11 @@
         })
         .join('');
     $('fulfil').classList.toggle('hidden', !c.needsDelivery);
+    // Tokens and airtime are paid online before they're sent.
+    if ($('pod')) {
+      $('pod').parentNode.classList.toggle('hidden', !!c.hasUtility);
+      if (c.hasUtility) $('pod').checked = false;
+    }
     $('pay').disabled = !!(c.warnings.length || c.minOrderError);
     $('pay').textContent = $('pod') && $('pod').checked ? 'Place order' : 'Pay ' + c.labels.total;
     if (c.couponCode) $('coupon').value = c.couponCode;
@@ -121,7 +138,8 @@
     req('POST', base + '/items', {
       productId: l.productId,
       variantId: l.variantId,
-      qty: l.qty + +b.dataset.d,
+      qty: l.key ? 0 : l.qty + +b.dataset.d,
+      key: l.key || null,
     })
       .then(refresh)
       .catch(function (err) {

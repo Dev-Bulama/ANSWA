@@ -20,7 +20,9 @@
   <% } %>
   <section class="u9 card">
     <h2>Items</h2>
-    <% order.items.forEach(function(i){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div><% }) %>
+    <% order.items.forEach(function(i){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div>
+    <% if (i.fulfilStatus === 'delivered' && i.delivery) { %><div class="card token-box"><% if (i.delivery.token) { %><div class="muted small"><%= i.utility && i.utility.service === 'electricity' ? 'Your token' : 'PIN / code' %></div><div class="token" data-copy><%= i.delivery.token %></div><% } else { %><div>✅ Delivered</div><% } %><% if (i.delivery.units) { %><div class="muted small">Units: <%= i.delivery.units %> kWh</div><% } %><% if (i.delivery.note) { %><div class="muted small"><%= i.delivery.note %></div><% } %><% if (i.utility && i.utility.instructions) { %><div class="muted small"><%= i.utility.instructions %></div><% } %></div>
+    <% } else if (i.fulfilStatus && order.paymentStatus === 'paid') { %><div class="muted small">⏳ Being processed. We’ll send it to you here and in your chat shortly.</div><% } %><% }) %>
     <div class="u10">
       <div class="sum"><span>Subtotal</span><span><%= order.subtotalLabel %></span></div>
       <% if (order.discount) { %><div class="sum"><span>Discount<%= order.couponCode ? ' (' + order.couponCode + ')' : '' %></span><span>−<%= order.discountLabel %></span></div><% } %>

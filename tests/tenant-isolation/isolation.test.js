@@ -71,6 +71,7 @@ const FILLERS = {
   ruleId: (b) => b.ruleId,
   prospectId: (b) => b.prospectId,
   messageId: (b) => b.growthMessageId,
+  lineId: () => '1',
 };
 
 /** Request bodies that would succeed if the guard were missing. */

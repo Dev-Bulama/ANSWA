@@ -81,6 +81,54 @@ contact's page has the full history and a **GDPR export/erase** button.
   until tapped, even when you're logged out. Browsers only play the dashboard alarm after you've
   clicked somewhere on the page once.
 
+## 6b. Sell tokens, airtime, data and TV subscriptions
+
+If you sell electricity tokens, airtime, data bundles, TV renewals or other bills, add them as products and
+your assistant sells them in every chat (WhatsApp, website, SMS, Instagram…) and in your online shop.
+
+**Add one**
+
+1. Go to **Orders & Products → Products** and click **Sell tokens, airtime & data**.
+2. Pick a starting point: **Electricity token**, **Airtime**, **Data bundles** or **TV subscription**. The form
+   fills itself in; change anything you like.
+3. Check the **Token, airtime & bills** card:
+   - **What you sell**: sets what the customer is asked for (meter number, phone number, smartcard/IUC number).
+     You can rename it in **Customer enters**.
+   - **Meter type** (electricity): prepaid only, postpaid only, or ask the customer.
+   - **Amount**: _Customer types any amount_ (tokens, airtime) with a minimum and maximum, or _Fixed price, or
+     plans below_ for data bundles, TV packages and PINs. Add each plan under **Plans** with its own price.
+   - **Service charge**: added to every purchase (for example ₦100).
+   - **Delivery**: _My team sends it_ or _Automatic from my VTpass wallet_ (see below).
+   - **Instructions sent with it**: for example "Type the 20 digits on your meter keypad and press Enter."
+4. Click **Add product**. Your assistant can sell it straight away.
+
+Tip: make one product per network or distributor ("MTN airtime", "Ikeja Electric token") so customers who
+say "buy MTN data" go straight to the right one.
+
+**How customers buy**
+
+They type something like "buy ₦5,000 token" or "I need MTN data", or tap **Buy now** on a product card. The
+assistant asks for the meter or phone number (with a **Use 0803…** button when we already have their number),
+prepaid or postpaid, and the amount or plan, then shows the total with **Pay**, **Change** and **Cancel**. They
+pay with your payment gateway and the token or confirmation arrives in the same chat, by email if we have
+their address, and on their order page. "Cancel" stops at any step. In the shop, utility products have a small
+form (number, meter type, amount) instead of **Add**. Tokens and airtime are never pay-on-delivery.
+
+**Delivering**
+
+- **By your team**: after payment you get an alert "Send the token for order #…". Open the order, type the
+  token (and units), and click **Send to customer**. For airtime/data, leave the token empty and add a note if
+  you like. The order completes by itself.
+- **Automatic**: go to **Orders & Products → Delivery & shop → Tokens, airtime & data** and click **Connect
+  VTpass**. Paste the API key, public key and secret key from your VTpass profile (tick _Sandbox_ for test
+  keys). In each product choose **Automatic** and enter the VTpass service ID (for example `ikeja-electric`,
+  `mtn`, `mtn-data`, `dstv`; the box suggests them). For data and TV, click **Load plans from VTpass** to fill
+  the plans with names, prices and plan codes. Purchases come from your VTpass wallet, so keep it topped up.
+  With automatic delivery the assistant also checks the meter or smartcard and shows the owner's name before
+  the customer pays.
+- If an automatic purchase fails (for example an empty wallet), the customer is told it's taking a little
+  longer, you get an alert, and the order shows **Try automatic delivery again** next to the manual send form.
+
 ## 7. Bookings
 
 **Bookings**: services (length, price, deposit), staff and their hours, time off. Customers book in

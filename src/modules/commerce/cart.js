@@ -11,6 +11,7 @@ import { formatMoney } from '../../lib/money.js';
 import { scoped } from '../../lib/tenantRepo.js';
 import { imageUrls } from './catalog.js';
 import { commerceSettings } from './settings.js';
+import { lineName, validateInputs } from './utility.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 export const newToken = () => crypto.randomBytes(18).toString('base64url');
@@ -70,10 +71,24 @@ async function loadLine(workspaceId, productPublicId, variantPublicId) {
   return { p, v };
 }
 
-/** Add (or change) a line. qty 0 removes it. Checks stock. */
-export async function setItem(cart, { productId, variantId = null, qty, add = false }) {
+/**
+ * Add (or change) a line. qty 0 removes it. Checks stock.
+ * Utility products (D-110) take `inputs` ({account, meterType, amount}) and always add their own line
+ * (one purchase each); remove one with its `key` and qty 0.
+ */
+export async function setItem(
+  cart,
+  { productId, variantId = null, qty, add = false, inputs = null, key = null },
+) {
   if (cart.status !== 'open')
     throw new AppError('CART_CLOSED', 'This cart was already checked out.', 409);
+  if (key && Number(qty) === 0) {
+    const items = (json(cart.items) ?? []).filter((x) => x.key !== key);
+    await db('carts')
+      .where({ id: cart.id })
+      .update({ items: JSON.stringify(items), last_activity_at: new Date() });
+    return db('carts').where({ id: cart.id }).first();
+  }
   const { p, v } = await loadLine(cart.workspace_id, productId, variantId);
   const variants = await db('product_variants')
     .where({ product_id: p.id })
@@ -82,6 +97,21 @@ export async function setItem(cart, { productId, variantId = null, qty, add = fa
   if (!variantId && Number(variants.n) > 0)
     throw new AppError('CHOOSE_OPTION', `Choose an option for ${p.name} first.`, 422);
   const items = json(cart.items) ?? [];
+  if (p.kind === 'utility') {
+    if (!Number(qty)) return cart;
+    const utility = validateInputs(p, v, inputs ?? {});
+    items.push({
+      productId,
+      variantId: variantId ?? null,
+      qty: 1,
+      key: crypto.randomBytes(6).toString('hex'),
+      utility,
+    });
+    await db('carts')
+      .where({ id: cart.id })
+      .update({ items: JSON.stringify(items), last_activity_at: new Date() });
+    return db('carts').where({ id: cart.id }).first();
+  }
   const i = items.findIndex(
     (x) => x.productId === productId && (x.variantId ?? null) === (variantId ?? null),
   );
@@ -145,7 +175,9 @@ export async function totals(ws, cart, { fulfilment = 'delivery', zoneId = null 
           .where({ public_id: it.variantId, product_id: p.id })
           .first()
       : null;
-    const unit = Number(v?.price ?? p.price);
+    const u = p.kind === 'utility' ? it.utility : null;
+    if (p.kind === 'utility' && !u) continue; // added before it became a utility
+    const unit = u ? u.amount + u.fee : Number(v?.price ?? p.price);
     currency = p.currency;
     const left = p.track_stock ? (v ? (v.stock ?? 0) : (p.stock ?? 0)) : null;
     if (left != null && it.qty > left)
@@ -153,7 +185,7 @@ export async function totals(ws, cart, { fulfilment = 'delivery', zoneId = null 
     lines.push({
       productId: p.public_id,
       variantId: v?.public_id ?? null,
-      name: v ? `${p.name} (${v.name})` : p.name,
+      name: u ? lineName(p, v, u) : v ? `${p.name} (${v.name})` : p.name,
       image: imageUrls(p.images)[0] ?? null,
       qty: it.qty,
       unit,
@@ -162,11 +194,15 @@ export async function totals(ws, cart, { fulfilment = 'delivery', zoneId = null 
       totalLabel: formatMoney(unit * it.qty, p.currency),
       available: left,
       kind: p.kind,
+      key: it.key ?? null,
+      utility: u,
+      feeLabel: u?.fee ? formatMoney(u.fee, p.currency) : null,
     });
   }
   const subtotal = lines.reduce((a, l) => a + l.total, 0);
   const settings = commerceSettings(ws);
   const needsDelivery = lines.some((l) => l.kind === 'physical');
+  const hasUtility = lines.some((l) => l.kind === 'utility');
 
   // Delivery
   let zone = null;
@@ -224,6 +260,7 @@ export async function totals(ws, cart, { fulfilment = 'delivery', zoneId = null 
     couponCode: coupon ? coupon.code : null,
     couponError,
     needsDelivery,
+    hasUtility,
     zone: zone ? { id: zone.public_id, name: zone.name, eta: zone.eta } : null,
     minOrderError:
       settings.minOrder && subtotal < settings.minOrder

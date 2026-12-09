@@ -18,6 +18,7 @@ import { Field, Input, Switch, Textarea } from '@/components/ui/form';
 import { ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '@/pages/app/channels/common';
 import { CommerceTabs, toMajorInput, toMinor } from './common';
+import UtilityProviderCard from './UtilityProviderCard';
 
 export default function CommerceSettings() {
   const { workspace } = useWorkspace();
@@ -248,6 +249,7 @@ export default function CommerceSettings() {
                 </Link>
               </CardContent>
             </Card>
+            <UtilityProviderCard workspace={workspace} canManage={canManage} />
           </div>
         </div>
       )}

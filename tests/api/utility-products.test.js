@@ -1,0 +1,366 @@
+import crypto from 'node:crypto';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import {
+  makeUser,
+  loginAs,
+  resetState,
+  drainJobs,
+  getApp,
+  parseSse,
+  db,
+} from '../helpers/index.js';
+import { setProviderFetch } from '../../src/adapters/http.js';
+import { newRequestId } from '../../src/adapters/utilities/index.js';
+import { extractAccount, parseAmount, utilityOf } from '../../src/modules/commerce/utility.js';
+
+async function runJobs(rounds = 2) {
+  for (let i = 0; i < rounds; i++) {
+    await db('jobs')
+      .where({ status: 'pending' })
+      .update({ run_at: new Date(Date.now() - 1000) });
+    await drainJobs();
+  }
+}
+const ok = (json) =>
+  new Response(JSON.stringify(json), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+function fakeVtpass(handlers) {
+  const calls = [];
+  setProviderFetch(async (url, init = {}) => {
+    const u = String(url);
+    calls.push({
+      url: u,
+      method: init.method ?? 'GET',
+      body: init.body ? JSON.parse(init.body) : null,
+      headers: Object.fromEntries(new Headers(init.headers ?? {})),
+    });
+    for (const [match, fn] of handlers) if (u.includes(match)) return fn(u, calls.at(-1).body);
+    return new Response(JSON.stringify({ message: 'unexpected call' }), { status: 500 });
+  });
+  return calls;
+}
+
+describe('utility products (tokens, airtime, data)', () => {
+  let owner;
+  let a;
+  let ws;
+  let slug;
+  let pub;
+  let botId;
+  const W = (p) => `/api/w/${ws}${p}`;
+  const S = (p) => `/s/${slug}${p}`;
+
+  async function product(body) {
+    const r = await a.post(W('/products')).send({ price: 0, kind: 'utility', ...body });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return r.body.product;
+  }
+  async function widget() {
+    const s = await pub
+      .post(`/api/widget/${botId}/session`)
+      .send({ visitorId: `buyer-${crypto.randomBytes(5).toString('hex')}` });
+    const send = async (text, buttonId) => {
+      const r = await pub
+        .post(`/api/widget/${botId}/messages`)
+        .set('x-widget-token', s.body.token)
+        .send(buttonId ? { text, buttonId } : { text });
+      return parseSse(r.text).find((e) => e.event === 'done')?.data.message;
+    };
+    const conv = await db('conversations').where({ public_id: s.body.conversationId }).first();
+    return { send, conv };
+  }
+  async function payDemo(url) {
+    const ref = url.split('/').pop();
+    const r = await pub.post(`/pay/demo/${ref}`).type('form').send({ action: 'pay' });
+    expect([302, 303]).toContain(r.status);
+  }
+
+  beforeAll(async () => {
+    owner = await makeUser({ name: 'Nine Energy', plan: 'growth' });
+    a = await loginAs(owner);
+    ws = owner.ws.public_id;
+    slug = owner.ws.slug;
+    pub = request(await getApp());
+    botId = (await a.post(W('/bots')).send({ name: 'Energy Bot' })).body.bot.id;
+    await drainJobs();
+  });
+  beforeEach(resetState);
+  afterEach(async () => {
+    setProviderFetch(null);
+    await db('integrations').where({ workspace_id: owner.ws.id, provider: 'vtpass' }).delete();
+    await db('products').where({ workspace_id: owner.ws.id }).update({ status: 'archived' });
+  });
+
+  it('parses what customers type and builds provider request ids', () => {
+    expect(parseAmount('₦5,000')).toBe(500000);
+    expect(parseAmount('5k please')).toBe(500000);
+    expect(parseAmount('N 2,500.50')).toBe(250050);
+    const phone = utilityOf({ kind: 'utility', utility: { service: 'airtime' } });
+    expect(extractAccount(phone, 'send it to +234 803 111 2222')).toBe('08031112222');
+    const meter = utilityOf({ kind: 'utility', utility: { service: 'electricity' } });
+    expect(extractAccount(meter, 'my meter is 4501-2345-678')).toBe('45012345678');
+    expect(newRequestId(new Date('2026-12-09T09:05:00Z'))).toMatch(/^202612091005[0-9a-f]{12}$/);
+  });
+
+  it('sells an electricity token in chat, then the team sends the token and the order completes', async () => {
+    const token = await product({
+      name: 'Ikeja Electric token',
+      utility: {
+        service: 'electricity',
+        meterType: 'ask',
+        amountMode: 'custom',
+        min: 100000,
+        max: 5000000,
+        fee: 10000,
+        delivery: 'manual',
+        instructions: 'Type the 20 digits on your meter keypad.',
+      },
+    });
+    expect(token).toMatchObject({ kind: 'utility', trackStock: false, inStock: true });
+    expect(token.utility).toMatchObject({
+      accountLabel: 'Meter number',
+      serviceLabel: 'Electricity token',
+    });
+    expect(token.priceLabel).toMatch(/1,000.*50,000/);
+
+    const { send, conv } = await widget();
+    const ask = await send('I want to buy electricity token');
+    expect(ask.text).toMatch(/send the meter number/);
+    const bad = await send('12');
+    expect(bad.text).toMatch(/doesn’t look like a 6–13 digit meter number/);
+    const meter = await send('4501 2345 678');
+    expect(meter.text).toMatch(/prepaid or postpaid/);
+    const amount = await send('Prepaid', 'shop:umeter:prepaid');
+    expect(amount.text).toMatch(/How much would you like to buy/);
+    expect(amount.buttons.map((b) => b.id)).toContain('shop:uamt:200000');
+    const confirm = await send('5k');
+    expect(confirm.text).toContain('Meter number 45012345678');
+    expect(confirm.text).toMatch(/Total: ₦5,100/);
+    expect(confirm.buttons[0].id).toBe('shop:upay');
+    const payNow = await send('Pay ₦5,100', 'shop:upay');
+    expect(payNow.link.url).toMatch(/\/pay\/demo\//);
+    expect(payNow.text).toMatch(/send your token in this chat/);
+
+    const order = await db('orders').where({ conversation_id: conv.id }).first();
+    expect(order).toMatchObject({ total: 510000, fulfilment: 'none', status: 'pending_payment' });
+    const line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('pending');
+    await payDemo(payNow.link.url);
+    await runJobs();
+    expect((await db('order_items').where({ id: line.id }).first()).fulfil_status).toBe('awaiting');
+    const note = await db('notifications')
+      .where({ workspace_id: owner.ws.id, user_id: owner.user.id })
+      .where('title', 'like', `Send the token for order #${order.number}%`)
+      .first();
+    expect(note).toBeTruthy();
+
+    const detail = (await a.get(W(`/orders/${order.public_id}`))).body.order;
+    expect(detail.items[0]).toMatchObject({
+      fulfilStatus: 'awaiting',
+      utility: { account: '45012345678', meterType: 'prepaid', amount: 500000, fee: 10000 },
+    });
+    const sent = await a
+      .post(W(`/orders/${order.public_id}/lines/${detail.items[0].id}/deliver`))
+      .send({ token: '1234-5678-9012-3456-7890', units: '22.2' });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    expect(sent.body.order.status).toBe('completed');
+    expect(sent.body.order.items[0].delivery.token).toBe('1234-5678-9012-3456-7890');
+    const msgs = await db('messages').where({ conversation_id: conv.id }).orderBy('id');
+    expect(msgs.at(-1).body).toContain('1234-5678-9012-3456-7890');
+    expect(msgs.at(-1).body).toContain('Units: 22.2 kWh');
+    expect(msgs.at(-1).body).toContain('meter keypad');
+    expect(
+      (await a.post(W(`/orders/${order.public_id}/lines/${detail.items[0].id}/deliver`)).send({}))
+        .body.error.code,
+    ).toBe('ALREADY_DELIVERED');
+    const page = await pub.get(`/o/${order.token}`);
+    expect(page.text).toContain('1234-5678-9012-3456-7890');
+
+    // Cancel mid-way.
+    await send('buy electricity token');
+    const cancelled = await send('cancel');
+    expect(cancelled.text).toMatch(/cancelled that/);
+  });
+
+  it('delivers automatically through the connected VTpass account (data plans, pending re-check)', async () => {
+    const calls = fakeVtpass([
+      ['/balance', () => ok({ code: 1, contents: { balance: 25000 } })],
+      [
+        '/service-variations',
+        () =>
+          ok({
+            content: {
+              variations: [
+                { variation_code: 'mtn-10mb-100', name: 'N100 100MB', variation_amount: '100.00' },
+                { variation_code: 'mtn-1gb', name: '1GB 30 days', variation_amount: '1000.00' },
+              ],
+            },
+          }),
+      ],
+      [
+        '/pay',
+        () =>
+          ok({
+            code: '000',
+            content: { transactions: { status: 'pending', transactionId: 'T1' } },
+          }),
+      ],
+      [
+        '/requery',
+        () =>
+          ok({
+            code: '000',
+            content: { transactions: { status: 'delivered', transactionId: 'T1' } },
+            response_description: 'TRANSACTION SUCCESSFUL',
+          }),
+      ],
+    ]);
+    const bad = await a.put(W('/commerce/utility/provider')).send({ apiKey: 'short' });
+    expect(bad.status).toBe(422);
+    const conn = await a.put(W('/commerce/utility/provider')).send({
+      apiKey: 'api-key-123456',
+      publicKey: 'PK_123456789',
+      secretKey: 'SK_123456789',
+      sandbox: true,
+    });
+    expect(conn.status, JSON.stringify(conn.body)).toBe(200);
+    expect(conn.body.provider).toMatchObject({ connected: true, sandbox: true, balance: 25000 });
+    expect(calls[0].url).toBe('https://sandbox.vtpass.com/api/balance');
+    expect(calls[0].headers).toMatchObject({
+      'api-key': 'api-key-123456',
+      'public-key': 'PK_123456789',
+    });
+    const row = await db('integrations')
+      .where({ workspace_id: owner.ws.id, provider: 'vtpass' })
+      .first();
+    expect(String(row.credentials_enc)).not.toContain('SK_123456789');
+
+    const plans = (await a.get(W('/commerce/utility/plans?serviceId=mtn-data'))).body.plans;
+    expect(plans[1]).toEqual({ code: 'mtn-1gb', name: '1GB 30 days', amount: 100000 });
+    const data = await product({
+      name: 'MTN data',
+      price: 100000,
+      options: [{ name: 'Plan', values: ['1GB 30 days'] }],
+      variants: [{ name: '1GB 30 days', sku: 'mtn-1gb', price: 100000 }],
+      utility: { service: 'data', amountMode: 'fixed', delivery: 'auto', serviceId: 'mtn-data' },
+    });
+
+    // Hosted shop: the customer enters the phone number on the product.
+    const cart = (await pub.post(S('/api/cart'))).body.token;
+    const invalid = await pub.post(S(`/api/cart/${cart}/items`)).send({
+      productId: data.id,
+      variantId: data.variants[0].id,
+      qty: 1,
+      inputs: { account: '12' },
+    });
+    expect(invalid.body.error.details.fields.account).toMatch(/phone number/);
+    const added = await pub.post(S(`/api/cart/${cart}/items`)).send({
+      productId: data.id,
+      variantId: data.variants[0].id,
+      qty: 1,
+      inputs: { account: '+2348031112222' },
+    });
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    expect(added.body.lines[0].name).toBe('MTN data (1GB 30 days) · Phone number 08031112222');
+    const out = await pub
+      .post(S(`/api/cart/${cart}/checkout`))
+      .send({ name: 'Ada', phone: '08031112222', fulfilment: 'pickup', payOnDelivery: true });
+    expect(out.body.redirect).toMatch(/\/pay\/demo\//); // never pay-on-delivery
+    await payDemo(out.body.redirect);
+    await runJobs(1);
+    const pay = calls.find((c) => c.url.endsWith('/pay'));
+    expect(pay.headers).toMatchObject({
+      'api-key': 'api-key-123456',
+      'secret-key': 'SK_123456789',
+    });
+    expect(pay.body).toMatchObject({
+      serviceID: 'mtn-data',
+      billersCode: '08031112222',
+      variation_code: 'mtn-1gb',
+      amount: 1000,
+    });
+    const order = await db('orders').orderBy('id', 'desc').first();
+    let line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('processing');
+    await runJobs(1);
+    expect(calls.find((c) => c.url.endsWith('/requery')).body.request_id).toBe(pay.body.request_id);
+    line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('delivered');
+    expect((await db('orders').where({ id: order.id }).first()).status).toBe('completed');
+  });
+
+  it('checks the meter owner before payment and hands failures to the team', async () => {
+    fakeVtpass([
+      ['/balance', () => ok({ code: 1, contents: { balance: 100 } })],
+      [
+        '/merchant-verify',
+        (u, body) =>
+          ok(
+            body.billersCode === '11111111111'
+              ? { code: '000', content: { error: 'This meter is not valid' } }
+              : { code: '000', content: { Customer_Name: 'ADA OBI', Address: '1 Allen Ave' } },
+          ),
+      ],
+      [
+        '/pay',
+        () =>
+          ok({
+            code: '016',
+            content: { transactions: { status: 'failed' } },
+            response_description: 'TRANSACTION FAILED',
+          }),
+      ],
+    ]);
+    await a.put(W('/commerce/utility/provider')).send({
+      apiKey: 'api-key-123456',
+      publicKey: 'PK_123456789',
+      secretKey: 'SK_123456789',
+    });
+    await product({
+      name: 'Eko Electric prepaid',
+      utility: { service: 'electricity', delivery: 'auto', serviceId: 'eko-electric', min: 50000 },
+    });
+    const { send, conv } = await widget();
+    await send('buy eko token');
+    const wrong = await send('11111111111');
+    expect(wrong.text).toMatch(/couldn’t find meter number 11111111111/);
+    await send('22222222222');
+    const confirm = await send('2000');
+    expect(confirm.text).toContain('Name on it: ADA OBI');
+    const payNow = await send('yes');
+    expect(payNow.link.url).toMatch(/\/pay\/demo\//);
+    await payDemo(payNow.link.url);
+    await runJobs(1);
+    const order = await db('orders').where({ conversation_id: conv.id }).first();
+    const line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('failed');
+    expect((await db('orders').where({ id: order.id }).first()).status).toBe('paid');
+    const msgs = await db('messages').where({ conversation_id: conv.id }).orderBy('id');
+    expect(msgs.at(-1).body).toMatch(/taking a little longer than usual/);
+
+    // The team retries after topping up; the provider now delivers.
+    fakeVtpass([
+      [
+        '/pay',
+        () =>
+          ok({
+            code: '000',
+            content: { transactions: { status: 'delivered', transactionId: 'T9' } },
+            purchased_code: 'Token : 5555 6666 7777 8888 9999',
+            units: '79.6',
+          }),
+      ],
+    ]);
+    const r = await a.post(W(`/orders/${order.public_id}/lines/${line.id}/retry`));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.order.items[0].delivery).toMatchObject({
+      token: '5555 6666 7777 8888 9999',
+      units: '79.6',
+      by: 'auto',
+    });
+    expect(r.body.order.status).toBe('completed');
+  });
+});

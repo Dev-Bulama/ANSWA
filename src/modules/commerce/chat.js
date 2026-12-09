@@ -16,6 +16,7 @@ import { commerceSettings, bookingSettings } from './settings.js';
 import { nextSlots } from '../bookings/availability.js';
 import { cancelBooking, createBooking, manageUrl } from '../bookings/service.js';
 import { formatWhen } from '../bookings/time.js';
+import { utilityChat } from './utility-chat.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -59,6 +60,19 @@ function reply(channel, body, { buttons = [], cards = [], link = null } = {}) {
 
 function card(p) {
   const multi = p.variants.length > 0;
+  if (p.utility)
+    return {
+      id: p.id,
+      name: p.name,
+      price: multi
+        ? `from ${formatMoney(Math.min(...p.variants.map((v) => v.price)), p.currency)}`
+        : p.priceLabel,
+      image: p.images[0] ?? null,
+      inStock: true,
+      buttonId: `shop:util:${p.id}`,
+      buttonTitle: 'Buy now',
+      verb: 'Buy',
+    };
   return {
     id: p.id,
     name: p.name,
@@ -69,6 +83,7 @@ function card(p) {
     inStock: p.inStock,
     buttonId: p.inStock ? `shop:add:${p.id}` : `shop:notify:${p.id}`,
     buttonTitle: p.inStock ? (multi ? 'Choose options' : 'Add to cart') : 'Notify me',
+    verb: p.inStock ? 'Add' : 'Notify',
   };
 }
 
@@ -159,6 +174,12 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
     ? await db('contacts').where({ id: conv.contact_id }).first()
     : null;
 
+  // Utilities (tokens, airtime, data, TV): their own step-by-step purchase (D-110).
+  if (commerceOn && (!id || id.startsWith('shop:u'))) {
+    const u = await utilityChat({ ws, conv, contact, id, text, channel, reply });
+    if (u) return u;
+  }
+
   if (id?.startsWith('shop:') && commerceOn) {
     const [, action, productId, variantId] = id.split(':');
     if (action === 'add' || action === 'notify') {
@@ -168,6 +189,16 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
         .first();
       if (!p || p.status !== 'active')
         return reply(channel, 'Sorry, that product isn’t available any more.');
+      if (p.kind === 'utility')
+        return utilityChat({
+          ws,
+          conv,
+          contact,
+          id: `shop:util:${productId}${variantId ? `:${variantId}` : ''}`,
+          text,
+          channel,
+          reply,
+        });
       const full = (await catalog.hydrate([p]))[0];
       if (action === 'notify') {
         if (contact)
@@ -412,7 +443,7 @@ export async function productCardsFor(ws, conv, text, channel) {
   if (channel === 'widget') return { cards, buttons: null, options: null };
   const buttons = cards.slice(0, 3).map((c) => ({
     id: c.buttonId,
-    title: short(`${c.inStock ? 'Add' : 'Notify'} ${c.name}`, 20),
+    title: short(`${c.verb} ${c.name}`, 20),
   }));
   return {
     text: `\n\n${cards.map((c, i) => `${i + 1}. ${c.name}: ${c.price}${c.inStock ? '' : ' (sold out)'}`).join('\n')}${channel === 'sms' ? `\n\n${buttons.map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}` : ''}`,

@@ -14,6 +14,139 @@ import { Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { copyText } from '@/pages/app/channels/common';
 import { OrderStatus, ORDER_STATUS, PAYMENT } from './common';
 
+const FULFIL = {
+  pending: ['secondary', 'Waiting for payment'],
+  awaiting: ['warning', 'Send it to the customer'],
+  processing: ['default', 'Being delivered'],
+  delivered: ['success', 'Delivered'],
+  failed: ['danger', 'Automatic delivery failed'],
+};
+
+/** Token / airtime / data line (D-110): what the customer entered, what was sent, and the send form. */
+function UtilityLine({ order, item, canAct, onDone }) {
+  const { workspace } = useWorkspace();
+  const d = item.utility ?? {};
+  const [token, setToken] = useState('');
+  const [units, setUnits] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [variant, label] = FULFIL[item.fulfilStatus] ?? ['secondary', item.fulfilStatus];
+  const money = (n) =>
+    new Intl.NumberFormat('en-NG', { style: 'currency', currency: order.currency }).format(n / 100);
+  const canSend =
+    canAct &&
+    order.paymentStatus === 'paid' &&
+    ['awaiting', 'failed', 'processing'].includes(item.fulfilStatus);
+  const call = async (path, body) => {
+    setBusy(true);
+    try {
+      const r = await api.post(
+        `/w/${workspace.id}/orders/${order.id}/lines/${item.id}/${path}`,
+        body,
+      );
+      onDone(r);
+      toast.success(path === 'deliver' ? 'Sent to the customer' : 'Tried again');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="ml-11 mt-2 space-y-2 rounded-lg border border-border bg-muted/40 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={variant}>{label}</Badge>
+        <span className="text-xs text-muted-foreground">
+          {d.accountLabel}: <b className="text-foreground">{d.account}</b>
+          {d.meterType && ` · ${d.meterType}`}
+          {d.customerName && ` · ${d.customerName}`}
+          {d.amount != null && ` · ${money(d.amount)}`}
+          {d.fee ? ` + ${money(d.fee)} charge` : ''}
+          {d.serviceId && ` · ${d.serviceId}`}
+        </span>
+      </div>
+      {item.delivery?.token && (
+        <p className="break-all font-mono text-base font-semibold tracking-wide">
+          {item.delivery.token}
+        </p>
+      )}
+      {item.fulfilStatus === 'delivered' && (
+        <p className="text-xs text-muted-foreground">
+          {item.delivery?.units && `${item.delivery.units} kWh · `}
+          {item.delivery?.by === 'auto'
+            ? 'Bought automatically from your VTpass wallet'
+            : item.delivery?.by === 'demo'
+              ? 'Demo delivery (no real purchase)'
+              : 'Sent by your team'}
+          {item.delivery?.reference && ` · Ref ${item.delivery.reference}`}
+        </p>
+      )}
+      {item.fulfilStatus === 'failed' && item.delivery?.error && (
+        <p className="text-xs text-danger">{item.delivery.error}</p>
+      )}
+      {canSend && (
+        <form
+          className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            call('deliver', { token: token || null, units: units || null, note: note || null });
+          }}
+        >
+          <Input
+            aria-label="Token or PIN"
+            placeholder={
+              d.service === 'electricity'
+                ? 'Token, e.g. 1234-5678-9012-3456-7890'
+                : 'PIN / code (leave empty if it was a direct top-up)'
+            }
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          {d.service === 'electricity' ? (
+            <Input
+              aria-label="Units (kWh)"
+              placeholder="Units (kWh)"
+              value={units}
+              onChange={(e) => setUnits(e.target.value)}
+            />
+          ) : (
+            <span />
+          )}
+          <Input
+            className="sm:col-span-2"
+            aria-label="Note to the customer"
+            placeholder="Note to the customer (optional)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" size="sm" loading={busy}>
+              Send to customer
+            </Button>
+            {['failed', 'processing'].includes(item.fulfilStatus) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => call('retry')}
+              >
+                Try automatic delivery again
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+      {item.fulfilStatus === 'pending' && order.paymentStatus !== 'paid' && (
+        <p className="text-xs text-muted-foreground">
+          {d.service === 'electricity' ? 'The token' : 'The recharge'} goes out as soon as the
+          customer pays.
+        </p>
+      )}
+    </div>
+  );
+}
+
 const ACTION_LABEL = {
   paid: 'Mark as paid',
   processing: 'Start preparing',
@@ -114,10 +247,23 @@ export default function OrderDetail() {
             <CardContent>
               <ul className="divide-y divide-border">
                 {o.items.map((i, n) => (
-                  <li key={n} className="flex gap-3 py-2 text-sm">
-                    <span className="w-8 shrink-0 text-muted-foreground">{i.qty}×</span>
-                    <span className="min-w-0 flex-1">{i.name}</span>
-                    <span className="tabular-nums">{i.totalLabel}</span>
+                  <li key={n} className="py-2 text-sm">
+                    <div className="flex gap-3">
+                      <span className="w-8 shrink-0 text-muted-foreground">{i.qty}×</span>
+                      <span className="min-w-0 flex-1 break-words">{i.name}</span>
+                      <span className="tabular-nums">{i.totalLabel}</span>
+                    </div>
+                    {i.fulfilStatus && (
+                      <UtilityLine
+                        order={o}
+                        item={i}
+                        canAct={canAct}
+                        onDone={(r) => {
+                          qc.setQueryData(key, r);
+                          qc.invalidateQueries({ queryKey: ['orders', workspace.id] });
+                        }}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

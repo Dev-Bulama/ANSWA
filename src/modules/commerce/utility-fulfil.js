@@ -1,0 +1,394 @@
+/**
+ * Delivering paid utility purchases (D-110).
+ *
+ * order.paid → job commerce.utility.fulfil → for each utility line:
+ *   - delivery 'auto' with a connected provider (or the demo provider in Demo Mode): buy it from the
+ *     business's wallet; delivered → send the token/confirmation; pending → re-check
+ *     (commerce.utility.requery); failed → hand to the team.
+ *   - delivery 'manual' (or no provider): the team is told to send the token from the order page.
+ * The customer gets the token in the same chat (WhatsApp, SMS, widget…) and by email. When every line
+ * is delivered and nothing needs shipping, the order is completed.
+ *
+ * The business's provider account is an `integrations` row (provider 'vtpass', encrypted keys).
+ */
+import { z } from 'zod';
+import { db } from '../../db/knex.js';
+import { env } from '../../config/env.js';
+import { encrypt } from '../../lib/crypto.js';
+import { AppError } from '../../lib/errors.js';
+import { on } from '../../lib/events.js';
+import { logger } from '../../lib/logger.js';
+import { formatMoney } from '../../lib/money.js';
+import { enqueue } from '../../jobs/queue.js';
+import { registerJob } from '../../jobs/registry.js';
+import { newRequestId, utilityDriver } from '../../adapters/utilities/index.js';
+import { getSetting } from '../platform/settings.service.js';
+import { notifyWorkspace } from '../notifications/service.js';
+import { messageCustomer } from './customers.js';
+import { orderUrl, setOrderStatus } from './orders.js';
+import { deliveryText, utilityOf } from './utility.js';
+
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
+const demoAllowed = () => env.DEMO_MODE !== 'off';
+
+// ---------------- provider account ----------------
+
+export const providerCredentials = z.object({
+  apiKey: z.string().trim().min(8).max(200),
+  publicKey: z.string().trim().min(8).max(200),
+  secretKey: z.string().trim().min(8).max(200),
+  sandbox: z.boolean().default(false),
+});
+
+export async function providerAccount(workspaceId) {
+  return db('integrations')
+    .where({ workspace_id: workspaceId, provider: 'vtpass' })
+    .whereNot({ status: 'disconnected' })
+    .first();
+}
+
+/** The account automatic delivery uses: the connected one, else the demo provider in Demo Mode. */
+async function deliveringAccount(workspaceId) {
+  const a = await providerAccount(workspaceId);
+  if (a && a.status === 'connected') return a;
+  return demoAllowed() ? { provider: 'demo' } : null;
+}
+
+export async function providerStatus(workspaceId) {
+  const a = await providerAccount(workspaceId);
+  const cfg = json(a?.config) ?? {};
+  return {
+    connected: Boolean(a),
+    provider: a ? 'vtpass' : null,
+    status: a?.status ?? null,
+    sandbox: Boolean(cfg.sandbox),
+    balance: cfg.balance ?? null,
+    lastError: a?.last_error ?? null,
+    checkedAt: a?.last_synced_at ?? null,
+    demo: !a && demoAllowed(),
+  };
+}
+
+export async function connectProvider(ws, input) {
+  const cfg = await getSetting('utilities');
+  if (!cfg.providers?.vtpass)
+    throw new AppError('PROVIDER_DISABLED', 'Automatic delivery isn’t available yet.', 422);
+  const creds = providerCredentials.parse(input);
+  const draft = {
+    provider: 'vtpass',
+    config: JSON.stringify({ sandbox: creds.sandbox }),
+    credentials_enc: encrypt(
+      JSON.stringify({
+        apiKey: creds.apiKey,
+        publicKey: creds.publicKey,
+        secretKey: creds.secretKey,
+      }),
+    ),
+  };
+  let info;
+  try {
+    info = await (await utilityDriver(draft)).check();
+  } catch (err) {
+    throw new AppError(
+      'PROVIDER_CHECK_FAILED',
+      `VTpass didn’t accept these keys: ${err.message}`,
+      422,
+    );
+  }
+  const row = {
+    ...draft,
+    config: JSON.stringify({ sandbox: creds.sandbox, balance: info.balance ?? null }),
+    status: 'connected',
+    last_error: null,
+    last_synced_at: new Date(),
+  };
+  const existing = await db('integrations')
+    .where({ workspace_id: ws.id, provider: 'vtpass' })
+    .first();
+  if (existing) await db('integrations').where({ id: existing.id }).update(row);
+  else await db('integrations').insert({ ...row, workspace_id: ws.id });
+  return providerStatus(ws.id);
+}
+
+export async function disconnectProvider(ws) {
+  await db('integrations').where({ workspace_id: ws.id, provider: 'vtpass' }).delete();
+  return providerStatus(ws.id);
+}
+
+/** Plans (data bundles, TV packages) the provider sells for a service ID, to fill variants. */
+export async function providerPlans(ws, serviceId) {
+  const account = await deliveringAccount(ws.id);
+  if (!account)
+    throw new AppError('NO_PROVIDER', 'Connect your VTpass account first to load its plans.', 409);
+  try {
+    return await (await utilityDriver(account)).plans(serviceId);
+  } catch (err) {
+    throw new AppError('PROVIDER_ERROR', `Couldn’t load plans: ${err.message}`, 502);
+  }
+}
+
+/** Check a meter / smartcard before the customer pays (auto delivery only). Never throws. */
+export async function verifyAccount(ws, product, details) {
+  const u = utilityOf(product);
+  if (!u || u.delivery !== 'auto' || !u.serviceId) return { ok: true, name: null };
+  if (!['electricity', 'cable'].includes(u.service)) return { ok: true, name: null };
+  const account = await deliveringAccount(ws.id);
+  if (!account) return { ok: true, name: null };
+  try {
+    const r = await (
+      await utilityDriver(account)
+    ).verify({
+      serviceId: u.serviceId,
+      account: details.account,
+      meterType: details.meterType,
+    });
+    return r.ok ? { ok: true, name: r.name ?? null } : { ok: false, message: r.message };
+  } catch (err) {
+    logger.info({ err: err.message }, 'utility verify failed; continuing without a name');
+    return { ok: true, name: null };
+  }
+}
+
+// ---------------- fulfilment ----------------
+
+async function load(orderId) {
+  const order = await db('orders').where({ id: orderId }).first();
+  if (!order) return {};
+  const ws = await db('workspaces').where({ id: order.workspace_id }).first();
+  return { order, ws };
+}
+
+async function event(order, type, detail, userId = null) {
+  await db('order_events').insert({
+    workspace_id: order.workspace_id,
+    order_id: order.id,
+    type,
+    detail: String(detail).slice(0, 500),
+    user_id: userId,
+  });
+}
+
+async function setItem(item, patch) {
+  await db('order_items').where({ id: item.id }).update(patch);
+  return db('order_items').where({ id: item.id }).first();
+}
+
+/** Ask the team to deliver a line by hand (manual products, or automatic delivery that failed). */
+async function needsTeam(ws, order, item, reason) {
+  const d = json(item.details);
+  await notifyWorkspace(ws.id, ['owner', 'admin', 'agent'], {
+    type: 'order_new',
+    title: `Send ${d.service === 'electricity' ? 'the token' : 'the recharge'} for order #${order.number}`,
+    body: `${item.name} · ${formatMoney(d.amount, order.currency)}${reason ? ` · ${reason}` : ''}`,
+    link: `/app/w/${ws.public_id}/orders/${order.public_id}`,
+  });
+}
+
+export async function fulfilOrder(orderId) {
+  const { order, ws } = await load(orderId);
+  if (!order || order.payment_status !== 'paid') return;
+  const items = await db('order_items')
+    .where({ order_id: order.id })
+    .whereIn('fulfil_status', ['pending']);
+  for (const item of items) {
+    const product = item.product_id
+      ? await db('products').where({ id: item.product_id }).first()
+      : null;
+    const u = utilityOf(product) ?? { delivery: 'manual' };
+    if (u.delivery !== 'auto') {
+      await setItem(item, { fulfil_status: 'awaiting' });
+      await needsTeam(ws, order, item, null);
+      continue;
+    }
+    await buy(ws, order, item);
+  }
+}
+
+/** Buy one line from the provider (or re-check it if we already asked). */
+async function buy(ws, order, item) {
+  const d = json(item.details);
+  const account = await deliveringAccount(ws.id);
+  if (!account || !d.serviceId) {
+    await setItem(item, { fulfil_status: 'awaiting' });
+    await needsTeam(
+      ws,
+      order,
+      item,
+      !account ? 'no VTU provider connected' : 'no provider service ID on the product',
+    );
+    return;
+  }
+  const driver = await utilityDriver(account);
+  let r;
+  let fresh = item;
+  try {
+    if (item.fulfil_ref) r = await driver.requery(item.fulfil_ref);
+    else {
+      fresh = await setItem(item, {
+        fulfil_status: 'processing',
+        fulfil_ref: newRequestId(),
+        fulfil_attempts: item.fulfil_attempts + 1,
+      });
+      r = await driver.purchase({
+        requestId: fresh.fulfil_ref,
+        serviceId: d.serviceId,
+        service: d.service,
+        account: d.account,
+        meterType: d.meterType,
+        variationCode: d.variationCode,
+        amount: d.amount,
+        phone: order.customer_phone || (d.service === 'airtime' ? d.account : '08000000000'),
+      });
+    }
+  } catch (err) {
+    // Network trouble: the purchase may or may not have gone through; re-check by request id.
+    logger.warn({ err: err.message, item: item.id }, 'utility purchase call failed');
+    r = { status: 'pending', message: err.message };
+  }
+  await settle(ws, order, fresh, r, account.provider);
+}
+
+async function settle(ws, order, item, r, provider) {
+  if (r.status === 'delivered')
+    return deliverItem(ws, order, item, {
+      token: r.token,
+      units: r.units,
+      reference: r.reference,
+      by: provider === 'demo' ? 'demo' : 'auto',
+    });
+  if (r.status === 'pending') {
+    const cfg = await getSetting('utilities');
+    const attempt = Number(item.fulfil_attempts ?? 0);
+    if (attempt <= (cfg.requeryAttempts ?? 6)) {
+      await setItem(item, { fulfil_status: 'processing', fulfil_attempts: attempt + 1 });
+      await enqueue(
+        'commerce.utility.requery',
+        { itemId: item.id },
+        { delayMs: (cfg.requeryMinutes ?? 2) * 60_000 },
+      );
+      return;
+    }
+  }
+  await setItem(item, {
+    fulfil_status: 'failed',
+    delivery: JSON.stringify({
+      error: r.message ?? 'The provider couldn’t complete it',
+      at: new Date(),
+    }),
+  });
+  await event(
+    order,
+    'utility',
+    `Automatic delivery failed: ${item.name}${r.message ? ` (${r.message})` : ''}`,
+  );
+  await needsTeam(ws, order, item, 'automatic delivery failed');
+  await messageCustomer({
+    workspace: ws,
+    conversationId: order.conversation_id,
+    text: `We’re finishing your ${item.name.split(' · ')[0]} (order #${order.number}). It’s taking a little longer than usual; we’ll send it here shortly.`,
+  });
+}
+
+/**
+ * Hand a line over to the customer: save what was delivered, message them, and complete the order
+ * once everything is delivered (and nothing needs shipping).
+ */
+export async function deliverItem(
+  ws,
+  order,
+  item,
+  { token, units, reference, note, by, userId = null },
+) {
+  if (item.fulfil_status === 'delivered')
+    throw new AppError('ALREADY_DELIVERED', 'This was already delivered.', 409);
+  const d = json(item.details);
+  const delivery = {
+    token: token ? String(token).trim() : null,
+    units: units ? String(units).trim() : null,
+    reference: reference ?? null,
+    note: note ? String(note).trim() : null,
+    by,
+    at: new Date(),
+  };
+  const fresh = await setItem(item, {
+    fulfil_status: 'delivered',
+    delivery: JSON.stringify(delivery),
+  });
+  await event(
+    order,
+    'utility',
+    `Delivered${by === 'auto' ? ' automatically' : by === 'demo' ? ' (demo)' : ''}: ${item.name}`,
+    userId,
+  );
+  const text = deliveryText(fresh, d, delivery, order.currency);
+  const sent = await messageCustomer({
+    workspace: ws,
+    conversationId: order.conversation_id,
+    text: `${text}\n\nOrder #${order.number} · ${orderUrl(order)}`,
+    email: order.customer_email,
+    template: 'order_update',
+    vars: {
+      number: order.number,
+      status: 'Delivered',
+      headline: `Order #${order.number}: delivered`,
+      detail: text,
+      buttonUrl: orderUrl(order),
+      buttonLabel: 'View your order',
+    },
+  });
+  if (sent.chat || sent.email)
+    await event(
+      order,
+      'notified',
+      [sent.chat && 'chat', sent.email && 'email'].filter(Boolean).join(' + '),
+    );
+  await maybeComplete(ws, order.id, userId);
+  return fresh;
+}
+
+async function maybeComplete(ws, orderId, userId) {
+  const order = await db('orders').where({ id: orderId }).first();
+  if (!['paid', 'processing'].includes(order.status)) return;
+  const items = await db('order_items').where({ order_id: order.id });
+  const productIds = items.map((i) => i.product_id).filter(Boolean);
+  const physical = productIds.length
+    ? await db('products').whereIn('id', productIds).where({ kind: 'physical' }).first('id')
+    : null;
+  if (physical) return;
+  if (items.some((i) => i.fulfil_status && i.fulfil_status !== 'delivered')) return;
+  if (items.every((i) => !i.fulfil_status)) return;
+  await setOrderStatus(ws, order, 'completed', { userId, notifyCustomer: false });
+}
+
+/** Team action: try automatic delivery again (after topping up the wallet, say). */
+export async function retryItem(ws, order, item) {
+  if (order.payment_status !== 'paid')
+    throw new AppError('NOT_PAID', 'This order isn’t paid yet.', 409);
+  if (item.fulfil_status === 'delivered')
+    throw new AppError('ALREADY_DELIVERED', 'This was already delivered.', 409);
+  // A failed provider request is final there: start a new one.
+  const fresh = await setItem(item, {
+    fulfil_status: 'pending',
+    fulfil_ref: item.fulfil_status === 'failed' ? null : item.fulfil_ref,
+    fulfil_attempts: 0,
+  });
+  await buy(ws, order, fresh);
+  return db('order_items').where({ id: item.id }).first();
+}
+
+on('order.paid', async ({ orderId }) => {
+  const has = await db('order_items')
+    .where({ order_id: orderId, fulfil_status: 'pending' })
+    .first('id');
+  if (has) await enqueue('commerce.utility.fulfil', { orderId });
+});
+
+registerJob('commerce.utility.fulfil', async ({ orderId }) => fulfilOrder(orderId));
+
+registerJob('commerce.utility.requery', async ({ itemId }) => {
+  const item = await db('order_items').where({ id: itemId }).first();
+  if (!item || item.fulfil_status !== 'processing') return;
+  const { order, ws } = await load(item.order_id);
+  if (!order) return;
+  await buy(ws, order, item);
+});

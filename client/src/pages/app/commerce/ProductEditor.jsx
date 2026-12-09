@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeft, ImagePlus, Plus, Trash2, X } from 'lucide-react';
@@ -11,6 +11,13 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form';
 import { Alert, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { toMajorInput, toMinor } from './common';
+import {
+  UTILITY_DEFAULT,
+  UTILITY_PRESETS,
+  UtilityCard,
+  utilityToBody,
+  utilityToForm,
+} from './UtilitySettings';
 
 const EMPTY = {
   name: '',
@@ -27,7 +34,32 @@ const EMPTY = {
   variants: [],
   attributes: [],
   status: 'active',
+  utility: UTILITY_DEFAULT,
 };
+
+/** "?preset=electricity" from "Sell tokens, airtime & data". */
+function presetState(key) {
+  const p = UTILITY_PRESETS[key];
+  if (!p) return EMPTY;
+  const options = p.options ?? [];
+  const names = options.length ? options[0].values.split(',').map((x) => x.trim()) : [];
+  return {
+    ...EMPTY,
+    kind: 'utility',
+    name: p.name,
+    description: p.description,
+    price: p.prices?.[0] ?? '',
+    options,
+    variants: names.map((n, i) => ({
+      name: n,
+      values: { [options[0].name]: n },
+      price: p.prices?.[i] ?? '',
+      sku: '',
+      stock: '',
+    })),
+    utility: { ...UTILITY_DEFAULT, ...p.utility },
+  };
+}
 
 function combos(options) {
   return options.reduce(
@@ -42,8 +74,10 @@ export default function ProductEditor() {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const fileRef = useRef(null);
-  const [v, setV] = useState(EMPTY);
+  const [v, setV] = useState(() => (isNew ? presetState(params.get('preset')) : EMPTY));
+  const utility = v.kind === 'utility';
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -83,6 +117,7 @@ export default function ProductEditor() {
       })),
       attributes: Object.entries(p.attributes).map(([k, val]) => ({ k, v: val })),
       status: p.status,
+      utility: utilityToForm(p.utility),
     });
   }, [q.data]);
   const set = (k) => (e) => setV((s) => ({ ...s, [k]: e?.target ? e.target.value : e }));
@@ -137,12 +172,16 @@ export default function ProductEditor() {
         name: v.name,
         description: v.description || null,
         kind: v.kind,
-        price: toMinor(v.price),
+        utility: utility ? utilityToBody(v.utility) : null,
+        price:
+          utility && v.utility.amountMode === 'custom' && !v.variants.length
+            ? toMinor(v.utility.min || 0)
+            : toMinor(v.price),
         compareAt: v.compareAt ? toMinor(v.compareAt) : null,
         sku: v.sku || null,
         categoryId,
-        trackStock: v.trackStock,
-        stock: v.trackStock && !v.variants.length ? Number(v.stock || 0) : null,
+        trackStock: utility ? false : v.trackStock,
+        stock: !utility && v.trackStock && !v.variants.length ? Number(v.stock || 0) : null,
         images: v.images.map((i) => (i.fileId ? { fileId: i.fileId } : { url: i.url })),
         options: v.options
           .map((o) => ({
@@ -290,47 +329,77 @@ export default function ProductEditor() {
               </div>
             </CardContent>
           </Card>
+          {utility && (
+            <UtilityCard
+              workspace={workspace}
+              value={v.utility}
+              onChange={(u) => setV((s) => ({ ...s, utility: u }))}
+              errors={errors}
+              hasPlans={v.variants.length > 0}
+              onPlans={(plans) => {
+                const name = v.utility.service === 'cable' ? 'Package' : 'Plan';
+                setV((s) => ({
+                  ...s,
+                  price: toMajorInput(plans[0].amount),
+                  options: [{ name, values: plans.map((x) => x.name).join(', ') }],
+                  variants: plans.map((x) => ({
+                    name: x.name,
+                    values: { [name]: x.name },
+                    price: toMajorInput(x.amount),
+                    sku: x.code,
+                    stock: '',
+                  })),
+                  utility: { ...s.utility, amountMode: 'fixed' },
+                }));
+                toast.success(`${plans.length} plans loaded`);
+              }}
+            />
+          )}
+          {(!utility || v.utility.amountMode === 'fixed') && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Price</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-3">
+                <Field label={`Price (${workspace.currency ?? 'NGN'})`} error={errors.price}>
+                  {(a) => (
+                    <Input
+                      {...a}
+                      inputMode="decimal"
+                      value={v.price}
+                      onChange={set('price')}
+                      placeholder="0"
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Compare-at price"
+                  optional
+                  hint="Shown crossed out"
+                  error={errors.compareAt}
+                >
+                  {(a) => (
+                    <Input
+                      {...a}
+                      inputMode="decimal"
+                      value={v.compareAt}
+                      onChange={set('compareAt')}
+                    />
+                  )}
+                </Field>
+                <Field label="SKU" optional error={errors.sku}>
+                  {(a) => <Input {...a} value={v.sku} onChange={set('sku')} />}
+                </Field>
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
-              <CardTitle>Price</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3">
-              <Field label={`Price (${workspace.currency ?? 'NGN'})`} error={errors.price}>
-                {(a) => (
-                  <Input
-                    {...a}
-                    inputMode="decimal"
-                    value={v.price}
-                    onChange={set('price')}
-                    placeholder="0"
-                  />
-                )}
-              </Field>
-              <Field
-                label="Compare-at price"
-                optional
-                hint="Shown crossed out"
-                error={errors.compareAt}
-              >
-                {(a) => (
-                  <Input
-                    {...a}
-                    inputMode="decimal"
-                    value={v.compareAt}
-                    onChange={set('compareAt')}
-                  />
-                )}
-              </Field>
-              <Field label="SKU" optional error={errors.sku}>
-                {(a) => <Input {...a} value={v.sku} onChange={set('sku')} />}
-              </Field>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Options</CardTitle>
+              <CardTitle>{utility ? 'Plans' : 'Options'}</CardTitle>
               <CardDescription>
-                Sizes, colours, portions… Each combination becomes an option customers pick.
+                {utility
+                  ? 'Data bundles, TV packages or PIN values. Each plan has its own price; for automatic delivery its SKU is the provider’s plan code. Leave empty if the customer types the amount.'
+                  : 'Sizes, colours, portions… Each combination becomes an option customers pick.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -389,7 +458,7 @@ export default function ProductEditor() {
                     setV((s) => ({ ...s, options: [...s.options, { name: '', values: '' }] }))
                   }
                 >
-                  <Plus className="size-4" /> Add an option
+                  <Plus className="size-4" /> {utility ? 'Add plans' : 'Add an option'}
                 </Button>
               )}
               {v.variants.length > 0 && (
@@ -546,6 +615,7 @@ export default function ProductEditor() {
                     <option value="digital">Digital product</option>
                     <option value="service">Service</option>
                     <option value="listing">Listing (e.g. a property)</option>
+                    <option value="utility">Token, airtime, data or bill payment</option>
                   </Select>
                 )}
               </Field>
@@ -573,33 +643,63 @@ export default function ProductEditor() {
               </Field>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Stock</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm">Track stock</span>
-                <Switch
-                  label="Track stock"
-                  checked={v.trackStock}
-                  onChange={(on) => setV((s) => ({ ...s, trackStock: on }))}
-                />
-              </div>
-              {v.trackStock && !v.variants.length && (
-                <Field label="In stock" error={errors.stock}>
-                  {(a) => (
-                    <Input {...a} inputMode="numeric" value={v.stock} onChange={set('stock')} />
-                  )}
-                </Field>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Orders reserve stock; cancelled orders put it back. Sold-out items offer “Notify
-                me”.
-              </p>
-              {p && <p className="text-xs text-muted-foreground">{p.sold} sold so far.</p>}
-            </CardContent>
-          </Card>
+          {utility && (
+            <Card>
+              <CardHeader>
+                <CardTitle>How customers buy it</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ol className="list-decimal space-y-1.5 pl-4 text-sm text-muted-foreground">
+                  <li>They ask in chat (“buy ₦2,000 token”) or tap “Buy now” on a product card.</li>
+                  <li>
+                    Your assistant asks for the{' '}
+                    {v.utility.service === 'electricity'
+                      ? 'meter number'
+                      : v.utility.service === 'cable'
+                        ? 'smartcard number'
+                        : 'phone number'}
+                    {v.utility.amountMode === 'custom' ? ' and the amount' : ' and plan'}, then
+                    shows the total.
+                  </li>
+                  <li>They pay with your payment gateway (card, transfer, USSD).</li>
+                  <li>
+                    {v.utility.delivery === 'auto'
+                      ? 'We buy it from your VTpass wallet and send the token/confirmation instantly.'
+                      : 'You get an alert; type the token on the order page and we send it to them.'}
+                  </li>
+                </ol>
+              </CardContent>
+            </Card>
+          )}
+          {!utility && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Stock</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm">Track stock</span>
+                  <Switch
+                    label="Track stock"
+                    checked={v.trackStock}
+                    onChange={(on) => setV((s) => ({ ...s, trackStock: on }))}
+                  />
+                </div>
+                {v.trackStock && !v.variants.length && (
+                  <Field label="In stock" error={errors.stock}>
+                    {(a) => (
+                      <Input {...a} inputMode="numeric" value={v.stock} onChange={set('stock')} />
+                    )}
+                  </Field>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Orders reserve stock; cancelled orders put it back. Sold-out items offer “Notify
+                  me”.
+                </p>
+                {p && <p className="text-xs text-muted-foreground">{p.sold} sold so far.</p>}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
       <ConfirmDialog

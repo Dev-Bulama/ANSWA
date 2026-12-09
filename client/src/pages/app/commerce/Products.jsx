@@ -1,16 +1,24 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Package, Plus, Upload } from 'lucide-react';
+import { Package, Plus, Tv, Upload, Wifi, Zap, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/table';
 import { CommerceTabs } from './common';
 import ImportProductsDialog from './ImportProductsDialog';
+
+const UTILITY_TILES = [
+  ['electricity', Zap, 'Electricity token', 'Prepaid/postpaid meters, any amount'],
+  ['airtime', Smartphone, 'Airtime', 'Any network, any amount'],
+  ['data', Wifi, 'Data bundles', 'Plans with fixed prices'],
+  ['cable', Tv, 'TV subscription', 'DStv, GOtv, StarTimes packages'],
+];
 
 export default function Products() {
   const { workspace } = useWorkspace();
@@ -20,6 +28,7 @@ export default function Products() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [importing, setImporting] = useState(false);
+  const [utilities, setUtilities] = useState(false);
   const list = useQuery({
     queryKey: ['products', workspace.id, q, category, status, page],
     queryFn: () =>
@@ -36,6 +45,9 @@ export default function Products() {
         actions={
           canManage && (
             <>
+              <Button variant="outline" onClick={() => setUtilities(true)}>
+                <Zap className="size-4" /> Sell tokens, airtime &amp; data
+              </Button>
               <Button variant="outline" onClick={() => setImporting(true)}>
                 <Upload className="size-4" /> Import
               </Button>
@@ -160,8 +172,12 @@ export default function Products() {
                             {p.inStock ? `${p.stockTotal} in stock` : 'Sold out'}
                           </Badge>
                         )}
+                        {p.utility && <Badge variant="default">{p.utility.serviceLabel}</Badge>}
+                        {p.utility?.delivery === 'auto' && <Badge variant="success">Instant</Badge>}
                         {p.variants.length > 0 && (
-                          <Badge variant="outline">{p.variants.length} options</Badge>
+                          <Badge variant="outline">
+                            {p.variants.length} {p.utility ? 'plans' : 'options'}
+                          </Badge>
                         )}
                       </div>
                     </div>
@@ -176,6 +192,40 @@ export default function Products() {
         </>
       )}
       {importing && <ImportProductsDialog onClose={() => setImporting(false)} />}
+      <Dialog
+        open={utilities}
+        onClose={() => setUtilities(false)}
+        title="Sell tokens, airtime & data"
+        description="Customers buy in the chat: they send their meter or phone number, pay online, and get the token or recharge in the same chat. Pick a starting point; you can change everything."
+      >
+        <ul className="grid gap-2 sm:grid-cols-2" aria-label="Utility product types">
+          {UTILITY_TILES.map(([key, Icon, title, text]) => (
+            <li key={key}>
+              <Link
+                to={wsPath(workspace, `orders/products/new?preset=${key}`)}
+                className="flex h-full gap-3 rounded-lg border border-border p-3 transition-colors hover:border-primary/50 hover:bg-muted/50"
+              >
+                <Icon className="mt-0.5 size-5 shrink-0 text-primary" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{title}</span>
+                  <span className="block text-xs text-muted-foreground">{text}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
+          <p className="mb-1 font-medium text-foreground">Two ways to deliver</p>
+          <p>
+            <b>By your team:</b> after payment you get an alert; type the token on the order page
+            and it’s sent to the customer. <b>Automatic:</b> connect your VTpass account in{' '}
+            <Link className="underline" to={wsPath(workspace, 'orders/settings')}>
+              Delivery &amp; shop
+            </Link>{' '}
+            and tokens are bought from your wallet and sent instantly, day and night.
+          </p>
+        </div>
+      </Dialog>
     </div>
   );
 }

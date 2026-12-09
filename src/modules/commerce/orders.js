@@ -8,6 +8,7 @@ import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { emit } from '../../lib/events.js';
+import { enqueue } from '../../jobs/queue.js';
 import { newPublicId } from '../../lib/ids.js';
 import { formatMoney } from '../../lib/money.js';
 import { notifyWorkspace } from '../notifications/service.js';
@@ -17,6 +18,7 @@ import { newToken, totals } from './cart.js';
 import { commerceSettings } from './settings.js';
 import { messageCustomer, resolveCustomer } from './customers.js';
 
+const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const base = () => env.APP_URL.replace(/\/$/, '');
 export const orderUrl = (o) => `${base()}/o/${o.token}`;
 
@@ -91,7 +93,8 @@ export async function placeOrder(ws, cart, details, { channel = 'shop', userId =
     { contactId: cart.contact_id, name: details.name, phone: details.phone, email: details.email },
     channel === 'shop' ? 'shop' : channel,
   );
-  const payOnDelivery = Boolean(details.payOnDelivery && settings.payOnDelivery);
+  // Tokens and airtime are delivered right after payment, so they're never pay-on-delivery.
+  const payOnDelivery = Boolean(details.payOnDelivery && settings.payOnDelivery && !t.hasUtility);
 
   const order = await db.transaction(async (trx) => {
     const [{ n }] = await trx('orders')
@@ -147,6 +150,8 @@ export async function placeOrder(ws, cart, details, { channel = 'shop', userId =
         unit_price: l.unit,
         qty: l.qty,
         total: l.total,
+        details: l.utility ? JSON.stringify(l.utility) : null,
+        fulfil_status: l.utility ? 'pending' : null,
       });
     }
     if (t.couponCode)
@@ -166,6 +171,9 @@ export async function placeOrder(ws, cart, details, { channel = 'shop', userId =
     link: `/app/w/${ws.public_id}/orders/${order.public_id}`,
   });
   emit('order.created', { workspaceId: ws.id, orderId: order.id, contactId: order.contact_id });
+  // Free (fully discounted) utility orders are delivered straight away.
+  if (t.hasUtility && order.payment_status === 'paid')
+    await enqueue('commerce.utility.fulfil', { orderId: order.id });
   return order;
 }
 
@@ -366,6 +374,10 @@ export async function orderDetail(order) {
   return {
     ...serializeOrder(order, { contact }),
     items: items.map((i) => ({
+      id: i.id,
+      utility: i.details ? json(i.details) : null,
+      delivery: i.delivery ? json(i.delivery) : null,
+      fulfilStatus: i.fulfil_status,
       name: i.name,
       qty: i.qty,
       unit: Number(i.unit_price),

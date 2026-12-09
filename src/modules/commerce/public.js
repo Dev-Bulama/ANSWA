@@ -179,6 +179,14 @@ export function registerStorePages(router) {
           variantId: z.string().max(26).nullish(),
           qty: z.number().int().min(0).max(999),
           add: z.boolean().default(false),
+          key: z.string().max(20).nullish(),
+          inputs: z
+            .object({
+              account: z.string().trim().max(40).nullish(),
+              meterType: z.enum(['prepaid', 'postpaid']).nullish(),
+              amount: z.number().int().min(0).max(1e12).nullish(),
+            })
+            .nullish(),
         })
         .parse(req.body ?? {});
       res.json(await cartView(ws, await cartSvc.setItem(cart, b)));

@@ -18,6 +18,7 @@ import '../modules/messaging/gupshup-partner.js';
 import '../modules/messaging/sms-registration.js';
 import '../modules/commerce/orders.js';
 import '../modules/commerce/jobs.js';
+import '../modules/commerce/utility-fulfil.js';
 import '../modules/payments/service.js';
 import '../modules/payments/alerts.js';
 import '../modules/ai/keyTrial.js';

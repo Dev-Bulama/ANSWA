@@ -10,6 +10,7 @@ import { newPublicId, slugify } from '../../lib/ids.js';
 import { emit } from '../../lib/events.js';
 import { signedUrl } from '../../adapters/storage/index.js';
 import { formatMoney } from '../../lib/money.js';
+import { rangeLabel, utilityOf, utilitySchema } from './utility.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const minor = z.number().int().min(0).max(1e13);
@@ -26,7 +27,8 @@ export const variantSchema = z.object({
 export const productSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(5000).nullish(),
-  kind: z.enum(['physical', 'digital', 'service', 'listing']).default('physical'),
+  kind: z.enum(['physical', 'digital', 'service', 'listing', 'utility']).default('physical'),
+  utility: utilitySchema.nullish(),
   price: minor,
   compareAt: minor.nullish(),
   currency: z
@@ -91,10 +93,11 @@ export function serializeProduct(p, { variants = [], category = null } = {}) {
     slug: p.slug,
     description: p.description,
     kind: p.kind,
+    utility: utilityOf(p),
     price: Number(p.price),
     compareAt: p.compare_at == null ? null : Number(p.compare_at),
     currency: p.currency,
-    priceLabel: formatMoney(p.price, p.currency),
+    priceLabel: rangeLabel(utilityOf(p), p.currency) ?? formatMoney(p.price, p.currency),
     sku: p.sku,
     trackStock: Boolean(p.track_stock),
     stock: p.stock,
@@ -241,6 +244,13 @@ export async function saveProduct(repo, workspace, input, existing = null) {
       },
     });
   const data = parsed.data;
+  if (data.kind === 'utility') {
+    // Utilities are never out of stock; a "type any amount" product is priced from its minimum.
+    data.utility = utilitySchema.parse(data.utility ?? {});
+    data.trackStock = false;
+    if (data.utility.amountMode === 'custom' && !data.variants.length)
+      data.price = data.utility.min ?? data.price;
+  }
   const row = {
     name: data.name,
     description: data.description ?? null,
@@ -255,6 +265,7 @@ export async function saveProduct(repo, workspace, input, existing = null) {
     images: JSON.stringify(await imageRefs(workspace.id, data.images)),
     options: JSON.stringify(data.options),
     attributes: JSON.stringify(data.attributes),
+    utility: data.kind === 'utility' ? JSON.stringify(data.utility) : null,
     status: data.status,
     source_url: data.sourceUrl ?? existing?.source_url ?? null,
   };
@@ -377,6 +388,9 @@ export async function catalogKbText(workspaceId) {
         Object.entries(p.attributes)
           .map(([k, v]) => `${k}: ${v}`)
           .join('; ') || null,
+        p.utility
+          ? `${p.utility.serviceLabel}: customers can buy it right here in the chat. They give their ${p.utility.accountLabel.toLowerCase()}${p.utility.amountMode === 'custom' ? ' and the amount' : ''}, pay online, and get it ${p.utility.delivery === 'auto' ? 'instantly' : 'as soon as the team sends it'}.`
+          : null,
       ]
         .filter(Boolean)
         .join('\n'),

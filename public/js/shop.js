@@ -62,6 +62,48 @@
         token = null;
       });
 
+  // Tokens, airtime, data (D-110): each purchase is its own line with the meter/phone and amount.
+  document.addEventListener('submit', function (e) {
+    var f = e.target.closest('[data-ubuy]');
+    if (!f) return;
+    e.preventDefault();
+    var btn = f.querySelector('button');
+    var err = f.querySelector('.err');
+    var sel = f.querySelector('[data-variants]');
+    var amount = f.querySelector('[name=amount]');
+    var meter = f.querySelector('[name=meterType]');
+    err.textContent = '';
+    btn.disabled = true;
+    ensure()
+      .then(function (t) {
+        return req('POST', base + '/' + t + '/items', {
+          productId: f.dataset.ubuy,
+          variantId: sel ? sel.value : null,
+          qty: 1,
+          inputs: {
+            account: f.querySelector('[name=account]').value,
+            meterType: meter ? meter.value : null,
+            amount: amount ? Math.round(Number(amount.value.replace(/[^\d.]/g, '')) * 100) : null,
+          },
+        });
+      })
+      .then(function (c) {
+        show(c);
+        f.reset();
+        btn.textContent = 'Added ✓';
+        setTimeout(function () {
+          btn.textContent = 'Buy';
+        }, 1200);
+      })
+      .catch(function (x) {
+        var fields = (x.details && x.details.fields) || {};
+        err.textContent = fields.account || fields.amount || fields.meterType || x.message;
+      })
+      .then(function () {
+        btn.disabled = false;
+      });
+  });
+
   document.addEventListener('click', function (e) {
     var add = e.target.closest('[data-add]');
     if (add) {
