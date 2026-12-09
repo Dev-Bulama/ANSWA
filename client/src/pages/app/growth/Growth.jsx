@@ -186,7 +186,8 @@ export default function Growth() {
 
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   if (!q.data) return <Skeleton className="h-96 rounded-xl" />;
-  const { agent, stats, sending } = q.data;
+  const { agent, stats, sending, queue } = q.data;
+  const due = (queue?.ready ?? 0) + (queue?.followUps ?? 0);
   const current =
     tab ?? (agent.status === 'setup' ? 'setup' : stats.pendingApproval ? 'approvals' : 'prospects');
   const [label, variant] = AGENT[agent.status];
@@ -203,6 +204,9 @@ export default function Growth() {
             </Badge>
             {agent.status === 'running' ? (
               <>
+                <Button onClick={() => sendNow.mutate()} loading={sendNow.isPending}>
+                  <Send className="size-4" /> Send now{due ? ` (${due})` : ''}
+                </Button>
                 <Button variant="outline" onClick={() => find.mutate()} loading={find.isPending}>
                   <Search className="size-4" /> Find businesses now
                 </Button>
@@ -256,6 +260,16 @@ export default function Growth() {
         {agent.lastError && (
           <Alert variant="warning" title="Something needs attention">
             {agent.lastError}
+          </Alert>
+        )}
+        {agent.status === 'running' && sending?.open && queue && due > 0 && (
+          <Alert title={`${due} ${due === 1 ? 'business is' : 'businesses are'} ready to email`}>
+            {queue.left > 0
+              ? `The agent sends by itself every 10 minutes, up to ${queue.dailyCap} emails a day (${queue.sentToday} sent today). `
+              : `Today's limit of ${queue.dailyCap} emails is reached, so the rest go out tomorrow. Raise "Emails per day" in Setup to send more. `}
+            {agent.settings.approval
+              ? 'Autopilot is off: each email waits in “To approve” until you send it.'
+              : 'Press Send now to send right away.'}
           </Alert>
         )}
         {agent.status === 'running' && sending && !sending.open && (

@@ -261,6 +261,9 @@ describe('connected mailboxes (D-104)', () => {
       .send({ text: 'Tuja <tuja@friend.example.net>' });
     expect(add.status, JSON.stringify(add.body)).toBe(201);
     await runJobs(); // qualify
+    const before = (await a.get(W('/growth'))).body.queue;
+    expect(before).toMatchObject({ ready: expect.any(Number), left: expect.any(Number) });
+    expect(before.ready).toBeGreaterThanOrEqual(1);
     // Outside business hours too: "Send now" writes to everyone due.
     const sentBefore = server.sent.length;
     const now = await a.post(W('/growth/send-now'));

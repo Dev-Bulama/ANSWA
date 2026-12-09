@@ -681,6 +681,33 @@ async function advance(ws, agent, p) {
   return 'sent';
 }
 
+/** Who is due an email now, and how much of today's limit is left (shown next to "Send now"). */
+export async function sendQueue(agent) {
+  const now = new Date();
+  const [{ n: ready }] = await db('growth_prospects')
+    .where({ agent_id: agent.id })
+    .whereIn('status', ACTIVE)
+    .whereNotNull('next_send_at')
+    .where('next_send_at', '<=', now)
+    .count({ n: '*' });
+  const [{ n: followUps }] = await db('growth_prospects')
+    .where({ agent_id: agent.id })
+    .whereIn('status', INTERESTED)
+    .whereNotNull('nurture_next_at')
+    .where('nurture_next_at', '<=', now)
+    .count({ n: '*' });
+  const cfg = await getSetting('growth');
+  const dailyCap = Math.min(settingsOf(agent).dailyCap, cfg.dailyCap);
+  const today = await sentToday(agent);
+  return {
+    ready: Number(ready),
+    followUps: Number(followUps),
+    sentToday: today,
+    dailyCap,
+    left: Math.max(0, dailyCap - today),
+  };
+}
+
 async function sentToday(agent) {
   const [{ n }] = await db('growth_messages as m')
     .join('growth_prospects as p', 'p.id', 'm.prospect_id')
