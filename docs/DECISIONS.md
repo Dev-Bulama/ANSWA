@@ -1110,3 +1110,14 @@ places.internationalPhoneNumber,places.addressComponents,nextPageToken`) is used
 - Autopilot is the existing approval switch, now shown on the main page. Follow-ups to interested people go
   out every day 07:00–21:00; first emails follow `sendHours` (weekdays 08–18 default, every day 08–20, any).
 - Messages carry `kind` (outreach | nurture | reply); tracked links are `/g/:token/<n>`, `/n<k>` and `/r`.
+
+## D-109: Bigger Growth Agent limits
+
+- Places per agent: 10 → 100. A search run starts where the last one stopped (`placeIndex` moves past every
+  place tried) and, when its 4-minute budget runs out before the list is done, the next run comes 30 minutes
+  later instead of tomorrow.
+- Emails a day per agent: the owner's setting goes up to 500 (default 50, was 20); the platform cap
+  (`growth.dailyCap`) defaults to 300 (was 40); new businesses per search run 150 (was 30). A migration lifts
+  stored settings that still hold the exact old defaults. The plan's `emails_per_day`, the domain warm-up
+  (shared sending) and the mailbox provider's own limit still apply on top.
+- "Send now" writes up to 25 emails per press (the 10-minute tick does up to 10 each time).

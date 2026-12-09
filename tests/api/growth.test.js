@@ -189,6 +189,16 @@ describe('growth agent', () => {
     expect((await a.get(W('/growth'))).body.agent.settings.offer).toBe('');
   });
 
+  it('accepts long place lists and 100+ emails a day', async () => {
+    const places = Array.from({ length: 40 }, (_, i) => `Area ${i + 1}, Lagos`);
+    const r = await a.put(W('/growth')).send({ places, dailyCap: 150 });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.agent.settings.places).toHaveLength(40);
+    expect(r.body.queue.dailyCap).toBe(150);
+    expect((await a.put(W('/growth')).send({ dailyCap: 501 })).status).toBe(422);
+    await a.put(W('/growth')).send({ places: [], dailyCap: 50 }).expect(200);
+  });
+
   it('explains what is missing before it can start', async () => {
     const res = await a.get(W('/growth'));
     expect(res.status).toBe(200);

@@ -222,6 +222,8 @@ The Growth Agent finds businesses that could use what you sell, emails them, and
    Business hours are 08:00–18:00, Monday to Friday, in your workspace time zone (Settings → Business
    profile), for every prospect wherever they are. Outside those hours the page shows when sending starts;
    press **Send now** to write to everyone who is due right away.
+   You can list up to 100 cities or areas and send up to 500 emails a day (your plan's email limit and
+   your mailbox provider's limit also apply). Raise the daily number gradually over a few weeks.
 
 **After they show interest.** When someone clicks your link or replies, the agent keeps following up until
 they buy: the first follow-up goes out minutes after a click, then about eight more over a month (each on a

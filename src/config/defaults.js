@@ -524,8 +524,8 @@ export const SETTING_DEFAULTS = {
       monthlyMax: 6, // monthly check-ins after the series
       replyPauseHours: 48, // after they reply, the next follow-up waits at least this long
     },
-    dailyCap: 40, // emails a day per agent (also limited by the plan's emails_per_day and warm-up)
-    discoveryBatch: 30, // places checked per discovery run
+    dailyCap: 300, // emails a day per agent (also limited by the plan's emails_per_day and warm-up)
+    discoveryBatch: 150, // new businesses added per discovery run
     discoveryEveryHours: 24,
     retryAfterErrorMinutes: 60, // a place that failed is tried again this soon
     minFitScore: 50,

@@ -847,7 +847,7 @@ function Setup({ base, data }) {
           <Field
             label="Where to look"
             error={errors.places}
-            hint="One city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Austin, Texas”. A whole country or state is only searched around its centre, so list cities. Countries that need prior consent for cold email (UK, EU, Canada, Australia, South Africa) are skipped."
+            hint="Up to 100, one city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Austin, Texas”. A whole country or state is only searched around its centre, so list cities. Countries that need prior consent for cold email (UK, EU, Canada, Australia, South Africa) are skipped."
           >
             {(p) => (
               <Textarea
@@ -901,13 +901,16 @@ function Setup({ base, data }) {
                 />
               )}
             </Field>
-            <Field label="Emails per day" hint="Start low: new domains build trust slowly.">
+            <Field
+              label="Emails per day"
+              hint="Up to 500. Your plan's daily email limit and your mailbox provider's limit also apply. Build up over 2–3 weeks so emails don't land in spam."
+            >
               {(p) => (
                 <Input
                   {...p}
                   type="number"
                   min={1}
-                  max={200}
+                  max={500}
                   value={s.dailyCap}
                   onChange={(e) => set({ dailyCap: Number(e.target.value) || 1 })}
                 />

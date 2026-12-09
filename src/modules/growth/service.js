@@ -46,12 +46,12 @@ export const settingsSchema = z.object({
   link: z.string().trim().url().max(500).or(z.literal('')).optional(),
   idealCustomer: z.string().trim().max(400).optional(),
   categories: z.array(z.enum(CATEGORY_KEYS)).max(12).optional(),
-  places: z.array(z.string().trim().min(2).max(120)).max(10).optional(),
+  places: z.array(z.string().trim().min(2).max(120)).max(100).optional(),
   senderName: z.string().trim().max(80).optional(),
   signature: z.string().trim().max(300).optional(),
   reason: z.string().trim().max(200).optional(),
   approval: z.boolean().optional(),
-  dailyCap: z.coerce.number().int().min(1).max(200).optional(),
+  dailyCap: z.coerce.number().int().min(1).max(500).optional(),
   steps: z.coerce.number().int().min(1).max(4).optional(),
   addressId: z.string().max(26).nullable().optional(),
   // After a click or reply (D-108)
@@ -75,7 +75,7 @@ const DEFAULTS = {
   signature: '',
   reason: '',
   approval: true, // new agents start in approve-before-send mode
-  dailyCap: 20,
+  dailyCap: 50,
   steps: 4,
   nurture: true,
   nurtureSteps: 8,
@@ -317,13 +317,23 @@ export async function discover(agentId) {
   }
   const failedAll = problems.length && !searched.length;
   const soon = new Date(Date.now() + (cfg.retryAfterErrorMinutes ?? 60) * 60_000);
+  // Long lists: the next run starts after the last place tried, and comes back soon when the time
+  // ran out before every place was searched (not when the batch was simply full).
+  const tried = searched.length + problems.length;
+  const unfinished = tried < order.length && found < limit;
   await db('growth_agents')
     .where({ id: agent.id })
     .update({
-      settings: JSON.stringify({ ...s, placeIndex: ((s.placeIndex ?? 0) + 1) % 1000 }),
+      settings: JSON.stringify({
+        ...s,
+        placeIndex: (start + Math.max(1, tried)) % s.places.length,
+      }),
       last_discovery_at: new Date(),
       // Something failed: try again within the hour instead of tomorrow.
-      next_discovery_at: problems.length ? soon : next,
+      next_discovery_at:
+        problems.length || unfinished
+          ? new Date(Math.min(soon.getTime(), Date.now() + 30 * 60_000 * (unfinished ? 1 : 2)))
+          : next,
       last_error: problems.length
         ? `${problems.slice(0, 3).join(' ')}${failedAll ? ' We’ll try again within the hour.' : ' The other places were searched; we’ll retry these within the hour.'}`
         : null,
@@ -763,7 +773,7 @@ export function sendingWindow(tz, now = new Date(), mode = 'business') {
   return { open: false, nextAt: null, timezone, mode };
 }
 
-export async function runAgent(agent, { ignoreHours = false } = {}) {
+export async function runAgent(agent, { ignoreHours = false, batch = 10 } = {}) {
   const ws = await db('workspaces').where({ id: agent.workspace_id }).first();
   if (!ws) return { sent: 0 };
   await checkBounces(agent);
@@ -790,7 +800,7 @@ export async function runAgent(agent, { ignoreHours = false } = {}) {
         .whereNotNull('nurture_next_at')
         .where('nurture_next_at', '<=', now)
         .orderBy('nurture_next_at')
-        .limit(Math.min(room, 10))
+        .limit(Math.min(room, batch))
     : [];
   const outreachDue = outreachOpen
     ? await db('growth_prospects')
@@ -799,7 +809,7 @@ export async function runAgent(agent, { ignoreHours = false } = {}) {
         .whereNotNull('next_send_at')
         .where('next_send_at', '<=', now)
         .orderBy('next_send_at')
-        .limit(Math.max(0, Math.min(room - nurtureDue.length, 10)))
+        .limit(Math.max(0, Math.min(room - nurtureDue.length, batch)))
     : [];
   const due = [
     ...nurtureDue.map((p) => ({ p, step: advanceNurture })),

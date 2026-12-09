@@ -120,7 +120,7 @@ export function registerGrowthRoutes(r) {
     let agent = await getAgent(ws);
     if (agent.status !== 'running') await resume(ws);
     agent = await getAgent(ws);
-    const result = await runAgent(agent, { ignoreHours: true });
+    const result = await runAgent(agent, { ignoreHours: true, batch: 25 });
     await auditLog(req, 'growth.send_now', { targetType: 'growth_agent', meta: result });
     // Only a sending problem from this run: a place search that failed earlier is not about sending.
     res.json({ result, error: result.error ?? null, ...(await overview(ws)) });
