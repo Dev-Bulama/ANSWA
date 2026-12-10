@@ -8,6 +8,7 @@ export function SectionTabs({ tabs, label, className }) {
   return (
     <nav
       aria-label={label}
+      data-tour="tabs"
       className={cn('-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-border px-1', className)}
     >
       {tabs.map(([path, text, end]) => (

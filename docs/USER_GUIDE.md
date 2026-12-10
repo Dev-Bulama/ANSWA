@@ -60,6 +60,13 @@ Use **Simulator** on a channel to send yourself a test message.
 deals to your pipeline, set tasks, import or export CSV. **Merge duplicates** joins two records. A
 contact's page has the full history and a **GDPR export/erase** button.
 
+## Page tours (with voice)
+
+The first time you open each page, a small card explains it step by step and reads it aloud. Click **Next**
+to move on, **Skip tour** to close it, or the **compass** button at the top of any page to replay it.
+**Voice on / Voice off** in the card turns the reading on or off, and untick **Show a tour the first time I
+open each page** to stop tours opening by themselves. These choices are remembered in your browser.
+
 ## 6. Sell and take payments
 
 - **Orders & Products:** add products (or import from CSV / your website), variants, stock, delivery

@@ -1,0 +1,37 @@
+[
+  {
+    "file": "tour-home-desktop.png",
+    "area": "tour",
+    "caption": "Home: the welcome tour opens by itself and is read aloud (desktop)"
+  },
+  {
+    "file": "tour-orders-step2-desktop.png",
+    "area": "tour",
+    "caption": "Orders tour: each step highlights what it explains (desktop)"
+  },
+  {
+    "file": "tour-last-step-desktop.png",
+    "area": "tour",
+    "caption": "Last step: Replay, Finish, voice off, “show tours” switch (desktop)"
+  },
+  {
+    "file": "tour-home-mobile.png",
+    "area": "tour",
+    "caption": "Home: the welcome tour opens by itself and is read aloud (mobile)"
+  },
+  {
+    "file": "tour-orders-step2-mobile.png",
+    "area": "tour",
+    "caption": "Orders tour: each step highlights what it explains (mobile)"
+  },
+  {
+    "file": "intro-home-desktop.png",
+    "area": "intro",
+    "caption": "Homepage: the intro starts by itself (or on the first tap) (desktop)"
+  },
+  {
+    "file": "intro-home-mobile.png",
+    "area": "intro",
+    "caption": "Homepage: the intro starts by itself (or on the first tap) (mobile)"
+  }
+]

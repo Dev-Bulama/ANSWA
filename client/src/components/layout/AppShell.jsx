@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import ProductTour from './ProductTour';
+import PageTour, { TourButton } from './PageTour';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -382,6 +382,7 @@ export function AppShell() {
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <DemoBadge />
+              <TourButton />
               <Link
                 to={wsPath(workspace, 'help')}
                 aria-label="Help and guides"
@@ -404,7 +405,7 @@ export function AppShell() {
             <Outlet />
             <UpgradeDialog />
             <PaymentAlarm workspace={workspace} />
-            <ProductTour />
+            <PageTour />
           </main>
         </div>
       </div>

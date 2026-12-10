@@ -464,7 +464,11 @@ describe('commerce', () => {
       ).status,
     ).toBe(200);
     expect(
-      await db('payment_events').where({ provider: 'paystack' }).count({ n: '*' }).first(),
+      // Scoped to this account: other test files also record Paystack events in the shared DB.
+      await db('payment_events')
+        .where({ provider: 'paystack', account_id: acct.body.account.id })
+        .count({ n: '*' })
+        .first(),
     ).toEqual({ n: 1 });
     expect((await db('orders').where({ id: payment.order_id }).first()).payment_status).toBe(
       'paid',

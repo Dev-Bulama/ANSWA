@@ -354,6 +354,13 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - SPA: `commerce/Transfers.jsx`, `components/TransferReview.jsx`, `settings/BankTransferCard.jsx`,
   `admin/BillingTransfers.jsx`. Tests: `tests/api/bank-transfers.test.js`.
 
+## Where things live (page tours, D-115)
+
+- Tour texts per route pattern in `client/src/lib/tours.js` (`TOURS`, `tourKeyFor`; add one for every new page),
+  card + spotlight + header `TourButton` in `components/layout/PageTour.jsx`, voice in `lib/speech.js`.
+  Targets: `data-tour="title|actions|tabs"` (set by `PageHeader` and `SectionTabs`), `nav:<path>`, `{ text }`.
+- Tours don't auto-open under `navigator.webdriver`; `e2e/phases/phaseTours.js` shows how to present as a visitor.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

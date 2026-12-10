@@ -1196,3 +1196,17 @@ gateway `manual`, and dunning waits up to `claimGraceDays` while a claim is pend
 payment** on any open invoice for off-platform money (transfer, cash, cheque, POS, mobile money, other), logged
 in the audit log. Provider docs: Paystack charge API bank transfers and Pay with Transfer; Flutterwave virtual
 account numbers (dynamic, `is_permanent: false`).
+
+**D-115: Spoken page tours, and homepage intro autoplay.** Every dashboard page has a short tour
+(`client/src/lib/tours.js`, keyed by route pattern, most specific wins) shown the first time a person opens
+that page, as a non-blocking card (`PageTour.jsx`) that highlights what each step explains (page title,
+header buttons, section tabs, a sidebar item or a labelled button; a missing target just shows no
+highlight). Each step is read aloud with the browser's own voice (`lib/speech.js`, free, the same approach as
+D-113). People can skip, go back, replay (compass button in the header, or "Replay" on the last step), turn the
+voice off/on, and stop tours opening by themselves; these are per-browser choices in `localStorage`. Tours
+don't auto-open in automated browsers (`navigator.webdriver`) so screenshot and E2E runs aren't covered by
+cards; the compass button still works there. Homepage intro: browsers only let a page speak after a "user
+activation", so true autoplay is only possible where the browser allows it. The script tries at once,
+confirms with the utterance's `start` event, and otherwise pulses "Tap anywhere to hear the intro" and starts
+on the first activation event (`pointerup`/`touchend`/`click`/`keydown`, which also covers phones; `touchstart`
+and scrolling don't count as activation). It only counts as played once it actually starts.

@@ -51,6 +51,18 @@ details > summary::-webkit-details-marker {
 #voice-intro.is-speaking .voice-wave > span:nth-child(3) {
   animation-delay: 0.3s;
 }
+#voice-intro.is-waiting [data-voice='toggle'] {
+  animation: voice-pulse 1.6s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-brand) 0%, transparent);
+  }
+}
 #voice-intro.is-off .voice-wave {
   opacity: 0.5;
 }
@@ -64,6 +76,9 @@ details > summary::-webkit-details-marker {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  #voice-intro.is-waiting [data-voice='toggle'] {
+    animation: none;
+  }
   #voice-intro.is-speaking .voice-wave > span {
     animation: none;
     height: 70%;

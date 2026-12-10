@@ -15,6 +15,7 @@
   var autoplay = root.getAttribute('data-autoplay') === '1';
   var speaking = false;
   var started = false;
+  var heard = false;
 
   function store(kind, key, value) {
     try {
@@ -71,17 +72,25 @@
 
   function speak() {
     synth.cancel();
+    if (synth.paused) synth.resume();
     var parts = chunks(text);
     var voice = pickVoice();
     speaking = true;
     started = true;
-    store('session', 'voice-intro.played', '1');
+    heard = false;
     render();
     parts.forEach(function (part, i) {
       var u = new SpeechSynthesisUtterance(part);
       u.lang = lang;
       u.rate = rate;
       if (voice) u.voice = voice;
+      if (i === 0) {
+        u.onstart = function () {
+          heard = true;
+          root.classList.remove('is-waiting');
+          store('session', 'voice-intro.played', '1');
+        };
+      }
       if (i === parts.length - 1) {
         u.onend = function () {
           speaking = false;
@@ -91,6 +100,7 @@
       u.onerror = function (e) {
         // "not-allowed": the browser wants a user gesture first. Wait for one.
         if (e && e.error === 'not-allowed') started = false;
+        if (e && e.error === 'interrupted') return;
         speaking = false;
         render();
       };
@@ -111,39 +121,57 @@
     if (btn.getAttribute('data-voice') === 'mute') {
       muted = !muted;
       store('local', 'voice-intro', muted ? 'off' : null);
+      root.classList.remove('is-waiting');
       if (muted) stop();
+      else speak(); // turning the voice back on is a click, so the browser lets it speak
       render();
       return;
     }
+    root.classList.remove('is-waiting');
     if (speaking) stop();
     else speak();
   });
 
-  // Autoplay once per visit, unless the visitor switched the voice off.
+  // Autoplay once per visit, unless the visitor switched the voice off. Browsers only allow speech
+  // after a "user activation" (click, tap release, key press), so we try at once and, if the
+  // browser blocks it, start on the visitor's very first tap, click or key press anywhere.
+  var GESTURES = ['pointerup', 'pointerdown', 'mousedown', 'keydown', 'touchend', 'click'];
+  function waitForGesture() {
+    root.classList.add('is-waiting');
+    label.textContent = 'Tap anywhere to hear the intro';
+    GESTURES.forEach(function (t) {
+      document.addEventListener(t, firstGesture, true);
+    });
+  }
   function firstGesture(e) {
     if (e && e.target && root.contains(e.target)) return; // the pill's own buttons handle themselves
-    ['pointerdown', 'keydown', 'touchstart'].forEach(function (t) {
+    if (e && e.type === 'keydown' && e.key === 'Escape') return;
+    GESTURES.forEach(function (t) {
       document.removeEventListener(t, firstGesture, true);
     });
-    if (!started && !muted) speak();
+    root.classList.remove('is-waiting');
+    if (!heard && !muted) speak();
   }
   root.classList.remove('hidden');
   root.classList.add('flex');
   render();
   if (autoplay && !muted && !store('session', 'voice-intro.played')) {
     var attempt = function () {
+      var hasActivation = navigator.userActivation && navigator.userActivation.hasBeenActive;
       speak();
-      // If the browser blocked it, nothing is speaking a moment later: start on the first gesture.
-      setTimeout(function () {
-        if (!synth.speaking) {
-          started = false;
-          speaking = false;
-          render();
-          ['pointerdown', 'keydown', 'touchstart'].forEach(function (t) {
-            document.addEventListener(t, firstGesture, true);
-          });
-        }
-      }, 700);
+      // If the browser blocked it, nothing has started a moment later: wait for the first gesture.
+      setTimeout(
+        function () {
+          if (!heard && !synth.speaking) {
+            synth.cancel();
+            started = false;
+            speaking = false;
+            render();
+            waitForGesture();
+          }
+        },
+        hasActivation ? 1500 : 900,
+      );
     };
     if (synth.getVoices().length) attempt();
     else {
@@ -158,7 +186,7 @@
           once = true;
           attempt();
         }
-      }, 1200);
+      }, 1000);
     }
   }
   window.addEventListener('pagehide', function () {

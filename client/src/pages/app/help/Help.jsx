@@ -349,7 +349,12 @@ export default function Help() {
         title="Help"
         description="Step-by-step guides in plain language, short videos and a real person when you need one."
         actions={
-          <Button variant="outline" onClick={() => window.dispatchEvent(new Event('tour:start'))}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent('tour:start', { detail: { key: '' } }))
+            }
+          >
             <Compass className="size-4" /> Take the tour
           </Button>
         }
