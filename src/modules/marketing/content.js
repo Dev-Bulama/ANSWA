@@ -114,6 +114,19 @@ export const FEATURES = [
     ],
   },
   {
+    slug: 'airtime-data-bills',
+    icon: 'zap',
+    title: 'Sell airtime, data, electricity and TV bills',
+    short:
+      'Customers buy airtime, data bundles, prepaid electricity tokens and DStv/GOtv renewals in the chat, and get them instantly.',
+    points: [
+      'Connect VTpass once: every network, DisCo and TV plan is filled in for you to review',
+      'Set your own service charge on every sale',
+      'Meter and smart-card numbers checked before payment',
+      'Tokens delivered in the chat, by SMS and on the receipt, with automatic retries',
+    ],
+  },
+  {
     slug: 'bookings',
     icon: 'calendar',
     title: 'Bookings & appointments',
@@ -200,6 +213,20 @@ export const FEATURES = [
       'Unanswered questions to improve your AI',
       'Busiest hours and channels',
       'Weekly email digest',
+      'CSV and PDF reports',
+    ],
+  },
+  {
+    slug: 'developer-api',
+    icon: 'globe',
+    title: 'Developer API, webhooks and Zapier',
+    short:
+      'Connect anything: a REST API with scoped keys, signed webhooks, Zapier, Make and Google Sheets.',
+    points: [
+      'Scoped API keys you can revoke any time',
+      'Push leads in from any website form',
+      'Signed webhooks for new chats, orders, bookings and more',
+      'OpenAPI spec and copy-paste examples',
     ],
   },
 ];

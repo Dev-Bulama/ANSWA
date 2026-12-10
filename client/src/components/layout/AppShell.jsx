@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import ProductTour from './ProductTour';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -15,6 +16,7 @@ import {
   User,
   X,
   Building2,
+  LifeBuoy,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
@@ -380,6 +382,14 @@ export function AppShell() {
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <DemoBadge />
+              <Link
+                to={wsPath(workspace, 'help')}
+                aria-label="Help and guides"
+                title="Help and guides"
+                className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <LifeBuoy className="size-5" />
+              </Link>
               <NotificationsBell />
               <UserMenu />
             </div>
@@ -394,6 +404,7 @@ export function AppShell() {
             <Outlet />
             <UpgradeDialog />
             <PaymentAlarm workspace={workspace} />
+            <ProductTour />
           </main>
         </div>
       </div>

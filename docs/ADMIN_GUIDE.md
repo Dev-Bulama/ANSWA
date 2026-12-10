@@ -192,8 +192,29 @@ Switched off by default (Settings → Business Email):
   embed code from a chat provider such as Tawk.to or Crisp. The hosts in the code are allowed
   automatically; if the bubble doesn't appear, open the browser console, and add any blocked host under
   "Extra domains". Shops, checkouts, bookings and other business pages never show it.
+- **Settings → Maintenance & site → Spoken introduction:** the homepage reads a short introduction
+  aloud with the visitor's own browser voice (free). Switch it off, stop it starting by itself, change
+  the words, language or speed, and click **Preview voice**. Browsers only allow sound after the
+  visitor's first tap or click, so that is when it starts; visitors can also press **Voice off**.
 - **Feature flags:** turn modules on or off, or show them as "Coming soon".
 - **Contact messages:** the website contact form.
+
+## Support & help
+
+**Support & help** in the admin menu:
+
+- **Tickets:** customers open them from Help in their dashboard. "Needs reply" ones are at the top. Reply
+  (the customer gets an email and sees it under Help), reply and mark solved, or reopen. Urgent tickets
+  are flagged.
+- **Guides & videos:** paste a YouTube, Vimeo or .mp4 link next to any guide to show a video at its top
+  (dashboard and the public `/guide` pages). Set the **support email** that receives new tickets (empty:
+  every staff member), or turn tickets off.
+- **Domains & Hosting:** the dashboard page shows "coming soon" with a waitlist; see who joined. To
+  prepare selling domains, choose **Namecheap**, enter the API user and this server's public IP (both
+  whitelisted in Namecheap → Profile → Tools → API Access), save the API key and click **Test**.
+
+Tip: train a bot on your own product (a workspace for your company) and pick it under **Settings →
+Maintenance & site → Site chat**. The same bot answers customers under **Help → Ask a question**.
 
 ## System health
 

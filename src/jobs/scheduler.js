@@ -40,6 +40,8 @@ export const TASKS = {
   'email.mailboxes': { every: 1, job: 'email.mailboxes.poll' },
   // Growth Agent (D-100): due emails, bounce checks and due discovery runs.
   'growth.tick': { every: 10, job: 'growth.tick' },
+  // Phase 11: Monday-morning analytics digest (each workspace at most once a week).
+  'analytics.digest': { every: 60, job: 'analytics.digest' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

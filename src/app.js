@@ -25,6 +25,7 @@ import { workspacesRouter, tenantRouter } from './modules/workspaces/routes.js';
 import { publicRouter } from './modules/platform/public.routes.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { widgetRouter } from './modules/widget/routes.js';
+import developerApiRouter from './modules/developer/api.routes.js';
 import { marketingRouter } from './modules/marketing/routes.js';
 import { getSetting } from './modules/platform/settings.service.js';
 import { icon } from './views/icons.js';
@@ -78,9 +79,15 @@ const marketingHelmet = helmet({
         extraWeb,
       ],
       'connect-src': ["'self'", extraSocket],
-      'frame-src': ["'self'", extraWeb],
+      // Guide videos (D-112): YouTube (privacy mode) and Vimeo embeds, MP4 links on https.
+      'frame-src': [
+        "'self'",
+        'https://www.youtube-nocookie.com',
+        'https://player.vimeo.com',
+        extraWeb,
+      ],
       'font-src': [...baseDirectives['font-src'], extraWeb],
-      'media-src': ["'self'", extraWeb],
+      'media-src': ["'self'", 'https:', extraWeb],
       'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
     },
   },
@@ -112,7 +119,14 @@ const spaHelmet = helmet({
       ...baseDirectives,
       'script-src': ["'self'", 'https://connect.facebook.net'],
       'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-      'frame-src': ["'self'", 'https://www.facebook.com', 'https://web.facebook.com'],
+      'frame-src': [
+        "'self'",
+        'https://www.facebook.com',
+        'https://web.facebook.com',
+        'https://www.youtube-nocookie.com',
+        'https://player.vimeo.com',
+      ],
+      'media-src': ["'self'", 'https:'],
       'connect-src': ["'self'", 'https://graph.facebook.com', 'https://www.facebook.com'],
       'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
     },
@@ -168,6 +182,9 @@ export function createApp({ worker = null } = {}) {
     widgetRouter,
     notFoundHandler,
   );
+
+  // ---- Public REST API v1 (Phase 11): bearer API keys, no cookies/CSRF ----
+  app.use('/api/v1', appHelmet, developerApiRouter);
 
   // ---- API ----
   const api = express.Router();

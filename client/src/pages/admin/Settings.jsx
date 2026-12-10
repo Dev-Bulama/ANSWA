@@ -1009,6 +1009,113 @@ function SiteChatCard({ settings }) {
   );
 }
 
+const VOICE_DEFAULT = { enabled: true, autoplay: true, text: '', lang: 'en-US', rate: 1 };
+
+/** Spoken introduction on the homepage (browser text-to-speech: free, nothing to install). */
+function VoiceIntroCard({ settings }) {
+  const initial = useMemo(
+    () => ({ voiceIntro: { ...VOICE_DEFAULT, ...(settings.marketing?.voiceIntro ?? {}) } }),
+    [settings.marketing],
+  );
+  const g = useGroup('marketing', initial);
+  const v = g.values.voiceIntro ?? VOICE_DEFAULT;
+  const preview = () => {
+    if (!('speechSynthesis' in window)) return toast.error('This browser can’t speak.');
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(
+      v.text || 'Hello! This is how the spoken introduction sounds on your homepage.',
+    );
+    u.lang = v.lang || 'en-US';
+    u.rate = Number(v.rate) || 1;
+    window.speechSynthesis.speak(u);
+  };
+  return (
+    <Card>
+      <form
+        onSubmit={(e) =>
+          g.save(e, (x) => ({ voiceIntro: { ...x.voiceIntro, rate: Number(x.voiceIntro.rate) } }))
+        }
+      >
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Spoken introduction {v.enabled && <Badge variant="success">On</Badge>}
+          </CardTitle>
+          <CardDescription>
+            The homepage introduces the platform out loud using the visitor’s own browser voice
+            (free, no API key). Browsers only allow sound after the first tap or click, so the talk
+            starts then, and a “Listen” button is always there. Visitors can switch it off for
+            themselves.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm font-medium">Show the spoken introduction</span>
+            <Switch
+              checked={Boolean(v.enabled)}
+              onChange={(x) => g.setPath('voiceIntro.enabled', x)}
+              label="Spoken introduction"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm font-medium">Start talking by itself</span>
+            <Switch
+              checked={Boolean(v.autoplay)}
+              onChange={(x) => g.setPath('voiceIntro.autoplay', x)}
+              label="Autoplay"
+              disabled={!v.enabled}
+            />
+          </div>
+          <Field
+            label="What it says"
+            optional
+            hint="Leave empty to use an introduction built from your brand name and homepage text."
+            error={g.errors['voiceIntro.text']}
+          >
+            {(a) => <Textarea {...a} rows={4} {...g.bind('voiceIntro.text')} maxLength={1500} />}
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Voice language" error={g.errors['voiceIntro.lang']}>
+              {(a) => (
+                <Select {...a} {...g.bind('voiceIntro.lang')}>
+                  <option value="en-US">English (US)</option>
+                  <option value="en-GB">English (UK)</option>
+                  <option value="en-NG">English (Nigeria)</option>
+                  <option value="fr-FR">French</option>
+                  <option value="es-ES">Spanish</option>
+                  <option value="pt-BR">Portuguese</option>
+                  <option value="ar-SA">Arabic</option>
+                </Select>
+              )}
+            </Field>
+            <Field label={`Speed (${Number(v.rate).toFixed(1)}×)`}>
+              {(a) => (
+                <input
+                  id={a.id}
+                  type="range"
+                  min="0.6"
+                  max="1.4"
+                  step="0.1"
+                  className="w-full"
+                  value={v.rate}
+                  onChange={(e) => g.setPath('voiceIntro.rate', Number(e.target.value))}
+                />
+              )}
+            </Field>
+          </div>
+        </CardContent>
+        <CardFooter className="flex gap-2">
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+          <Button type="button" variant="outline" onClick={preview}>
+            Preview voice
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}
+
 function MaintenanceTab({ settings }) {
   const g = useGroup('maintenance', settings.maintenance);
   const m = useGroup('marketing', settings.marketing);
@@ -1069,6 +1176,7 @@ function MaintenanceTab({ settings }) {
           </CardFooter>
         </form>
       </Card>
+      <VoiceIntroCard settings={settings} />
       <SiteChatCard settings={settings} />
     </div>
   );

@@ -246,6 +246,26 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - SPA: `pages/app/billing/{Billing,Plans,Referrals,Agency}.jsx`, `pages/admin/Billing.jsx`, plan editor in
   `pages/admin/Misc.jsx`. Seeds: `src/db/seeds/billing.js`.
 
+## Where things live (Phase 11)
+
+- Analytics: `src/modules/analytics/` (`service.js` `overview` revenue-first KPIs, `questions` + keyword
+  `topics`, `dailyRows`/`toCsv`, digest settings in `workspaces.settings.analytics`; `pdf.js`; `jobs.js`
+  job `analytics.digest` (scheduler, Monday ≥ 07:00 workspace tz); `routes.js` `registerAnalyticsRoutes`
+  also hosts developer keys, help articles/tickets and waitlists).
+- Public API: `src/modules/developer/` (`keys.js` scoped `sk_live_` keys, SHA-256 stored; `openapi.js`;
+  `api.routes.js` mounted at `/api/v1` before `/api`). Docs page `/developers`.
+- Help centre: `src/modules/help/` (`articles.js` single source for SPA Help, `/guide` pages and
+  `docs/GETTING_STARTED.md` via `npm run docs:guide`; `service.js` tickets + `feature_waitlist`;
+  `public.js` `/guide`, `/guide/:slug`, `/developers`). Admin `/api/admin/support/*`, `/admin/help/articles`.
+- Domains: `src/adapters/domains/` (`domainDriver`, mock + Namecheap, `setDomainDriverFactory`); settings
+  group `domains`, secret `domains.namecheap.apiKey`; admin `POST /api/admin/domains/test`.
+- Spoken homepage intro (D-113): `marketing/voice-intro.js` (`voiceIntroFor`), pill in `partials/footer.ejs`,
+  `public/js/voice-intro.js`; settings `marketing.voiceIntro`.
+- VTpass prefill (D-111): `commerce/utility-catalog.js`, SPA `commerce/UtilityImportDialog.jsx`.
+- SPA: `pages/app/analytics/Analytics.jsx`, `pages/app/help/Help.jsx` (+ `TicketDetail`),
+  `pages/app/domains/Domains.jsx`, `integrations/DeveloperApiCard.jsx`, `components/HelpTip.jsx`,
+  `components/layout/ProductTour.jsx` (window event `tour:start`), admin `pages/admin/Support.jsx`.
+
 ## Where things live (Phase 12)
 
 - Deployment: `DEPLOY.md` (hPanel steps, cron, webhook URLs, updates, key rotation, restore). Guides:

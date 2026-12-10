@@ -100,6 +100,30 @@ export const DEFAULT_TEMPLATES = [
     ],
   },
   {
+    key: 'weekly_digest',
+    name: 'Weekly results digest (to the business)',
+    subject: '{{business}}: your week with {{brand}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Your last 7 days</h1><p>Hi {{name}}, here is what your AI front desk did for <strong>{{business}}</strong> this week.</p>{{{details}}}{{{button}}}<p style="color:#6b7280;font-size:13px">Turn this email off in Analytics → Weekly email.</p>',
+    variables: ['name', 'business', 'details', 'buttonUrl'],
+  },
+  {
+    key: 'support_ticket',
+    name: 'Support ticket update',
+    subject: '[#{{number}}] {{subject}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">{{headline}}</h1><p>Hi {{name}},</p><div style="white-space:pre-wrap;border-left:3px solid #e5e7eb;padding-left:12px;margin:12px 0">{{message}}</div>{{{button}}}',
+    variables: ['name', 'number', 'subject', 'headline', 'message', 'buttonUrl'],
+  },
+  {
+    key: 'waitlist_joined',
+    name: 'Waitlist confirmation',
+    subject: 'You’re on the list for {{feature}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">You’re on the list</h1><p>Thanks! We’ll email you the moment <strong>{{feature}}</strong> is ready in {{brand}}.</p>',
+    variables: ['feature'],
+  },
+  {
     key: 'payment_alert',
     name: 'Payment alert (to the business)',
     subject: '{{subject}}',

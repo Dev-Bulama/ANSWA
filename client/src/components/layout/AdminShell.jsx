@@ -25,6 +25,7 @@ import {
   PhoneCall,
   CreditCard,
   Rocket,
+  LifeBuoy,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -51,6 +52,7 @@ export const ADMIN_NAV = [
   { to: '/app/admin/email-templates', label: 'Email templates', icon: Mail },
   { to: '/app/admin/jobs', label: 'Jobs', icon: ListChecks },
   { to: '/app/admin/logs', label: 'Logs', icon: FileText },
+  { to: '/app/admin/support', label: 'Support & help', icon: LifeBuoy },
   { to: '/app/admin/messages', label: 'Contact messages', icon: Inbox },
   { to: '/app/admin/system', label: 'System', icon: Cpu },
 ];

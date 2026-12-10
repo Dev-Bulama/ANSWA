@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Field, Input, Switch } from '@/components/ui/form';
 import { Badge } from '@/components/ui/misc';
+import UtilityImportDialog from './UtilityImportDialog';
 
 /** Connect the business's own VTpass account for instant token/airtime/data delivery (D-110). */
 export default function UtilityProviderCard({ workspace, canManage }) {
@@ -19,6 +20,7 @@ export default function UtilityProviderCard({ workspace, canManage }) {
   const [form, setForm] = useState({ apiKey: '', publicKey: '', secretKey: '', sandbox: false });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [filling, setFilling] = useState(false);
   const [errors, setErrors] = useState({});
   const p = q.data?.provider;
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -31,7 +33,8 @@ export default function UtilityProviderCard({ workspace, canManage }) {
       qc.setQueryData(key, (old) => ({ ...old, provider: r.provider }));
       setOpen(false);
       setForm({ apiKey: '', publicKey: '', secretKey: '', sandbox: false });
-      toast.success('VTpass connected');
+      toast.success('VTpass connected. Loading your products…');
+      setFilling(true);
     } catch (err) {
       setErrors(err.fields ?? {});
       if (!Object.keys(err.fields ?? {}).length) toast.error(err.message);
@@ -82,13 +85,24 @@ export default function UtilityProviderCard({ workspace, canManage }) {
           )
         )}
         {canManage && !open && (
-          <Button
-            size="sm"
-            variant={p?.connected ? 'outline' : 'default'}
-            onClick={() => setOpen(true)}
-          >
-            {p?.connected ? 'Change keys' : 'Connect VTpass'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant={p?.connected ? 'outline' : 'default'}
+              onClick={() => setOpen(true)}
+            >
+              {p?.connected ? 'Change keys' : 'Connect VTpass'}
+            </Button>
+            {(p?.connected || p?.demo) && (
+              <Button
+                size="sm"
+                variant={p?.connected ? 'default' : 'outline'}
+                onClick={() => setFilling(true)}
+              >
+                Fill my products from {p?.connected ? 'VTpass' : 'sample plans'}
+              </Button>
+            )}
+          </div>
         )}
         {open && (
           <form className="space-y-3" onSubmit={connect} noValidate>
@@ -141,6 +155,13 @@ export default function UtilityProviderCard({ workspace, canManage }) {
           </form>
         )}
       </CardContent>
+      {filling && (
+        <UtilityImportDialog
+          workspace={workspace}
+          open={filling}
+          onClose={() => setFilling(false)}
+        />
+      )}
     </Card>
   );
 }

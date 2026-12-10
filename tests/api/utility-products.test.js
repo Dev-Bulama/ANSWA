@@ -363,4 +363,85 @@ describe('utility products (tokens, airtime, data)', () => {
     });
     expect(r.body.order.status).toBe('completed');
   });
+
+  it('fills the catalogue from the connected VTpass account: review, edit, add, no duplicates (D-111)', async () => {
+    fakeVtpass([
+      ['/balance', () => ok({ code: 1, contents: { balance: 9000 } })],
+      ['serviceID=gotv', () => ok({ response_description: 'error', content: { errors: 'down' } })],
+      [
+        '/service-variations',
+        (u) =>
+          ok({
+            content: {
+              variations: [
+                {
+                  variation_code: `${u.split('=').pop()}-a`,
+                  name: 'Plan A',
+                  variation_amount: '500.00',
+                },
+                {
+                  variation_code: `${u.split('=').pop()}-b`,
+                  name: 'Plan B',
+                  variation_amount: '1500.00',
+                },
+              ],
+            },
+          }),
+      ],
+    ]);
+    // Without a provider (Demo Mode) the sample plans are offered.
+    const demo = await a.get(W('/commerce/utility/suggestions'));
+    expect(demo.status, JSON.stringify(demo.body)).toBe(200);
+    expect(demo.body.provider).toBe('demo');
+
+    await a.put(W('/commerce/utility/provider')).send({
+      apiKey: 'api-key-123456',
+      publicKey: 'PK_123456789',
+      secretKey: 'SK_123456789',
+    });
+    await product({
+      name: 'My MTN airtime',
+      utility: { service: 'airtime', serviceId: 'mtn', amountMode: 'custom', delivery: 'auto' },
+    });
+    const s = await a.get(W('/commerce/utility/suggestions'));
+    expect(s.status).toBe(200);
+    expect(s.body.provider).toBe('vtpass');
+    const items = Object.fromEntries(s.body.groups.flatMap((g) => g.items).map((i) => [i.key, i]));
+    expect(items['ikeja-electric']).toMatchObject({
+      selected: true,
+      utility: { service: 'electricity', meterType: 'ask', amountMode: 'custom', delivery: 'auto' },
+    });
+    expect(items.mtn).toMatchObject({ selected: false, existing: { name: 'My MTN airtime' } });
+    expect(items['mtn-data'].variants).toEqual([
+      { name: 'Plan A', price: 50000, sku: 'mtn-data-a' },
+      { name: 'Plan B', price: 150000, sku: 'mtn-data-b' },
+    ]);
+    expect(items.gotv.selected).toBe(false);
+    expect(items.gotv.error).toBeTruthy();
+
+    const add = await a.post(W('/commerce/utility/import')).send({
+      items: [
+        {
+          ...items['ikeja-electric'],
+          name: 'IKEDC prepaid token',
+          utility: { ...items['ikeja-electric'].utility, fee: 5000 },
+        },
+        { ...items['mtn-data'], variants: [{ name: 'Plan B', price: 160000, sku: 'mtn-data-b' }] },
+        { ...items.mtn },
+      ],
+    });
+    expect(add.status, JSON.stringify(add.body)).toBe(201);
+    expect(add.body.created.map((c) => c.name)).toEqual(['IKEDC prepaid token', 'MTN data bundle']);
+    expect(add.body.failed).toEqual([
+      expect.objectContaining({ key: 'mtn', message: 'Already in your products' }),
+    ]);
+    const data = await a.get(W(`/products/${add.body.created[1].id}`));
+    expect(data.body.product).toMatchObject({ kind: 'utility', price: 160000 });
+    expect(data.body.product.variants).toEqual([
+      expect.objectContaining({ name: 'Plan B', price: 160000, sku: 'mtn-data-b' }),
+    ]);
+    const again = await a.get(W('/commerce/utility/suggestions'));
+    const ikedc = again.body.groups[0].items.find((i) => i.key === 'ikeja-electric');
+    expect(ikedc).toMatchObject({ selected: false, existing: { name: 'IKEDC prepaid token' } });
+  });
 });

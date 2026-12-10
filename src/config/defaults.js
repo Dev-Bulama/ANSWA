@@ -710,7 +710,17 @@ export const SETTING_DEFAULTS = {
     trialEnabled: true,
     // Chat bubble on the platform's own pages (D-083): off · bot (one of our bots) · script (pasted code).
     siteChat: { mode: 'off', botId: '', script: '', domains: [] },
+    // Spoken introduction on the marketing site (browser text-to-speech, free). Empty text = built-in.
+    voiceIntro: { enabled: true, autoplay: true, text: '', lang: 'en-US', rate: 1 },
   },
+  // Domains & Hosting (Phase 11: coming soon + waitlist). provider: demo | namecheap.
+  domains: {
+    provider: 'demo',
+    namecheap: { apiUser: '', clientIp: '', sandbox: true },
+    launchMessage: 'Buy a domain and hosting for your business without leaving the dashboard.',
+  },
+  // Help centre (Phase 11): videos per guide (YouTube/Vimeo/MP4 links), support contact.
+  help: { videos: {}, supportEmail: '', ticketsEnabled: true },
 };
 
 /** Keys whose values are encrypted secrets (stored in value_enc, never sent to the browser). */
@@ -761,6 +771,7 @@ export const SECRET_KEYS = [
   'businessEmail.ses.secretAccessKey',
   'businessEmail.brevo.apiKey',
   'businessEmail.domainConnect.privateKey',
+  'domains.namecheap.apiKey',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

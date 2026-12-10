@@ -57,7 +57,7 @@ export const productSchema = z.object({
     .array(
       z.object({
         name: z.string().trim().min(1).max(40),
-        values: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
+        values: z.array(z.string().trim().min(1).max(160)).min(1).max(100),
       }),
     )
     .max(3)

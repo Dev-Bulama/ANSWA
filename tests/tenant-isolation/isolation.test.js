@@ -72,6 +72,8 @@ const FILLERS = {
   prospectId: (b) => b.prospectId,
   messageId: (b) => b.growthMessageId,
   lineId: () => '1',
+  ticketId: (b) => b.ticketId,
+  feature: () => 'domains',
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -955,6 +957,20 @@ describe('tenant isolation', () => {
       subject: 'B secret pitch',
       body: 'secret',
     });
+    await db('support_tickets').insert({
+      public_id: (b.ticketId = newPublicId()),
+      workspace_id: b.ws.id,
+      number: 900000 + Math.floor(Math.random() * 99999),
+      subject: 'B secret ticket',
+    });
+    await db('api_keys').insert({
+      public_id: (b.apiKeyId = newPublicId()),
+      workspace_id: b.ws.id,
+      name: 'B key',
+      prefix: 'sk_live_bbbb',
+      key_hash: 'b'.repeat(64),
+      scopes: '["contacts:read"]',
+    });
     agentA = await loginAs(a);
   });
 
@@ -1067,6 +1083,9 @@ describe('tenant isolation', () => {
       ['patch', `/growth/messages/${b.growthMessageId}`, { subject: 'Pwned subject' }],
       ['post', `/growth/messages/${b.growthMessageId}/approve`],
       ['post', `/growth/messages/${b.growthMessageId}/discard`],
+      ['get', `/help/tickets/${b.ticketId}`],
+      ['post', `/help/tickets/${b.ticketId}/replies`, { body: 'pwned' }],
+      ['delete', `/developer/keys/${b.apiKeyId}`],
       ['put', `/growth`, { addressId: b.addressId }],
       ['get', `/toolkit/sites/${b.siteId}`],
       ['post', `/toolkit/sites/${b.siteId}/audits`],

@@ -140,10 +140,10 @@ Legend: `[x]` done · `[ ]` to do · _(CS)_ ships as "Coming Soon" behind a feat
 
 ## Phase 11: Analytics, Developer API, Domains (CS), Help
 
-- [ ] Analytics dashboards (revenue first), top/unanswered questions, topic clustering, weekly digest, CSV/PDF export
-- [ ] Public REST API + scoped API keys + OpenAPI spec + rendered docs; outgoing webhooks with signing/retries/logs; embeddable lead form; Integrations page
-- [ ] Domains & Hosting Coming Soon page + waitlist + full admin provider config + test connection
-- [ ] Help centre, contextual tooltips, in-app support bot (dogfooding), tickets, product tour, video slots
+- [x] Analytics dashboards (revenue first), top/unanswered questions, topic clustering, weekly digest, CSV/PDF export
+- [x] Public REST API + scoped API keys + OpenAPI spec + rendered docs; outgoing webhooks with signing/retries/logs; embeddable lead form; Integrations page
+- [x] Domains & Hosting Coming Soon page + waitlist + full admin provider config + test connection
+- [x] Help centre, contextual tooltips, in-app support bot (dogfooding), tickets, product tour, video slots
 
 ## Phase 12: Admin completion, hardening, deployment
 

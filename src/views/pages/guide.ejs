@@ -1,0 +1,44 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main id="main">
+<section class="border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white">
+  <div class="mx-auto max-w-4xl px-4 py-14 text-center">
+    <p class="text-sm font-semibold uppercase tracking-wide text-brand">Setup guide</p>
+    <h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Set up <%= brand %> step by step</h1>
+    <p class="mx-auto mt-4 max-w-2xl text-lg text-slate-600">No technical skills needed. Each guide takes a few minutes and tells you exactly what to click.</p>
+    <form action="/guide" method="get" class="mx-auto mt-8 flex max-w-xl gap-2" role="search">
+      <label for="guide-q" class="sr-only">Search the guides</label>
+      <input id="guide-q" name="q" value="<%= q %>" placeholder="e.g. WhatsApp, payments, tokens" class="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-brand focus:outline-none">
+      <button class="shrink-0 rounded-xl bg-brand px-5 py-3 font-semibold text-white hover:opacity-90">Search</button>
+    </form>
+  </div>
+</section>
+<section class="mx-auto max-w-5xl px-4 py-12">
+  <% if (searching) { %>
+    <h2 class="text-lg font-semibold text-slate-900"><%= articles.length %> guide<%= articles.length === 1 ? '' : 's' %> for “<%= q %>”</h2>
+    <% if (!articles.length) { %><p class="mt-3 text-slate-600">Nothing found. Try another word, or <a class="font-medium text-brand underline" href="/contact">ask us</a>.</p><% } %>
+    <ul class="mt-6 grid gap-4 sm:grid-cols-2">
+      <% articles.forEach(function (a) { %><li><a href="/guide/<%= a.slug %>" class="block h-full rounded-2xl border border-slate-200 p-5 hover:border-brand"><span class="font-semibold text-slate-900"><%= a.title %></span><span class="mt-1 block text-sm text-slate-600"><%= a.summary %></span></a></li><% }) %>
+    </ul>
+    <p class="mt-8"><a class="font-medium text-brand" href="/guide">← All guides</a></p>
+  <% } else { %>
+    <ol class="mb-12 grid gap-3 rounded-2xl bg-slate-50 p-6 sm:grid-cols-3">
+      <li class="min-w-0"><span class="text-xs font-semibold uppercase text-slate-500">Step 1 · 5 min</span><a href="/guide/create-account" class="mt-1 block font-semibold text-slate-900 hover:text-brand">Create your account</a></li>
+      <li class="min-w-0"><span class="text-xs font-semibold uppercase text-slate-500">Step 2 · 10 min</span><a href="/guide/train-assistant" class="mt-1 block font-semibold text-slate-900 hover:text-brand">Teach your assistant</a></li>
+      <li class="min-w-0"><span class="text-xs font-semibold uppercase text-slate-500">Step 3 · 5 min</span><a href="/guide/website-chat" class="mt-1 block font-semibold text-slate-900 hover:text-brand">Go live on your site or WhatsApp</a></li>
+    </ol>
+    <% categories.forEach(function (c) { var list = articles.filter(function (a) { return a.category === c[0]; }); if (!list.length) return; %>
+      <h2 class="mt-10 text-xl font-bold text-slate-900"><%= c[1] %></h2>
+      <ul class="mt-4 grid gap-4 sm:grid-cols-2">
+        <% list.forEach(function (a) { %><li><a href="/guide/<%= a.slug %>" class="block h-full rounded-2xl border border-slate-200 p-5 transition hover:border-brand hover:shadow-sm"><span class="flex items-start justify-between gap-3"><span class="min-w-0 font-semibold text-slate-900"><%= a.title %></span><span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"><%= a.minutes %> min</span></span><span class="mt-1 block text-sm text-slate-600"><%= a.summary %></span></a></li><% }) %>
+      </ul>
+    <% }) %>
+  <% } %>
+  <div class="mt-14 rounded-2xl border border-slate-200 p-6 text-center">
+    <h2 class="text-lg font-semibold text-slate-900">Still need help?</h2>
+    <p class="mt-1 text-slate-600">Signed in? Open <strong>Help → Contact support</strong> in your dashboard. Not yet? <a href="/contact" class="font-medium text-brand underline">Send us a message</a>.</p>
+    <p class="mt-3 text-sm text-slate-500">Developers: see the <a class="underline" href="/developers">API reference</a>.</p>
+  </div>
+</section>
+</main>
+<%- include('../partials/footer') %>

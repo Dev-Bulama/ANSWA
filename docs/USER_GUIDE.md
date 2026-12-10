@@ -326,7 +326,28 @@ On the Agency plan, **Billing → Agency** lets you add client workspaces, set w
 one client's setup to another, see each client's activity, and put your own brand on everything
 (dashboard address, widget and emails).
 
+## 14. Analytics
+
+**Analytics** (left menu) starts with the money: revenue your assistant helped bring in, orders, leads,
+bookings and conversations, compared with the previous period. Below that:
+
+- **What customers ask about:** questions grouped into themes (prices, delivery, opening hours…).
+- **Questions your assistant couldn't answer:** click **Add answer** to teach it once.
+- **Channels:** where conversations come from.
+- **Download** a CSV (for Excel) or a PDF report, and switch the **weekly email** on or off (sent Monday
+  morning to owners and admins).
+
+## 15. Developer API (for your web person)
+
+**Integrations → Developer API → New key.** Pick what the key may do (for example read contacts, add
+contacts). The key is shown once: copy it and send it to your developer safely. Revoke it any time. Docs
+are at `/developers` on our website.
+
 ## Need help?
 
-Email the support address shown in the website footer. (An in-app help centre and support chat are
-planned.)
+- **Help** (left menu, or the life-buoy icon at the top) has step-by-step guides with videos. Type what
+  you want to do in **Ask a question**.
+- **Take the tour** (on the Help page) shows you around the dashboard in one minute.
+- **Contact support** opens a ticket. We reply by email and you see the conversation under Help.
+- The full illustrated setup guide for non-technical owners is in `docs/GETTING_STARTED.md` and on the
+  website at `/guide`.

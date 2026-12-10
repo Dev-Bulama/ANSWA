@@ -36,10 +36,14 @@ import { env } from '../../config/env.js';
 import { randomToken } from '../../lib/crypto.js';
 import { adminUsage, workspaceUsage } from '../ai/usage.service.js';
 import { buildDriver } from '../ai/drivers.js';
-import { getSecret } from '../platform/settings.service.js';
+import { brandName, getSecret } from '../platform/settings.service.js';
 import { checkDailyCap } from '../ai/metering.js';
 import { DOMAIN_RE, resetSiteChatCache } from '../marketing/site-chat.js';
 import { keyTrialFor } from '../ai/keyTrial.js';
+import * as helpService from '../help/service.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
+import { domainDriver } from '../../adapters/domains/index.js';
+import { ARTICLES as HELP_ARTICLES, brandArticle } from '../help/articles.js';
 
 export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
@@ -1052,6 +1056,38 @@ const GROUP_SCHEMAS = {
             .max(20),
         })
         .partial(),
+      voiceIntro: z
+        .object({
+          enabled: z.boolean(),
+          autoplay: z.boolean(),
+          text: z.string().trim().max(1500),
+          lang: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, 'Use a language code like en-US'),
+          rate: z.number().min(0.6).max(1.4),
+        })
+        .partial(),
+    })
+    .partial(),
+  domains: z
+    .object({
+      provider: z.enum(['demo', 'namecheap']),
+      namecheap: z
+        .object({
+          apiUser: z.string().trim().max(60),
+          clientIp: z.union([z.ipv4(), z.literal('')]),
+          sandbox: z.boolean(),
+        })
+        .partial(),
+      launchMessage: z.string().trim().max(300),
+    })
+    .partial(),
+  help: z
+    .object({
+      videos: z.record(
+        z.string().regex(/^[a-z0-9-]{2,40}$/),
+        z.union([z.url({ protocol: /^https$/ }).max(500), z.literal('')]),
+      ),
+      supportEmail: z.union([z.email(), z.literal('')]),
+      ticketsEnabled: z.boolean(),
     })
     .partial(),
   businessEmail: z
@@ -1842,6 +1878,86 @@ adminRouter.post(
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new AppError('D360_FAILED', `360dialog refused: ${err.message}`, 502);
+    }
+  },
+);
+
+// ---------------- Phase 11: support tickets, waitlists, domain registrar ----------------
+
+adminRouter.get(
+  '/support/tickets',
+  requirePlatform('admin.workspaces.read'),
+  validate({ query: z.object({ status: z.enum(['open', 'waiting', 'solved']).optional() }) }),
+  async (req, res) => {
+    res.json({ tickets: await helpService.adminTickets(req.valid.query) });
+  },
+);
+adminRouter.get(
+  '/support/tickets/:ticketId',
+  requirePlatform('admin.workspaces.read'),
+  validate({ params: z.object({ ticketId: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/) }) }),
+  async (req, res) => {
+    res.json({ ticket: (await helpService.adminTicket(req.valid.params.ticketId)).ticket });
+  },
+);
+adminRouter.post(
+  '/support/tickets/:ticketId/replies',
+  requirePlatform('admin.workspaces.read'),
+  validate({
+    params: z.object({ ticketId: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/) }),
+    body: z
+      .object({
+        body: z.string().trim().max(8000).optional(),
+        status: z.enum(['open', 'waiting', 'solved']).optional(),
+      })
+      .refine((b) => b.body || b.status, 'Write a reply or change the status'),
+  }),
+  async (req, res) => {
+    const ticket = await helpService.staffReply(
+      req.valid.params.ticketId,
+      req.valid.body,
+      req.ctx.user,
+    );
+    await audit(req, 'support.ticket_replied', { targetType: 'ticket', targetId: ticket.id });
+    res.json({ ticket });
+  },
+);
+adminRouter.get('/help/articles', requirePlatform('admin.settings.read'), async (req, res) => {
+  const brand = await brandName();
+  res.json({
+    articles: HELP_ARTICLES.map((a) => ({
+      slug: a.slug,
+      title: brandArticle(a, brand).title,
+      video: a.video ?? null,
+    })),
+  });
+});
+adminRouter.get(
+  '/waitlist/:feature',
+  requirePlatform('admin.workspaces.read'),
+  validate({ params: z.object({ feature: z.enum(Object.keys(helpService.WAITLIST_FEATURES)) }) }),
+  async (req, res) => {
+    res.json(await helpService.waitlistEntries(req.valid.params.feature));
+  },
+);
+adminRouter.post(
+  '/domains/test',
+  requirePlatform('admin.settings.write'),
+  rateLimit({ name: 'domains-test', limit: 10, windowSec: 600 }),
+  validate({ body: z.object({ domain: z.string().trim().toLowerCase().max(253).optional() }) }),
+  async (req, res) => {
+    const cfg = await getSetting('domains');
+    const driver = domainDriver({
+      provider: cfg.provider,
+      config: cfg.namecheap,
+      secrets: { apiKey: await getSecret('domains.namecheap.apiKey') },
+    });
+    try {
+      const info = await driver.test();
+      const check = req.valid.body.domain ? await driver.check([req.valid.body.domain]) : null;
+      res.json({ ok: true, provider: driver.name, ...info, check });
+    } catch (err) {
+      throw new AppError('REGISTRAR_FAILED', `The registrar said: ${err.message}`, 502);
     }
   },
 );

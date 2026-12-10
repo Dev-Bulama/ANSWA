@@ -1147,3 +1147,33 @@ places.internationalPhoneNumber,places.addressComponents,nextPageToken`) is used
   `/merchant-verify`, `/service-variations`, `/requery` and `/balance` paths and the Lagos-time request id
   prefix follow the same docs but should be confirmed against a sandbox account before going live. Base URLs
   are in platform settings (`utilities.vtpass`).
+
+**D-111: VTpass connect fills the utility catalogue for review, never silently.** Connecting VTpass (or
+clicking "Fill my products") builds suggested products from the provider's live billers and plans
+(`suggestUtilityProducts` in `commerce/utility-catalog.js`): one product per electricity company, airtime
+and data per network (plans as variants), TV per provider. Popular billers are preselected; anything
+already sold (matched on `utility.serviceId`) is marked and skipped; plans that fail to load leave that item
+unticked with the error. The owner edits names, prices, fees and limits in a review dialog and nothing is
+saved until they click "Add N products" (`importUtilityProducts` goes through the normal `saveProduct`, so
+limits, audit and KB sync apply). Prices are copied, not linked: provider price changes don't move the
+shop's prices without the owner.
+
+**D-112: Phase 11 scope.** Analytics are computed on read from existing tables (no event warehouse):
+revenue = paid orders + succeeded booking deposits in the range; question themes use keyword rules, so they
+work in Demo Mode and cost nothing. The weekly digest is a scheduler task that sends on Monday ≥ 07:00
+in each workspace's time zone, at most every 6 days. The public API is `/api/v1` with workspace API keys
+(`sk_live_…`, SHA-256 stored, scoped, revocable, 120 req/min per key in memory) and an OpenAPI 3.1 spec at
+`/api/v1/openapi.json` rendered on `/developers`. Domains & Hosting ships as a waitlist (reusing
+`feature_waitlist`) plus admin registrar config and a Namecheap connection test, without selling domains
+yet. Help articles live in code (`help/articles.js`) as the single source for the in-app Help page, public
+`/guide` pages and `docs/GETTING_STARTED.md`; videos are admin-attached URLs per article (YouTube-nocookie,
+Vimeo or MP4; CSP allows those frames). The in-app support assistant is the platform's own site-chat bot
+(dogfooding); tickets are emailed to `help.supportEmail` or all staff.
+
+**D-113: Spoken homepage intro uses the browser's Web Speech API.** Free, no provider, no audio files, and
+works offline from the visitor's own voices. Browsers block sound until the visitor interacts, so with
+autoplay on the script tries immediately and otherwise starts on the first tap/click/key press (once per
+browser session). A pill always offers Listen/Stop and "Voice off" (remembered in `localStorage`); the admin
+can disable it, turn autoplay off, change the text, language and speed (`marketing.voiceIntro`). The
+default script is built from the brand name and hero copy, so the brand is never hardcoded. The script is an
+external file (nonce CSP); long texts are spoken sentence by sentence to avoid Chrome's ~15 s cut-off.

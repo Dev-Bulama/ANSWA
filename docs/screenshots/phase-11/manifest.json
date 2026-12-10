@@ -1,0 +1,152 @@
+[
+  {
+    "file": "analytics-overview-desktop.png",
+    "area": "analytics",
+    "caption": "Analytics: revenue first, KPIs, themes, unanswered questions, channels, weekly email (desktop)"
+  },
+  {
+    "file": "help-home-desktop.png",
+    "area": "help",
+    "caption": "Help: ask a question, guides by topic, tickets, more ways to learn (desktop)"
+  },
+  {
+    "file": "help-search-desktop.png",
+    "area": "help",
+    "caption": "Help: the support assistant finds guides and offers a person (desktop)"
+  },
+  {
+    "file": "help-article-desktop.png",
+    "area": "help",
+    "caption": "Help: a step-by-step guide with “Open it now” (desktop)"
+  },
+  {
+    "file": "help-new-ticket-desktop.png",
+    "area": "help",
+    "caption": "Help: contact support form (desktop)"
+  },
+  {
+    "file": "help-ticket-desktop.png",
+    "area": "help",
+    "caption": "Help: the ticket conversation (desktop)"
+  },
+  {
+    "file": "help-tour-desktop.png",
+    "area": "help",
+    "caption": "Product tour (shown once to new users; “Take the tour” in Help) (desktop)"
+  },
+  {
+    "file": "domains-waitlist-desktop.png",
+    "area": "domains",
+    "caption": "Domains & Hosting: coming soon with a waitlist (desktop)"
+  },
+  {
+    "file": "developer-key-created-desktop.png",
+    "area": "developer",
+    "caption": "Developer API: key shown once (desktop)"
+  },
+  {
+    "file": "developer-integrations-desktop.png",
+    "area": "developer",
+    "caption": "Integrations with the Developer API card (desktop)"
+  },
+  {
+    "file": "commerce-utility-prefill-desktop.png",
+    "area": "commerce",
+    "caption": "VTpass prefill: review, edit and add suggested products (desktop)"
+  },
+  {
+    "file": "analytics-overview-mobile.png",
+    "area": "analytics",
+    "caption": "Analytics: revenue first, KPIs, themes, unanswered questions, channels, weekly email (mobile)"
+  },
+  {
+    "file": "help-home-mobile.png",
+    "area": "help",
+    "caption": "Help: ask a question, guides by topic, tickets, more ways to learn (mobile)"
+  },
+  {
+    "file": "help-search-mobile.png",
+    "area": "help",
+    "caption": "Help: the support assistant finds guides and offers a person (mobile)"
+  },
+  {
+    "file": "help-article-mobile.png",
+    "area": "help",
+    "caption": "Help: a step-by-step guide with “Open it now” (mobile)"
+  },
+  {
+    "file": "domains-waitlist-mobile.png",
+    "area": "domains",
+    "caption": "Domains & Hosting: coming soon with a waitlist (mobile)"
+  },
+  {
+    "file": "developer-integrations-mobile.png",
+    "area": "developer",
+    "caption": "Integrations with the Developer API card (mobile)"
+  },
+  {
+    "file": "commerce-utility-prefill-mobile.png",
+    "area": "commerce",
+    "caption": "VTpass prefill: review, edit and add suggested products (mobile)"
+  },
+  {
+    "file": "public-home-voice-desktop.png",
+    "area": "public",
+    "caption": "Homepage with the spoken intro pill (bottom left) (desktop)"
+  },
+  {
+    "file": "public-guide-desktop.png",
+    "area": "public",
+    "caption": "Public setup guide (desktop)"
+  },
+  {
+    "file": "public-guide-article-desktop.png",
+    "area": "public",
+    "caption": "Public guide article (desktop)"
+  },
+  {
+    "file": "public-developers-desktop.png",
+    "area": "public",
+    "caption": "Developer docs (desktop)"
+  },
+  {
+    "file": "public-home-voice-mobile.png",
+    "area": "public",
+    "caption": "Homepage with the spoken intro pill (bottom left) (mobile)"
+  },
+  {
+    "file": "public-guide-mobile.png",
+    "area": "public",
+    "caption": "Public setup guide (mobile)"
+  },
+  {
+    "file": "public-guide-article-mobile.png",
+    "area": "public",
+    "caption": "Public guide article (mobile)"
+  },
+  {
+    "file": "public-developers-mobile.png",
+    "area": "public",
+    "caption": "Developer docs (mobile)"
+  },
+  {
+    "file": "admin-tickets-desktop.png",
+    "area": "admin",
+    "caption": "Admin: support tickets with reply (desktop)"
+  },
+  {
+    "file": "admin-help-desktop.png",
+    "area": "admin",
+    "caption": "Admin: guide videos, support email, tickets switch (desktop)"
+  },
+  {
+    "file": "admin-domains-desktop.png",
+    "area": "admin",
+    "caption": "Admin: registrar settings, test, waitlist (desktop)"
+  },
+  {
+    "file": "admin-voice-intro-desktop.png",
+    "area": "admin",
+    "caption": "Admin: spoken introduction settings (desktop)"
+  }
+]

@@ -95,6 +95,12 @@ const Duplicates = lazy(() => import('@/pages/app/crm/Duplicates'));
 const Pipeline = lazy(() => import('@/pages/app/crm/Pipeline'));
 const Tasks = lazy(() => import('@/pages/app/crm/Tasks'));
 const Integrations = lazy(() => import('@/pages/app/integrations/Integrations'));
+const Analytics = lazy(() => import('@/pages/app/analytics/Analytics'));
+const Help = lazy(() => import('@/pages/app/help/Help'));
+const TicketDetail = lazy(() =>
+  import('@/pages/app/help/Help').then((m) => ({ default: m.TicketDetail })),
+);
+const Domains = lazy(() => import('@/pages/app/domains/Domains'));
 const InboxSettings = lazy(() => import('@/pages/app/settings/InboxSettings'));
 const CrmSettings = lazy(() => import('@/pages/app/settings/CrmSettings'));
 const NotificationSettings = lazy(() => import('@/pages/app/settings/NotificationSettings'));
@@ -129,6 +135,7 @@ const AdminEmailTemplates = lazyMisc('AdminEmailTemplates');
 const AdminJobs = lazyMisc('AdminJobs');
 const AdminLogs = lazyMisc('AdminLogs');
 const AdminMessages = lazyMisc('AdminMessages');
+const AdminSupport = lazy(() => import('@/pages/admin/Support'));
 const AdminSystem = lazyMisc('AdminSystem');
 
 function FullPageLoader() {
@@ -291,6 +298,10 @@ export default function App() {
           <Route path="pipeline" element={lazyPage(<Pipeline />)} />
           <Route path="tasks" element={lazyPage(<Tasks />)} />
           <Route path="integrations" element={lazyPage(<Integrations />)} />
+          <Route path="analytics" element={lazyPage(<Analytics />)} />
+          <Route path="help" element={lazyPage(<Help />)} />
+          <Route path="help/tickets/:ticketId" element={lazyPage(<TicketDetail />)} />
+          <Route path="domains" element={lazyPage(<Domains />)} />
           <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
           <Route path="channels/m/:channelId" element={lazyPage(<ChannelDetail />)} />
           <Route path="channels/whatsapp-signup/:channelId" element={lazyPage(<TestSignup />)} />
@@ -366,6 +377,7 @@ export default function App() {
           <Route path="logs" element={lazyPage(<AdminLogs />)} />
           <Route path="messages" element={lazyPage(<AdminMessages />)} />
           <Route path="system" element={lazyPage(<AdminSystem />)} />
+          <Route path="support" element={lazyPage(<AdminSupport />)} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/app" replace />} />

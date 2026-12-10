@@ -22,6 +22,7 @@ import { commerceSettings, commerceSettingsSchema, saveSettings } from './settin
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
 import * as utilityFulfil from './utility-fulfil.js';
+import * as utilityCatalog from './utility-catalog.js';
 import { SERVICES as UTILITY_SERVICES } from './utility.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -840,6 +841,55 @@ export function registerCommerceRoutes(r) {
       res.json({
         plans: await utilityFulfil.providerPlans(req.ctx.workspace, req.valid.query.serviceId),
       });
+    },
+  );
+
+  // Ready-made products from the connected provider (D-111).
+  r.get(
+    '/commerce/utility/suggestions',
+    requirePermission('commerce.manage'),
+    rateLimit({ name: 'utility-suggest', limit: 20, windowSec: 600 }),
+    async (req, res) => {
+      res.json(await utilityCatalog.suggestUtilityProducts(req.ctx.repo, req.ctx.workspace));
+    },
+  );
+  r.post(
+    '/commerce/utility/import',
+    requirePermission('commerce.manage'),
+    validate({
+      body: z.object({
+        items: z
+          .array(
+            z.object({
+              key: z.string().max(60),
+              name: z.string().trim().min(1).max(200),
+              description: z.string().max(5000).nullish(),
+              utility: z.record(z.string(), z.any()),
+              variants: z
+                .array(
+                  z.object({
+                    name: z.string().trim().min(1).max(160),
+                    price: z.number().int().min(0).max(1e13),
+                    sku: z.string().max(64).nullish(),
+                  }),
+                )
+                .max(100)
+                .default([]),
+              status: z.enum(['active', 'draft']).default('active'),
+            }),
+          )
+          .min(1)
+          .max(60),
+      }),
+    }),
+    async (req, res) => {
+      const out = await utilityCatalog.importUtilityProducts(
+        req.ctx.repo,
+        req.ctx.workspace,
+        req.valid.body.items,
+      );
+      await audit(req, 'commerce.utility_import', { meta: { created: out.created.length } });
+      res.status(201).json(out);
     },
   );
 

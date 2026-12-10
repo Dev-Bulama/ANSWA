@@ -746,8 +746,9 @@ describe('business email', () => {
   });
 
   it('suppresses bounced addresses and pauses sending on abuse', async () => {
+    // Scope to this workspace: other test files leave sent emails in the shared DB.
     const em = await db('email_messages')
-      .where({ direction: 'out', status: 'sent' })
+      .where({ workspace_id: owner.ws.id, direction: 'out', status: 'sent' })
       .whereNotNull('provider_id')
       .first();
     await recordDeliveryEvent({

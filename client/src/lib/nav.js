@@ -146,7 +146,6 @@ export const WORKSPACE_NAV = [
     label: 'Analytics',
     icon: BarChart3,
     path: 'analytics',
-    phase: 11,
     flag: 'analytics',
     blurb:
       'The revenue, leads and bookings your AI front desk brought in, plus the questions it couldn’t answer.',
@@ -156,7 +155,6 @@ export const WORKSPACE_NAV = [
     label: 'Domains & Hosting',
     icon: Globe,
     path: 'domains',
-    phase: 11,
     flag: 'domains',
     blurb: 'Buy a domain and hosting for your business without leaving the dashboard.',
   },
@@ -181,7 +179,6 @@ export const WORKSPACE_NAV = [
     label: 'Help',
     icon: LifeBuoy,
     path: 'help',
-    phase: 11,
     blurb: 'Guides, video walkthroughs, the support assistant and tickets.',
   },
 ];

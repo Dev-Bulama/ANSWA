@@ -12,6 +12,7 @@ import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/component
 import { Pagination } from '@/components/ui/table';
 import { CommerceTabs } from './common';
 import ImportProductsDialog from './ImportProductsDialog';
+import UtilityImportDialog from './UtilityImportDialog';
 
 const UTILITY_TILES = [
   ['electricity', Zap, 'Electricity token', 'Prepaid/postpaid meters, any amount'],
@@ -29,6 +30,7 @@ export default function Products() {
   const [page, setPage] = useState(1);
   const [importing, setImporting] = useState(false);
   const [utilities, setUtilities] = useState(false);
+  const [filling, setFilling] = useState(false);
   const list = useQuery({
     queryKey: ['products', workspace.id, q, category, status, page],
     queryFn: () =>
@@ -192,12 +194,37 @@ export default function Products() {
         </>
       )}
       {importing && <ImportProductsDialog onClose={() => setImporting(false)} />}
+      {filling && (
+        <UtilityImportDialog
+          workspace={workspace}
+          open={filling}
+          onClose={() => setFilling(false)}
+        />
+      )}
       <Dialog
         open={utilities}
         onClose={() => setUtilities(false)}
         title="Sell tokens, airtime & data"
         description="Customers buy in the chat: they send their meter or phone number, pay online, and get the token or recharge in the same chat. Pick a starting point; you can change everything."
       >
+        <button
+          type="button"
+          onClick={() => {
+            setUtilities(false);
+            setFilling(true);
+          }}
+          className="mb-3 flex w-full gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-left transition-colors hover:bg-primary/10"
+        >
+          <Zap className="mt-0.5 size-5 shrink-0 text-primary" />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">Fill everything in for me</span>
+            <span className="block text-xs text-muted-foreground">
+              Every disco, network and TV service with live plan prices from your VTpass account.
+              Review, edit and add in one go.
+            </span>
+          </span>
+        </button>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">Or start one by hand</p>
         <ul className="grid gap-2 sm:grid-cols-2" aria-label="Utility product types">
           {UTILITY_TILES.map(([key, Icon, title, text]) => (
             <li key={key}>

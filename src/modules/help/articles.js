@@ -1,0 +1,447 @@
+/**
+ * Help centre articles (Phase 11): plain-language, step-by-step setup guides for non-technical owners.
+ *
+ * One source for the in-app Help page, the public /guide pages and docs/GETTING_STARTED.md
+ * (`npm run docs:guide`). `{brand}` is replaced with the platform name at render time: the brand is
+ * never hardcoded. `app` is the dashboard path the "Open it" button goes to (relative to the
+ * workspace). `video` is a key the admin can attach a video to (Admin → Help & guides).
+ */
+
+export const CATEGORIES = [
+  ['start', 'Getting started'],
+  ['channels', 'Talk to customers everywhere'],
+  ['sell', 'Sell and get paid'],
+  ['grow', 'Grow your business'],
+  ['manage', 'Run your account'],
+  ['help', 'Fixing problems'],
+];
+
+export const ARTICLES = [
+  // ---------------- getting started ----------------
+  {
+    slug: 'create-account',
+    category: 'start',
+    title: 'Create your account and set up your business',
+    summary:
+      'Sign up, tell {brand} about your business and get your AI assistant in about 5 minutes.',
+    minutes: 5,
+    video: 'create-account',
+    app: 'onboarding',
+    steps: [
+      'Go to the website and click **Start free**. Enter your name, email and a password (at least 10 characters). No card is needed.',
+      'Check your email and click **Confirm email**. If you don’t see it in 2 minutes, look in Spam or Promotions.',
+      'The setup wizard opens. Type your **business name**, pick your **industry** and your **country** (this sets your currency and time zone).',
+      'If you have a website, paste its address (for example `www.mybusiness.com`). {brand} reads it and learns your products, prices, opening hours and FAQs. No website? Skip it: you can type the details instead.',
+      'Check the answers your assistant suggests. Edit anything that is wrong, then click **Looks good**.',
+      'Choose how customers will reach you: website chat, WhatsApp, a shareable chat link or a QR code. You can add more later.',
+      'Finish the wizard. Your assistant is live. Try it yourself (AI assistant → **Test your bot**) before you share it.',
+    ],
+    tips: [
+      'Use your real business email so customers’ receipts and your alerts reach you.',
+      'You can run several businesses from one login: use the business switcher at the top left.',
+    ],
+  },
+  {
+    slug: 'train-assistant',
+    category: 'start',
+    title: 'Teach your assistant about your business',
+    summary:
+      'Add your website, documents and questions so the AI answers like your best staff member.',
+    minutes: 10,
+    video: 'train-assistant',
+    app: 'bots',
+    steps: [
+      'Open **AI assistant** in the left menu and click your assistant.',
+      'On the **Knowledge** tab click **Add knowledge**: add more website pages, or upload a price list, menu or brochure (PDF, Word, Excel, text), or paste any text.',
+      'On the **Q&A** tab click **Add Q&A** for questions people ask a lot, e.g. “Do you deliver to Abuja?” → “Yes, in 2–3 days for ₦3,500.” Short, exact answers work best.',
+      'On the **Settings** tab choose the tone (friendly, formal), the language(s) and what the assistant should never do (for example “never promise a refund”).',
+      'On **Test your bot**, ask the questions your customers ask. If an answer is wrong, click **Correct this answer**: the correction is saved for next time.',
+      'Every week, open the **Unanswered** tab. These are things customers asked that the AI couldn’t answer. Click **Add answer**, type it once, and it’s learned.',
+    ],
+    tips: [
+      'Your products, services and opening hours are taught automatically when you add them in Orders and Bookings.',
+      'The assistant hands the chat to a person when it isn’t sure. You get an alert.',
+    ],
+  },
+  {
+    slug: 'website-chat',
+    category: 'start',
+    title: 'Put the chat bubble on your website',
+    summary: 'Copy one line, or use our WordPress plugin, Wix, Shopify or Squarespace guide.',
+    minutes: 5,
+    video: 'website-chat',
+    app: 'channels',
+    steps: [
+      'Open **Channels** and click **Customise & install** on Website chat.',
+      'Choose your colours, the welcome message and where the bubble sits. The preview on the right shows exactly what visitors see.',
+      'In the install section pick your website builder. On **WordPress**, click **Download WordPress plugin** and upload it in Plugins → Add new. For Wix, Shopify or Squarespace follow the steps shown.',
+      'For “Any website”: click **Copy code**, then paste it just before `</body>` on every page (or in your site’s “custom code / footer scripts” box).',
+      'Click **Check my site**. When it says **Installed ✓**, open your website and send a test message.',
+    ],
+    tips: [
+      'No website? Share your **chat link** or print the **QR code** from the same page. It works on any phone.',
+      'Under **Allowed websites** you can stop other sites from using your chat bubble.',
+    ],
+  },
+  // ---------------- channels ----------------
+  {
+    slug: 'whatsapp',
+    category: 'channels',
+    title: 'Connect WhatsApp',
+    summary: 'Let the AI answer your WhatsApp Business number, day and night.',
+    minutes: 10,
+    video: 'whatsapp',
+    app: 'channels',
+    steps: [
+      'Open **Channels** and click **WhatsApp**.',
+      'Choose **Connect with Facebook** (recommended). A Meta window opens: log in with the Facebook account that manages your business.',
+      'Pick or create your **Business portfolio**, then enter the phone number you want to use. It must be able to receive an SMS or a call for the code.',
+      'Type the 6-digit code Meta sends. When the window closes, your number shows **Connected**.',
+      'Send “Hi” to your number from another phone. The AI answers within seconds.',
+      'Optional: under **Message templates**, create templates for reminders and order updates. WhatsApp needs approved templates for messages sent more than 24 hours after the customer last wrote.',
+    ],
+    tips: [
+      'A number already used in the WhatsApp Business app usually has to be removed from the app first; the connect window tells you.',
+      'Use **Simulator** on the channel page to test without a real phone.',
+      'Meta charges per conversation for some messages. The fee estimator on the channel page shows the cost per country.',
+    ],
+  },
+  {
+    slug: 'other-channels',
+    category: 'channels',
+    title: 'SMS, Telegram, email and your chat link',
+    summary: 'Reach customers who don’t use WhatsApp or your website.',
+    minutes: 5,
+    app: 'channels',
+    steps: [
+      '**Telegram:** open Telegram, talk to @BotFather, send `/newbot`, follow the steps and copy the token. In **Channels → Telegram**, paste it and click **Connect**.',
+      '**SMS:** in **Channels → SMS**, pick your SMS provider (Termii, Africa’s Talking or Twilio), paste the API key from their dashboard and your sender ID, then click **Test**.',
+      '**Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.',
+      '**Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.',
+    ],
+  },
+  {
+    slug: 'inbox',
+    category: 'channels',
+    title: 'Answer customers from the Inbox',
+    summary: 'See every chat in one place and take over from the AI with one click.',
+    minutes: 4,
+    video: 'inbox',
+    app: 'inbox',
+    steps: [
+      'Open **Inbox**. Every conversation from every channel is here, newest first.',
+      'Chats marked **Needs you** are ones the AI handed over. Click one to read it.',
+      'Click **Pause AI** to stop the AI in that chat and type your reply. Click **Resume AI** when you’re done.',
+      'Use **Saved replies** for answers you send often, and the AI **Suggest** button to draft a reply you can edit.',
+      'Assign chats to teammates with **Assign**, and close them with **Close** when solved.',
+      'Install the dashboard on your phone: open it in Chrome/Safari and choose **Add to Home screen**, then allow notifications.',
+    ],
+  },
+  {
+    slug: 'receptionist',
+    category: 'channels',
+    title: 'Get an AI phone receptionist',
+    summary:
+      'Never miss a call: the AI answers, books, takes messages and texts back missed callers.',
+    minutes: 10,
+    video: 'receptionist',
+    app: 'receptionist',
+    steps: [
+      'Open **AI Receptionist** and click **Get your AI phone line**. Choose your country; we give you a number in one click.',
+      'Or keep your existing number: follow the **Forward my calls** guide for your network (e.g. dial the forwarding code on your phone).',
+      'Open **Settings**: set your opening hours, greeting, what the AI may do (book, take messages, transfer to you) and the number to transfer urgent calls to.',
+      'Click **Test call** to talk to your receptionist from your browser before real customers do.',
+      'After each call you get a summary, the recording (if enabled) and any booking or lead it captured, in **Calls**.',
+    ],
+    tips: [
+      'Turn on **Missed-call text-back** so anyone the AI couldn’t reach gets an SMS or WhatsApp right away.',
+    ],
+  },
+  // ---------------- sell ----------------
+  {
+    slug: 'products',
+    category: 'sell',
+    title: 'Sell products in the chat',
+    summary: 'Add products once; the AI shows them, takes orders and sends payment links.',
+    minutes: 10,
+    video: 'products',
+    app: 'orders/products',
+    steps: [
+      'Open **Orders → Products** and click **Add product**. Add a name, price, photos and a short description.',
+      'Sizes or colours? Add **Options** (e.g. Size: S, M, L) and set a price or stock for each.',
+      'Have many products? Click **Import** and upload a spreadsheet (CSV), or paste your website / Shopify / WooCommerce address to copy them in.',
+      'Open **Orders → Delivery & shop** to set delivery areas and fees, pickup, and whether you accept pay on delivery.',
+      'That’s it: when a customer asks “do you have…?”, the AI shows product cards with **Buy** buttons and sends a checkout link.',
+      'New orders appear in **Orders** and you get an alert. Change the status (Confirmed → Shipped → Delivered); the customer is told automatically.',
+    ],
+    tips: [
+      'Your shop also has its own page (link in **Orders → Delivery & shop**) to share anywhere.',
+    ],
+  },
+  {
+    slug: 'payments',
+    category: 'sell',
+    title: 'Get paid online (Paystack, Flutterwave, Stripe)',
+    summary:
+      'Connect your payment account so customers pay by card, transfer or USSD from the chat.',
+    minutes: 5,
+    video: 'payments',
+    app: 'settings/payments',
+    steps: [
+      'Open **Settings → Payments**.',
+      'Pick your provider: **Paystack** or **Flutterwave** (Africa) or **Stripe** (USA, UK, Canada, Europe).',
+      'In your provider’s dashboard go to **Settings → API Keys** and copy the **secret key** (and public key if asked). Paste them here and click **Connect**.',
+      'Copy the **webhook URL** we show and paste it in your provider’s webhook settings, so payments are confirmed instantly.',
+      'Want to try first? Use your provider’s **test keys** (the page shows **Test mode**), place an order on your shop, then switch to live keys. Money goes straight to your own account; we never hold it.',
+      'Optional: turn on **Payment alerts** so your phone rings or beeps the moment a customer pays.',
+    ],
+  },
+  {
+    slug: 'tokens-airtime',
+    category: 'sell',
+    title: 'Sell electricity tokens, airtime, data and TV',
+    summary:
+      'Customers send a meter or phone number in chat, pay, and get the token automatically.',
+    minutes: 5,
+    video: 'tokens-airtime',
+    app: 'orders/settings',
+    steps: [
+      'Create a free account at VTpass and fund your wallet (this is what tokens are bought from).',
+      'In VTpass go to **Profile → API Keys** and copy the **API key**, **public key** and **secret key**.',
+      'In {brand}, open **Orders → Delivery & shop → Tokens, airtime & data**, click **Connect VTpass**, paste the three keys and click **Check & connect**.',
+      'A list of everything you can sell opens by itself: every electricity company, airtime and data for each network, DStv, GOtv and more, with live prices.',
+      'Untick what you don’t want, edit names and your **service charge** (your profit per sale), then click **Add products**.',
+      'Done. When a customer writes “I want ₦5,000 token for my meter”, the AI checks the meter name, sends a payment link, and delivers the token in the same chat as soon as they pay.',
+    ],
+    tips: [
+      'Keep your VTpass wallet funded. If it runs low, orders wait for your team and you get an alert.',
+      'No VTpass yet? Choose **delivered by my team** and type the token on the order page yourself.',
+      'Want more later (a new network or TV plan)? Click **Fill my products from VTpass** again: products you already have are marked and skipped.',
+    ],
+  },
+  {
+    slug: 'bookings',
+    category: 'sell',
+    title: 'Take bookings and appointments',
+    summary: 'Customers book in chat or on your booking page; reminders cut no-shows.',
+    minutes: 10,
+    video: 'bookings',
+    app: 'bookings/services',
+    steps: [
+      'Open **Bookings → Services** and add what people book (e.g. “Haircut, 45 min, ₦8,000”).',
+      'Open **Bookings → Team** to add staff and their working hours (or just yourself).',
+      'In **Bookings → Settings** choose how far ahead people can book, a deposit (optional) and the cancellation rule.',
+      'Connect **Google Calendar** if you use it, so you never get double-booked.',
+      'Customers can now say “Can I book for Saturday?” in any chat, or use your booking page link. They get reminders 24 h and 2 h before.',
+    ],
+  },
+  // ---------------- grow ----------------
+  {
+    slug: 'campaigns',
+    category: 'grow',
+    title: 'Send WhatsApp, SMS and email campaigns',
+    summary: 'Announce offers to the right customers and see how much they sold.',
+    minutes: 8,
+    video: 'campaigns',
+    app: 'campaigns/new',
+    steps: [
+      'Open **Campaigns → New campaign**.',
+      'Choose the channel (WhatsApp, SMS, email) and who receives it: everyone, a tag, or a filter like “bought in the last 90 days”.',
+      'Write your message (or let the AI write it). Add the customer’s first name with the variables button to personalise it.',
+      'Look at the **preview** and the **cost estimate**, then send now or schedule it.',
+      'After sending, the report shows deliveries, replies, clicks and the sales that came from it.',
+    ],
+    tips: [
+      'Only people who agreed to hear from you are messaged, and every message has an easy opt-out, as the law requires.',
+    ],
+  },
+  {
+    slug: 'reviews',
+    category: 'grow',
+    title: 'Get more Google reviews',
+    summary: 'Automatically ask happy customers for a review after a purchase or visit.',
+    minutes: 4,
+    app: 'reviews/settings',
+    steps: [
+      'Open **Reviews → Settings** and paste your Google review link (search your business on Google, click **Ask for reviews**, copy the link).',
+      'Choose when to ask: after an order is delivered, after a booking, or by hand.',
+      'Customers get a friendly message with your link. New reviews and feedback appear in **Reviews**, and the AI can draft replies.',
+    ],
+  },
+  {
+    slug: 'content-studio',
+    category: 'grow',
+    title: 'Make posts and flyers with Content Studio',
+    summary: 'Create social posts, captions and a month of content in minutes.',
+    minutes: 5,
+    app: 'content',
+    steps: [
+      'Open **Content Studio → Brand kit** and add your logo and colours once.',
+      'Click **Create image**, describe what you want (“Weekend sale, 20% off shoes”) and pick a style.',
+      'Use **Copy** to write captions in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, French or Spanish.',
+      'Use **Calendar** to plan a whole month of posts, then download them.',
+    ],
+  },
+  {
+    slug: 'growth-agent',
+    category: 'grow',
+    title: 'Find new customers with the Growth Agent',
+    summary: 'It finds local businesses that need you and emails them politely for you.',
+    minutes: 8,
+    app: 'growth',
+    steps: [
+      'Set up **Business email** first (the agent sends from your own address).',
+      'Open **Growth Agent**, choose the kinds of businesses and the cities you want.',
+      'Write or generate your offer. Keep **Autopilot** off while you get comfortable: every email then waits for your approval.',
+      'Approve the first emails. Replies come to your inbox; interested people get follow-ups automatically.',
+    ],
+  },
+  {
+    slug: 'business-email',
+    category: 'grow',
+    title: 'Get email at your own domain (info@yourbusiness.com)',
+    summary: 'A guided wizard checks your domain’s DNS settings until everything is green.',
+    minutes: 15,
+    video: 'business-email',
+    app: 'email/domains/new',
+    steps: [
+      'Open **Business Email** and click **Add your domain**. Type it (e.g. `mybusiness.com`).',
+      'Choose an option: send and receive here, or keep your current mailbox (Google, Zoho, cPanel…) and connect it.',
+      'We show a few **DNS records**. We detect where your domain is managed and show the exact steps for that company (GoDaddy, Namecheap, Hostinger, Cloudflare, Whogohost…).',
+      'Add the records there (or click **Send to my web person**: they get a page with copy buttons).',
+      'Come back and click **Check now**. Each record turns green when found; changes can take up to a few hours.',
+      'Create addresses (info@, sales@, your name@) and start sending from **Business Email**.',
+    ],
+  },
+  {
+    slug: 'website-health',
+    category: 'grow',
+    title: 'Keep your website healthy (SEO, uptime, security)',
+    summary: 'Free checks that tell you in plain words what to fix.',
+    minutes: 5,
+    app: 'toolkit',
+    steps: [
+      'Open **Website Toolkit** and add your website.',
+      'Click **Run SEO audit**. Each problem has a plain explanation and, often, an AI-written fix to copy.',
+      'Turn on **Uptime monitor** to get an alert if your site goes down or your SSL certificate is about to expire.',
+      'Run a **Security check** for missing protections your web person can add.',
+    ],
+  },
+  {
+    slug: 'analytics',
+    category: 'grow',
+    title: 'Understand your results (Analytics)',
+    summary: 'Revenue, leads and bookings your AI front desk brought in, plus what customers ask.',
+    minutes: 3,
+    app: 'analytics',
+    steps: [
+      'Open **Analytics**. The top shows **revenue** for the period and how much came through chat.',
+      'Below: conversations, how many the AI handled alone, new contacts and bookings, each compared with the previous period.',
+      '**What customers ask about** groups questions into topics (prices, delivery, opening hours…). Use it to improve your website and offers.',
+      '**Questions your assistant couldn’t answer**: click **Add answer** on each one so it knows next time.',
+      'Click **Download** for a CSV (Excel) or a PDF report. Every Monday you also get a short summary by email.',
+    ],
+  },
+  // ---------------- manage ----------------
+  {
+    slug: 'team',
+    category: 'manage',
+    title: 'Invite your team',
+    summary: 'Give staff their own login with the right access.',
+    minutes: 3,
+    app: 'settings/team',
+    steps: [
+      'Open **Settings → Team** and click **Invite**.',
+      'Enter their email and choose a role: **Admin** (everything except billing), **Agent** (inbox and contacts) or **Viewer** (read only).',
+      'They get an email to join. You can change their role or remove them any time.',
+    ],
+  },
+  {
+    slug: 'billing',
+    category: 'manage',
+    title: 'Plans, billing and add-ons',
+    summary: 'Upgrade, pay, download invoices and buy extra credits.',
+    minutes: 3,
+    app: 'billing',
+    steps: [
+      'Open **Billing** to see your plan, what you’ve used this month and your invoices.',
+      'Click **Change plan** to upgrade or downgrade. You only pay the difference for the rest of the month.',
+      'Need more messages, calls or images? Buy an **add-on** without changing plan.',
+      'Pay by card, transfer or USSD. Invoices and receipts download as PDF.',
+    ],
+  },
+  {
+    slug: 'developer-api',
+    category: 'manage',
+    title: 'Connect other apps (Zapier, Make, webhooks, API)',
+    summary: 'Send leads and orders to your other tools, or let your developer use the API.',
+    minutes: 5,
+    app: 'integrations',
+    steps: [
+      '**No code:** open **Integrations → Webhooks**, paste a “Catch hook” address from Zapier or Make, and tick the events you want (new lead, order paid…).',
+      '**Google Sheets:** click **Google Sheets → Connect** to add a row for every new lead.',
+      '**Developer API:** in **Integrations → Developer API**, click **Create key**, choose what it may read or write, and copy the key (it’s shown once).',
+      'Give the key and the API docs link (on the same page) to your developer. Revoke a key any time with one click.',
+    ],
+  },
+  // ---------------- troubleshooting ----------------
+  {
+    slug: 'troubleshooting',
+    category: 'help',
+    title: 'Common problems and quick fixes',
+    summary: 'The AI gave a wrong answer, WhatsApp is not replying, a payment didn’t show…',
+    minutes: 5,
+    app: 'help',
+    steps: [
+      '**Wrong answer:** open your assistant’s **Test your bot** tab, ask the same question, click **Correct this answer** and type the right one. Or add it on the **Q&A** tab. It’s learned at once.',
+      '**WhatsApp not replying:** in **Channels**, check the number says **Connected**. If it shows an error, click **Reconnect**. Make sure the AI isn’t paused in that chat (Inbox → **Resume AI**).',
+      '**Payment shows unpaid:** check the webhook URL is saved in your Paystack/Flutterwave/Stripe dashboard (Settings → Payments shows it). Then reopen the order: payments are re-checked every few minutes.',
+      '**Chat bubble not on my site:** click **Check my site** in Channels. If you use a cache plugin (WP Rocket, LiteSpeed), clear the cache.',
+      '**Emails go to spam:** open **Business Email → your domain** and make sure every record is green.',
+      '**Still stuck?** Click **Help → Contact support** to open a ticket. Include a screenshot if you can; we reply by email.',
+    ],
+  },
+];
+
+/** Replace {brand} everywhere in an article. */
+export function brandArticle(a, brand) {
+  const r = (s) => String(s).replaceAll('{brand}', brand);
+  return {
+    ...a,
+    title: r(a.title),
+    summary: r(a.summary),
+    steps: a.steps.map(r),
+    tips: (a.tips ?? []).map(r),
+  };
+}
+
+/** Tiny markdown for steps: **bold** and `code`, everything else escaped. */
+export function inlineHtml(s) {
+  return String(s)
+    .replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    )
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`(.+?)`/g, '<code>$1</code>');
+}
+
+export function searchArticles(list, q) {
+  const words = String(q ?? '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length > 1);
+  if (!words.length) return list;
+  return list
+    .map((a) => {
+      const hay = `${a.title} ${a.summary} ${a.steps.join(' ')}`.toLowerCase();
+      const score = words.reduce(
+        (s, w) => s + (a.title.toLowerCase().includes(w) ? 3 : 0) + (hay.includes(w) ? 1 : 0),
+        0,
+      );
+      return { a, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((x, y) => y.score - x.score)
+    .map((x) => x.a);
+}

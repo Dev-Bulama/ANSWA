@@ -23,6 +23,7 @@ import { Field, Input, Switch, Textarea } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Dialog, ConfirmDialog } from '@/components/ui/dialog';
 import { copyText } from '../channels/common';
+import DeveloperApiCard from './DeveloperApiCard';
 
 function EventPicker({ events, value, onChange }) {
   return (
@@ -404,7 +405,7 @@ export default function Integrations() {
     <div className="space-y-6">
       <PageHeader
         title="Integrations"
-        description="Connect your other tools. Payments, WhatsApp and calendars arrive in upcoming updates."
+        description="Connect your other tools: webhooks for Zapier and Make, Google Sheets, and the developer API."
       />
       <Card>
         <CardHeader className="flex-row items-start gap-4">
@@ -519,6 +520,7 @@ export default function Integrations() {
         </CardContent>
       </Card>
       <SheetsCard data={q.data.sheets} />
+      <DeveloperApiCard workspace={workspace} />
       {groups.map((g) => (
         <section key={g}>
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">

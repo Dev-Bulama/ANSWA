@@ -1,3 +1,4 @@
+import { voiceIntroFor } from './voice-intro.js';
 import { Router } from 'express';
 import express from 'express';
 import { db } from '../../db/knex.js';
@@ -17,6 +18,8 @@ import { registerBioPages } from '../content/public.js';
 import { registerBillingPages } from '../billing/public.js';
 import { registerGrowthPages } from '../growth/public.js';
 import { captureReferral } from '../referrals/service.js';
+import { registerHelpPages } from '../help/public.js';
+import { ARTICLES } from '../help/articles.js';
 
 export const marketingRouter = Router();
 // ?ref=CODE on any page remembers who referred the visitor (D-074).
@@ -85,8 +88,10 @@ marketingRouter.get('/', async (req, res) => {
         .whereNull('deleted_at')
         .first('public_id')
     : null;
+  const common = await base(req, { path: '/' });
   res.render('pages/home', {
-    ...(await base(req, { path: '/' })),
+    ...common,
+    voiceIntro: voiceIntroFor(common.brand, common.marketing),
     plans,
     currency,
     formatMoney,
@@ -202,6 +207,7 @@ registerDnsSharePages(marketingRouter);
 registerBioPages(marketingRouter);
 registerBillingPages(marketingRouter);
 registerGrowthPages(marketingRouter);
+registerHelpPages(marketingRouter, base);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {
   if (!LEGAL_SLUGS.includes(req.params.slug)) return next();
@@ -227,6 +233,9 @@ marketingRouter.get('/sitemap.xml', async (req, res) => {
     '/pricing',
     '/integrations',
     '/contact',
+    '/guide',
+    '/developers',
+    ...ARTICLES.map((x) => `/guide/${x.slug}`),
     ...FEATURES.map((f) => `/features/${f.slug}`),
     ...INDUSTRIES.map((i) => `/solutions/${i.slug}`),
     ...LEGAL_SLUGS.map((s) => `/legal/${s}`),

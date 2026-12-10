@@ -28,6 +28,7 @@
     "keys:rotate": "node scripts/keys.js rotate",
     "keys:generate": "node scripts/keys.js generate",
     "backup": "node scripts/backup.js",
+    "docs:guide": "node scripts/guide-md.js",
     "build": "npm run build:site && npm run build:widget && npm run build:client",
     "build:widget": "node widget/build.js",
     "typecheck:widget": "tsc -p widget",

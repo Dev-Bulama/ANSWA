@@ -48,6 +48,9 @@ export async function providerAccount(workspaceId) {
 }
 
 /** The account automatic delivery uses: the connected one, else the demo provider in Demo Mode. */
+export async function deliveringAccountFor(workspaceId) {
+  return deliveringAccount(workspaceId);
+}
 async function deliveringAccount(workspaceId) {
   const a = await providerAccount(workspaceId);
   if (a && a.status === 'connected') return a;
