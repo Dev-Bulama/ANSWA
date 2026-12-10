@@ -21,6 +21,21 @@ import * as orders from './orders.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
+import * as transfers from '../payments/transfer.js';
+
+async function transferView(ws) {
+  const gateways = await db('payment_accounts')
+    .where({ workspace_id: ws.id, status: 'active' })
+    .whereIn('provider', ['paystack', 'flutterwave'])
+    .pluck('provider');
+  return {
+    settings: transfers.transferSettings(ws),
+    available: transfers.transferAvailable(ws),
+    gateways,
+    demo: pay.demoPaymentsAllowed(),
+    counts: await transfers.transferCounts(ws.id),
+  };
+}
 import * as utilityFulfil from './utility-fulfil.js';
 import * as utilityCatalog from './utility-catalog.js';
 import { SERVICES as UTILITY_SERVICES } from './utility.js';
@@ -730,10 +745,15 @@ export function registerCommerceRoutes(r) {
   r.post(
     '/orders/:orderId/payment-link',
     requirePermission('inbox.reply'),
-    validate({ params: OP }),
+    validate({
+      params: OP,
+      body: z.object({ method: z.enum(['checkout', 'transfer']).nullish() }).prefault({}),
+    }),
     async (req, res) => {
       const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
-      const payment = await orders.orderPayment(req.ctx.workspace, o);
+      const payment = await orders.orderPayment(req.ctx.workspace, o, {
+        method: req.valid.body.method ?? null,
+      });
       res.json({ payment: pay.serializePayment(payment) });
     },
   );
@@ -890,6 +910,92 @@ export function registerCommerceRoutes(r) {
       );
       await audit(req, 'commerce.utility_import', { meta: { created: out.created.length } });
       res.status(201).json(out);
+    },
+  );
+
+  // ---------------- bank transfers (D-114) ----------------
+  const TP = z.object({ ws: ULID, transferId: ULID });
+  r.get('/payments/transfer', requirePermission('workspace.read'), async (req, res) => {
+    res.json(await transferView(req.ctx.workspace));
+  });
+  r.put(
+    '/payments/transfer',
+    requirePermission('billing.manage'),
+    validate({ body: transfers.bankTransferSchema }),
+    async (req, res) => {
+      await transfers.saveTransferSettings(req.ctx.workspace, req.valid.body);
+      await audit(req, 'payments.transfer.update', {
+        meta: { enabled: req.valid.body.enabled, automatic: req.valid.body.automatic },
+      });
+      const ws = await db('workspaces').where({ id: req.ctx.workspace.id }).first();
+      res.json(await transferView(ws));
+    },
+  );
+  r.get(
+    '/transfers',
+    requirePermission('workspace.read'),
+    validate({
+      query: z.object({
+        status: z
+          .enum(['open', 'awaiting', 'confirmed', 'rejected', 'expired', 'all'])
+          .default('open'),
+      }),
+    }),
+    async (req, res) => {
+      res.json({
+        transfers: await transfers.listTransfers({
+          workspaceId: req.ctx.workspace.id,
+          kind: 'payment',
+          status: req.valid.query.status,
+        }),
+        counts: await transfers.transferCounts(req.ctx.workspace.id),
+      });
+    },
+  );
+  r.get(
+    '/transfers/:transferId',
+    requirePermission('workspace.read'),
+    validate({ params: TP }),
+    async (req, res) => {
+      const t = await transfers.transferById(req.valid.params.transferId, {
+        workspace_id: req.ctx.workspace.id,
+        kind: 'payment',
+      });
+      res.json({ transfer: await transfers.serializeTransfer(t) });
+    },
+  );
+  r.post(
+    '/transfers/:transferId/confirm',
+    requirePermission('inbox.reply'),
+    validate({ params: TP }),
+    async (req, res) => {
+      const t = await transfers.transferById(req.valid.params.transferId, {
+        workspace_id: req.ctx.workspace.id,
+        kind: 'payment',
+      });
+      const fresh = await transfers.confirmTransfer(t, { userId: req.ctx.user.id, via: 'owner' });
+      await audit(req, 'payments.transfer.confirm', {
+        meta: { transfer: t.public_id, amount: Number(t.amount), currency: t.currency },
+      });
+      res.json({ transfer: await transfers.serializeTransfer(fresh) });
+    },
+  );
+  r.post(
+    '/transfers/:transferId/reject',
+    requirePermission('inbox.reply'),
+    validate({ params: TP, body: transfers.rejectSchema }),
+    async (req, res) => {
+      const t = await transfers.transferById(req.valid.params.transferId, {
+        workspace_id: req.ctx.workspace.id,
+        kind: 'payment',
+      });
+      const fresh = await transfers.rejectTransfer(t, {
+        reason: req.valid.body.reason,
+        userId: req.ctx.user.id,
+        via: 'owner',
+      });
+      await audit(req, 'payments.transfer.reject', { meta: { transfer: t.public_id } });
+      res.json({ transfer: await transfers.serializeTransfer(fresh) });
     },
   );
 

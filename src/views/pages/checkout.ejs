@@ -39,8 +39,14 @@
       <div class="err" id="couponErr"></div>
       <div id="sums"></div>
       <div class="notice bad hidden" id="formErr" role="alert"></div>
-      <button class="u4 btn block" id="pay" type="button">Pay now</button>
-      <p class="u5 muted small"><%= demoPayments ? 'Demo checkout: no real money is taken.' : 'You’ll pay on a secure payment page.' %></p>
+      <% if (gatewayOn && transferOn) { %>
+      <fieldset class="u4 choice bt-choice" id="payWith"><legend class="sr">How would you like to pay?</legend>
+        <label><input type="radio" name="payWith" value="checkout" checked> Card or bank app</label>
+        <label><input type="radio" name="payWith" value="transfer"> Bank transfer</label>
+      </fieldset>
+      <% } %>
+      <button class="u4 btn block" id="pay" type="button" data-transfer-only="<%= !gatewayOn && transferOn ? '1' : '' %>">Pay now</button>
+      <p class="u5 muted small"><%= !gatewayOn && transferOn ? 'You’ll get our bank details on the next page.' : demoPayments ? 'Demo checkout: no real money is taken.' : 'You’ll pay on a secure payment page.' %></p>
     </aside>
   </div>
 </main>

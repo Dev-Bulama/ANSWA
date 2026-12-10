@@ -25,6 +25,11 @@ export const EVENTS = [
     label: 'A customer pays (an order or a booking deposit)',
     defaults: ['in_app', 'push'],
   },
+  {
+    key: 'transfer_claimed',
+    label: 'A customer says they paid by bank transfer (check and confirm)',
+    defaults: ['in_app', 'email', 'push'],
+  },
   { key: 'booking_new', label: 'A new booking is made', defaults: ['in_app', 'email', 'push'] },
   {
     key: 'booking_cancelled',

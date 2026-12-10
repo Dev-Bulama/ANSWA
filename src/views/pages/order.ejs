@@ -15,7 +15,8 @@
   <% if (canPay) { %>
   <form method="post" action="/o/<%= token %>/pay" class="u7 card">
     <div class="u8"><b>Waiting for payment</b><div class="muted small">Pay <%= order.totalLabel %> securely to confirm your order.</div></div>
-    <button class="btn">Pay <%= order.totalLabel %></button>
+    <% if (gatewayOn || !transferOn) { %><button class="btn">Pay <%= order.totalLabel %></button><% } %>
+    <% if (transferOn) { %><button class="btn <%= gatewayOn ? 'ghost' : '' %>" formaction="/o/<%= token %>/pay?method=transfer">Pay by bank transfer</button><% } %>
   </form>
   <% } %>
   <section class="u9 card">

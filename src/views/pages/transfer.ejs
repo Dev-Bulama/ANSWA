@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top') %>
+<main class="u11 wrap bt" id="bt" data-token="<%= t.token %>" data-status="<%= t.status %>" data-mode="<%= t.mode %>" data-return="<%= t.returnUrl || '' %>" data-expires="<%= t.expiresAt || '' %>">
+  <div class="card">
+    <p class="u12 muted small"><%= t.description %></p>
+    <h1 class="u13">Pay <%= t.amount %></h1>
+    <p class="muted">by bank transfer<% if (t.mode === 'automatic') { %> to this one-time account<% } %></p>
+
+    <div id="bt-done" class="notice ok <%= t.status === 'confirmed' ? '' : 'hidden' %>">
+      Payment confirmed. Thank you!
+      <% if (t.returnUrl) { %><a class="btn block u10" href="<%= t.returnUrl %>">Continue</a><% } %>
+    </div>
+    <div id="bt-rejected" class="notice bad <%= t.status === 'rejected' ? '' : 'hidden' %>">
+      We couldn’t confirm this transfer<span id="bt-reason"><%= t.rejectReason ? ': ' + t.rejectReason : '' %></span>.
+      <% if (t.returnUrl) { %><a class="btn ghost block u10" href="<%= t.returnUrl %>">Try again</a><% } %>
+    </div>
+    <div id="bt-expired" class="notice bad <%= t.status === 'expired' ? '' : 'hidden' %>">
+      This transfer request has expired. If you already sent the money, contact <%= business %> with your receipt.
+      <% if (t.returnUrl) { %><a class="btn ghost block u10" href="<%= t.returnUrl %>">Start again</a><% } %>
+    </div>
+
+    <div id="bt-pay" class="<%= ['awaiting', 'claimed'].includes(t.status) ? '' : 'hidden' %>">
+      <% t.accounts.forEach(function (a, i) { %>
+      <div class="bt-acct">
+        <% if (t.accounts.length > 1) { %><p class="muted small bt-or"><%= i === 0 ? 'Send to any one of these accounts' : 'or' %></p><% } %>
+        <div class="bt-row"><span class="muted small">Bank</span><b><%= a.bankName %></b></div>
+        <div class="bt-row"><span class="muted small">Account number</span>
+          <span class="bt-val"><b class="bt-num"><%= a.accountNumber %></b><button type="button" class="btn ghost sm" data-copy="<%= a.accountNumber %>">Copy</button></span></div>
+        <div class="bt-row"><span class="muted small">Account name</span><b><%= a.accountName %></b></div>
+      </div>
+      <% }) %>
+      <div class="bt-row bt-amt"><span class="muted small">Amount (exactly)</span>
+        <span class="bt-val"><b><%= t.amount %></b></span></div>
+      <% if (t.mode === 'manual') { %>
+      <div class="bt-row"><span class="muted small">Description / narration</span>
+        <span class="bt-val"><b class="bt-num bt-code"><%= t.code %></b><button type="button" class="btn ghost sm" data-copy="<%= t.code %>">Copy</button></span></div>
+      <% } %>
+      <% if (instructions) { %><p class="small u4"><%= instructions %></p><% } %>
+      <p class="muted small u4" id="bt-expiry"></p>
+
+      <% if (t.mode === 'automatic') { %>
+        <div class="notice info">This account number is only for this payment. We’ll confirm automatically as soon as the money arrives: keep this page open.</div>
+        <p class="muted small" aria-live="polite"><span class="bt-spin" aria-hidden="true"></span> Waiting for your transfer…</p>
+        <% if (t.demo && t.status === 'awaiting') { %>
+          <button type="button" class="btn ghost block" id="bt-sim">Demo: simulate the transfer arriving</button>
+        <% } %>
+      <% } else { %>
+        <div id="bt-claimed" class="notice info <%= t.status === 'claimed' ? '' : 'hidden' %>" aria-live="polite">
+          Thanks<%= t.senderName ? ', ' + t.senderName : '' %>! We’re checking for your transfer. This page updates by itself once it’s confirmed. You can close it: we’ll message you too.
+        </div>
+        <form id="bt-form" class="u4 <%= t.status === 'awaiting' ? '' : 'hidden' %>" novalidate>
+          <h2>Sent it? Tell us</h2>
+          <div class="field"><label for="bt-name">Name on the account you paid from</label>
+            <input id="bt-name" name="senderName" autocomplete="name" required maxlength="160"></div>
+          <div class="field"><label for="bt-bank">Your bank (optional)</label>
+            <input id="bt-bank" name="senderBank" maxlength="80"></div>
+          <div class="field"><label for="bt-receipt">Receipt or screenshot (optional, speeds things up)</label>
+            <input id="bt-receipt" name="receipt" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
+            <p class="muted small">PNG, JPG or PDF, up to 5 MB.</p></div>
+          <div class="field"><label for="bt-note">Note (optional)</label>
+            <input id="bt-note" name="note" maxlength="500"></div>
+          <p class="err hidden" id="bt-err" role="alert"></p>
+          <button class="btn block" id="bt-submit">I’ve sent the money</button>
+        </form>
+      <% } %>
+    </div>
+  </div>
+  <p class="muted small u5">Only send money to the account shown on this page.</p>
+</main>
+<script src="/js/transfer.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

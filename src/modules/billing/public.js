@@ -40,6 +40,14 @@ async function backUrl(payment, to = 'billing') {
   return `/app/w/${ws.public_id}/${safe}`;
 }
 
+/** The platform takes bank transfers for this invoice's currency (D-114). */
+export async function transferOffered(inv) {
+  const bt = (await getSetting('billing')).bankTransfer ?? {};
+  return Boolean(
+    bt.enabled && (bt.accounts ?? []).some((a) => !a.currency || a.currency === inv.currency),
+  );
+}
+
 export function registerBillingPages(router) {
   router.get('/billing/return/:reference', async (req, res, next) => {
     const p = await db('billing_payments')
@@ -74,6 +82,8 @@ export function registerBillingPages(router) {
       token: inv.pay_token,
       money: (v) => formatMoney(v, inv.currency),
       gatewayLabel: GATEWAY_LABEL[gateway] ?? 'our payment partner',
+      hasGateway: Boolean(gateway),
+      transferOn: await transferOffered(inv),
       notice,
     });
   };
@@ -104,6 +114,33 @@ export function registerBillingPages(router) {
         const r = await svc.startCheckout(ws, inv);
         if (r.paid) return res.redirect(303, `/billing/invoice/${inv.pay_token}`);
         res.redirect(303, r.url);
+      } catch (err) {
+        await page(res.status(err.status ?? 500), inv, {
+          kind: 'bad',
+          text: err.expose === false ? 'Something went wrong.' : err.message,
+        });
+      }
+    },
+  );
+
+  router.post(
+    '/billing/invoice/:token/transfer',
+    rateLimit({
+      name: 'invoice-transfer',
+      limit: 10,
+      windowSec: 600,
+      key: (req) => `${req.ip}:${req.params.token}`,
+    }),
+    async (req, res, next) => {
+      const inv = await db('invoices')
+        .where({ pay_token: String(req.params.token) })
+        .first();
+      if (!inv) return next();
+      try {
+        const ws = await db('workspaces').where({ id: inv.workspace_id }).first();
+        const { startInvoiceTransfer } = await import('../payments/transfer.js');
+        const t = await startInvoiceTransfer(ws, inv);
+        res.redirect(303, `/t/${t.token}`);
       } catch (err) {
         await page(res.status(err.status ?? 500), inv, {
           kind: 'bad',

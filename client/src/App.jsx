@@ -40,6 +40,7 @@ const OrderDetail = lazy(() => import('@/pages/app/commerce/OrderDetail'));
 const Products = lazy(() => import('@/pages/app/commerce/Products'));
 const ProductEditor = lazy(() => import('@/pages/app/commerce/ProductEditor'));
 const Coupons = lazy(() => import('@/pages/app/commerce/Coupons'));
+const Transfers = lazy(() => import('@/pages/app/commerce/Transfers'));
 const CommerceSettings = lazy(() => import('@/pages/app/commerce/CommerceSettings'));
 const PaymentSettings = lazy(() => import('@/pages/app/settings/PaymentSettings'));
 const Bookings = lazy(() => import('@/pages/app/bookings/Bookings'));
@@ -309,6 +310,7 @@ export default function App() {
           <Route path="orders/products" element={lazyPage(<Products />)} />
           <Route path="orders/products/:productId" element={lazyPage(<ProductEditor />)} />
           <Route path="orders/coupons" element={lazyPage(<Coupons />)} />
+          <Route path="orders/transfers" element={lazyPage(<Transfers />)} />
           <Route path="orders/settings" element={lazyPage(<CommerceSettings />)} />
           <Route path="orders/:orderId" element={lazyPage(<OrderDetail />)} />
           <Route path="bookings" element={lazyPage(<Bookings />)} />

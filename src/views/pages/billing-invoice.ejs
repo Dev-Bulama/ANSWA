@@ -21,8 +21,13 @@
     </table>
     <% if (notice) { %><div class="notice <%= notice.kind %>"><%= notice.text %></div><% } %>
     <% if (inv.status === 'open') { %>
-      <form method="post" action="/billing/invoice/<%= token %>/pay"><button class="btn block">Pay <%= inv.totalLabel %></button></form>
+      <% if (hasGateway) { %>
+      <form method="post" action="/billing/invoice/<%= token %>/pay"><button class="btn block">Pay <%= inv.totalLabel %> by card</button></form>
       <p class="u4 muted small">You’ll pay securely with <%= gatewayLabel %>. Your card is saved for automatic renewals; you can remove it in Billing.</p>
+      <% } %>
+      <% if (transferOn) { %>
+      <form method="post" action="/billing/invoice/<%= token %>/transfer" class="u10"><button class="btn <%= hasGateway ? 'ghost' : '' %> block">Pay by bank transfer</button></form>
+      <% } %>
     <% } %>
     <p class="u4"><a class="btn ghost block" href="/billing/invoice/<%= token %>.pdf">Download PDF</a></p>
   </div>

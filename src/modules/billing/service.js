@@ -489,6 +489,45 @@ async function succeed(payment, method = null) {
   await markInvoicePaid(invoice);
 }
 
+export const MANUAL_METHODS = {
+  transfer: 'Bank transfer',
+  cash: 'Cash',
+  cheque: 'Cheque',
+  pos: 'POS / card terminal',
+  mobile_money: 'Mobile money',
+  other: 'Other',
+};
+
+/**
+ * Money received outside the gateways (bank transfer, cash, cheque…), recorded by staff or by a
+ * confirmed bank transfer (D-114). Marks the invoice paid and applies its effects.
+ */
+export async function recordManualPayment(
+  invoice,
+  { method = 'transfer', reference = null, note = null, userId = null, paidAt = null } = {},
+) {
+  if (invoice.status !== 'open')
+    throw new AppError('INVOICE_CLOSED', 'This invoice is already settled.', 409);
+  const ref = (reference || `man_${newPublicId().toLowerCase()}`).slice(0, 100);
+  if (await db('billing_payments').where({ reference: ref }).first('id'))
+    throw new AppError('DUPLICATE_REFERENCE', 'That reference was already recorded.', 409);
+  await db('billing_payments').insert({
+    public_id: newPublicId(),
+    workspace_id: invoice.workspace_id,
+    invoice_id: invoice.id,
+    gateway: 'manual',
+    reference: ref,
+    method: method === 'transfer' ? 'transfer' : 'manual',
+    status: 'succeeded',
+    amount: invoice.total,
+    currency: invoice.currency,
+    raw: JSON.stringify({ method, label: MANUAL_METHODS[method] ?? method, note, userId }),
+    paid_at: paidAt ? new Date(paidAt) : new Date(),
+  });
+  await markInvoicePaid(invoice);
+  return db('invoices').where({ id: invoice.id }).first();
+}
+
 const invoiceDescription = (inv) => json(inv.lines)?.[0]?.description ?? 'subscription';
 
 // ---------------------------------------------------------------- applying paid invoices
@@ -1262,6 +1301,12 @@ export async function runRenewals(now = new Date()) {
       continue;
     }
     if (sub.grace_until && new Date(sub.grace_until) <= now) {
+      // They said they paid by bank transfer: wait for staff to check before downgrading (D-114).
+      const claimed = await db('bank_transfers')
+        .where({ kind: 'invoice', invoice_id: invoice.id, status: 'claimed' })
+        .first('id');
+      const extra = (cfg.bankTransfer?.claimGraceDays ?? 3) * DAY;
+      if (claimed && new Date(sub.grace_until).getTime() + extra > now.getTime()) continue;
       await downgradeToFree(ws, { reason: 'We couldn’t collect your renewal payment.' });
       stats.downgraded++;
       continue;
@@ -1447,6 +1492,35 @@ export function serializeSubscription(sub, plan) {
   };
 }
 
+/** Whether invoices can be paid by bank transfer, and the open transfer per invoice (D-114). */
+async function bankTransferOffer(currency, invoices) {
+  const bt = (await getSetting('billing')).bankTransfer ?? {};
+  const enabled = Boolean(
+    bt.enabled && (bt.accounts ?? []).some((a) => !a.currency || a.currency === currency),
+  );
+  const rows = invoices.length
+    ? await db('bank_transfers')
+        .whereIn(
+          'invoice_id',
+          invoices.map((i) => i.id),
+        )
+        .where({ kind: 'invoice' })
+        .whereIn('status', ['awaiting', 'claimed', 'rejected'])
+        .orderBy('id', 'desc')
+    : [];
+  const byInvoice = {};
+  for (const t of rows) {
+    const inv = invoices.find((i) => i.id === t.invoice_id);
+    if (inv && !byInvoice[inv.public_id])
+      byInvoice[inv.public_id] = {
+        status: t.status,
+        url: `${base()}/t/${t.token}`,
+        rejectReason: t.reject_reason,
+      };
+  }
+  return { enabled, byInvoice };
+}
+
 export async function overview(ws) {
   const sub = await subscriptionFor(ws);
   const plan = await db('plans').where({ id: sub.plan_id }).first();
@@ -1492,6 +1566,7 @@ export async function overview(ws) {
     gateway,
     demo: gateway === 'demo',
     managedBy: sub.status === 'agency' ? (agency?.name ?? 'your agency') : null,
+    bankTransfer: await bankTransferOffer(currency, invoices),
     details: json(ws.settings)?.billing ?? {},
     overageRate: formatMoney(
       (await getSetting('billing')).overage?.voiceMinute?.[currency] ?? 0,

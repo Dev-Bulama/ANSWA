@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus } from 'lucide-react';
@@ -13,6 +14,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { SecretField, useGroup } from './Settings';
 import BillingOutreach from './BillingOutreach';
+import { BankTransfers, RecordPaymentDialog } from './BillingTransfers';
 
 const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '—');
 const GATEWAY = { paystack: 'Paystack', flutterwave: 'Flutterwave', stripe: 'Stripe' };
@@ -109,6 +111,7 @@ function Overview() {
 
 function Invoices() {
   const [status, setStatus] = useState('');
+  const [recording, setRecording] = useState(null);
   const q = useQuery({
     queryKey: ['admin-invoices', status],
     queryFn: () => api.get(`/admin/billing/invoices${status ? `?status=${status}` : ''}`),
@@ -141,6 +144,9 @@ function Invoices() {
                 <TH>Total</TH>
                 <TH>Status</TH>
                 <TH className="hidden md:table-cell">Date</TH>
+                <TH>
+                  <span className="sr-only">Actions</span>
+                </TH>
               </TR>
             </THead>
             <TBody>
@@ -173,17 +179,31 @@ function Invoices() {
                     >
                       {i.status}
                     </Badge>
+                    {i.paidWith && (
+                      <span className="block text-xs text-muted-foreground">{i.paidWith}</span>
+                    )}
+                    {i.transferClaimed && (
+                      <span className="block text-xs text-warning">Transfer to confirm</span>
+                    )}
                     {i.lastError && (
                       <span className="block text-xs text-danger">{i.lastError}</span>
                     )}
                   </TD>
                   <TD className="hidden md:table-cell">{day(i.createdAt)}</TD>
+                  <TD className="text-right">
+                    {i.status === 'open' && (
+                      <Button size="sm" variant="outline" onClick={() => setRecording(i)}>
+                        Record payment
+                      </Button>
+                    )}
+                  </TD>
                 </TR>
               ))}
             </TBody>
           </Table>
         )}
       </CardContent>
+      {recording && <RecordPaymentDialog invoice={recording} onClose={() => setRecording(null)} />}
     </Card>
   );
 }
@@ -590,11 +610,12 @@ function Gateways({ settings, secrets }) {
 }
 
 export default function AdminBilling() {
-  const [tab, setTab] = useState('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') || 'overview');
   const settings = useQuery({
     queryKey: ['admin-settings'],
     queryFn: () => api.get('/admin/settings'),
-    enabled: tab === 'gateways' || tab === 'outreach',
+    enabled: tab === 'gateways' || tab === 'outreach' || tab === 'transfers',
   });
   return (
     <div>
@@ -609,6 +630,7 @@ export default function AdminBilling() {
         tabs={[
           { value: 'overview', label: 'Overview' },
           { value: 'invoices', label: 'Invoices' },
+          { value: 'transfers', label: 'Bank transfers' },
           { value: 'coupons', label: 'Coupons' },
           { value: 'payouts', label: 'Payouts' },
           { value: 'gateways', label: 'Gateways & settings' },
@@ -617,6 +639,7 @@ export default function AdminBilling() {
       />
       {tab === 'overview' && <Overview />}
       {tab === 'invoices' && <Invoices />}
+      {tab === 'transfers' && <BankTransfers settings={settings.data?.settings} />}
       {tab === 'coupons' && <Coupons />}
       {tab === 'payouts' && <Payouts />}
       {tab === 'outreach' &&

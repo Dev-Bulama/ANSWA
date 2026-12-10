@@ -16,7 +16,14 @@ import {
   senders as outreachSenders,
   TEMPLATE_PARAMS,
 } from './outreach.js';
-import { planPrice, serializeInvoice, subscriptionFor, periodEnd } from './service.js';
+import {
+  planPrice,
+  serializeInvoice,
+  subscriptionFor,
+  periodEnd,
+  recordManualPayment,
+  MANUAL_METHODS,
+} from './service.js';
 import { serializePayout, processPayout, releaseCommissions } from '../referrals/service.js';
 
 const DAY = 86400_000;
@@ -305,6 +312,22 @@ export function registerAdminBillingRoutes(r) {
         .limit(50)
         .offset((page - 1) * 50)
         .select('i.*', 'w.name as workspace_name', 'w.public_id as workspace_public_id');
+      const ids = rows.map((i) => i.id).concat(0);
+      const paidWith = {};
+      for (const p of await db('billing_payments')
+        .whereIn('invoice_id', ids)
+        .where({ status: 'succeeded' })
+        .select('invoice_id', 'gateway', 'method', 'raw')) {
+        const raw = json(p.raw) ?? {};
+        paidWith[p.invoice_id] =
+          p.gateway === 'manual' ? (raw.label ?? 'Manual') : `${p.gateway} (${p.method})`;
+      }
+      const claimedFor = new Set(
+        await db('bank_transfers')
+          .whereIn('invoice_id', ids)
+          .where({ kind: 'invoice', status: 'claimed' })
+          .pluck('invoice_id'),
+      );
       res.json({
         total: Number(n),
         invoices: rows.map((i) => ({
@@ -312,8 +335,120 @@ export function registerAdminBillingRoutes(r) {
           workspace: { id: i.workspace_public_id, name: i.workspace_name },
           attempts: i.attempts,
           lastError: i.last_error,
+          paidWith: paidWith[i.id] ?? null,
+          transferClaimed: claimedFor.has(i.id),
         })),
       });
+    },
+  );
+
+  // ---------------- bank transfers and manual payments (D-114) ----------------
+  const BT_ID = z.object({ transferId: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/) });
+  const INV_ID = z.object({ invoiceId: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/) });
+  r.get(
+    '/billing/transfers',
+    requirePlatform('admin.billing.read'),
+    validate({
+      query: z.object({
+        status: z
+          .enum(['open', 'awaiting', 'confirmed', 'rejected', 'expired', 'all'])
+          .default('open'),
+      }),
+    }),
+    async (req, res) => {
+      const { listTransfers } = await import('../payments/transfer.js');
+      const [{ n }] = await db('bank_transfers')
+        .where({ kind: 'invoice', status: 'claimed' })
+        .count({ n: '*' });
+      res.json({
+        transfers: await listTransfers({ kind: 'invoice', status: req.valid.query.status }),
+        claimed: Number(n),
+      });
+    },
+  );
+  const adminTransfer = async (req) => {
+    const { transferById } = await import('../payments/transfer.js');
+    return transferById(req.valid.params.transferId, { kind: 'invoice' });
+  };
+  r.post(
+    '/billing/transfers/:transferId/confirm',
+    requirePlatform('admin.billing.write'),
+    validate({ params: BT_ID }),
+    async (req, res) => {
+      const t = await adminTransfer(req);
+      const { confirmTransfer, serializeTransfer } = await import('../payments/transfer.js');
+      const fresh = await confirmTransfer(t, { userId: req.ctx.user.id, via: 'admin' });
+      await audit(req, 'admin.billing.transfer_confirm', {
+        meta: { transfer: t.public_id, amount: Number(t.amount), currency: t.currency },
+      });
+      res.json({ transfer: await serializeTransfer(fresh) });
+    },
+  );
+  r.post(
+    '/billing/transfers/:transferId/reject',
+    requirePlatform('admin.billing.write'),
+    validate({
+      params: BT_ID,
+      body: z.object({ reason: z.string().trim().min(3).max(300) }),
+    }),
+    async (req, res) => {
+      const t = await adminTransfer(req);
+      const { rejectTransfer, serializeTransfer } = await import('../payments/transfer.js');
+      const fresh = await rejectTransfer(t, {
+        reason: req.valid.body.reason,
+        userId: req.ctx.user.id,
+        via: 'admin',
+      });
+      await audit(req, 'admin.billing.transfer_reject', { meta: { transfer: t.public_id } });
+      res.json({ transfer: await serializeTransfer(fresh) });
+    },
+  );
+  // Money received outside the gateways: bank transfer, cash, cheque, POS, mobile money…
+  r.post(
+    '/billing/invoices/:invoiceId/record-payment',
+    requirePlatform('admin.billing.write'),
+    validate({
+      params: INV_ID,
+      body: z.object({
+        method: z.enum(Object.keys(MANUAL_METHODS)),
+        reference: z.string().trim().max(100).nullish(),
+        note: z.string().trim().max(300).nullish(),
+        paidAt: z.coerce
+          .date()
+          .max(new Date(Date.now() + DAY))
+          .nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const inv = await db('invoices').where({ public_id: req.valid.params.invoiceId }).first();
+      if (!inv) throw notFound('Invoice');
+      const b = req.valid.body;
+      const paid = await recordManualPayment(inv, {
+        method: b.method,
+        reference: b.reference ? `man_${b.reference}` : null,
+        note: b.note ?? null,
+        userId: req.ctx.user.id,
+        paidAt: b.paidAt ?? null,
+      });
+      // Any waiting transfer claim for this invoice is settled too.
+      await db('bank_transfers')
+        .where({ kind: 'invoice', invoice_id: inv.id })
+        .whereIn('status', ['awaiting', 'claimed'])
+        .update({
+          status: 'confirmed',
+          decided_at: new Date(),
+          decided_by: req.ctx.user.id,
+          decided_via: 'admin',
+        });
+      await audit(req, 'admin.billing.record_payment', {
+        meta: {
+          invoice: inv.number,
+          method: b.method,
+          amount: Number(inv.total),
+          currency: inv.currency,
+        },
+      });
+      res.json({ invoice: serializeInvoice(paid) });
     },
   );
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, ExternalLink, FileText, Link2, MessageSquare } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileText, Landmark, Link2, MessageSquare } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/form';
 import { Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { copyText } from '@/pages/app/channels/common';
+import { TransferReview } from '@/components/TransferReview';
 import { OrderStatus, ORDER_STATUS, PAYMENT } from './common';
 
 const FULFIL = {
@@ -167,6 +168,11 @@ export default function OrderDetail() {
     queryKey: key,
     queryFn: () => api.get(`/w/${workspace.id}/orders/${orderId}`),
   });
+  const transferQ = useQuery({
+    queryKey: ['transfer-settings', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/payments/transfer`),
+  });
+  const transferOn = Boolean(transferQ.data?.available);
   const [confirm, setConfirm] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -193,10 +199,13 @@ export default function OrderDetail() {
       setBusy(false);
     }
   };
-  const payLink = async () => {
+  const payLink = async (method = null) => {
     try {
-      const r = await api.post(`/w/${workspace.id}/orders/${o.id}/payment-link`);
-      await copyText(r.payment.checkoutUrl, 'Payment link copied');
+      const r = await api.post(`/w/${workspace.id}/orders/${o.id}/payment-link`, { method });
+      await copyText(
+        r.payment.checkoutUrl,
+        method === 'transfer' ? 'Bank transfer link copied' : 'Payment link copied',
+      );
       qc.invalidateQueries({ queryKey: key });
     } catch (err) {
       toast.error(err.message);
@@ -306,10 +315,17 @@ export default function OrderDetail() {
                   </Button>
                 ))}
                 {o.paymentStatus === 'unpaid' && !['cancelled', 'refunded'].includes(o.status) && (
-                  <Button variant="outline" onClick={payLink}>
+                  <Button variant="outline" onClick={() => payLink()}>
                     <Link2 className="size-4" /> Copy payment link
                   </Button>
                 )}
+                {o.paymentStatus === 'unpaid' &&
+                  !['cancelled', 'refunded'].includes(o.status) &&
+                  transferOn && (
+                    <Button variant="outline" onClick={() => payLink('transfer')}>
+                      <Landmark className="size-4" /> Copy bank transfer link
+                    </Button>
+                  )}
                 <p className="w-full text-xs text-muted-foreground">
                   The customer gets a message in their chat (and an email if we have one) at each
                   step.
@@ -395,6 +411,33 @@ export default function OrderDetail() {
               {o.note && <p className="rounded-md bg-muted p-2">“{o.note}”</p>}
             </CardContent>
           </Card>
+          {o.transfer && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Bank transfer</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <TransferReview
+                  transfer={o.transfer}
+                  compact
+                  canAct={canAct}
+                  onConfirm={async () => {
+                    await api.post(`/w/${workspace.id}/transfers/${o.transfer.id}/confirm`);
+                    toast.success('Payment confirmed. The customer has been told.');
+                    qc.invalidateQueries({ queryKey: key });
+                    qc.invalidateQueries({ queryKey: ['orders', workspace.id] });
+                  }}
+                  onReject={async (reason) => {
+                    await api.post(`/w/${workspace.id}/transfers/${o.transfer.id}/reject`, {
+                      reason,
+                    });
+                    toast.success('Marked as not received. The customer has been told.');
+                    qc.invalidateQueries({ queryKey: key });
+                  }}
+                />
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Payments</CardTitle>

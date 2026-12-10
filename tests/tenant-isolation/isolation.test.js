@@ -42,6 +42,7 @@ const FILLERS = {
   zoneId: (b) => b.zoneId,
   orderId: (b) => b.orderId,
   paymentId: (b) => b.paymentId,
+  transferId: (b) => b.transferId,
   serviceId: (b) => b.serviceId,
   staffId: (b) => b.staffId,
   timeOffId: (b) => b.timeOffId,
@@ -669,6 +670,19 @@ describe('tenant isolation', () => {
       currency: 'NGN',
       status: 'succeeded',
     });
+    b.transferId = newPublicId();
+    await db('bank_transfers').insert({
+      public_id: b.transferId,
+      workspace_id: b.ws.id,
+      kind: 'payment',
+      payment_id: (await db('payments').where({ public_id: b.paymentId }).first('id')).id,
+      token: `btok${b.transferId}`.slice(0, 40),
+      code: 'PAY-BBBBBB',
+      amount: 1000,
+      currency: 'NGN',
+      accounts: JSON.stringify([]),
+      status: 'claimed',
+    });
     await db('order_items').insert({
       workspace_id: b.ws.id,
       order_id: orderRow,
@@ -1049,6 +1063,9 @@ describe('tenant isolation', () => {
       ['get', `/orders/${b.orderId}/receipt.pdf`],
       ['post', `/orders/${b.orderId}/payment-link`],
       ['post', `/payments/${b.paymentId}/attend`],
+      ['get', `/transfers/${b.transferId}`],
+      ['post', `/transfers/${b.transferId}/confirm`],
+      ['post', `/transfers/${b.transferId}/reject`, { reason: 'Not received' }],
       ['get', `/email/domains/${b.domainId}`],
       ['patch', `/email/domains/${b.domainId}`, { catchAll: true }],
       ['delete', `/email/domains/${b.domainId}`],

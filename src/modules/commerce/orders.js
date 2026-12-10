@@ -178,11 +178,14 @@ export async function placeOrder(ws, cart, details, { channel = 'shop', userId =
 }
 
 /** Payment link for an unpaid order (reuses a pending one). */
-export async function orderPayment(ws, order) {
+export async function orderPayment(ws, order, { method = null } = {}) {
   if (order.payment_status === 'paid')
     throw new AppError('ALREADY_PAID', 'This order is already paid.', 409);
   const pending = await db('payments')
     .where({ order_id: order.id, status: 'pending' })
+    .modify((q) => {
+      if (method) q.where({ method: method === 'transfer' ? 'transfer' : 'checkout' });
+    })
     .whereNotNull('checkout_url')
     .orderBy('id', 'desc')
     .first();
@@ -197,6 +200,7 @@ export async function orderPayment(ws, order) {
     name: order.customer_name,
     description: `Order #${order.number} · ${ws.name}`,
     returnUrl: orderUrl(order),
+    method: method === 'transfer' ? 'transfer' : undefined,
   });
 }
 
@@ -371,8 +375,20 @@ export async function orderDetail(order) {
   const conv = order.conversation_id
     ? await db('conversations').where({ id: order.conversation_id }).first('public_id')
     : null;
+  // The newest bank transfer for this order (D-114), so the team can confirm it from the order.
+  const btRow = payments.length
+    ? await db('bank_transfers')
+        .whereIn(
+          'payment_id',
+          payments.map((p) => p.id),
+        )
+        .orderBy('id', 'desc')
+        .first()
+    : null;
+  const { serializeTransfer } = await import('../payments/transfer.js');
   return {
     ...serializeOrder(order, { contact }),
+    transfer: btRow ? await serializeTransfer(btRow) : null,
     items: items.map((i) => ({
       id: i.id,
       utility: i.details ? json(i.details) : null,

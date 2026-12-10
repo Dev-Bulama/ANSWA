@@ -670,6 +670,23 @@ const GROUP_SCHEMAS = {
         voiceMinute: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
       }),
       agencyWholesalePercent: z.number().int().min(1).max(100),
+      bankTransfer: z
+        .object({
+          enabled: z.boolean(),
+          accounts: z
+            .array(
+              z.object({
+                bankName: z.string().trim().min(2).max(80),
+                accountNumber: z.string().trim().min(4).max(34),
+                accountName: z.string().trim().min(2).max(120),
+                currency: z.enum(['NGN', 'USD']).optional(),
+              }),
+            )
+            .max(4),
+          instructions: z.string().trim().max(600),
+          claimGraceDays: z.number().int().min(0).max(14),
+        })
+        .partial(),
       referral: z
         .object({
           enabled: z.boolean(),

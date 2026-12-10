@@ -1,0 +1,77 @@
+[
+  {
+    "file": "business-settings-desktop.png",
+    "area": "business",
+    "caption": "Settings → Payments: bank transfer card (desktop)"
+  },
+  {
+    "file": "customer-checkout-choice-desktop.png",
+    "area": "customer",
+    "caption": "Checkout: card or bank transfer (desktop)"
+  },
+  {
+    "file": "customer-transfer-page-desktop.png",
+    "area": "customer",
+    "caption": "Transfer page: account, amount, code, form (desktop)"
+  },
+  {
+    "file": "customer-transfer-page-mobile.png",
+    "area": "customer",
+    "caption": "Transfer page: account, amount, code, form (mobile)"
+  },
+  {
+    "file": "customer-transfer-claimed-mobile.png",
+    "area": "customer",
+    "caption": "Transfer page after “I’ve sent the money” (mobile)"
+  },
+  {
+    "file": "business-queue-mobile.png",
+    "area": "business",
+    "caption": "Orders → Bank transfers: receipt, checks, confirm (mobile)"
+  },
+  {
+    "file": "business-queue-desktop.png",
+    "area": "business",
+    "caption": "Orders → Bank transfers: receipt, checks, confirm (desktop)"
+  },
+  {
+    "file": "business-reject-desktop.png",
+    "area": "business",
+    "caption": "Not received: the customer is told why (desktop)"
+  },
+  {
+    "file": "business-order-desktop.png",
+    "area": "business",
+    "caption": "Order page: the bank transfer card (desktop)"
+  },
+  {
+    "file": "business-order-confirmed-desktop.png",
+    "area": "business",
+    "caption": "Order paid after confirming the transfer (desktop)"
+  },
+  {
+    "file": "billing-invoices-desktop.png",
+    "area": "billing",
+    "caption": "Billing: pay an invoice by card or transfer (desktop)"
+  },
+  {
+    "file": "billing-transfer-page-desktop.png",
+    "area": "billing",
+    "caption": "Paying a platform invoice by transfer (desktop)"
+  },
+  {
+    "file": "admin-transfers-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Billing → Bank transfers (desktop)"
+  },
+  {
+    "file": "admin-record-payment-desktop.png",
+    "area": "admin",
+    "caption": "Admin: record a cash/cheque/POS payment (desktop)"
+  },
+  {
+    "file": "admin-invoices-desktop.png",
+    "area": "admin",
+    "caption": "Admin invoices: how each was paid (desktop)"
+  }
+]

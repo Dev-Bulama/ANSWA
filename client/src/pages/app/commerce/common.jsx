@@ -9,6 +9,7 @@ export function CommerceTabs() {
         ['orders', 'Orders', true],
         ['orders/products', 'Products'],
         ['orders/coupons', 'Discounts'],
+        ['orders/transfers', 'Bank transfers'],
         ['orders/settings', 'Delivery & shop'],
       ]}
     />

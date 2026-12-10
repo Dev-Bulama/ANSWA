@@ -163,7 +163,11 @@ export async function chargingAccount(workspaceId) {
  *   description:string, returnUrl:string}} p
  */
 export async function startPayment(ws, p) {
+  // Bank transfer (D-114): when asked for, or when it's the only way this business takes money.
+  const { startTransfer, transferAvailable } = await import('./transfer.js');
+  if (p.method === 'transfer') return startTransfer(ws, p);
   const account = await chargingAccount(ws.id);
+  if (!account && transferAvailable(ws)) return startTransfer(ws, p);
   if (!account)
     throw new AppError(
       'NO_PAYMENTS',
@@ -274,7 +278,14 @@ export async function settlePayment(payment, ev, { verified = false } = {}) {
  * `payments.reconcile` job. Never throws (a gateway outage just leaves the payment pending).
  */
 export async function reconcilePayment(payment) {
-  if (!payment || payment.status !== 'pending' || payment.provider === 'demo') return payment;
+  // Manual bank transfers have no gateway to ask: the business confirms them (D-114).
+  if (
+    !payment ||
+    payment.status !== 'pending' ||
+    payment.provider === 'demo' ||
+    payment.provider === 'transfer'
+  )
+    return payment;
   try {
     // settlePayment verifies "succeeded" with the gateway before trusting it.
     return await settlePayment(payment, { status: 'succeeded' });
@@ -299,7 +310,7 @@ export async function pendingPaymentFor({ orderId, bookingId }) {
 registerJob('payments.reconcile', async () => {
   const rows = await db('payments')
     .where({ status: 'pending' })
-    .whereNot({ provider: 'demo' })
+    .whereNotIn('provider', ['demo', 'transfer'])
     .whereNotNull('checkout_url')
     .whereBetween('created_at', [
       new Date(Date.now() - 2 * 86400_000),
@@ -348,6 +359,7 @@ export function serializePayment(p) {
     id: p.public_id,
     reference: p.reference,
     provider: p.provider,
+    method: p.method ?? 'checkout',
     purpose: p.purpose,
     amount: Number(p.amount),
     currency: p.currency,

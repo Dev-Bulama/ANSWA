@@ -368,6 +368,22 @@ export const ARTICLES = [
       'Click **Change plan** to upgrade or downgrade. You only pay the difference for the rest of the month.',
       'Need more messages, calls or images? Buy an **add-on** without changing plan.',
       'Pay by card, transfer or USSD. Invoices and receipts download as PDF.',
+      'Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.',
+    ],
+  },
+  {
+    slug: 'bank-transfers',
+    category: 'sell',
+    title: 'Take payments by bank transfer',
+    summary: 'Let customers pay orders and deposits by transfer, and confirm them in one click.',
+    minutes: 3,
+    app: 'settings/payments',
+    steps: [
+      'Go to **Settings → Payments → Bank transfer**, switch on **Accept bank transfers** and add your account (bank, number, name).',
+      'Optional: choose **Automatic confirmation** with Paystack (Pay with Transfer enabled) or Flutterwave. Each customer then gets a one-time account and the payment confirms itself.',
+      'Customers pick **Bank transfer** at checkout, pay with the reference code and tap **I’ve sent the money**, with a receipt if they like.',
+      'You’re alerted. Open **Orders & Products → Bank transfers**, check your bank app, then **Confirm** or **Not received**.',
+      'We flag duplicate receipts and wrong amounts, but only your bank statement is proof: we never confirm a receipt by ourselves.',
     ],
   },
   {

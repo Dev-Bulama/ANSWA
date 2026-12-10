@@ -1177,3 +1177,22 @@ browser session). A pill always offers Listen/Stop and "Voice off" (remembered i
 can disable it, turn autoplay off, change the text, language and speed (`marketing.voiceIntro`). The
 default script is built from the brand name and hero copy, so the brand is never hardcoded. The script is an
 external file (nonce CSP); long texts are spoken sentence by sentence to avoid Chrome's ~15 s cut-off.
+
+**D-114: Bank transfers and manual payments.** Transfers reuse the `payments` pipeline
+(`payments.method = 'transfer'`) so a confirmed transfer runs exactly the same order/booking handlers and
+alerts as a card payment (`settlePayment`). Two modes per workspace (`workspaces.settings.bankTransfer`):
+_manual_ (the business's own accounts, up to 3; the customer claims with sender name and an optional receipt;
+the owner confirms or rejects) and _automatic_ (a one-time account per payment from the business's own
+Paystack Pay-with-Transfer `/charge` with `bank_transfer`, or a Flutterwave dynamic virtual account; the
+gateway's webhook confirms it, and if the gateway refuses we fall back to the manual accounts). Each transfer
+has a short reference code (`PAY-XXXXXX`) for the narration and a public page `/t/:token`. Receipts are
+stored privately; automatic checks (duplicate-receipt hash, amount/name/date/account read by AI vision when a
+key is available, metered) only produce a verdict for the reviewer: **a receipt never auto-confirms**, because
+fake receipts are the common fraud and only the bank statement is proof. Booking holds are kept while a claim
+is pending and released an hour after a rejection. Unclaimed transfers expire (default 24 h, job
+`payments.transfers.expire`). Platform invoices: workspaces can pay by transfer to the platform's accounts
+(`billing.bankTransfer`); staff confirm in Billing → Bank transfers, which records a `billing_payments` row with
+gateway `manual`, and dunning waits up to `claimGraceDays` while a claim is pending. Staff can also **Record
+payment** on any open invoice for off-platform money (transfer, cash, cheque, POS, mobile money, other), logged
+in the audit log. Provider docs: Paystack charge API bank transfers and Pay with Transfer; Flutterwave virtual
+account numbers (dynamic, `is_permanent: false`).

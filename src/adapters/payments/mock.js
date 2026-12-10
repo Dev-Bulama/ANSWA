@@ -15,6 +15,19 @@ export function mockPaymentDriver() {
         providerRef: null,
       };
     },
+    /** Demo "virtual account": the transfer page offers a button that simulates the money arriving. */
+    async transferAccount(p) {
+      const digits = String(
+        [...String(p.reference)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1e10, 7),
+      ).padStart(10, '9');
+      return {
+        bankName: 'Demo Bank',
+        accountNumber: digits.slice(0, 10),
+        accountName: `${p.businessName ?? 'Business'} (demo)`.slice(0, 80),
+        expiresAt: p.expiresAt ?? null,
+        providerRef: null,
+      };
+    },
     verifySignature: () => false, // demo payments never arrive by webhook
     parse: () => [],
     async verify(payment) {

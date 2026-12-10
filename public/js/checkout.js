@@ -169,6 +169,11 @@
       address: $('address') ? $('address').value : null,
       note: $('note').value,
       payOnDelivery: !!($('pod') && $('pod').checked),
+      payWith:
+        (document.querySelector('input[name="payWith"]:checked') || { value: 'checkout' }).value ===
+        'transfer'
+          ? 'transfer'
+          : 'checkout',
     };
     req('POST', base + '/checkout', body)
       .then(function (r) {

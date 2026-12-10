@@ -11,6 +11,7 @@ import { Field, Input } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '@/pages/app/channels/common';
 import PaymentAlertsCard from './PaymentAlertsCard';
+import BankTransferCard from './BankTransferCard';
 
 const PROVIDERS = {
   paystack: {
@@ -83,6 +84,7 @@ export default function PaymentSettings() {
             multiple={accounts.length > 1}
           />
         ))}
+      <BankTransferCard canManage={canManage} />
       <PaymentAlertsCard canManage={canManage} />
     </div>
   );

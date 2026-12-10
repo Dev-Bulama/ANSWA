@@ -59,6 +59,35 @@ export function paystackDriver(creds, cfg) {
       });
       return { url: json?.data?.authorization_url, providerRef: json?.data?.access_code ?? null };
     },
+    /**
+     * Pay with Transfer (D-114): a temporary account number for this one payment, via the Charge API
+     * (`bank_transfer`). Paystack must enable it on the business's integration. Confirmation arrives as
+     * the usual `charge.success` webhook for `reference`.
+     */
+    async transferAccount(p) {
+      const { json } = await providerFetch(`${base}/charge`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          email: p.email,
+          amount: p.amount,
+          currency: p.currency,
+          reference: p.reference,
+          bank_transfer: p.expiresAt ? { account_expires_at: p.expiresAt.toISOString() } : {},
+          metadata: p.metadata,
+        }),
+      });
+      const d = json?.data ?? {};
+      if (!d.account_number)
+        throw new Error(json?.message || 'Paystack returned no account number');
+      return {
+        bankName: d.bank?.name ?? d.bank_name ?? 'Bank',
+        accountNumber: String(d.account_number),
+        accountName: d.account_name ?? null,
+        expiresAt: d.account_expires_at ? new Date(d.account_expires_at) : (p.expiresAt ?? null),
+        providerRef: d.reference ?? null,
+      };
+    },
     verifySignature: (raw, headersIn) =>
       verifyPaystackSignature(raw, headersIn['x-paystack-signature'], creds.secretKey),
     parse: parsePaystackEvent,

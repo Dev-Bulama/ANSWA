@@ -340,6 +340,20 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   at register). The mailbox FAQ bot skips prospect threads the agent answers.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
+## Where things live (bank transfers, D-114)
+
+- `src/modules/payments/transfer.js`: settings (`workspaces.settings.bankTransfer`, `transferAvailable`),
+  `startTransfer` (automatic via `driver.transferAccount`, else manual accounts), `startInvoiceTransfer`,
+  `claimTransfer` (private receipt, hash), `checkReceipt` (job `payments.transfer.check`; `setReceiptReader`
+  in tests), `confirmTransfer` / `rejectTransfer`, `expireTransfers` (job `payments.transfers.expire`), views.
+  Table `bank_transfers` (kind payment|invoice); payments rows use `method = 'transfer'`.
+- `startPayment` routes to transfers when `method === 'transfer'`. Public page `/t/:token` (`payments/public.js`,
+  `transfer.ejs`, `public/js/transfer.js`); checkout `payWith`, `/o/:token/pay?method=transfer`.
+- Platform invoices: settings `billing.bankTransfer`, `recordManualPayment` + `MANUAL_METHODS` in
+  `billing/service.js`, admin `/api/admin/billing/transfers*` and `/billing/invoices/:id/record-payment`.
+- SPA: `commerce/Transfers.jsx`, `components/TransferReview.jsx`, `settings/BankTransferCard.jsx`,
+  `admin/BillingTransfers.jsx`. Tests: `tests/api/bank-transfers.test.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

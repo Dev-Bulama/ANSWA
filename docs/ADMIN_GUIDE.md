@@ -23,6 +23,16 @@ Every sensitive action (logins, plan changes, impersonation, secrets, billing, e
 - **Billing → Invoices:** filter open ones; failing invoices show the gateway's reason. Customers are
   retried automatically (1, 3 and 5 days) and moved to Free after the grace period.
 
+## Bank transfers and manual payments
+
+- **Billing → Bank transfers → Your bank accounts:** turn on transfers for platform invoices, add the
+  accounts (per currency) and instructions, and how many days a pending claim holds off the downgrade.
+  Workspaces then see **Pay by transfer** on their invoices and the invoice page.
+- When a workspace says it has paid you're notified. Check your bank statement, then **Confirm** (the
+  invoice is paid and the plan applied) or **Not received** with a reason (the owner is told).
+- **Billing → Invoices → Record payment:** for money received any other way (transfer, cash, cheque, POS,
+  mobile money, other). Enter the method, date and a reference; it's marked paid and logged in the audit log.
+
 ## Users and workspaces
 
 - **Users:** search, suspend or ban, impersonate to help someone (they see a banner; it's logged).

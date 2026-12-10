@@ -66,6 +66,36 @@ export function flutterwaveDriver(creds, cfg, account = {}) {
       });
       return { url: json?.data?.link, providerRef: null };
     },
+    /**
+     * Dynamic virtual account (D-114): a temporary account number for this one payment
+     * (POST /virtual-account-numbers, is_permanent false). The incoming transfer is reported by the usual
+     * `charge.completed` webhook carrying our `tx_ref`.
+     */
+    async transferAccount(p) {
+      const { json } = await providerFetch(`${base}/virtual-account-numbers`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          email: p.email,
+          is_permanent: false,
+          tx_ref: p.reference,
+          amount: Number(toMajor(p.amount)),
+          currency: p.currency,
+          narration: String(p.businessName ?? '').slice(0, 60) || undefined,
+        }),
+      });
+      const d = json?.data ?? {};
+      if (!d.account_number)
+        throw new Error(json?.message || 'Flutterwave returned no account number');
+      const exp = d.expiry_date ? new Date(d.expiry_date) : null;
+      return {
+        bankName: d.bank_name ?? 'Bank',
+        accountNumber: String(d.account_number),
+        accountName: d.note ?? null,
+        expiresAt: exp && !Number.isNaN(exp.getTime()) ? exp : (p.expiresAt ?? null),
+        providerRef: d.flw_ref ?? d.order_ref ?? null,
+      };
+    },
     verifySignature: (raw, headersIn) =>
       verifyFlutterwaveSignature(raw, headersIn, account.webhook_secret),
     parse: parseFlutterwaveEvent,

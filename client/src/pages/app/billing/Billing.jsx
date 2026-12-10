@@ -362,6 +362,14 @@ export default function Billing() {
     onSuccess: (r) => handlePay(r, qc, workspace),
     onError: (e) => toast.error(e.message),
   });
+  // Pay to the platform's bank account (D-114): opens the transfer page with the account details.
+  const payTransfer = useMutation({
+    mutationFn: (id) => api.post(`/w/${workspace.id}/billing/invoices/${id}/transfer`),
+    onSuccess: (r) => {
+      window.location.href = r.url;
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const makeDefault = useMutation({
     mutationFn: (id) => api.post(`/w/${workspace.id}/billing/methods/${id}/default`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['billing', workspace.id] }),
@@ -405,13 +413,25 @@ export default function Billing() {
                   variant="danger"
                   title={`We couldn’t collect ${open.totalLabel}`}
                   action={
-                    <Button
-                      size="sm"
-                      onClick={() => payInvoice.mutate({ id: open.id, saved: false })}
-                      loading={payInvoice.isPending}
-                    >
-                      Pay now
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => payInvoice.mutate({ id: open.id, saved: false })}
+                        loading={payInvoice.isPending}
+                      >
+                        Pay now
+                      </Button>
+                      {d.bankTransfer?.enabled && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => payTransfer.mutate(open.id)}
+                          loading={payTransfer.isPending}
+                        >
+                          Pay by bank transfer
+                        </Button>
+                      )}
+                    </div>
                   }
                 >
                   {s.nextAttemptAt ? `We’ll retry on ${date(s.nextAttemptAt)}. ` : ''}Your plan
@@ -645,6 +665,18 @@ export default function Billing() {
                                       ? 'Paid'
                                       : i.status}
                                 </Badge>
+                                {i.status === 'open' &&
+                                  d.bankTransfer?.byInvoice?.[i.id]?.status === 'claimed' && (
+                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                      Transfer being checked
+                                    </span>
+                                  )}
+                                {i.status === 'open' &&
+                                  d.bankTransfer?.byInvoice?.[i.id]?.status === 'rejected' && (
+                                    <span className="mt-1 block text-xs text-danger">
+                                      Transfer not found
+                                    </span>
+                                  )}
                               </TD>
                               <TD className="text-right">
                                 <div className="flex justify-end gap-1">
@@ -654,6 +686,16 @@ export default function Billing() {
                                       onClick={() => payInvoice.mutate({ id: i.id, saved: false })}
                                     >
                                       Pay
+                                    </Button>
+                                  )}
+                                  {i.status === 'open' && d.bankTransfer?.enabled && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => payTransfer.mutate(i.id)}
+                                      aria-label={`Pay ${i.number} by bank transfer`}
+                                    >
+                                      Transfer
                                     </Button>
                                   )}
                                   <a

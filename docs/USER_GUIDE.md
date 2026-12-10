@@ -81,6 +81,27 @@ contact's page has the full history and a **GDPR export/erase** button.
   until tapped, even when you're logged out. Browsers only play the dashboard alarm after you've
   clicked somewhere on the page once.
 
+## 6a. Take bank transfers
+
+Many customers prefer to pay by transfer. Turn it on in **Settings → Payments → Bank transfer**:
+
+1. Switch on **Accept bank transfers** and add up to three accounts (bank, account number, account name).
+2. Optional: **Automatic confirmation**. If your Paystack account has _Pay with Transfer_ enabled (or you use
+   Flutterwave), each customer gets their own one-time account number and the payment is confirmed by itself
+   the moment the money lands. Without it, you confirm transfers yourself.
+3. Choose how long a customer has to pay (24 hours by default) and add any instructions.
+
+At checkout the customer picks **Bank transfer**, sees your account and a short reference code (for example
+`PAY-9WREBU`) to put in the narration, pays from their bank app and taps **I've sent the money** with their
+name and, if they like, a screenshot of the receipt. Booking deposits work the same way and the slot is held
+while you check.
+
+You're alerted at once. Open **Orders & Products → Bank transfers**, check your bank app, then click
+**Confirm** (the order is marked paid and the customer is told) or **Not received** with a reason (the
+customer is told and can try again). We read receipts for you and flag duplicates or wrong amounts, but
+**always check your bank statement**: a receipt is never proof on its own, and we never confirm one by
+ourselves.
+
 ## 6b. Sell tokens, airtime, data and TV subscriptions
 
 If you sell electricity tokens, airtime, data bundles, TV renewals or other bills, add them as products and

@@ -22,7 +22,9 @@ import {
   demoPaymentsAllowed,
   pendingPaymentFor,
   reconcilePayment,
+  chargingAccount,
 } from '../payments/service.js';
+import { transferAvailable } from '../payments/transfer.js';
 import { availability } from '../bookings/availability.js';
 import * as bookings from '../bookings/service.js';
 import { bookingIcs } from '../bookings/ics.js';
@@ -60,6 +62,14 @@ export async function brand(ws) {
     chatUrl: bot ? `/c/${bot.slug}` : null,
     branding,
     currency: ws.currency,
+  };
+}
+
+/** Which ways to pay this business offers: card/bank app (a gateway) and/or bank transfer (D-114). */
+async function payOptions(ws) {
+  return {
+    gatewayOn: Boolean(await chargingAccount(ws.id)),
+    transferOn: transferAvailable(ws),
   };
 }
 
@@ -106,6 +116,7 @@ const checkoutSchema = z.object({
   address: z.string().trim().max(500).nullish(),
   note: z.string().trim().max(1000).nullish(),
   payOnDelivery: z.boolean().default(false),
+  payWith: z.enum(['checkout', 'transfer']).default('checkout'),
 });
 
 export function registerStorePages(router) {
@@ -220,7 +231,7 @@ export function registerStorePages(router) {
       if (order.payment_status !== 'unpaid' || Number(order.total) === 0)
         return res.json({ redirect: orders.orderUrl(order) });
       try {
-        const payment = await orders.orderPayment(ws, order);
+        const payment = await orders.orderPayment(ws, order, { method: b.payWith });
         res.json({ redirect: payment.checkout_url });
       } catch (err) {
         // No gateway: the order still stands; the business will send a payment link.
@@ -271,6 +282,7 @@ export function registerStorePages(router) {
         !(await db('payment_accounts')
           .where({ workspace_id: ws.id, status: 'active' })
           .first('id')),
+      ...(await payOptions(ws)),
     });
   });
 
@@ -318,6 +330,7 @@ export function registerStorePages(router) {
         !['cancelled', 'refunded'].includes(o.status) &&
         Number(o.total) > 0,
       token: o.token,
+      ...(await payOptions(ws)),
       pickup: commerceSettings(ws).pickup,
       justPaid: req.query.paid === '1',
     });
@@ -327,7 +340,8 @@ export function registerStorePages(router) {
     const found = await orderByToken(req.params.token);
     if (!found) return next();
     try {
-      const p = await orders.orderPayment(found.ws, found.o);
+      const method = req.query.method === 'transfer' ? 'transfer' : null;
+      const p = await orders.orderPayment(found.ws, found.o, { method });
       res.redirect(303, p.checkout_url);
     } catch (err) {
       res.redirect(303, `${orders.orderUrl(found.o)}?error=${encodeURIComponent(err.message)}`);

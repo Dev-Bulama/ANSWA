@@ -21,6 +21,7 @@ import '../modules/commerce/jobs.js';
 import '../modules/commerce/utility-fulfil.js';
 import '../modules/payments/service.js';
 import '../modules/payments/alerts.js';
+import '../modules/payments/transfer.js';
 import '../modules/ai/keyTrial.js';
 import '../modules/bookings/service.js';
 import '../modules/receptionist/calls.js';

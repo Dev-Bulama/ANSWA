@@ -301,6 +301,22 @@ export function registerBillingRoutes(r) {
       res.json(await svc.startCheckout(ws, i));
     },
   );
+  // Pay an invoice by bank transfer to the platform's account (D-114).
+  r.post(
+    '/billing/invoices/:invoiceId/transfer',
+    requirePermission('billing.manage'),
+    validate({ params: IP }),
+    async (req, res) => {
+      const i = await invoice(req);
+      const { startInvoiceTransfer, serializeTransfer, transferUrl } =
+        await import('../payments/transfer.js');
+      const t = await startInvoiceTransfer(req.ctx.workspace, i);
+      res.json({
+        url: transferUrl(t),
+        transfer: await serializeTransfer(t, { withReceipt: false }),
+      });
+    },
+  );
   r.get(
     '/billing/invoices/:invoiceId/pdf',
     requirePermission('settings.manage'),

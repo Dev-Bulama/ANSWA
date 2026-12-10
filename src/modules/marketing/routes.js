@@ -17,6 +17,7 @@ import { registerDnsSharePages } from '../email/share.public.js';
 import { registerBioPages } from '../content/public.js';
 import { registerBillingPages } from '../billing/public.js';
 import { registerGrowthPages } from '../growth/public.js';
+import { registerTransferPages } from '../payments/public.js';
 import { captureReferral } from '../referrals/service.js';
 import { registerHelpPages } from '../help/public.js';
 import { ARTICLES } from '../help/articles.js';
@@ -207,6 +208,7 @@ registerDnsSharePages(marketingRouter);
 registerBioPages(marketingRouter);
 registerBillingPages(marketingRouter);
 registerGrowthPages(marketingRouter);
+registerTransferPages(marketingRouter);
 registerHelpPages(marketingRouter, base);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {

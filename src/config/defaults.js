@@ -437,6 +437,15 @@ export const SETTING_DEFAULTS = {
       minPayout: { NGN: 1000000, USD: 2500 },
     },
     retention: { enabled: true, couponCode: 'STAY30' },
+    // Businesses can pay invoices by bank transfer to these accounts; staff confirm in Admin → Billing
+    // (D-114). Off until an account is added.
+    bankTransfer: {
+      enabled: false,
+      accounts: [], // [{ bankName, accountNumber, accountName, currency }]
+      instructions: '',
+      // An unconfirmed transfer claim keeps the plan alive this many days past the grace period.
+      claimGraceDays: 3,
+    },
   },
   /**
    * Billing alerts to workspace owners on their verified phone (D-079): SMS or WhatsApp reminders and

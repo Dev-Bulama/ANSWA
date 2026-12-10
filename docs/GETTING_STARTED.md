@@ -34,6 +34,7 @@ public website at `/guide`.
 - [Get paid online (Paystack, Flutterwave, Stripe)](#payments) (5 min)
 - [Sell electricity tokens, airtime, data and TV](#tokens-airtime) (5 min)
 - [Take bookings and appointments](#bookings) (10 min)
+- [Take payments by bank transfer](#bank-transfers) (3 min)
 
 **Grow your business**
 
@@ -235,6 +236,18 @@ _Customers book in chat or on your booking page; reminders cut no-shows. About 1
 4. Connect **Google Calendar** if you use it, so you never get double-booked.
 5. Customers can now say “Can I book for Saturday?” in any chat, or use your booking page link. They get reminders 24 h and 2 h before.
 
+<a id="bank-transfers"></a>
+
+### Take payments by bank transfer
+
+_Let customers pay orders and deposits by transfer, and confirm them in one click. About 3 minutes._
+
+1. Go to **Settings → Payments → Bank transfer**, switch on **Accept bank transfers** and add your account (bank, number, name).
+2. Optional: choose **Automatic confirmation** with Paystack (Pay with Transfer enabled) or Flutterwave. Each customer then gets a one-time account and the payment confirms itself.
+3. Customers pick **Bank transfer** at checkout, pay with the reference code and tap **I’ve sent the money**, with a receipt if they like.
+4. You’re alerted. Open **Orders & Products → Bank transfers**, check your bank app, then **Confirm** or **Not received**.
+5. We flag duplicate receipts and wrong amounts, but only your bank statement is proof: we never confirm a receipt by ourselves.
+
 ## Grow your business
 
 <a id="campaigns"></a>
@@ -343,6 +356,7 @@ _Upgrade, pay, download invoices and buy extra credits. About 3 minutes._
 2. Click **Change plan** to upgrade or downgrade. You only pay the difference for the rest of the month.
 3. Need more messages, calls or images? Buy an **add-on** without changing plan.
 4. Pay by card, transfer or USSD. Invoices and receipts download as PDF.
+5. Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.
 
 <a id="developer-api"></a>
 
