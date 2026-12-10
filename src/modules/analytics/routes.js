@@ -3,7 +3,6 @@
  * and feature waitlists. Registered on the tenant router so the isolation manifest sees them.
  */
 import { z } from 'zod';
-import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
 import { requirePermission } from '../../middleware/tenant.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
@@ -14,6 +13,7 @@ import { analyticsPdf } from './pdf.js';
 import { SCOPES, createKey, listKeys, revokeKey } from '../developer/keys.js';
 import { ARTICLES, CATEGORIES as HELP_CATEGORIES, brandArticle } from '../help/articles.js';
 import * as help from '../help/service.js';
+import { supportBot } from '../help/ai.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -112,17 +112,9 @@ export function registerAnalyticsRoutes(r) {
 
   // ---------------- help centre ----------------
   r.get('/help/articles', validate({ params: WS }), async (req, res) => {
-    const [brand, cfg, marketing] = await Promise.all([
-      brandName(),
-      getSetting('help'),
-      getSetting('marketing'),
-    ]);
-    // Dogfooding: the platform's own assistant (Admin → Site chat) answers questions in Help.
-    const botId =
-      marketing?.siteChat?.mode === 'bot' ? marketing.siteChat.botId : marketing?.demoBotId;
-    const bot = botId
-      ? await db('bots').where({ public_id: botId }).whereNull('deleted_at').first('slug')
-      : null;
+    const [brand, cfg, sb] = await Promise.all([brandName(), getSetting('help'), supportBot()]);
+    // Dogfooding: the platform's own assistant (Site chat bot, else the built-in one) answers in Help.
+    const bot = sb?.bot ?? null;
     res.json({
       categories: HELP_CATEGORIES.map(([key, label]) => ({ key, label })),
       articles: ARTICLES.map((a) => ({

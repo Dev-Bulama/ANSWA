@@ -1243,3 +1243,16 @@ platform role support/admin/owner (`assigned_to`, support role preferred on ties
 (urgent for high-priority tickets), emails the support address, and posts a "a person will reply" note.
 Staff only get emails for tickets that need them. A staff reply takes the ticket over from the AI for good.
 `help.aiFirst = false` restores the old all-human flow. Tests swap the model with `setTicketResponder`.
+
+## D-118: Built-in support assistant trained on the help guides
+
+- **Context:** AI-first tickets (D-117) needed a bot picked under Site chat. Most admins hadn't, so every
+  ticket went straight to the team and the setting was hard to find.
+- **Decision:** when no Site chat bot is picked, the platform creates its own assistant on first use
+  (`src/modules/help/assistant.js`): a hidden workspace `system-help-centre` (`settings.system = 'help'`,
+  named after the brand, `ai_global_key` forced on so the platform-key trial never cuts it off) with one bot
+  and one text source per help guide (document URL `/guide/:slug`, so answers end with "Read more" links).
+  A hash of the guides + brand is kept in the workspace settings; a change re-trains it. A ticket that
+  arrives while the guides are still being read waits (job re-queued every 20 s, up to ~5 min). The same bot
+  backs Help → "Ask a question". A Site chat bot, when picked, still wins.
+- **Why:** zero setup, and the guides are already the single source of truth for how the product works.

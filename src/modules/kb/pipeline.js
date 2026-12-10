@@ -217,7 +217,12 @@ async function ingestOnce(source, runId) {
   const options = json(source.options);
   switch (source.type) {
     case 'text':
-      await upsertDocument(source, { title: source.title, text: options.text ?? '', runId });
+      await upsertDocument(source, {
+        url: options.url ?? null,
+        title: source.title,
+        text: options.text ?? '',
+        runId,
+      });
       return;
     case 'file': {
       const { buf, file } = await loadFile(source);

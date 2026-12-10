@@ -17,6 +17,10 @@ import { registerJob } from '../../jobs/registry.js';
 import { sendTemplate } from '../mail/mailer.js';
 import { notify } from '../notifications/service.js';
 import { getSetting } from '../platform/settings.service.js';
+import { builtinAssistant, guidesReady } from './assistant.js';
+import { ARTICLES } from './articles.js';
+
+const guideCount = () => ARTICLES.length;
 
 /** Categories that always go to a person. */
 const TEAM_CATEGORIES = ['feature'];
@@ -36,16 +40,24 @@ export const ESCALATION_REASONS = {
   customer_button: 'The customer pressed “Talk to a person”',
 };
 
-/** The platform's support assistant: the Site chat bot, else the demo bot. */
+/**
+ * The platform's support assistant: the bot picked under Site chat, else the built-in assistant
+ * trained on the help guides (D-118), created on first use.
+ */
 export async function supportBot() {
   const marketing = await getSetting('marketing');
-  const botId =
-    marketing?.siteChat?.mode === 'bot' ? marketing.siteChat.botId : marketing?.demoBotId;
-  if (!botId) return null;
-  const bot = await db('bots').where({ public_id: botId }).whereNull('deleted_at').first();
-  if (!bot) return null;
-  const workspace = await db('workspaces').where({ id: bot.workspace_id }).first();
-  return workspace ? { bot, workspace } : null;
+  const botId = marketing?.siteChat?.mode === 'bot' ? marketing.siteChat.botId : null;
+  if (botId) {
+    const bot = await db('bots').where({ public_id: botId }).whereNull('deleted_at').first();
+    const workspace = bot && (await db('workspaces').where({ id: bot.workspace_id }).first());
+    if (workspace) return { bot, workspace, builtin: false };
+  }
+  try {
+    return await builtinAssistant();
+  } catch (err) {
+    logger.warn({ err: err.message }, 'built-in support assistant unavailable');
+    return null;
+  }
 }
 
 /** For Admin → Support: is the assistant answering tickets, and which bot is it? */
@@ -55,6 +67,9 @@ export async function assistantStatus() {
   return {
     enabled: help?.aiFirst !== false,
     ready: Boolean(sb),
+    builtin: Boolean(sb?.builtin),
+    training: sb?.builtin ? !(await guidesReady(sb.bot)) : false,
+    guides: guideCount(),
     bot: sb ? { name: sb.bot.name, workspace: sb.workspace.name } : null,
   };
 }
@@ -206,7 +221,7 @@ export async function queueAnswer(ticketId) {
 }
 
 /** Answer the customer's latest message, or bring in a person when the assistant can't. */
-export async function answerTicket(ticketId) {
+export async function answerTicket(ticketId, { tries = 0 } = {}) {
   const t = await db('support_tickets').where({ id: ticketId }).first();
   if (!t || t.handler !== 'ai' || t.status === 'solved') {
     if (t?.ai_pending)
@@ -227,6 +242,19 @@ export async function answerTicket(ticketId) {
     content: i === 0 && m.author === 'customer' ? `${t.subject}\n\n${m.body}` : m.body,
   }));
   const question = earlier.length ? lastCustomer.body : `${t.subject}\n\n${lastCustomer.body}`;
+
+  // A freshly made built-in assistant is still reading the guides: wait for it (up to ~5 minutes).
+  if (!responder && tries < 15) {
+    const sb = await supportBot();
+    if (sb?.builtin && !(await guidesReady(sb.bot))) {
+      await enqueue(
+        'help.ai_reply',
+        { ticketId, tries: tries + 1 },
+        { queue: 'ai', delayMs: 20_000 },
+      );
+      return t;
+    }
+  }
 
   let r;
   try {
@@ -289,6 +317,6 @@ export async function answerTicket(ticketId) {
   return db('support_tickets').where({ id: t.id }).first();
 }
 
-registerJob('help.ai_reply', async ({ ticketId }) => {
-  await answerTicket(ticketId);
+registerJob('help.ai_reply', async ({ ticketId, tries }) => {
+  await answerTicket(ticketId, { tries });
 });

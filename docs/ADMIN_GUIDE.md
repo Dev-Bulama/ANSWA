@@ -213,15 +213,16 @@ Switched off by default (Settings → Business Email):
 
 **Support & help** in the admin menu:
 
-- **AI answers tickets first** (D-117, on by default; Guides & videos tab): the Site chat assistant
-  (Settings → Maintenance & site) replies to every new ticket. Only tickets it can't solve reach the team:
+- **AI answers tickets first** (D-117, on by default; Guides & videos tab): the support assistant
+  replies to every new ticket. Only tickets it can't solve reach the team:
   it didn't know or wasn't sure, the customer asked for a person or pressed **Talk to a person**, sounded
   upset, the assistant already answered **N** times (setting, default 3), or it's a feature request. Those
   are **assigned** to the least busy support/admin staff member (in-app alert) and emailed to the support
   address, with the reason shown on the ticket. Replying yourself takes a ticket over from the AI. Filter
-  **Needs a person** to see your queue, **AI is handling** to watch its answers. Train the assistant on your
-  `/guide` pages so it can answer platform questions; with no Site chat assistant every ticket goes to
-  the team.
+  **Needs a person** to see your queue, **AI is handling** to watch its answers. The assistant is built in (D-118):
+  it trains itself on all the help guides (in a hidden system workspace, using the platform AI key) and
+  re-trains when they change, so nothing needs setting up. To use one of your own bots instead, pick it
+  under **Settings → Maintenance & site → Site chat**.
 - **Tickets:** customers open them from Help in their dashboard. "Needs reply" ones are at the top. Reply
   (the customer gets an email and sees it under Help), reply and mark solved, or reopen. Urgent tickets
   are flagged.
@@ -230,8 +231,9 @@ Switched off by default (Settings → Business Email):
   every staff member), or turn tickets off.
 - **Domains & Hosting** has its own page: see the next section.
 
-Tip: train a bot on your own product (a workspace for your company) and pick it under **Settings →
-Maintenance & site → Site chat**. The same bot answers customers under **Help → Ask a question**.
+Tip: the built-in assistant also answers under **Help → Ask a question**. For more than the guides
+(pricing, policies), train a bot on your own product (a workspace for your company) and pick it under
+**Settings → Maintenance & site → Site chat**: it then answers both chat and tickets.
 
 ## Domains & Hosting (ResellerClub)
 

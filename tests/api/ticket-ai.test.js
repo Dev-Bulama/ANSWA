@@ -151,3 +151,50 @@ describe('AI-first support tickets', () => {
     expect(off.body.ticket).toMatchObject({ handler: 'team', status: 'open', aiPending: false });
   });
 });
+
+describe('built-in support assistant (D-118)', () => {
+  it('with no Site chat bot, a bot trained on the help guides answers tickets', async () => {
+    const { ARTICLES } = await import('../../src/modules/help/articles.js');
+    const owner = await makeUser({ name: 'Guide Reader' });
+    const a = await loginAs(owner);
+    const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+    const t = await a.post(W('/help/tickets')).send({
+      subject: 'How do I connect WhatsApp?',
+      category: 'question',
+      body: 'I want customers to message my business on WhatsApp. How do I connect it?',
+    });
+    expect(t.status, JSON.stringify(t.body)).toBe(201);
+    expect(t.body.ticket).toMatchObject({ handler: 'ai', aiPending: true });
+
+    const ws = await db('workspaces').where({ slug: 'system-help-centre' }).first();
+    expect(ws).toBeTruthy();
+    const bot = await db('bots').where({ workspace_id: ws.id }).whereNull('deleted_at').first();
+    const sources = await db('kb_sources').where({ bot_id: bot.id }).whereNull('deleted_at');
+    expect(sources).toHaveLength(ARTICLES.length);
+
+    await drainJobs();
+    // The answer waited (20 s) for the guides to be read; run it now.
+    await db('jobs')
+      .where({ name: 'help.ai_reply', status: 'pending' })
+      .update({ run_at: new Date(Date.now() - 1000) });
+    await drainJobs();
+    const docs = await db('kb_documents').whereIn(
+      'source_id',
+      sources.map((s) => s.id),
+    );
+    expect(docs.length).toBe(ARTICLES.length);
+    expect(docs.every((d) => /\/guide\/[a-z0-9-]+$/.test(d.url))).toBe(true);
+
+    const got = (await a.get(W(`/help/tickets/${t.body.ticket.id}`))).body.ticket;
+    expect(got).toMatchObject({ handler: 'ai', status: 'waiting', aiPending: false });
+    expect(got.messages.map((m) => m.author)).toEqual(['customer', 'bot']);
+    expect(got.messages[1].body).toMatch(/\/guide\/whatsapp/);
+
+    // Training happens once: asking again doesn't re-create the sources.
+    const { supportBot } = await import('../../src/modules/help/ai.js');
+    const sb = await supportBot();
+    expect(sb.builtin).toBe(true);
+    const again = await db('kb_sources').where({ bot_id: bot.id }).whereNull('deleted_at');
+    expect(again.map((s) => s.id)).toEqual(sources.map((s) => s.id));
+  });
+});

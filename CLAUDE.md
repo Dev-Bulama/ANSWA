@@ -381,6 +381,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - `help/service.js` routes new tickets/replies through it; customer `escalateByCustomer` / `solveByCustomer`
   (`POST /help/tickets/:id/escalate|solve`). Settings `help.aiFirst`, `help.aiMaxReplies`.
   Columns `support_tickets.{handler,ai_pending,ai_replies,escalated_at,escalation_reason,assigned_to}`.
+- Which bot answers: `supportBot()` = Site chat bot, else the built-in one from `help/assistant.js`
+  (`builtinAssistant`: hidden workspace `system-help-centre`, one text source per guide, re-trained on change;
+  `guidesReady`), D-118.
 - SPA: `TicketDetail` in `pages/app/help/Help.jsx`; admin `pages/admin/Support.jsx`. Tests `tests/api/ticket-ai.test.js`.
 
 ## Gotchas learned the hard way

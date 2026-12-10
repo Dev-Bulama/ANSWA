@@ -164,14 +164,16 @@ function TicketsTab() {
         <CardContent>
           {assistant?.enabled && !assistant.ready && (
             <p className="mb-3 rounded-lg bg-warning/10 p-3 text-xs text-warning">
-              AI-first tickets are on, but no Site chat assistant is set up (Settings → Maintenance
-              & site), so every ticket goes to the team.
+              The support assistant couldn’t start, so new tickets go straight to the team. Check
+              that an AI key is set under Settings → Platform keys.
             </p>
           )}
           {assistant?.ready && assistant.enabled && (
             <p className="mb-3 text-xs text-muted-foreground">
-              “{assistant.bot.name}” answers new tickets first and hands over the ones it can’t
-              solve.
+              {assistant.builtin
+                ? `The built-in assistant (trained on your ${assistant.guides} help guides) answers new tickets first and hands over the ones it can’t solve.`
+                : `“${assistant.bot.name}” (your Site chat bot) answers new tickets first and hands over the ones it can’t solve.`}
+              {assistant.training && ' It is reading the guides now; this takes a minute or two.'}
             </p>
           )}
           {q.isError ? (
@@ -270,9 +272,10 @@ function HelpTab({ settings }) {
             <span className="min-w-0 text-sm">
               <span className="block font-medium">AI answers tickets first</span>
               <span className="text-muted-foreground">
-                Your Site chat assistant (Settings → Maintenance & site) replies straight away. A
-                team member is assigned only when it can’t answer, the customer asks for a person or
-                it’s a feature request. Train that assistant on your guides (add your /guide pages).
+                A built-in assistant, trained automatically on your help guides, replies straight
+                away. A team member is assigned only when it can’t answer, the customer asks for a
+                person or it’s a feature request. To use one of your own bots instead, pick it under
+                Settings → Maintenance & site → Site chat.
               </span>
             </span>
             <Switch
