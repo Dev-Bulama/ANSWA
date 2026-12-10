@@ -43,6 +43,7 @@ public website at `/guide`.
 - [Make posts and flyers with Content Studio](#content-studio) (5 min)
 - [Find new customers with the Growth Agent](#growth-agent) (8 min)
 - [Get email at your own domain (info@yourbusiness.com)](#business-email) (15 min)
+- [Buy a domain and hosting (yourbusiness.com)](#domains) (5 min)
 - [Keep your website healthy (SEO, uptime, security)](#website-health) (5 min)
 - [Understand your results (Analytics)](#analytics) (3 min)
 
@@ -310,6 +311,19 @@ _A guided wizard checks your domain’s DNS settings until everything is green. 
 4. Add the records there (or click **Send to my web person**: they get a page with copy buttons).
 5. Come back and click **Check now**. Each record turns green when found; changes can take up to a few hours.
 6. Create addresses (info@, sales@, your name@) and start sending from **Business Email**.
+
+<a id="domains"></a>
+
+### Buy a domain and hosting (yourbusiness.com)
+
+_Search, pay by card or transfer, and connect business email in one click. About 5 minutes._
+
+1. Open **Domains & Hosting** and type your business name in the search box (e.g. `adafoods`).
+2. Pick an ending that is free (.com, .com.ng …) and click **Buy**. Choose how many years.
+3. Need a website? Tick a **hosting plan** in the same window. Already own a domain? Use **Buy hosting only**.
+4. Fill in the **owner details** (registries need the real owner) and pay by card or bank transfer.
+5. We register it in your name within minutes and notify you. Click **Connect business email** to add the email records for you.
+6. Leave **Auto-renew** on so your saved card renews it before it expires; otherwise we send you an invoice.
 
 <a id="website-health"></a>
 

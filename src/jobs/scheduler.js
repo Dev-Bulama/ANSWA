@@ -19,6 +19,7 @@ export const TASKS = {
   'payments.reconcile': { every: 5, job: 'payments.reconcile' },
   // Unclaimed bank transfer requests past their time (D-114).
   'payments.transfers': { every: 15, job: 'payments.transfers.expire' },
+  'domains.tick': { every: 15, job: 'domains.tick' },
   'platformKeys.notices': { every: 60, job: 'platformKeys.notices' },
   'crm.reminders': { every: 1, job: 'crm.reminders' },
   'messaging.templates': { every: 15, job: 'messaging.template.sync' },

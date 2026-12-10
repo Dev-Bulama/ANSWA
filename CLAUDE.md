@@ -264,7 +264,7 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - VTpass prefill (D-111): `commerce/utility-catalog.js`, SPA `commerce/UtilityImportDialog.jsx`.
 - SPA: `pages/app/analytics/Analytics.jsx`, `pages/app/help/Help.jsx` (+ `TicketDetail`),
   `pages/app/domains/Domains.jsx`, `integrations/DeveloperApiCard.jsx`, `components/HelpTip.jsx`,
-  `components/layout/ProductTour.jsx` (window event `tour:start`), admin `pages/admin/Support.jsx`.
+  page tours (see D-115), admin `pages/admin/Support.jsx`.
 
 ## Where things live (Phase 12)
 
@@ -360,6 +360,19 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   card + spotlight + header `TourButton` in `components/layout/PageTour.jsx`, voice in `lib/speech.js`.
   Targets: `data-tour="title|actions|tabs"` (set by `PageHeader` and `SectionTabs`), `nav:<path>`, `{ text }`.
 - Tours don't auto-open under `navigator.webdriver`; `e2e/phases/phaseTours.js` shows how to present as a visitor.
+
+## Where things live (domains & hosting, D-116)
+
+- `src/modules/domains/service.js`: settings/`setupStatus`/`offer`, `search`, `saveContact`, `checkout` (invoice kind
+  `domain`, effects `domain` + `domain_renew`), `provision`/`renew` (jobs `domains.provision|renew`), `failed()`
+  (`waiting_funds` on low balance), `tick` (job `domains.tick` every 15 min: retries, renewal invoices, expiry),
+  DNS (`addRecord`, `setNameservers`, `connectEmail`), admin `adminList`/`adminRetry`/`retryWaiting`.
+- Routes `domains/routes.js` (`registerDomainRoutes`, `registerAdminDomainRoutes`). Table `domain_services`.
+- Adapters `src/adapters/domains/{index,resellerclub,namecheap}.js` (`domainDriver`, demo driver with
+  `setDemoRegistrarFunds`, `setDomainDriverFactory`; HTTP via `setProviderFetch`). Settings group `domains`,
+  secret `domains.resellerclub.apiKey`.
+- SPA `pages/app/domains/Domains.jsx`, admin `pages/admin/Domains.jsx` (setup guide, prices, orders, waitlist).
+  Marketing feature `domains-hosting` only shows while `domains.selling`. Tests: `tests/api/domains.test.js`.
 
 ## Gotchas learned the hard way
 

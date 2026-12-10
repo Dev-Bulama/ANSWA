@@ -377,7 +377,7 @@ async function announceClaim(t) {
         type: 'billing',
         title: `Bank transfer to confirm: ${amount}`,
         body: `${ws?.name ?? 'A workspace'} says they paid ${t.description} (${t.sender_name}).`,
-        link: '/admin/billing?tab=transfers',
+        link: '/app/admin/billing?tab=transfers',
         urgent: true,
       });
     return;

@@ -1,0 +1,72 @@
+[
+  {
+    "file": "domains-waitlist-desktop.png",
+    "area": "domains",
+    "caption": "Before the admin opens sales: waiting list (desktop)"
+  },
+  {
+    "file": "admin-domains-setup-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Domains & Hosting: step-by-step ResellerClub setup with ticks, and the connection form (desktop)"
+  },
+  {
+    "file": "admin-domains-resellerclub-desktop.png",
+    "area": "admin",
+    "caption": "Choosing ResellerClub: Reseller ID, API key, test server, nameservers (desktop)"
+  },
+  {
+    "file": "admin-domains-test-desktop.png",
+    "area": "admin",
+    "caption": "Sales open; the test shows the registrar balance and a name check (desktop)"
+  },
+  {
+    "file": "admin-domains-prices-desktop.png",
+    "area": "admin",
+    "caption": "Selling prices per ending and hosting plans (with ResellerClub plan IDs) (desktop)"
+  },
+  {
+    "file": "admin-domains-setup-mobile.png",
+    "area": "admin",
+    "caption": "Admin → Domains & Hosting: step-by-step ResellerClub setup with ticks, and the connection form (mobile)"
+  },
+  {
+    "file": "domains-search-desktop.png",
+    "area": "domains",
+    "caption": "Search: every ending we sell, with the price per year (desktop)"
+  },
+  {
+    "file": "domains-checkout-desktop.png",
+    "area": "domains",
+    "caption": "Checkout: years, optional hosting, owner details, card or transfer (desktop)"
+  },
+  {
+    "file": "domains-mine-desktop.png",
+    "area": "domains",
+    "caption": "After payment: the domain and hosting are active, with email, DNS and renewal controls (desktop)"
+  },
+  {
+    "file": "domains-dns-record-desktop.png",
+    "area": "domains",
+    "caption": "Adding a DNS record (desktop)"
+  },
+  {
+    "file": "domains-search-mobile.png",
+    "area": "domains",
+    "caption": "Search: every ending we sell, with the price per year (mobile)"
+  },
+  {
+    "file": "domains-mine-mobile.png",
+    "area": "domains",
+    "caption": "My domains on a phone (mobile)"
+  },
+  {
+    "file": "admin-domains-orders-desktop.png",
+    "area": "admin",
+    "caption": "Orders: a paid order waits for a top-up; retry after topping up (desktop)"
+  },
+  {
+    "file": "marketing-domains-hosting-desktop.png",
+    "area": "marketing",
+    "caption": "Website: the Domains & hosting feature page (shown once sales open) (desktop)"
+  }
+]

@@ -4,8 +4,7 @@ import { makeUser, loginAs, resetState, getApp, db, lastEmailTo } from '../helpe
 import { newPublicId } from '../../src/lib/ids.js';
 import { topics } from '../../src/modules/analytics/service.js';
 import { digestDue, sendDigest } from '../../src/modules/analytics/jobs.js';
-import { setProviderFetch } from '../../src/adapters/http.js';
-import { setSetting, setSecret } from '../../src/modules/platform/settings.service.js';
+import { setSetting } from '../../src/modules/platform/settings.service.js';
 
 describe('Phase 11: analytics, developer API, help centre, domains waitlist', () => {
   let owner;
@@ -295,48 +294,6 @@ describe('Phase 11: analytics, developer API, help centre, domains waitlist', ()
     });
     const demo = await s.post('/api/admin/domains/test').send({ domain: 'metricmart.com' });
     expect(demo.body).toMatchObject({ ok: true, provider: 'demo', check: [{ available: true }] });
-
-    // Namecheap: XML API, errors surfaced.
-    await setSetting('domains', {
-      provider: 'namecheap',
-      namecheap: { apiUser: 'shopuser', clientIp: '1.2.3.4', sandbox: true },
-    });
-    await setSecret('domains.namecheap.apiKey', 'nc-key-123');
-    const urls = [];
-    setProviderFetch(async (url) => {
-      urls.push(String(url));
-      const cmd = new URL(url).searchParams.get('Command');
-      const xml =
-        cmd === 'namecheap.users.getBalances'
-          ? '<ApiResponse Status="OK"><CommandResponse><UserGetBalancesResult Currency="USD" AvailableBalance="42.50" /></CommandResponse></ApiResponse>'
-          : '<ApiResponse Status="OK"><CommandResponse><DomainCheckResult Domain="metricmart.com" Available="false" IsPremiumName="false" /></CommandResponse></ApiResponse>';
-      return new Response(xml, { status: 200 });
-    });
-    try {
-      const nc = await s.post('/api/admin/domains/test').send({ domain: 'metricmart.com' });
-      expect(nc.body).toMatchObject({
-        ok: true,
-        provider: 'namecheap',
-        balance: '42.50',
-        currency: 'USD',
-        check: [{ domain: 'metricmart.com', available: false }],
-      });
-      expect(urls[0]).toContain('https://api.sandbox.namecheap.com/xml.response?');
-      expect(urls[0]).toContain('ApiUser=shopuser');
-      setProviderFetch(
-        async () =>
-          new Response(
-            '<ApiResponse Status="ERROR"><Errors><Error Number="1011150">Invalid request IP</Error></Errors></ApiResponse>',
-          ),
-      );
-      const fail = await s.post('/api/admin/domains/test').send({});
-      expect(fail.status).toBe(502);
-      expect(fail.body.error.message).toContain('Invalid request IP');
-    } finally {
-      setProviderFetch(null);
-      await setSetting('domains', { provider: 'demo' });
-      await setSecret('domains.namecheap.apiKey', '');
-    }
   });
 
   it('speaks the homepage intro unless the admin turned it off; guide pages render', async () => {

@@ -41,14 +41,14 @@ import { checkDailyCap } from '../ai/metering.js';
 import { DOMAIN_RE, resetSiteChatCache } from '../marketing/site-chat.js';
 import { keyTrialFor } from '../ai/keyTrial.js';
 import * as helpService from '../help/service.js';
-import { rateLimit } from '../../middleware/rateLimit.js';
-import { domainDriver } from '../../adapters/domains/index.js';
+import { registerAdminDomainRoutes } from '../domains/routes.js';
 import { ARTICLES as HELP_ARTICLES, brandArticle } from '../help/articles.js';
 
 export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
 registerAdminEmailRoutes(adminRouter);
 registerAdminGrowthRoutes(adminRouter);
+registerAdminDomainRoutes(adminRouter);
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -504,6 +504,7 @@ const optionalUrl = z.union([
 ]);
 const httpsBase = z.url({ protocol: /^https$/ }).max(200);
 const rate = z.number().min(0).max(5);
+const money = z.number().int().min(0).max(1_000_000_000); // minor units
 const GROUP_SCHEMAS = {
   messaging: z
     .object({
@@ -1086,7 +1087,8 @@ const GROUP_SCHEMAS = {
     .partial(),
   domains: z
     .object({
-      provider: z.enum(['demo', 'namecheap']),
+      provider: z.enum(['demo', 'namecheap', 'resellerclub']),
+      selling: z.boolean(),
       namecheap: z
         .object({
           apiUser: z.string().trim().max(60),
@@ -1094,6 +1096,62 @@ const GROUP_SCHEMAS = {
           sandbox: z.boolean(),
         })
         .partial(),
+      resellerclub: z
+        .object({
+          resellerId: z.union([
+            z
+              .string()
+              .trim()
+              .regex(/^\d{1,12}$/, 'Numbers only'),
+            z.literal(''),
+          ]),
+          sandbox: z.boolean(),
+          liveUrl: z.url({ protocol: /^https$/ }).max(200),
+          testUrl: z.url({ protocol: /^https$/ }).max(200),
+          checkUrl: z.url({ protocol: /^https$/ }).max(200),
+          hostingRegion: z.string().regex(/^[a-z]{2}$/, 'Two letters, like us'),
+          nameservers: z
+            .array(
+              z.string().trim().toLowerCase().regex(DOMAIN_RE, 'Use a name like ns1.example.com'),
+            )
+            .max(4),
+          lowBalance: z.number().min(0).max(100_000),
+        })
+        .partial(),
+      privacy: z.boolean(),
+      tlds: z
+        .array(
+          z.object({
+            tld: z
+              .string()
+              .trim()
+              .toLowerCase()
+              .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)?$/, 'Like com or com.ng'),
+            register: z.object({ NGN: money, USD: money }),
+            renew: z.object({ NGN: money, USD: money }),
+          }),
+        )
+        .max(60),
+      hosting: z
+        .object({
+          enabled: z.boolean(),
+          plans: z
+            .array(
+              z.object({
+                key: z
+                  .string()
+                  .trim()
+                  .regex(/^[a-z0-9-]{2,30}$/, 'Lowercase letters and dashes'),
+                name: z.string().trim().min(1).max(40),
+                planId: z.string().trim().max(20),
+                features: z.string().trim().max(200),
+                monthly: z.object({ NGN: money, USD: money }),
+              }),
+            )
+            .max(8),
+        })
+        .partial(),
+      renewDaysBefore: z.number().int().min(7).max(60),
       launchMessage: z.string().trim().max(300),
     })
     .partial(),
@@ -1955,26 +2013,5 @@ adminRouter.get(
   validate({ params: z.object({ feature: z.enum(Object.keys(helpService.WAITLIST_FEATURES)) }) }),
   async (req, res) => {
     res.json(await helpService.waitlistEntries(req.valid.params.feature));
-  },
-);
-adminRouter.post(
-  '/domains/test',
-  requirePlatform('admin.settings.write'),
-  rateLimit({ name: 'domains-test', limit: 10, windowSec: 600 }),
-  validate({ body: z.object({ domain: z.string().trim().toLowerCase().max(253).optional() }) }),
-  async (req, res) => {
-    const cfg = await getSetting('domains');
-    const driver = domainDriver({
-      provider: cfg.provider,
-      config: cfg.namecheap,
-      secrets: { apiKey: await getSecret('domains.namecheap.apiKey') },
-    });
-    try {
-      const info = await driver.test();
-      const check = req.valid.body.domain ? await driver.check([req.valid.body.domain]) : null;
-      res.json({ ok: true, provider: driver.name, ...info, check });
-    } catch (err) {
-      throw new AppError('REGISTRAR_FAILED', `The registrar said: ${err.message}`, 502);
-    }
   },
 );

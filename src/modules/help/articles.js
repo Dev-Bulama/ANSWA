@@ -314,6 +314,22 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'domains',
+    category: 'grow',
+    title: 'Buy a domain and hosting (yourbusiness.com)',
+    summary: 'Search, pay by card or transfer, and connect business email in one click.',
+    minutes: 5,
+    app: 'domains',
+    steps: [
+      'Open **Domains & Hosting** and type your business name in the search box (e.g. `adafoods`).',
+      'Pick an ending that is free (.com, .com.ng …) and click **Buy**. Choose how many years.',
+      'Need a website? Tick a **hosting plan** in the same window. Already own a domain? Use **Buy hosting only**.',
+      'Fill in the **owner details** (registries need the real owner) and pay by card or bank transfer.',
+      'We register it in your name within minutes and notify you. Click **Connect business email** to add the email records for you.',
+      'Leave **Auto-renew** on so your saved card renews it before it expires; otherwise we send you an invoice.',
+    ],
+  },
+  {
     slug: 'website-health',
     category: 'grow',
     title: 'Keep your website healthy (SEO, uptime, security)',

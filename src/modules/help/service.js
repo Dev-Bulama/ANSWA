@@ -1,6 +1,6 @@
 /**
  * Help centre (Phase 11): support tickets between a workspace and platform staff, and feature
- * waitlists ("Domains & Hosting" is coming soon). Staff reply from Admin → Support.
+ * waitlists (Domains & Hosting before the admin opens sales). Staff reply from Admin → Support.
  */
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';

@@ -26,6 +26,7 @@ import {
   CreditCard,
   Rocket,
   LifeBuoy,
+  Globe,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -47,6 +48,7 @@ export const ADMIN_NAV = [
   { to: '/app/admin/voice', label: 'Voice', icon: PhoneCall },
   { to: '/app/admin/email', label: 'Business Email', icon: AtSign },
   { to: '/app/admin/growth', label: 'Growth Agent', icon: Rocket },
+  { to: '/app/admin/domains', label: 'Domains & Hosting', icon: Globe },
   { to: '/app/admin/settings', label: 'Settings', icon: Settings },
   { to: '/app/admin/flags', label: 'Feature flags', icon: Flag },
   { to: '/app/admin/email-templates', label: 'Email templates', icon: Mail },

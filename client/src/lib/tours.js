@@ -710,7 +710,16 @@ export const TOURS = {
     steps: [
       {
         title: 'Your website address',
-        text: 'Buy a domain and hosting for your business without leaving the dashboard. Join the waiting list to be told when it opens.',
+        text: 'Buy a domain and hosting for your business without leaving the dashboard. If it says coming soon, join the waiting list.',
+        target: 'title',
+      },
+      {
+        title: 'Search and buy',
+        text: 'Type your business name, pick an ending that is free, add hosting if you need a website, then pay by card or bank transfer.',
+      },
+      {
+        title: 'Connect your email',
+        text: 'Once your domain is active, press Connect business email and we add the email records for you. Turn on auto-renew so you never lose it.',
       },
     ],
   },

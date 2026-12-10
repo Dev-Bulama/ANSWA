@@ -277,6 +277,25 @@ under **Needs approval**, and you send, edit or discard it. Each address can als
 - New domains start with a small daily sending limit that grows over a few weeks. Many bounces or
   spam reports pause sending until we've checked; you can still receive mail while paused.
 
+## 11c-2. Domains & Hosting
+
+Get a web address like `yourbusiness.com` or `yourbusiness.com.ng` without leaving the dashboard.
+
+1. Open **Domains & Hosting** and type your business name. We show every ending that is free, with the price
+   per year in your currency.
+2. Click **Buy**, choose the number of years and, if you need a website, a **hosting plan** (already own a
+   domain? use **Buy hosting only**).
+3. Fill in the **owner details** (domain registries need the real owner; we hide them from public lookups
+   where allowed) and pay by card or bank transfer.
+4. Within minutes it shows **Active** and you get a notification. Hosting shows the server IP and a link to
+   its control panel; the login password is emailed to you.
+5. Click **Connect business email** to add your email records automatically (start the Business Email setup
+   for the domain first). Use **Add DNS record** to point it at a website builder, or **Change nameservers** if
+   someone else manages your DNS.
+6. Keep **Auto-renew** on: we charge your saved card before it expires, or send you an invoice to pay.
+
+If the page says "coming soon", join the waiting list and we'll email you when it opens.
+
 ## 11d. Growth Agent
 
 The Growth Agent finds businesses that could use what you sell, emails them, and hands you the ones who respond.

@@ -204,6 +204,26 @@ export const FEATURES = [
     ],
   },
   {
+    slug: 'domains-hosting',
+    icon: 'globe',
+    title: 'Domains & hosting, bought in your dashboard',
+    short:
+      'Search for yourbusiness.com or .com.ng, pay by card or bank transfer, and it’s registered in your name in minutes.',
+    points: [
+      'Search every popular ending (.com, .com.ng, .ng, .net, .org) and see the price in your currency',
+      'Pay by card or bank transfer; registered in your business’s name',
+      'Optional website hosting, pointed at your new domain for you',
+      'One click adds your business email records: nothing to copy and paste',
+      'Auto-renew with your saved card and reminders before anything expires',
+    ],
+    steps: [
+      ['Search', 'Type your business name and pick an ending that’s free.'],
+      ['Pay', 'Pay by card or bank transfer. Add hosting if you need a website.'],
+      ['It’s yours', 'We register it within minutes and tell you when it’s ready.'],
+      ['Connect email', 'Click “Connect business email” and the records are added for you.'],
+    ],
+  },
+  {
     slug: 'analytics',
     icon: 'chart',
     title: 'Analytics that show the money',

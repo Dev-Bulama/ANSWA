@@ -1210,3 +1210,22 @@ activation", so true autoplay is only possible where the browser allows it. The 
 confirms with the utterance's `start` event, and otherwise pulses "Tap anywhere to hear the intro" and starts
 on the first activation event (`pointerup`/`touchend`/`click`/`keydown`, which also covers phones; `touchstart`
 and scrolling don't count as activation). It only counts as played once it actually starts.
+
+**D-116: Domains & Hosting resold through ResellerClub.** ResellerClub has a free reseller account, a public
+HTTP API for domains, DNS and Single Domain Linux Hosting, and a sandbox (`test.httpapi.com`), so the admin
+can resell with no monthly fee (Namecheap stays as a legacy test-only provider). Money flow: the business
+pays **the platform** through a normal platform invoice (`invoices.kind = 'domain'`, card via the billing
+gateway or bank transfer, D-114); when it is paid, the invoice effect marks the `domain_services` rows `paid`
+and job `domains.provision` buys them from the admin's **prepaid ResellerClub balance** with
+`invoice-option=NoInvoice` (the reseller keeps the margin between their price and ResellerClub's cost). A
+registrar error that mentions funds/balance puts the order in `waiting_funds`: staff get one urgent
+notification, the owner is told it's being set up, and `domains.tick` (every 15 min) retries until it goes
+through; staff can also "Retry now" after a top-up. Other errors retry 3 times 10 minutes apart and then go to
+`failed` for staff. Each workspace gets one registrar customer and one contact per provider (cached in
+`workspaces.settings.domains`, with a `:test` suffix in sandbox). New domains use the admin's ResellerClub
+nameservers so we can add DNS records (manual records, hosting A records, and the Business Email records via
+"Connect business email"). Renewals: `renewDaysBefore` days before expiry an invoice is raised (charged to the
+saved card when there is one, else the owner is alerted); once paid, job `domains.renew` renews at
+ResellerClub. Prices are per TLD/plan in NGN and USD minor units in settings group `domains`; the feature
+flag stops being "coming soon" and the marketing feature page appears only while `domains.selling` is on.
+Fields not confirmed from ResellerClub's docs (balance response, hosting details) are read defensively.

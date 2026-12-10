@@ -75,6 +75,7 @@ const FILLERS = {
   lineId: () => '1',
   ticketId: (b) => b.ticketId,
   feature: () => 'domains',
+  domainServiceId: (b) => b.domainServiceId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -882,6 +883,20 @@ describe('tenant isolation', () => {
       title: 'B status',
       monitor_ids: JSON.stringify([b.monitorId]),
     });
+    await db('domain_services').insert({
+      public_id: (b.domainServiceId = newPublicId()),
+      workspace_id: b.ws.id,
+      kind: 'domain',
+      domain: `b-dom-${Date.now()}.com`,
+      tld: 'com',
+      term: 1,
+      status: 'active',
+      provider: 'demo',
+      provider_order_id: 'demo-b',
+      price: 100,
+      renew_price: 100,
+      currency: 'NGN',
+    });
     const [domRow] = await db('email_domains').insert({
       public_id: (b.domainId = newPublicId()),
       workspace_id: b.ws.id,
@@ -1067,6 +1082,9 @@ describe('tenant isolation', () => {
       ['post', `/transfers/${b.transferId}/confirm`],
       ['post', `/transfers/${b.transferId}/reject`, { reason: 'Not received' }],
       ['get', `/email/domains/${b.domainId}`],
+      ['patch', `/domains/${b.domainServiceId}`, { autoRenew: false }],
+      ['post', `/domains/${b.domainServiceId}/records`, { type: 'TXT', host: '@', value: 'x' }],
+      ['post', `/domains/${b.domainServiceId}/cancel`],
       ['patch', `/email/domains/${b.domainId}`, { catchAll: true }],
       ['delete', `/email/domains/${b.domainId}`],
       ['post', `/email/domains/${b.domainId}/check`],

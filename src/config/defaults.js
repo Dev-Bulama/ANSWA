@@ -722,10 +722,50 @@ export const SETTING_DEFAULTS = {
     // Spoken introduction on the marketing site (browser text-to-speech, free). Empty text = built-in.
     voiceIntro: { enabled: true, autoplay: true, text: '', lang: 'en-US', rate: 1 },
   },
-  // Domains & Hosting (Phase 11: coming soon + waitlist). provider: demo | namecheap.
+  // Domains & Hosting (D-112, D-116). provider: demo | namecheap | resellerclub. Selling is off until the
+  // admin turns it on (businesses see a waitlist). Prices are what businesses pay, in minor units.
   domains: {
     provider: 'demo',
+    selling: false,
     namecheap: { apiUser: '', clientIp: '', sandbox: true },
+    resellerclub: {
+      resellerId: '',
+      sandbox: true,
+      liveUrl: 'https://httpapi.com/api',
+      testUrl: 'https://test.httpapi.com/api',
+      checkUrl: 'https://domaincheck.httpapi.com/api',
+      hostingRegion: 'us',
+      nameservers: [],
+      lowBalance: 30,
+    },
+    privacy: true,
+    tlds: [
+      { tld: 'com', register: { NGN: 2500000, USD: 1800 }, renew: { NGN: 2500000, USD: 1800 } },
+      { tld: 'com.ng', register: { NGN: 900000, USD: 900 }, renew: { NGN: 900000, USD: 900 } },
+      { tld: 'ng', register: { NGN: 2500000, USD: 2500 }, renew: { NGN: 2500000, USD: 2500 } },
+      { tld: 'net', register: { NGN: 2700000, USD: 2000 }, renew: { NGN: 2700000, USD: 2000 } },
+      { tld: 'org', register: { NGN: 2500000, USD: 1800 }, renew: { NGN: 2500000, USD: 1800 } },
+    ],
+    hosting: {
+      enabled: true,
+      plans: [
+        {
+          key: 'starter',
+          name: 'Starter',
+          planId: '',
+          features: '1 website, WordPress ready, free SSL, email accounts',
+          monthly: { NGN: 300000, USD: 400 },
+        },
+        {
+          key: 'business',
+          name: 'Business',
+          planId: '',
+          features: 'More space and speed for busy sites, daily backups',
+          monthly: { NGN: 600000, USD: 800 },
+        },
+      ],
+    },
+    renewDaysBefore: 30,
     launchMessage: 'Buy a domain and hosting for your business without leaving the dashboard.',
   },
   // Help centre (Phase 11): videos per guide (YouTube/Vimeo/MP4 links), support contact.
@@ -781,6 +821,7 @@ export const SECRET_KEYS = [
   'businessEmail.brevo.apiKey',
   'businessEmail.domainConnect.privateKey',
   'domains.namecheap.apiKey',
+  'domains.resellerclub.apiKey',
 ];
 
 /** Feature flags (module toggles) seeded on install. coming_soon renders a teaser. */

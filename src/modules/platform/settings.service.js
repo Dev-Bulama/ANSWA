@@ -135,5 +135,8 @@ export async function getFeatureFlags(planId = null) {
       if (out[r.key]) out[r.key].enabled = out[r.key].enabled && Boolean(r.enabled);
     }
   }
+  // Domains & Hosting stops being "coming soon" the moment the admin opens sales (D-116).
+  if (out.domains?.comingSoon && (await getSetting('domains'))?.selling)
+    out.domains.comingSoon = false;
   return out;
 }

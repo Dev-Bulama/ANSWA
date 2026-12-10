@@ -63,10 +63,16 @@ async function base(req, { title, description, path }) {
     canonical: `${env.APP_URL}${path ?? req.path}`,
     appUrl: env.APP_URL,
     path: req.path,
-    features: FEATURES,
+    features: await liveFeatures(),
     industries: INDUSTRIES,
     year: new Date().getFullYear(),
   };
+}
+
+/** Features on sale right now: Domains & Hosting only once the admin opens sales (D-116). */
+async function liveFeatures() {
+  const selling = Boolean((await getSetting('domains'))?.selling);
+  return FEATURES.filter((f) => f.slug !== 'domains-hosting' || selling);
 }
 
 async function publicPlans() {
@@ -113,7 +119,7 @@ marketingRouter.get('/features', async (req, res) => {
 });
 
 marketingRouter.get('/features/:slug', async (req, res, next) => {
-  const feature = FEATURES.find((f) => f.slug === req.params.slug);
+  const feature = (await liveFeatures()).find((f) => f.slug === req.params.slug);
   if (!feature) return next();
   res.render('pages/feature', {
     ...(await base(req, { title: feature.title, description: feature.short })),
@@ -238,7 +244,7 @@ marketingRouter.get('/sitemap.xml', async (req, res) => {
     '/guide',
     '/developers',
     ...ARTICLES.map((x) => `/guide/${x.slug}`),
-    ...FEATURES.map((f) => `/features/${f.slug}`),
+    ...(await liveFeatures()).map((f) => `/features/${f.slug}`),
     ...INDUSTRIES.map((i) => `/solutions/${i.slug}`),
     ...LEGAL_SLUGS.map((s) => `/legal/${s}`),
   ];

@@ -15,7 +15,7 @@ import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Tabs } from '@/components/ui/tabs';
-import { SecretField, useGroup } from './Settings';
+import { useGroup } from './Settings';
 
 const STATUS = {
   open: ['Needs reply', 'warning'],
@@ -182,161 +182,6 @@ function TicketsTab() {
   );
 }
 
-function DomainsTab({ settings, secrets }) {
-  const g = useGroup('domains', settings.domains);
-  const [domain, setDomain] = useState('');
-  const [result, setResult] = useState(null);
-  const [testing, setTesting] = useState(false);
-  const list = useQuery({
-    queryKey: ['admin-waitlist', 'domains'],
-    queryFn: () => api.get('/admin/waitlist/domains'),
-  });
-  const test = async () => {
-    setTesting(true);
-    setResult(null);
-    try {
-      setResult(await api.post('/admin/domains/test', domain ? { domain } : {}));
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setTesting(false);
-    }
-  };
-  return (
-    <div className="space-y-6">
-      <Card>
-        <form onSubmit={g.save}>
-          <CardHeader>
-            <CardTitle>Domain registrar</CardTitle>
-            <CardDescription>
-              Domains & Hosting shows “coming soon” with a waitlist until you are ready to sell.
-              Connect Namecheap here and use the test to check your API access (Namecheap needs your
-              server’s IP address whitelisted in their API settings).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Field label="Provider">
-              {(a) => (
-                <Select {...a} {...g.bind('provider')}>
-                  <option value="demo">Demo (no real purchases)</option>
-                  <option value="namecheap">Namecheap</option>
-                </Select>
-              )}
-            </Field>
-            {g.values.provider === 'namecheap' && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="API user" error={g.errors['namecheap.apiUser']}>
-                  {(a) => <Input {...a} {...g.bind('namecheap.apiUser')} />}
-                </Field>
-                <Field
-                  label="Server IP address"
-                  hint="The public IP of this server, as whitelisted at Namecheap"
-                  error={g.errors['namecheap.clientIp']}
-                >
-                  {(a) => (
-                    <Input {...a} {...g.bind('namecheap.clientIp')} placeholder="203.0.113.10" />
-                  )}
-                </Field>
-                <div className="flex items-center justify-between gap-4 sm:col-span-2">
-                  <span className="text-sm font-medium">Use the Namecheap sandbox</span>
-                  <Switch
-                    checked={Boolean(g.values.namecheap?.sandbox)}
-                    onChange={(v) => g.setPath('namecheap.sandbox', v)}
-                    label="Sandbox"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <SecretField
-                    secretKey="domains.namecheap.apiKey"
-                    label="Namecheap API key"
-                    status={secrets['domains.namecheap.apiKey']}
-                  />
-                </div>
-              </div>
-            )}
-            <Field
-              label="Message on the waitlist page"
-              optional
-              hint="For example a launch date or an early-bird offer"
-            >
-              {(a) => <Textarea {...a} rows={2} {...g.bind('launchMessage')} />}
-            </Field>
-          </CardContent>
-          <CardFooter className="flex flex-wrap gap-2">
-            <Button type="submit" loading={g.saving}>
-              Save
-            </Button>
-          </CardFooter>
-        </form>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Test the connection</CardTitle>
-          <CardDescription>
-            Save first. Optionally check whether a domain is available.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <Input
-              className="min-w-0 flex-1"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="example.com.ng"
-              aria-label="Domain to check"
-            />
-            <Button onClick={test} loading={testing} variant="outline" className="shrink-0">
-              Test
-            </Button>
-          </div>
-          {result && (
-            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-              <p className="font-medium text-success">Connected ({result.provider})</p>
-              {result.balance != null && (
-                <p>
-                  Account balance: {result.balance} {result.currency ?? ''}
-                </p>
-              )}
-              {result.check?.map((c) => (
-                <p key={c.domain}>
-                  {c.domain}: {c.available ? 'available' : 'taken'}
-                  {c.price ? ` · ${c.price}` : ''}
-                </p>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Waitlist {list.data && <Badge>{list.data.total}</Badge>}</CardTitle>
-          <CardDescription>Businesses waiting for Domains & Hosting.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {list.isLoading ? (
-            <Skeleton className="h-24" />
-          ) : !list.data?.entries?.length ? (
-            <p className="text-sm text-muted-foreground">Nobody yet.</p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {list.data.entries.map((e, i) => (
-                <li key={i} className="flex flex-wrap gap-x-3 py-2">
-                  <span className="font-medium">{e.workspace}</span>
-                  <span className="text-muted-foreground">{e.email}</span>
-                  {e.note && <span className="min-w-0 break-words">“{e.note}”</span>}
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {timeAgo(e.created_at)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
 function HelpTab({ settings }) {
   const initial = useMemo(
     () => ({ videos: {}, supportEmail: '', ticketsEnabled: true, ...(settings.help ?? {}) }),
@@ -411,7 +256,7 @@ function HelpTab({ settings }) {
   );
 }
 
-/** Admin → Support (Phase 11): tickets, Domains & Hosting setup + waitlist, guide videos. */
+/** Admin → Support (Phase 11): tickets and guide videos. Domains & Hosting has its own page (D-116). */
 export default function AdminSupport() {
   const [tab, setTab] = useState('tickets');
   const s = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get('/admin/settings') });
@@ -419,7 +264,7 @@ export default function AdminSupport() {
     <div>
       <PageHeader
         title="Support & help"
-        description="Answer customer tickets, manage the guides and get Domains & Hosting ready."
+        description="Answer customer tickets and manage the guides."
       />
       <Tabs
         className="mb-6"
@@ -428,7 +273,6 @@ export default function AdminSupport() {
         tabs={[
           { value: 'tickets', label: 'Tickets' },
           { value: 'help', label: 'Guides & videos' },
-          { value: 'domains', label: 'Domains & Hosting' },
         ]}
       />
       {tab === 'tickets' ? (
@@ -437,10 +281,8 @@ export default function AdminSupport() {
         <ErrorState error={s.error} onRetry={s.refetch} />
       ) : s.isLoading ? (
         <Skeleton className="h-96" />
-      ) : tab === 'help' ? (
-        <HelpTab settings={s.data.settings} />
       ) : (
-        <DomainsTab settings={s.data.settings} secrets={s.data.secrets} />
+        <HelpTab settings={s.data.settings} />
       )}
     </div>
   );

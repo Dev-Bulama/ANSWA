@@ -219,12 +219,39 @@ Switched off by default (Settings → Business Email):
 - **Guides & videos:** paste a YouTube, Vimeo or .mp4 link next to any guide to show a video at its top
   (dashboard and the public `/guide` pages). Set the **support email** that receives new tickets (empty:
   every staff member), or turn tickets off.
-- **Domains & Hosting:** the dashboard page shows "coming soon" with a waitlist; see who joined. To
-  prepare selling domains, choose **Namecheap**, enter the API user and this server's public IP (both
-  whitelisted in Namecheap → Profile → Tools → API Access), save the API key and click **Test**.
+- **Domains & Hosting** has its own page: see the next section.
 
 Tip: train a bot on your own product (a workspace for your company) and pick it under **Settings →
 Maintenance & site → Site chat**. The same bot answers customers under **Help → Ask a question**.
+
+## Domains & Hosting (ResellerClub)
+
+Businesses buy domains and hosting from their dashboard and **pay you** (card or bank transfer, as a normal
+invoice). The platform then buys the domain from your **prepaid ResellerClub balance** automatically. You
+keep the difference between your selling price and ResellerClub's cost. Open **Admin → Domains & Hosting**;
+the Setup tab has the same steps with ticks as you complete them.
+
+1. **Create a free reseller account** at resellerclub.com (choose the region closest to your customers).
+2. **Top up your balance** (Billing → Add Funds). Purchases are taken from this balance.
+3. **Copy your Reseller ID and API key** (Settings → API) into the Setup tab. Choose **ResellerClub**.
+4. **Allow this server's IP address** on the same ResellerClub API page (Hostinger: hPanel → your site →
+   server IP). Calls from other addresses are refused.
+5. **Paste your nameservers** (at least two, e.g. `dns1.xxxx.com`). New domains use them, which lets the
+   platform add DNS and email records for customers.
+6. **Hosting plan IDs** (only if you sell hosting): Products → Single Domain Linux Hosting in ResellerClub;
+   put each plan ID on the **Prices** tab. Switch hosting off if you only sell domains.
+7. **Test in sandbox**: keep "Use the test server" on, save, press **Test**: you should see the test balance.
+8. **Set prices** per ending (.com, .com.ng …) in Naira and Dollars on the **Prices** tab, above ResellerClub's
+   cost.
+9. **Go live**: turn off the test server, save, test again, then switch on **Open sales**. Every dashboard's
+   Domains & Hosting page changes from the waiting list to search-and-buy, the "Soon" badge disappears and
+   `/features/domains-hosting` appears on the website.
+
+**When your balance runs low** a paid order waits ("Waiting for balance"), you get an urgent notification, and
+it retries every 15 minutes. After you top up, open the **Orders** tab and press **I've topped up: retry now**.
+Orders that fail for another reason (for example the IP not allowed) show the registrar's message and a
+**Retry** button. Renewal invoices go out 30 days before expiry (change it on the Setup tab); with a saved
+card they are charged automatically.
 
 ## System health
 

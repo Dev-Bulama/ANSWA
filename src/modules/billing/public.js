@@ -36,7 +36,7 @@ async function look() {
 
 async function backUrl(payment, to = 'billing') {
   const ws = await db('workspaces').where({ id: payment.workspace_id }).first('public_id');
-  const safe = /^billing(\/[a-z-]+)?$/.test(to) ? to : 'billing';
+  const safe = /^(billing(\/[a-z-]+)?|domains)$/.test(to) ? to : 'billing';
   return `/app/w/${ws.public_id}/${safe}`;
 }
 
