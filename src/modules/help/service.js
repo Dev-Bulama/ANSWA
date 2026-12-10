@@ -9,6 +9,7 @@ import { newPublicId } from '../../lib/ids.js';
 import { sendTemplate } from '../mail/mailer.js';
 import { notify } from '../notifications/service.js';
 import { getSetting } from '../platform/settings.service.js';
+import { aiFirst, alertTeam, escalate, ESCALATION_REASONS, queueAnswer } from './ai.js';
 
 export const CATEGORIES = ['question', 'problem', 'billing', 'feature', 'other'];
 
@@ -23,6 +24,13 @@ export function serializeTicket(t, messages = null) {
     page: t.page,
     lastReplyAt: t.last_reply_at,
     createdAt: t.created_at,
+    handler: t.handler ?? 'team',
+    aiPending: Boolean(t.ai_pending),
+    escalatedAt: t.escalated_at ?? null,
+    escalationReason: t.escalation_reason
+      ? (ESCALATION_REASONS[t.escalation_reason] ?? t.escalation_reason)
+      : null,
+    assignee: t.assignee_name !== undefined ? (t.assignee_name ?? null) : undefined,
     workspace: t.workspace_name ? { id: t.workspace_public_id, name: t.workspace_name } : undefined,
     user: t.user_name !== undefined ? { name: t.user_name, email: t.user_email } : undefined,
     ...(messages
@@ -30,7 +38,7 @@ export function serializeTicket(t, messages = null) {
           messages: messages.map((m) => ({
             id: m.id,
             author: m.author,
-            name: m.user_name ?? null,
+            name: m.author === 'bot' ? 'AI assistant' : (m.user_name ?? null),
             body: m.body,
             createdAt: m.created_at,
           })),
@@ -58,15 +66,6 @@ export async function getTicket(repo, publicId) {
   return serializeTicket(t, await messagesOf(t.id));
 }
 
-async function staffEmails() {
-  const help = await getSetting('help');
-  if (help?.supportEmail) return [help.supportEmail];
-  return db('users')
-    .whereNotNull('platform_role')
-    .whereIn('platform_role', ['owner', 'admin', 'support'])
-    .pluck('email');
-}
-
 export async function openTicket(ctx, { subject, category, body, page, priority }) {
   const help = await getSetting('help');
   if (help?.ticketsEnabled === false)
@@ -86,6 +85,7 @@ export async function openTicket(ctx, { subject, category, body, page, priority 
       'You have 20 open tickets. Please wait for replies first.',
       429,
     );
+  const byAi = await aiFirst();
   const number = await db.transaction(async (trx) => {
     const last = await trx('support_tickets').max({ n: 'number' }).forUpdate().first();
     const n = Number(last?.n ?? 1000) + 1;
@@ -100,6 +100,8 @@ export async function openTicket(ctx, { subject, category, body, page, priority 
       priority: priority ?? 'normal',
       page: page ?? null,
       last_reply_at: new Date(),
+      handler: byAi ? 'ai' : 'team',
+      ai_pending: byAi,
     });
     await trx('support_ticket_messages').insert({
       ticket_id: id,
@@ -109,17 +111,13 @@ export async function openTicket(ctx, { subject, category, body, page, priority 
     });
     return n;
   });
-  const t = await ctx.repo.table('support_tickets').where({ number }).first();
-  for (const to of await staffEmails())
-    await sendTemplate('support_ticket', to, {
-      name: 'team',
-      number,
-      subject,
-      headline: `New ticket from ${ctx.workspace.name}`,
-      message: body,
-      buttonUrl: `${env.APP_URL}/app/admin/support`,
-      buttonLabel: 'Open in admin',
-    });
+  let t = await ctx.repo.table('support_tickets').where({ number }).first();
+  // AI first (D-117): the assistant answers; people are only alerted if it can't.
+  if (byAi) await queueAnswer(t.id);
+  else {
+    await escalate(t.id, 'no_bot', { say: false });
+    t = await ctx.repo.table('support_tickets').where({ number }).first();
+  }
   return serializeTicket(t, await messagesOf(t.id));
 }
 
@@ -135,25 +133,40 @@ export async function replyAsCustomer(ctx, publicId, body) {
   await db('support_tickets')
     .where({ id: t.id })
     .update({ status: 'open', last_reply_at: new Date() });
-  for (const to of await staffEmails())
-    await sendTemplate('support_ticket', to, {
-      name: 'team',
-      number: t.number,
-      subject: t.subject,
-      headline: `${ctx.workspace.name} replied`,
-      message: body,
-      buttonUrl: `${env.APP_URL}/app/admin/support`,
-      buttonLabel: 'Open in admin',
-    });
+  if (t.handler === 'ai') await queueAnswer(t.id);
+  else
+    await alertTeam(
+      { ...t, status: 'open' },
+      { headline: `${ctx.workspace.name} replied`, message: body },
+    );
+  return getTicket(ctx.repo, publicId);
+}
+
+/** "Talk to a person": the customer hands an AI-handled ticket to the team. */
+export async function escalateByCustomer(ctx, publicId) {
+  const t = await ctx.repo.table('support_tickets').where({ public_id: publicId }).first();
+  if (!t) throw new AppError('NOT_FOUND', 'Ticket not found', 404);
+  if (t.handler === 'ai') await escalate(t.id, 'customer_button');
+  return getTicket(ctx.repo, publicId);
+}
+
+/** "This solved it": the customer closes their ticket. */
+export async function solveByCustomer(ctx, publicId) {
+  const t = await ctx.repo.table('support_tickets').where({ public_id: publicId }).first();
+  if (!t) throw new AppError('NOT_FOUND', 'Ticket not found', 404);
+  await db('support_tickets')
+    .where({ id: t.id })
+    .update({ status: 'solved', ai_pending: false, last_reply_at: new Date() });
   return getTicket(ctx.repo, publicId);
 }
 
 // ---------------- staff side ----------------
 
-export async function adminTickets({ status } = {}) {
+export async function adminTickets({ status, handler } = {}) {
   const q = db('support_tickets as t')
     .join('workspaces as w', 'w.id', 't.workspace_id')
     .leftJoin('users as u', 'u.id', 't.user_id')
+    .leftJoin('users as a', 'a.id', 't.assigned_to')
     .orderByRaw("FIELD(t.status, 'open', 'waiting', 'solved')")
     .orderBy('t.last_reply_at', 'desc')
     .limit(200)
@@ -163,8 +176,10 @@ export async function adminTickets({ status } = {}) {
       'w.public_id as workspace_public_id',
       'u.name as user_name',
       'u.email as user_email',
+      'a.name as assignee_name',
     );
   if (status) q.where('t.status', status);
+  if (handler) q.where('t.handler', handler);
   return (await q).map((t) => serializeTicket(t));
 }
 
@@ -172,6 +187,7 @@ export async function adminTicket(publicId) {
   const t = await db('support_tickets as t')
     .join('workspaces as w', 'w.id', 't.workspace_id')
     .leftJoin('users as u', 'u.id', 't.user_id')
+    .leftJoin('users as a', 'a.id', 't.assigned_to')
     .where('t.public_id', publicId)
     .first(
       't.*',
@@ -179,6 +195,7 @@ export async function adminTicket(publicId) {
       'w.public_id as workspace_public_id',
       'u.name as user_name',
       'u.email as user_email',
+      'a.name as assignee_name',
     );
   if (!t) throw new AppError('NOT_FOUND', 'Ticket not found', 404);
   return { row: t, ticket: serializeTicket(t, await messagesOf(t.id)) };
@@ -220,7 +237,14 @@ export async function staffReply(publicId, { body, status }, staffUser) {
   }
   await db('support_tickets')
     .where({ id: row.id })
-    .update({ status: status ?? (body ? 'waiting' : row.status), last_reply_at: new Date() });
+    .update({
+      status: status ?? (body ? 'waiting' : row.status),
+      last_reply_at: new Date(),
+      // A person replying takes the ticket over from the assistant.
+      ...(body
+        ? { handler: 'team', ai_pending: false, assigned_to: row.assigned_to ?? staffUser.id }
+        : {}),
+    });
   return (await adminTicket(publicId)).ticket;
 }
 

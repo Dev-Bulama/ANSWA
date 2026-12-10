@@ -395,6 +395,9 @@ are at `/developers` on our website.
 - **Help** (left menu, or the life-buoy icon at the top) has step-by-step guides with videos. Type what
   you want to do in **Ask a question**.
 - **Take the tour** (on the Help page) shows you around the dashboard in one minute.
-- **Contact support** opens a ticket. We reply by email and you see the conversation under Help.
+- **Contact support** opens a ticket. Our AI assistant answers straight away on the ticket page (and by
+  email). Press **Yes, this solved it** to close it, or **Talk to a person** and someone from our team takes
+  over. If the assistant doesn't know the answer, or you ask for a person or sound frustrated, it passes the
+  ticket to the team by itself. Feature ideas always go to a person.
 - The full illustrated setup guide for non-technical owners is in `docs/GETTING_STARTED.md` and on the
   website at `/guide`.

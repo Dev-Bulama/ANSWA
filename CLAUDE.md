@@ -374,6 +374,15 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - SPA `pages/app/domains/Domains.jsx`, admin `pages/admin/Domains.jsx` (setup guide, prices, orders, waitlist).
   Marketing feature `domains-hosting` only shows while `domains.selling`. Tests: `tests/api/domains.test.js`.
 
+## Where things live (AI-first tickets, D-117)
+
+- `src/modules/help/ai.js`: `supportBot`, `aiFirst`, `answerTicket` (job `help.ai_reply`), `escalate` (assigns
+  least-busy staff, `alertTeam`), `ESCALATION_REASONS`, `assistantStatus`; tests swap with `setTicketResponder`.
+- `help/service.js` routes new tickets/replies through it; customer `escalateByCustomer` / `solveByCustomer`
+  (`POST /help/tickets/:id/escalate|solve`). Settings `help.aiFirst`, `help.aiMaxReplies`.
+  Columns `support_tickets.{handler,ai_pending,ai_replies,escalated_at,escalation_reason,assigned_to}`.
+- SPA: `TicketDetail` in `pages/app/help/Help.jsx`; admin `pages/admin/Support.jsx`. Tests `tests/api/ticket-ai.test.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

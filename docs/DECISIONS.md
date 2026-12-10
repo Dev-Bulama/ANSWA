@@ -1229,3 +1229,17 @@ saved card when there is one, else the owner is alerted); once paid, job `domain
 ResellerClub. Prices are per TLD/plan in NGN and USD minor units in settings group `domains`; the feature
 flag stops being "coming soon" and the marketing feature page appears only while `domains.selling` is on.
 Fields not confirmed from ResellerClub's docs (balance response, hosting details) are read defensively.
+
+**D-117: AI-first support tickets.** New Help tickets are answered first by the platform's own support
+assistant: the Site chat bot (Admin → Settings → Maintenance & site), the same one behind Help → Ask a
+question, called through the normal `respond()` pipeline (retrieval, guardrails, metering on the platform's
+workspace, channel `support`). Job `help.ai_reply` writes the answer as an `author = 'bot'` message with up to
+three source links, sets the ticket to "waiting for you" and tells the customer in-app and by email. The
+ticket is handed to a person (`handler = 'team'`, `escalated_at`, `escalation_reason`) when the assistant
+returns no answer, low confidence or a handoff (asked for a person, upset, abuse, high value), when the AI
+call fails, after `help.aiMaxReplies` answers (default 3), for feature requests, when the customer presses
+"Talk to a person", or when no assistant is configured. Escalation assigns the least-loaded staff member with
+platform role support/admin/owner (`assigned_to`, support role preferred on ties), notifies them in-app
+(urgent for high-priority tickets), emails the support address, and posts a "a person will reply" note.
+Staff only get emails for tickets that need them. A staff reply takes the ticket over from the AI for good.
+`help.aiFirst = false` restores the old all-human flow. Tests swap the model with `setTicketResponder`.

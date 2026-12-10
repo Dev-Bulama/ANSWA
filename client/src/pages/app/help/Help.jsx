@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   BookOpen,
+  Bot,
+  CheckCircle2,
   Clock,
   Compass,
   ExternalLink,
@@ -14,6 +16,7 @@ import {
   Search,
   Send,
   Ticket,
+  UserRound,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
@@ -183,7 +186,11 @@ function NewTicketDialog({ workspace, open, onClose, initial }) {
         ...effective,
         page: document.referrer ? new URL(document.referrer).pathname : null,
       });
-      toast.success(`Ticket #${ticket.number} sent. We'll email you when we reply.`);
+      toast.success(
+        ticket.handler === 'ai'
+          ? `Ticket #${ticket.number} sent. Our assistant is looking at it now.`
+          : `Ticket #${ticket.number} sent. We'll email you when we reply.`,
+      );
       qc.invalidateQueries({ queryKey: ['help-tickets', workspace.id] });
       onClose();
       navigate(wsPath(workspace, `help/tickets/${ticket.id}`));
@@ -557,9 +564,24 @@ export function TicketDetail() {
   const q = useQuery({
     queryKey: key,
     queryFn: () => api.get(`/w/${workspace.id}/help/tickets/${ticketId}`),
+    // While the assistant is writing, check every couple of seconds.
+    refetchInterval: (query) => (query.state.data?.ticket?.aiPending ? 2000 : false),
   });
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const act = async (path, done) => {
+    setBusy(true);
+    try {
+      const r = await api.post(`/w/${workspace.id}/help/tickets/${ticketId}/${path}`);
+      qc.setQueryData(key, r);
+      qc.invalidateQueries({ queryKey: ['help-tickets', workspace.id] });
+      toast.success(done);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const reply = async (e) => {
     e.preventDefault();
@@ -601,15 +623,52 @@ export function TicketDetail() {
             className={cn(
               'rounded-xl border p-4',
               m.author === 'staff' ? 'border-primary/30 bg-primary/5' : 'bg-card',
+              m.author === 'bot' && 'border-dashed bg-muted/30',
             )}
           >
-            <p className="mb-1 text-xs text-muted-foreground">
-              {m.author === 'staff' ? 'Support team' : (m.name ?? 'You')} · {timeAgo(m.createdAt)}
+            <p className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
+              {m.author === 'bot' && <Bot className="size-3.5" />}
+              {m.author === 'staff'
+                ? 'Support team'
+                : m.author === 'bot'
+                  ? 'AI assistant'
+                  : (m.name ?? 'You')}{' '}
+              · {timeAgo(m.createdAt)}
             </p>
             <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>
           </li>
         ))}
+        {t.aiPending && (
+          <li className="flex items-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+            <Bot className="size-4 animate-pulse" /> The AI assistant is writing a reply…
+          </li>
+        )}
       </ol>
+      {t.handler === 'ai' && !t.aiPending && t.status === 'waiting' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-4">
+          <p className="min-w-0 flex-1 text-sm">Did this answer your question?</p>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => act('solve', 'Great! We’ve marked this ticket solved.')}
+          >
+            <CheckCircle2 className="size-4" /> Yes, this solved it
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => act('escalate', 'A person from our team will reply here.')}
+          >
+            <UserRound className="size-4" /> Talk to a person
+          </Button>
+        </div>
+      )}
+      {t.handler === 'team' && t.status === 'open' && t.escalatedAt && (
+        <p className="text-sm text-muted-foreground">
+          A person from our support team will reply here. You’ll also get an email.
+        </p>
+      )}
       <form onSubmit={reply} className="space-y-2">
         <Textarea
           rows={4}

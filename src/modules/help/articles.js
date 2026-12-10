@@ -430,7 +430,7 @@ export const ARTICLES = [
       '**Payment shows unpaid:** check the webhook URL is saved in your Paystack/Flutterwave/Stripe dashboard (Settings → Payments shows it). Then reopen the order: payments are re-checked every few minutes.',
       '**Chat bubble not on my site:** click **Check my site** in Channels. If you use a cache plugin (WP Rocket, LiteSpeed), clear the cache.',
       '**Emails go to spam:** open **Business Email → your domain** and make sure every record is green.',
-      '**Still stuck?** Click **Help → Contact support** to open a ticket. Include a screenshot if you can; we reply by email.',
+      '**Still stuck?** Click **Help → Contact support** to open a ticket. Our AI assistant answers at once; press **Talk to a person** if you need someone from our team.',
     ],
   },
 ];

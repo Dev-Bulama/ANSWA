@@ -175,6 +175,22 @@ export function registerAnalyticsRoutes(r) {
     },
   );
 
+  r.post(
+    '/help/tickets/:ticketId/escalate',
+    rateLimit({ name: 'ticket-reply', limit: 60, windowSec: 3600 }),
+    validate({ params: WS.extend({ ticketId: ULID }) }),
+    async (req, res) => {
+      res.json({ ticket: await help.escalateByCustomer(req.ctx, req.valid.params.ticketId) });
+    },
+  );
+  r.post(
+    '/help/tickets/:ticketId/solve',
+    validate({ params: WS.extend({ ticketId: ULID }) }),
+    async (req, res) => {
+      res.json({ ticket: await help.solveByCustomer(req.ctx, req.valid.params.ticketId) });
+    },
+  );
+
   // ---------------- waitlists (Domains & Hosting) ----------------
   r.get(
     '/waitlist/:feature',

@@ -1163,6 +1163,8 @@ const GROUP_SCHEMAS = {
       ),
       supportEmail: z.union([z.email(), z.literal('')]),
       ticketsEnabled: z.boolean(),
+      aiFirst: z.boolean(),
+      aiMaxReplies: z.number().int().min(1).max(10),
     })
     .partial(),
   businessEmail: z
@@ -1962,9 +1964,18 @@ adminRouter.post(
 adminRouter.get(
   '/support/tickets',
   requirePlatform('admin.workspaces.read'),
-  validate({ query: z.object({ status: z.enum(['open', 'waiting', 'solved']).optional() }) }),
+  validate({
+    query: z.object({
+      status: z.enum(['open', 'waiting', 'solved']).optional(),
+      handler: z.enum(['ai', 'team']).optional(),
+    }),
+  }),
   async (req, res) => {
-    res.json({ tickets: await helpService.adminTickets(req.valid.query) });
+    const { assistantStatus } = await import('../help/ai.js');
+    res.json({
+      tickets: await helpService.adminTickets(req.valid.query),
+      assistant: await assistantStatus(),
+    });
   },
 );
 adminRouter.get(

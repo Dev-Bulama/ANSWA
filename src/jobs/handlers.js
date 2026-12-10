@@ -37,4 +37,5 @@ import '../modules/email/jobs.js';
 import '../modules/email/connected.js';
 import '../modules/growth/service.js';
 import '../modules/domains/service.js';
+import '../modules/help/ai.js';
 import '../modules/analytics/jobs.js';

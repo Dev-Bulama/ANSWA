@@ -769,7 +769,8 @@ export const SETTING_DEFAULTS = {
     launchMessage: 'Buy a domain and hosting for your business without leaving the dashboard.',
   },
   // Help centre (Phase 11): videos per guide (YouTube/Vimeo/MP4 links), support contact.
-  help: { videos: {}, supportEmail: '', ticketsEnabled: true },
+  // aiFirst (D-117): the support assistant answers new tickets and brings in a person when it can't.
+  help: { videos: {}, supportEmail: '', ticketsEnabled: true, aiFirst: true, aiMaxReplies: 3 },
 };
 
 /** Keys whose values are encrypted secrets (stored in value_enc, never sent to the browser). */

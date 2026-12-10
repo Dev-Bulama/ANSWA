@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Bot } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
 import {
@@ -59,17 +60,35 @@ function TicketPane({ id, onChanged }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        {t.handler === 'ai' ? (
+          <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+            The AI assistant is handling this ticket{t.aiPending ? ' and is writing a reply' : ''}.
+            Replying here takes it over.
+          </p>
+        ) : (
+          t.escalationReason && (
+            <p className="rounded-lg bg-warning/10 p-3 text-xs text-warning">
+              Handed to the team: {t.escalationReason}
+              {t.assignee && ` · assigned to ${t.assignee}`}
+            </p>
+          )
+        )}
         {t.messages.map((m) => (
           <div
             key={m.id}
             className={cn(
               'rounded-lg border p-3',
               m.author === 'staff' ? 'border-primary/30 bg-primary/5' : '',
+              m.author === 'bot' ? 'border-dashed bg-muted/30' : '',
             )}
           >
             <p className="mb-1 text-xs text-muted-foreground">
-              {m.author === 'staff' ? `Staff · ${m.name ?? ''}` : (m.name ?? 'Customer')} ·{' '}
-              {timeAgo(m.createdAt)}
+              {m.author === 'staff'
+                ? `Staff · ${m.name ?? ''}`
+                : m.author === 'bot'
+                  ? 'AI assistant'
+                  : (m.name ?? 'Customer')}{' '}
+              · {timeAgo(m.createdAt)}
             </p>
             <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>
           </div>
@@ -107,13 +126,23 @@ function TicketPane({ id, onChanged }) {
   );
 }
 
+const FILTERS = {
+  team: 'handler=team&status=open',
+  ai: 'handler=ai',
+  waiting: 'status=waiting',
+  solved: 'status=solved',
+};
+
 function TicketsTab() {
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(null);
+  const query = FILTERS[status] ?? '';
   const q = useQuery({
     queryKey: ['admin-tickets', status],
-    queryFn: () => api.get(`/admin/support/tickets${status ? `?status=${status}` : ''}`),
+    queryFn: () => api.get(`/admin/support/tickets${query ? `?${query}` : ''}`),
+    refetchInterval: 30_000,
   });
+  const assistant = q.data?.assistant;
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Card className="min-w-0">
@@ -126,12 +155,25 @@ function TicketsTab() {
             aria-label="Filter by status"
           >
             <option value="">All</option>
-            <option value="open">Needs reply</option>
+            <option value="team">Needs a person</option>
+            <option value="ai">AI is handling</option>
             <option value="waiting">Waiting on customer</option>
             <option value="solved">Solved</option>
           </Select>
         </CardHeader>
         <CardContent>
+          {assistant?.enabled && !assistant.ready && (
+            <p className="mb-3 rounded-lg bg-warning/10 p-3 text-xs text-warning">
+              AI-first tickets are on, but no Site chat assistant is set up (Settings → Maintenance
+              & site), so every ticket goes to the team.
+            </p>
+          )}
+          {assistant?.ready && assistant.enabled && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              “{assistant.bot.name}” answers new tickets first and hands over the ones it can’t
+              solve.
+            </p>
+          )}
           {q.isError ? (
             <ErrorState error={q.error} onRetry={q.refetch} />
           ) : q.isLoading ? (
@@ -156,8 +198,14 @@ function TicketsTab() {
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {t.workspace?.name} · {timeAgo(t.lastReplyAt ?? t.createdAt)}
+                        {t.assignee && ` · ${t.assignee}`}
                       </span>
                     </span>
+                    {t.handler === 'ai' && t.status !== 'solved' && (
+                      <Badge variant="secondary" className="shrink-0">
+                        <Bot className="size-3" /> AI
+                      </Badge>
+                    )}
                     {t.priority === 'high' && (
                       <Badge variant="danger" className="shrink-0">
                         Urgent
@@ -184,7 +232,14 @@ function TicketsTab() {
 
 function HelpTab({ settings }) {
   const initial = useMemo(
-    () => ({ videos: {}, supportEmail: '', ticketsEnabled: true, ...(settings.help ?? {}) }),
+    () => ({
+      videos: {},
+      supportEmail: '',
+      ticketsEnabled: true,
+      aiFirst: true,
+      aiMaxReplies: 3,
+      ...(settings.help ?? {}),
+    }),
     [settings.help],
   );
   const g = useGroup('help', initial);
@@ -211,10 +266,42 @@ function HelpTab({ settings }) {
               label="Support tickets"
             />
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="min-w-0 text-sm">
+              <span className="block font-medium">AI answers tickets first</span>
+              <span className="text-muted-foreground">
+                Your Site chat assistant (Settings → Maintenance & site) replies straight away. A
+                team member is assigned only when it can’t answer, the customer asks for a person or
+                it’s a feature request. Train that assistant on your guides (add your /guide pages).
+              </span>
+            </span>
+            <Switch
+              checked={g.values.aiFirst !== false}
+              onChange={(v) => g.setPath('aiFirst', v)}
+              label="AI answers tickets first"
+            />
+          </div>
+          {g.values.aiFirst !== false && (
+            <Field
+              label="Assistant replies before a person takes over"
+              hint="If the ticket still isn’t solved after this many answers, it goes to the team."
+              error={g.errors.aiMaxReplies}
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  type="number"
+                  min={1}
+                  max={10}
+                  {...g.bind('aiMaxReplies', { type: 'number' })}
+                />
+              )}
+            </Field>
+          )}
           <Field
             label="Support email"
             optional
-            hint="New tickets are emailed here. Empty: they go to every platform staff member."
+            hint="Tickets that need a person are emailed here. Empty: they go to every platform staff member."
             error={g.errors.supportEmail}
           >
             {(a) => <Input {...a} type="email" {...g.bind('supportEmail')} />}
