@@ -20,8 +20,8 @@
     <a class="btn ghost" href="<%= imageUrl %>" download="image.png">Download</a>
     <button type="button" class="btn ghost" id="share-copy" data-url="<%= pageUrl %>">Copy link</button>
   </div>
-  <nav class="share-links" aria-label="Share on">
-    <% links.forEach(function (l) { %><a class="btn ghost sm" href="<%= l.href %>" target="_blank" rel="noopener"><%= l.label %></a><% }) %>
+  <nav class="soc-row" aria-label="Share on">
+    <% links.forEach(function (l) { %><a class="soc soc-<%= l.key %>" href="<%= l.href %>" target="_blank" rel="noopener" aria-label="Share on <%= l.label %>"><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="<%= l.path %>"/></svg></i><span><%= l.label %></span></a><% }) %>
   </nav>
   <% if (chatUrl) { %><p><a class="btn block" href="<%= chatUrl %>">Chat with <%= business %></a></p><% } %>
 </main>

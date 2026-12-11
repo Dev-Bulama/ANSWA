@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Copy, Download, Heart, ImageOff, Share2, Type, Wand2 } from 'lucide-react';
 import { CopyButton } from '@/pages/app/channels/common';
+import { SocialShare } from '@/components/SocialShare';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -270,22 +271,6 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
   );
 }
 
-/** Social links for a shared image page. */
-function shareLinks(url, text) {
-  const e = encodeURIComponent;
-  return [
-    ['WhatsApp', `https://wa.me/?text=${e(`${text} ${url}`)}`],
-    ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${e(url)}`],
-    ['X (Twitter)', `https://twitter.com/intent/tweet?url=${e(url)}&text=${e(text)}`],
-    ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${e(url)}`],
-    ['Telegram', `https://t.me/share/url?url=${e(url)}&text=${e(text)}`],
-    [
-      'Pinterest',
-      `https://pinterest.com/pin/create/button/?url=${e(url)}&media=${e(`${url}/image.png`)}&description=${e(text)}`,
-    ],
-  ];
-}
-
 /**
  * Share an image: the phone's share sheet with the picture itself (WhatsApp/Instagram status,
  * Facebook story…), or a public link with a preview for feeds and chats.
@@ -359,19 +344,7 @@ function ShareDialog({ item, workspace, onClose }) {
                 <CopyButton text={url} label="Copy link" />
               </span>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {shareLinks(url, text).map(([label, href]) => (
-                <a
-                  key={label}
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
-                >
-                  {label}
-                </a>
-              ))}
-            </div>
+            <SocialShare url={url} text={text} imageUrl={`${url}/image.png`} />
             <button
               type="button"
               className="text-xs text-muted-foreground underline"

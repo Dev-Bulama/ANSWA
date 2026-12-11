@@ -5,6 +5,7 @@ import { brand } from '../commerce/public.js';
 import { availableActions, bioUrl, serializeBio } from './bio.js';
 import { env } from '../../config/env.js';
 import { readStored } from '../../adapters/storage/index.js';
+import { shareTargets } from './social.js';
 
 const LABELS = {
   chat: 'Chat with us',
@@ -112,7 +113,6 @@ export function registerImageSharePages(router) {
       ?.headline;
     const title = headline || `${d.ws.name}`;
     const text = `${title}${b.chatUrl ? ` · Chat with us: ${base}${b.chatUrl}` : ''}`;
-    const enc = encodeURIComponent;
     res.render('pages/share-image', {
       ...b,
       title,
@@ -120,38 +120,7 @@ export function registerImageSharePages(router) {
       pageUrl,
       imageUrl,
       shareText: text,
-      links: [
-        {
-          key: 'whatsapp',
-          label: 'WhatsApp',
-          href: `https://wa.me/?text=${enc(`${text} ${pageUrl}`)}`,
-        },
-        {
-          key: 'facebook',
-          label: 'Facebook',
-          href: `https://www.facebook.com/sharer/sharer.php?u=${enc(pageUrl)}`,
-        },
-        {
-          key: 'x',
-          label: 'X (Twitter)',
-          href: `https://twitter.com/intent/tweet?url=${enc(pageUrl)}&text=${enc(title)}`,
-        },
-        {
-          key: 'linkedin',
-          label: 'LinkedIn',
-          href: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(pageUrl)}`,
-        },
-        {
-          key: 'telegram',
-          label: 'Telegram',
-          href: `https://t.me/share/url?url=${enc(pageUrl)}&text=${enc(title)}`,
-        },
-        {
-          key: 'pinterest',
-          label: 'Pinterest',
-          href: `https://pinterest.com/pin/create/button/?url=${enc(pageUrl)}&media=${enc(imageUrl)}&description=${enc(title)}`,
-        },
-      ],
+      links: shareTargets(pageUrl, text, imageUrl),
     });
   });
 }
