@@ -20,6 +20,7 @@ import {
   resume,
   runAgent,
   sendQueue,
+  planAllowance,
   sendingWindow,
   serializeAgent,
   serializeProspect,
@@ -63,6 +64,7 @@ async function overview(ws) {
     stats: await stats(agent),
     sending: { open: win.open, nextAt: win.nextAt, timezone: win.timezone },
     queue: await sendQueue(agent),
+    plan: await planAllowance(ws),
     addresses: addresses.map((a) => ({
       id: a.public_id,
       address: `${a.local_part}@${a.domain}`,

@@ -187,7 +187,8 @@ export default function Growth() {
 
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   if (!q.data) return <Skeleton className="h-96 rounded-xl" />;
-  const { agent, stats, sending, queue } = q.data;
+  const { agent, stats, sending, queue, plan } = q.data;
+  const notIncluded = plan && !plan.included;
   const due = (queue?.ready ?? 0) + (queue?.followUps ?? 0);
   const current =
     tab ?? (agent.status === 'setup' ? 'setup' : stats.pendingApproval ? 'approvals' : 'prospects');
@@ -223,7 +224,7 @@ export default function Growth() {
               <Button
                 onClick={() => toggle.mutate('resume')}
                 loading={toggle.isPending}
-                disabled={agent.adminPaused || agent.missing.length > 0}
+                disabled={agent.adminPaused || agent.missing.length > 0 || notIncluded}
               >
                 <Play className="size-4" /> {agent.status === 'setup' ? 'Start' : 'Resume'}
               </Button>
@@ -233,6 +234,35 @@ export default function Growth() {
       />
 
       <div className="mb-4 space-y-3">
+        {notIncluded ? (
+          <Alert
+            variant="warning"
+            title={`Your ${plan.plan} plan doesn't include the Growth Agent`}
+            action={
+              <Link
+                to={`/app/w/${workspace.id}/billing/plans`}
+                className={buttonVariants({ size: 'sm' })}
+              >
+                See plans
+              </Link>
+            }
+          >
+            Every paid plan, monthly or yearly, comes with it. Upgrade and the agent starts finding
+            businesses for you.
+          </Alert>
+        ) : (
+          plan && (
+            <p className="text-sm text-muted-foreground" data-testid="growth-plan">
+              Your {plan.plan} plan:{' '}
+              {plan.prospects == null
+                ? `unlimited new businesses a month (${plan.prospectsUsed} found this month)`
+                : `${plan.prospectsUsed.toLocaleString()} of ${plan.prospects.toLocaleString()} new businesses found this month`}
+              {plan.dailyEmails != null &&
+                ` · up to ${plan.dailyEmails.toLocaleString()} agent emails a day`}
+              .
+            </p>
+          )
+        )}
         {agent.platformPaused && (
           <Alert variant="warning" title="Paused for everyone">
             The platform team has paused all Growth Agents for now. Yours picks up again
@@ -274,7 +304,9 @@ export default function Growth() {
           <Alert title={`${due} ${due === 1 ? 'business is' : 'businesses are'} ready to email`}>
             {queue.left > 0
               ? `The agent sends by itself every 10 minutes, up to ${queue.dailyCap} emails a day (${queue.sentToday} sent today). `
-              : `Today's limit of ${queue.dailyCap} emails is reached, so the rest go out tomorrow. Raise "Emails per day" in Setup to send more. `}
+              : plan?.dailyEmails != null && queue.dailyCap >= plan.dailyEmails
+                ? `Your plan's limit of ${queue.dailyCap} emails a day is reached, so the rest go out tomorrow. A bigger plan sends more. `
+                : `Today's limit of ${queue.dailyCap} emails is reached, so the rest go out tomorrow. Raise "Emails per day" in Setup to send more. `}
             {agent.settings.approval
               ? 'Autopilot is off: each email waits in “To approve” until you send it.'
               : 'Press Send now to send right away.'}

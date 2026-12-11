@@ -32,6 +32,23 @@ const LIMIT_LABELS = {
   client_workspaces: 'Client workspaces',
 };
 
+// Growth Agent limits (D-123): yearly subscribers can get more. Empty yearly = same as monthly.
+const GROWTH_LIMITS = [
+  ['growth_prospects', 'New prospects a month', 'Empty = unlimited, 0 = not included'],
+  ['growth_daily_emails', 'Agent emails a day', 'Empty = no plan cap, 0 = not included'],
+];
+const GROWTH_KEYS = GROWTH_LIMITS.flatMap(([k]) => [k, `${k}_yearly`]);
+const growthSummary = (l) => {
+  if (l.growth_prospects === 0 || l.growth_prospects === undefined) return ['Not included'];
+  const fmt = (v) => (v == null ? 'unlimited' : formatNumber(v));
+  const line = (y) => {
+    const pick = (k) => (y && l[`${k}_yearly`] != null ? l[`${k}_yearly`] : l[k]);
+    const d = pick('growth_daily_emails');
+    return `${y ? 'Yearly' : 'Monthly'}: ${fmt(pick('growth_prospects'))} prospects${d != null ? `, ${fmt(d)} emails/day` : ''}`;
+  };
+  return [line(false), line(true)];
+};
+
 const major = (v) => (v ? v / 100 : 0);
 function PlanEditor({ plan, onClose }) {
   const qc = useQueryClient();
@@ -66,7 +83,7 @@ function PlanEditor({ plan, onClose }) {
         ),
         limits: Object.fromEntries(
           Object.entries(f.limits)
-            .filter(([k]) => LIMIT_LABELS[k])
+            .filter(([k]) => LIMIT_LABELS[k] || GROWTH_KEYS.includes(k))
             .map(([k, v]) => [k, v === '' || v == null ? null : Number(v)]),
         ),
         highlights: f.highlights
@@ -168,6 +185,37 @@ function PlanEditor({ plan, onClose }) {
             ))}
           </div>
         </fieldset>
+        <fieldset className="min-w-0 rounded-lg border p-3">
+          <legend className="px-1 text-sm font-medium">Growth Agent</legend>
+          <p className="mb-3 text-xs text-muted-foreground">
+            What this plan's Growth Agent may do. Yearly subscribers get the yearly numbers; leave a
+            yearly box empty to use the monthly number.
+          </p>
+          <div className="space-y-3">
+            {GROWTH_LIMITS.map(([k, label, hint]) => (
+              <div key={k} className="grid min-w-0 grid-cols-2 gap-3">
+                {[
+                  [k, `${label} (monthly)`, hint],
+                  [`${k}_yearly`, `${label} (yearly)`, 'Empty = same as monthly'],
+                ].map(([key, l, h]) => (
+                  <Field key={key} label={l} hint={h}>
+                    {(p) => (
+                      <Input
+                        {...p}
+                        type="number"
+                        min={0}
+                        value={f.limits[key] ?? ''}
+                        onChange={(e) =>
+                          setF({ ...f, limits: { ...f.limits, [key]: e.target.value } })
+                        }
+                      />
+                    )}
+                  </Field>
+                ))}
+              </div>
+            ))}
+          </div>
+        </fieldset>
         <Field label="Highlights (one per line)">
           {(p) => (
             <Textarea
@@ -244,6 +292,16 @@ export function AdminPlans() {
                         <dd className="font-medium">{formatNumber(v)}</dd>
                       </div>
                     ))}
+                  <div className="col-span-2 flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Growth Agent</dt>
+                    <dd className="text-right font-medium">
+                      {growthSummary(p.limits).map((x) => (
+                        <span key={x} className="block">
+                          {x}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
                 </dl>
                 <p className="text-xs text-muted-foreground">
                   {p.trialDays ? `${p.trialDays}-day free trial` : 'No trial'}

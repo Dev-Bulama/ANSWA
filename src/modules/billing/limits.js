@@ -25,7 +25,8 @@ export const LIMIT_LABELS = {
   email_domains: ['email domain', 'email domains'],
   email_addresses: ['email address', 'email addresses'],
   emails_per_day: ['email a day', 'emails a day'],
-  growth_prospects: ['prospect a month', 'prospects a month'],
+  growth_prospects: ['Growth Agent prospect a month', 'Growth Agent prospects a month'],
+  growth_daily_emails: ['Growth Agent email a day', 'Growth Agent emails a day'],
   email_storage_mb: ['MB of email storage', 'MB of email storage'],
   client_workspaces: ['client workspace', 'client workspaces'],
 };
@@ -58,10 +59,30 @@ export async function extras(workspaceId, period = monthKey()) {
   return out;
 }
 
+/**
+ * Limits an admin can set differently for yearly subscribers (D-123): `<key>_yearly` in the plan's
+ * limits replaces `<key>` while the workspace pays yearly. Empty means "same as monthly".
+ */
+export const YEARLY_KEYS = ['growth_prospects', 'growth_daily_emails'];
+
+/** The plan's limits for a billing interval, with the `_yearly` variants folded in. */
+export function limitsForInterval(planLimits, interval) {
+  const limits = { ...planLimits };
+  for (const k of YEARLY_KEYS) {
+    const y = limits[`${k}_yearly`];
+    if (interval === 'yearly' && y != null) limits[k] = y;
+    delete limits[`${k}_yearly`];
+  }
+  return limits;
+}
+
 export async function effectiveLimits(workspace) {
   const plan = await planOf(workspace);
-  const more = await extras(workspace.id);
-  const limits = { ...plan.limits };
+  const [more, sub] = await Promise.all([
+    extras(workspace.id),
+    db('subscriptions').where({ workspace_id: workspace.id }).first('interval'),
+  ]);
+  const limits = limitsForInterval(plan.limits, sub?.interval ?? 'monthly');
   for (const [k, n] of Object.entries(more)) if (limits[k] != null) limits[k] += n;
   return {
     code: plan.code,

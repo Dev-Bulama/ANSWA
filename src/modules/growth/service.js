@@ -193,6 +193,14 @@ export async function resume(ws) {
       'The platform team paused your Growth Agent. Contact support to turn it back on.',
       423,
     );
+  const allowance = await planAllowance(ws);
+  if (!allowance.included)
+    throw limitError(
+      allowance.plan,
+      allowance.prospects > 0 ? 'growth_daily_emails' : 'growth_prospects',
+      0,
+      0,
+    );
   const missing = await readiness(agent);
   if (missing.length)
     throw new AppError('GROWTH_NOT_READY', `Before starting: ${missing.join('; ')}.`, 422, {
@@ -233,12 +241,46 @@ const monthStart = () => {
 
 async function prospectRoom(ws) {
   const { name, limits } = await effectiveLimits(ws);
-  const max = limits.growth_prospects ?? 0;
+  // Missing = not included (0); null (an admin left it empty) = unlimited, like every other limit.
+  const max =
+    limits.growth_prospects === undefined
+      ? 0
+      : limits.growth_prospects === null
+        ? Infinity
+        : Number(limits.growth_prospects);
   const [{ n }] = await db('growth_prospects')
     .where({ workspace_id: ws.id })
     .where('created_at', '>=', monthStart())
     .count({ n: '*' });
   return { room: Math.max(0, max - Number(n)), max, current: Number(n), name };
+}
+
+/**
+ * What the workspace's plan allows the agent (D-123): new prospects a month and agent emails a day.
+ * Both can differ for yearly subscribers (`effectiveLimits` folds in the `_yearly` values).
+ * `dailyEmails` null = no plan cap (the agent's own and the platform's caps still apply).
+ */
+export async function planAllowance(ws) {
+  const r = await prospectRoom(ws);
+  const { limits } = await effectiveLimits(ws);
+  const daily = limits.growth_daily_emails;
+  return {
+    plan: r.name,
+    prospects: Number.isFinite(r.max) ? r.max : null,
+    prospectsUsed: r.current,
+    prospectsLeft: Number.isFinite(r.room) ? r.room : null,
+    dailyEmails: daily == null ? null : Number(daily),
+    included: r.max > 0 && daily !== 0,
+  };
+}
+
+/** Today's email cap: the smallest of the agent's setting, the platform cap and the plan's cap. */
+async function dailyCapFor(agent, ws) {
+  const cfg = await getSetting('growth');
+  const caps = [settingsOf(agent).dailyCap, cfg.dailyCap];
+  const { limits } = await effectiveLimits(ws);
+  if (limits.growth_daily_emails != null) caps.push(Number(limits.growth_daily_emails));
+  return Math.max(0, Math.min(...caps));
 }
 
 /** Throws PLAN_LIMIT when the month's prospects are used up (manual "Find now"). */
@@ -706,8 +748,8 @@ export async function sendQueue(agent) {
     .whereNotNull('nurture_next_at')
     .where('nurture_next_at', '<=', now)
     .count({ n: '*' });
-  const cfg = await getSetting('growth');
-  const dailyCap = Math.min(settingsOf(agent).dailyCap, cfg.dailyCap);
+  const ws = await db('workspaces').where({ id: agent.workspace_id }).first();
+  const dailyCap = await dailyCapFor(agent, ws);
   const today = await sentToday(agent);
   return {
     ready: Number(ready),
@@ -788,8 +830,7 @@ export async function runAgent(agent, { ignoreHours = false, batch = 10 } = {}) 
   const nurtureOpen =
     ignoreHours || inHours(ws.timezone, new Date(), s.sendHours === 'any' ? 'any' : 'nurture');
   if (!outreachOpen && !nurtureOpen) return { sent: 0, outsideHours: true };
-  const cfg = await getSetting('growth');
-  let room = Math.min(s.dailyCap, cfg.dailyCap) - (await sentToday(agent));
+  let room = (await dailyCapFor(agent, ws)) - (await sentToday(agent));
   if (room <= 0) return { sent: 0, capped: true };
   const now = new Date();
   // Interested people first: they're the closest to buying.

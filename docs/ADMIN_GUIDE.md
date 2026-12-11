@@ -181,7 +181,9 @@ Switched off by default (Settings → Business Email):
 - **House workspace**: the workspace that markets this platform. Set up Business Email there (ideally on a
   separate outreach domain), then open its Growth Agent page from the admin card.
 - Limits: emails a day per agent, minimum fit score, businesses per search and how often to search.
-  Workspace limits come from the plan (`growth_prospects` a month).
+  Workspace limits come from the plan: **Admin → Plans → Edit → Growth Agent** sets new prospects a
+  month and agent emails a day, with separate numbers for yearly subscribers (empty = same as monthly;
+  0 = not included). Every paid plan includes it by default (D-123).
 - Sources: add a **Google Places API key** (Google Cloud console → enable "Places API (New)" → Credentials →
   API key, restricted to that API) for the most reliable results; Google bills after its monthly free usage.
   OpenStreetMap is free and needs no key: it tops Google up and is the fallback, but its public servers are

@@ -1,0 +1,42 @@
+[
+  {
+    "file": "admin-plans-growth-desktop.png",
+    "area": "admin",
+    "caption": "Plans list with each plan’s Growth Agent limits (desktop)"
+  },
+  {
+    "file": "admin-plan-editor-growth-desktop.png",
+    "area": "admin",
+    "caption": "Plan editor: Growth Agent prospects and emails a day, monthly and yearly (desktop)"
+  },
+  {
+    "file": "admin-plans-growth-mobile.png",
+    "area": "admin",
+    "caption": "Plans list with each plan’s Growth Agent limits (mobile)"
+  },
+  {
+    "file": "admin-plan-editor-growth-mobile.png",
+    "area": "admin",
+    "caption": "Plan editor: Growth Agent prospects and emails a day, monthly and yearly (mobile)"
+  },
+  {
+    "file": "growth-plan-allowance-desktop.png",
+    "area": "growth",
+    "caption": "Growth page shows what the plan allows (desktop)"
+  },
+  {
+    "file": "billing-plans-growth-desktop.png",
+    "area": "billing",
+    "caption": "Plan cards list the Growth Agent allowance (desktop)"
+  },
+  {
+    "file": "growth-plan-allowance-mobile.png",
+    "area": "growth",
+    "caption": "Growth page shows what the plan allows (mobile)"
+  },
+  {
+    "file": "billing-plans-growth-mobile.png",
+    "area": "billing",
+    "caption": "Plan cards list the Growth Agent allowance (mobile)"
+  }
+]

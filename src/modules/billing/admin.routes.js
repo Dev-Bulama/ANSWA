@@ -47,6 +47,10 @@ const LIMIT_KEYS = [
   'emails_per_day',
   'email_storage_mb',
   'client_workspaces',
+  'growth_prospects',
+  'growth_prospects_yearly',
+  'growth_daily_emails',
+  'growth_daily_emails_yearly',
 ];
 const planSchema = z.object({
   name: z.string().trim().min(2).max(64),

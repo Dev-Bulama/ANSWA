@@ -349,6 +349,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   themes + `writeNurtureEmail`/`writeReply` in `compose.js`, job `growth.reply`. Purchases: `markConverted`
   (listeners `order.paid`, `billing.invoice_paid`), `recordGrowthSignup` (house workspace, `gref` cookie, called
   at register). The mailbox FAQ bot skips prospect threads the agent answers.
+- Plan limits (D-123): `growth_prospects` / `growth_daily_emails` (+ `_yearly` variants folded in by
+  `limitsForInterval` in `billing/limits.js` for yearly subscribers); `planAllowance`, `dailyCapFor` in
+  `service.js`. Admin edits them in the plan editor (`pages/admin/Misc.jsx`).
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

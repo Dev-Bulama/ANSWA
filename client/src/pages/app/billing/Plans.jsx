@@ -28,6 +28,16 @@ const MONTHLY = ['ai_messages', 'voice_minutes', 'image_credits'];
 const feature = (k, n) =>
   `${Number(n).toLocaleString()} ${n === 1 ? SHOW[k][0] : SHOW[k][1]}${MONTHLY.includes(k) ? ' a month' : ''}`;
 
+/** "Growth Agent: …" for a plan card; yearly subscribers can get more (D-123). */
+const growthLine = (l, interval) => {
+  const pick = (k) => (interval === 'yearly' && l[`${k}_yearly`] != null ? l[`${k}_yearly`] : l[k]);
+  const prospects = pick('growth_prospects');
+  const daily = pick('growth_daily_emails');
+  if (prospects === undefined || prospects === 0 || daily === 0) return null;
+  const n = prospects == null ? 'Unlimited' : Number(prospects).toLocaleString();
+  return `Growth Agent: ${n} new prospects a month${daily != null ? `, ${Number(daily).toLocaleString()} emails a day` : ''}`;
+};
+
 function Checkout({ workspace, plan, interval, current, onClose }) {
   const qc = useQueryClient();
   const [coupon, setCoupon] = useState('');
@@ -292,6 +302,7 @@ export default function Plans() {
                       <ul className="space-y-1.5 text-sm">
                         {[
                           ...p.highlights,
+                          ...[growthLine(p.limits, interval)].filter(Boolean),
                           ...Object.keys(SHOW)
                             .filter((k) => p.limits[k])
                             .slice(0, 5)

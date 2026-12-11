@@ -1330,3 +1330,23 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   `?background=1` the routes still answer synchronously (API callers, tests).
 - `api()` no longer crashes on non-JSON replies: proxy error pages and network failures become a
   readable message (`plainError(status)`).
+
+## D-123: Growth Agent on every paid plan, with monthly and yearly limits
+
+- **Context:** the owner wants every paid plan, monthly or yearly, to include the Growth Agent, with limits
+  the admin sets. The plan editor didn't show the agent's limits at all, and the plan had no daily cap of
+  its own (only the agent's setting and the platform cap).
+- **Decision:** two plan limits, each with an optional yearly variant: `growth_prospects` (new prospects a
+  month) and `growth_daily_emails` (agent emails a day), plus `growth_prospects_yearly` /
+  `growth_daily_emails_yearly`. `effectiveLimits()` folds the `_yearly` value in while the workspace's
+  subscription interval is yearly (`limitsForInterval`, `YEARLY_KEYS`); empty yearly = same as monthly.
+  0 = not included; an empty monthly box = unlimited / no plan cap, like other limits; a missing key
+  (old plans) = not included. The day's cap is the smallest of the agent's setting, `growth.dailyCap`
+  and the plan's number (`dailyCapFor`). Start/Resume answers `PLAN_LIMIT` when the plan doesn't include
+  it; the Growth page shows the allowance (`planAllowance`, `plan` in `GET /growth`).
+- Migration `20270215000001_growth_on_paid_plans` gives every paid plan without prospects (or with a 0
+  daily cap) starting numbers (Starter 100/150 prospects, 30/50 emails a day; Growth 500/750, 100/150;
+  Pro 2000/3000, 200/300; Agency 5000/7500, 300/500; other paid plans get Starter's). Free stays off
+  (it has no business email to send from) but the admin can change that.
+- Admin → Plans has a Growth Agent section (monthly and yearly columns); plan cards in the app and on
+  /pricing show the agent's numbers for the chosen interval.

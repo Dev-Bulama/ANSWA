@@ -194,7 +194,9 @@ describe('growth agent', () => {
     const r = await a.put(W('/growth')).send({ places, dailyCap: 150 });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.agent.settings.places).toHaveLength(40);
-    expect(r.body.queue.dailyCap).toBe(150);
+    expect(r.body.agent.settings.dailyCap).toBe(150);
+    // The Growth plan allows 100 agent emails a day (D-123).
+    expect(r.body.queue.dailyCap).toBe(100);
     expect((await a.put(W('/growth')).send({ dailyCap: 501 })).status).toBe(422);
     await a.put(W('/growth')).send({ places: [], dailyCap: 50 }).expect(200);
   });
