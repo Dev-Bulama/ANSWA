@@ -472,7 +472,7 @@ function Composer({ conv, channel, members, canned, onSent, mode, setMode, textR
                 onClick={() => insertMention(m)}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-muted"
               >
-                <Avatar name={m.name} className="size-6 text-[10px]" /> {m.name}{' '}
+                <Avatar name={m.name} src={m.avatarUrl} className="size-6 text-[10px]" /> {m.name}{' '}
                 <span className="text-xs text-muted-foreground capitalize">{m.role}</span>
               </button>
             ))}
@@ -772,7 +772,8 @@ export default function Thread({ conversationId, backHref }) {
                       patch({ assigneeId: m.id }, `Assigned to ${m.name.split(' ')[0]}`)
                     }
                   >
-                    <Avatar name={m.name} className="size-5 text-[9px]" /> {m.name}
+                    <Avatar name={m.name} src={m.avatarUrl} className="size-5 text-[9px]" />{' '}
+                    {m.name}
                     {conv.assignee?.id === m.id && <Check className="ml-auto" />}
                   </MenuItem>
                 ))}

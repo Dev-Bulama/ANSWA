@@ -131,6 +131,7 @@ export function listMembers(repo) {
       'u.public_id as id',
       'u.name',
       'u.email',
+      'u.avatar_url as avatarUrl',
       'u.last_login_at as lastLoginAt',
       'workspace_members.role',
       'workspace_members.via_agency as viaAgency',

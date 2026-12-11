@@ -354,6 +354,8 @@ unsubscribed, bounced and no-reply addresses are still skipped.
 ## 12. Team and settings
 
 - **Settings → Team:** invite people as admin, agent or viewer.
+- **Settings → My profile:** your name, time zone and **profile picture** (tap your picture or
+  **Upload photo**; it's cropped square and shown to your team in the inbox and team list).
 - **Settings → Business profile:** name, country, currency, time zone, **data retention** (automatically
   delete old conversations and call recordings), **download all data**, delete the workspace.
 - **Settings → Notifications:** what you're told about, by email, in the app, or as push notifications

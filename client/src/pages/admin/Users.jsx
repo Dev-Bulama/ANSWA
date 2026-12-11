@@ -222,7 +222,7 @@ export default function AdminUsers() {
                   >
                     <TD>
                       <div className="flex items-center gap-3">
-                        <Avatar name={u.name} />
+                        <Avatar name={u.name} src={u.avatarUrl} />
                         <div className="min-w-0">
                           <p className="flex items-center gap-1.5 truncate font-medium">
                             {u.name}{' '}

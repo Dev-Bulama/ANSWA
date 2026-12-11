@@ -1,5 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { useRef } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Camera, Trash2 } from 'lucide-react';
+import { api, uploadRaw } from '@/lib/api';
+import { toast } from 'sonner';
 import { useForm } from '@/hooks/useForm';
 import { useMe } from '@/hooks/useSession';
 import { useTheme } from '@/hooks/useTheme';
@@ -28,6 +31,28 @@ export default function Profile() {
       onSuccess: (r) => qc.setQueryData(['me'], (old) => ({ ...old, user: r.user })),
     },
   );
+  const fileRef = useRef(null);
+  const setUser = (r) => {
+    qc.setQueryData(['me'], (old) => ({ ...old, user: r.user }));
+    // Team lists and the inbox show the new photo too.
+    qc.invalidateQueries({ queryKey: ['members'] });
+  };
+  const upload = useMutation({
+    mutationFn: (file) => uploadRaw('/auth/avatar', file),
+    onSuccess: (r) => {
+      setUser(r);
+      toast.success('Profile picture updated');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.del('/auth/avatar'),
+    onSuccess: (r) => {
+      setUser(r);
+      toast.success('Profile picture removed');
+    },
+    onError: (e) => toast.error(e.message),
+  });
   return (
     <>
       <Card>
@@ -37,14 +62,58 @@ export default function Profile() {
             <CardDescription>How you appear to your team.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center gap-3">
-              <Avatar name={form.values.name} className="h-12 w-12 text-base" />
-              <div>
-                <p className="font-medium">{user.email}</p>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Change profile picture"
+              >
+                <Avatar name={form.values.name} src={user.avatarUrl} className="size-20 text-xl" />
+                <span className="absolute bottom-0 right-0 grid size-7 place-items-center rounded-full border-2 border-card bg-primary text-primary-foreground">
+                  <Camera className="size-3.5" />
+                </span>
+              </button>
+              <div className="min-w-0 space-y-1.5">
+                <p className="truncate font-medium">{user.email}</p>
                 <p className="text-xs text-muted-foreground">
                   {user.emailVerified ? 'Email confirmed' : 'Email not confirmed yet'}
                 </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    loading={upload.isPending}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <Camera className="size-4" /> {user.avatarUrl ? 'Change photo' : 'Upload photo'}
+                  </Button>
+                  {user.avatarUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      loading={remove.isPending}
+                      onClick={() => remove.mutate()}
+                    >
+                      <Trash2 className="size-4" /> Remove
+                    </Button>
+                  )}
+                </div>
               </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="sr-only"
+                aria-label="Profile picture file"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) upload.mutate(file);
+                }}
+              />
             </div>
             <Field label="Full name" error={form.errors.name}>
               {(a) => <Input {...a} {...form.bind('name')} autoComplete="name" />}

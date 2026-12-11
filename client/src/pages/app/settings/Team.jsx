@@ -167,7 +167,7 @@ export default function Team() {
                   (workspace.role === 'owner' || !['owner', 'admin'].includes(m.role));
                 return (
                   <li key={m.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
-                    <Avatar name={m.name} />
+                    <Avatar name={m.name} src={m.avatarUrl} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
                         {m.name} {self && <span className="text-muted-foreground">(you)</span>}
