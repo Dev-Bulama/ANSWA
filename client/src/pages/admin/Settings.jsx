@@ -693,6 +693,7 @@ function ContentTab({ settings }) {
             creditsPerImage: Number(v.creditsPerImage),
             imageUsdEach: Number(v.imageUsdEach),
             allowGlobalImages: Boolean(v.allowGlobalImages),
+            enhancePrompts: v.enhancePrompts !== false,
           }))
         }
       >
@@ -756,6 +757,21 @@ function ContentTab({ settings }) {
               checked={Boolean(g.values.allowGlobalImages)}
               onChange={(v) => g.setPath('allowGlobalImages', v)}
               label="Let businesses use your OpenAI key for images"
+            />
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Turn short prompts into a full design brief</p>
+              <p className="text-sm text-muted-foreground">
+                Before each image, the AI writes a detailed art-directed brief from what the user
+                typed (one small chat request), so short prompts still give magazine-quality
+                results.
+              </p>
+            </div>
+            <Switch
+              checked={g.values.enhancePrompts !== false}
+              onChange={(v) => g.setPath('enhancePrompts', v)}
+              label="Turn short prompts into a full design brief"
             />
           </div>
         </CardContent>

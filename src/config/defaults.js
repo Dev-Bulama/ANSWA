@@ -369,6 +369,8 @@ export const SETTING_DEFAULTS = {
     creditsPerImage: 1,
     // Workspaces without their own OpenAI key may use the platform key for images (counts against credits).
     allowGlobalImages: true,
+    // Expand short prompts into a full art-directed brief with the chat model before generating (D-120).
+    enhancePrompts: true,
     blockedTerms: [],
     verify: true,
   },

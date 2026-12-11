@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Copy, Download, Heart, ImageOff, Type, Wand2 } from 'lucide-react';
+import { Copy, Download, Heart, ImageOff, Share2, Type, Wand2 } from 'lucide-react';
+import { CopyButton } from '@/pages/app/channels/common';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -200,6 +201,10 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
             <Copy className="size-4" />{' '}
             <span className={compact ? 'sr-only' : undefined}>Variations</span>
           </Button>
+          <Button size="sm" variant="ghost" title="Share" onClick={() => setDialog('share')}>
+            <Share2 className="size-4" />{' '}
+            <span className={compact ? 'sr-only' : undefined}>Share</span>
+          </Button>
           {meta && (
             <Button size="sm" variant="ghost" title="Edit" onClick={() => setDialog('edit')}>
               <Wand2 className="size-4" />{' '}
@@ -227,6 +232,9 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
         >
           <OverlayFields value={overlay} onChange={setOverlay} fonts={meta?.fonts} />
         </Dialog>
+      )}
+      {dialog === 'share' && (
+        <ShareDialog item={item} workspace={workspace} onClose={() => setDialog(null)} />
       )}
       {dialog === 'edit' && (
         <Dialog
@@ -259,5 +267,130 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
         </Dialog>
       )}
     </figure>
+  );
+}
+
+/** Social links for a shared image page. */
+function shareLinks(url, text) {
+  const e = encodeURIComponent;
+  return [
+    ['WhatsApp', `https://wa.me/?text=${e(`${text} ${url}`)}`],
+    ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${e(url)}`],
+    ['X (Twitter)', `https://twitter.com/intent/tweet?url=${e(url)}&text=${e(text)}`],
+    ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${e(url)}`],
+    ['Telegram', `https://t.me/share/url?url=${e(url)}&text=${e(text)}`],
+    [
+      'Pinterest',
+      `https://pinterest.com/pin/create/button/?url=${e(url)}&media=${e(`${url}/image.png`)}&description=${e(text)}`,
+    ],
+  ];
+}
+
+/**
+ * Share an image: the phone's share sheet with the picture itself (WhatsApp/Instagram status,
+ * Facebook story…), or a public link with a preview for feeds and chats.
+ */
+function ShareDialog({ item, workspace, onClose }) {
+  const qc = useQueryClient();
+  const [url, setUrl] = useState(item.shareUrl);
+  const [busy, setBusy] = useState(false);
+  const text = item.overlay?.headline || workspace.name;
+  const link = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/content/images/${item.id}/share`),
+    onSuccess: (r) => {
+      setUrl(r.shareUrl);
+      qc.invalidateQueries({ queryKey: ['content-items', workspace.id] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const stop = useMutation({
+    mutationFn: () => api.del(`/w/${workspace.id}/content/images/${item.id}/share`),
+    onSuccess: () => {
+      setUrl(null);
+      qc.invalidateQueries({ queryKey: ['content-items', workspace.id] });
+      toast.success('The link no longer works');
+    },
+  });
+  const canShareFiles = typeof navigator !== 'undefined' && Boolean(navigator.canShare);
+  async function shareFile() {
+    setBusy(true);
+    try {
+      const blob = await (await fetch(item.url)).blob();
+      const file = new File([blob], `image-${item.id}.png`, { type: blob.type || 'image/png' });
+      if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text });
+      else toast.error('This browser can’t share pictures: download it, then post it.');
+    } catch (e) {
+      if (e?.name !== 'AbortError')
+        toast.error('Couldn’t open sharing. Download the image instead.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Share image"
+      description="Post it to your status and stories, or share a link with a preview."
+      footer={
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {canShareFiles && (
+          <div className="space-y-1.5">
+            <Button className="w-full" onClick={shareFile} loading={busy}>
+              <Share2 className="size-4" /> Share to WhatsApp status, Instagram, Facebook…
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Opens your phone’s share menu with the picture itself.
+            </p>
+          </div>
+        )}
+        {url ? (
+          <div className="space-y-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 text-xs">
+                {url}
+              </code>
+              <span className="shrink-0">
+                <CopyButton text={url} label="Copy link" />
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {shareLinks(url, text).map(([label, href]) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground underline"
+              onClick={() => stop.mutate()}
+            >
+              Stop sharing (turn the link off)
+            </button>
+          </div>
+        ) : (
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => link.mutate()}
+            loading={link.isPending}
+          >
+            Create a share link
+          </Button>
+        )}
+      </div>
+    </Dialog>
   );
 }

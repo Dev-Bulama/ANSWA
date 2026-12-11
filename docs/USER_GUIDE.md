@@ -199,6 +199,14 @@ links. Replies to reviews can be drafted by AI.
 Create social images with your brand colours, logo and headline, write captions in 7 languages, plan a
 month of posts, and publish a link-in-bio page with a QR code. Images use your plan's image credits.
 
+- **Short prompts are enough:** the AI expands what you type into a detailed, art-directed brief
+  (lighting, composition, magazine-level finish). Put exact words in quotes to have them written in
+  the image.
+- **Your own pictures:** upload up to 4 product photos or style references and switch on "Put my logo
+  in the design"; the AI designs around them.
+- **Share:** post the picture straight to your WhatsApp status or Instagram from your phone, or share
+  a link with a preview (WhatsApp, Facebook, X, LinkedIn, Telegram, Pinterest). You can turn a link off.
+
 ## 11b. Website Toolkit
 
 **Add your website** (Website Toolkit → Add website). You get an SEO check of your homepage straight

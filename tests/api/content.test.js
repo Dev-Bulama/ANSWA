@@ -232,3 +232,119 @@ describe('content studio', () => {
     expect(saved).toMatchObject({ views: 1, clicks: { menu01: 1 } });
   });
 });
+
+describe('content studio: references, sharing and art direction (D-120)', () => {
+  let owner;
+  let a;
+  let pub;
+  const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+  const upload = (agent, ws, buf, name = 'photo.png') =>
+    agent
+      .post(`/api/w/${ws.public_id}/content/references`)
+      .set('content-type', 'image/png')
+      .set('x-filename', name)
+      .send(buf);
+
+  beforeAll(async () => {
+    owner = await makeUser({ name: 'Ref Shop', plan: 'growth' });
+    a = await loginAs(owner);
+    pub = request(await getApp());
+  });
+  afterAll(async () => {
+    setProviderFetch(null);
+    await setSecret('ai.openai.apiKey', '');
+  });
+
+  it('designs around uploaded photos and the brand logo, and variations keep them', async () => {
+    await a
+      .post(W('/content/brand-kit/logo'))
+      .set('content-type', 'image/png')
+      .send(await png(200, 100, '#ffffff'));
+    const up = await upload(a, owner.ws, await png(300, 300, '#0000ff'));
+    expect(up.status, JSON.stringify(up.body)).toBe(201);
+    expect(up.body.file).toMatchObject({ name: 'photo.png' });
+    const r = await a.post(W('/content/images')).send({
+      prompt: 'Flyer for our weekend sale',
+      preset: 'flyer',
+      references: [{ id: up.body.file.id, kind: 'product' }],
+      useLogo: true,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.items[0].references).toBe(2);
+    const v = await a.post(W(`/content/images/${r.body.items[0].id}/variations`)).send({ n: 1 });
+    expect(v.status).toBe(201);
+    const ov = (await db('content_items').where({ public_id: v.body.items[0].id }).first()).overlay;
+    const meta = typeof ov === 'string' ? JSON.parse(ov) : ov;
+    expect(meta).toMatchObject({
+      useLogo: true,
+      references: [{ id: up.body.file.id, kind: 'product' }],
+    });
+
+    // Another business can't use these files.
+    const other = await makeUser({ name: 'Other Shop', plan: 'growth' });
+    const b = await loginAs(other);
+    const bad = await b.post(`/api/w/${other.ws.public_id}/content/images`).send({
+      prompt: 'Flyer for our weekend sale',
+      references: [{ id: up.body.file.id }],
+    });
+    expect(bad.status).toBe(404);
+  });
+
+  it('sends references to the OpenAI edits endpoint with the art-directed prompt', async () => {
+    await setSecret('ai.openai.apiKey', 'sk-test');
+    const calls = [];
+    const big = await png(1024, 1024);
+    setProviderFetch(async (url, init) => {
+      calls.push({ url: String(url), body: init.body });
+      if (String(url).endsWith('/moderations'))
+        return new Response(JSON.stringify({ results: [{ flagged: false, categories: {} }] }), {
+          status: 200,
+        });
+      if (String(url).includes('/images/'))
+        return new Response(JSON.stringify({ data: [{ b64_json: big.toString('base64') }] }), {
+          status: 200,
+        });
+      return new Response('{}', { status: 500 });
+    });
+    const one = await upload(a, owner.ws, await png(200, 200, '#00ff00'));
+    const two = await upload(a, owner.ws, await png(200, 200, '#ff00ff'), 'shoe.png');
+    const r = await a.post(W('/content/images')).send({
+      prompt: 'Sale flyer saying "50% OFF"',
+      preset: 'flyer',
+      references: [
+        { id: one.body.file.id, kind: 'product' },
+        { id: two.body.file.id, kind: 'style' },
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const edit = calls.find((c) => c.url.endsWith('/images/edits'));
+    expect(edit).toBeTruthy();
+    expect(edit.body.getAll('image[]')).toHaveLength(2);
+    const prompt = edit.body.get('prompt');
+    expect(prompt).toMatch(/Reference images supplied: image 1 is the business’s own product/);
+    expect(prompt).toMatch(/image 2 is a style and mood reference/);
+    expect(prompt).toMatch(/Quality bar/);
+    expect(prompt).toMatch(/Render only this text, spelled exactly.*"50% OFF"/);
+    setProviderFetch(null);
+    await setSecret('ai.openai.apiKey', '');
+  });
+
+  it('shares an image on a public page with social previews', async () => {
+    const r = await a.post(W('/content/images')).send({ prompt: 'Fresh bread on a table' });
+    const id = r.body.items[0].id;
+    const s = await a.post(W(`/content/images/${id}/share`));
+    expect(s.body.shareUrl).toMatch(/\/i\/[A-Za-z0-9_-]+$/);
+    const path = new URL(s.body.shareUrl).pathname;
+    const page = await pub.get(path);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain(`og:image" content="${s.body.shareUrl}/image.png"`);
+    expect(page.text).toContain('https://wa.me/?text=');
+    const img = await pub.get(`${path}/image.png`);
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    // Same link when shared again; gone once unshared.
+    expect((await a.post(W(`/content/images/${id}/share`))).body.shareUrl).toBe(s.body.shareUrl);
+    await a.delete(W(`/content/images/${id}/share`));
+    expect((await pub.get(path)).status).toBe(404);
+  });
+});

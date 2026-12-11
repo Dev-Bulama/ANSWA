@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<%- include('../partials/store-head', { noindex: true }) %>
+<meta property="og:type" content="website">
+<meta property="og:title" content="<%= title %>">
+<meta property="og:description" content="<%= business %>">
+<meta property="og:url" content="<%= pageUrl %>">
+<meta property="og:image" content="<%= imageUrl %>">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="<%= imageUrl %>">
+</head>
+<body>
+<main class="wrap share">
+  <h1><%= title %></h1>
+  <% if (title !== business) { %><p class="muted small"><%= business %></p><% } %>
+  <img class="share-img" src="<%= imageUrl %>" alt="<%= title %>">
+  <div class="share-actions">
+    <button type="button" class="btn" id="share-native" hidden data-image="<%= imageUrl %>" data-title="<%= title %>" data-text="<%= shareText %>" data-url="<%= pageUrl %>">Share to apps &amp; status</button>
+    <a class="btn ghost" href="<%= imageUrl %>" download="image.png">Download</a>
+    <button type="button" class="btn ghost" id="share-copy" data-url="<%= pageUrl %>">Copy link</button>
+  </div>
+  <nav class="share-links" aria-label="Share on">
+    <% links.forEach(function (l) { %><a class="btn ghost sm" href="<%= l.href %>" target="_blank" rel="noopener"><%= l.label %></a><% }) %>
+  </nav>
+  <% if (chatUrl) { %><p><a class="btn block" href="<%= chatUrl %>">Chat with <%= business %></a></p><% } %>
+</main>
+<script src="/js/share-image.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

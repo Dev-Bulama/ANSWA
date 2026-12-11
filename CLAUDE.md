@@ -182,6 +182,10 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `safety.js` `checkPrompt()` before every generation, `brandkit.js`, `copy.js` 7 languages + demo banks,
   `calendar.js` month generator + CSV/ICS, `bio.js` + `public.js` `/l/:slug` and QR). Image adapters in
   `src/adapters/images/` (`setImageDriverFactory`). Fonts in `assets/fonts/`. Settings group `content`.
+- Image quality + references + sharing (D-120): `buildPrompt` (art direction per preset, `QUALITY`, quoted text),
+  `enhancePrompt` (chat model writes the brief; setting `content.enhancePrompts`), `uploadReference` +
+  `loadReferences` (refs go to the driver's `edit({ images })`, OpenAI `image[]`), share links
+  `content_items.share_token` → public `/i/:token` (+ `/image.png`) in `content/public.js`.
 - SPA: `pages/app/campaigns/*` (wizard, report, drips), `pages/app/reviews/*`, `pages/app/content/*`.
 - Seeds: `src/db/seeds/growth.js`.
 

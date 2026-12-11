@@ -1270,3 +1270,20 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - Widget: attachments waiting to be sent show a thumbnail (images) or a shortened name, with a remove
   button; the sent message shows the image straight away. Phone pickers name photos with long hashes,
   which used to overflow the chat as text.
+
+## D-120: Art-directed image prompts, reference images and share links
+
+- **Prompts:** every image request is built from (1) a design brief the chat model writes from the
+  user's short request (creative-director system prompt, 70–120 words; `content.enhancePrompts`, on by
+  default, skipped in Demo Mode), (2) art direction for the chosen design type and style, (3) brand
+  colours and the business's country for people and places, and (4) a fixed quality bar (magazine-cover
+  finish, sharp detail, accurate hands, no artefacts). Text stays out of the picture (our overlay renders
+  it) unless the user puts exact words in quotes; then only those words are rendered.
+- **References:** up to 4 uploaded images (PNG/JPG/WebP, 10 MB, this workspace only) plus, optionally, the
+  brand-kit logo. Each has a role (show it / it's a logo / style only) stated in the prompt. With
+  references the request goes to the OpenAI edits endpoint (multiple `image[]` fields, up to 16 per the
+  SDK docs: github.com/openai/openai-node `src/resources/images.ts`); without them, to generations. When the
+  logo is in the design it isn't stamped again. Variations reuse the same references.
+- **Sharing:** a random `share_token` per image gives a public page `/i/:token` (Open Graph image, social
+  buttons, phone share sheet with the file itself for WhatsApp/Instagram status) and `/i/:token/image.png`.
+  The owner can turn the link off.

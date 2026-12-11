@@ -812,6 +812,7 @@ const GROUP_SCHEMAS = {
       imageUsdEach: z.number().min(0).max(5),
       creditsPerImage: z.number().int().min(1).max(20),
       allowGlobalImages: z.boolean(),
+      enhancePrompts: z.boolean(),
       blockedTerms: z.array(z.string().trim().min(2).max(60)).max(200),
     })
     .partial(),

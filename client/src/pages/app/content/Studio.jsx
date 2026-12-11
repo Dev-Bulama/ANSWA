@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ImagePlus, Sparkles } from 'lucide-react';
-import { api } from '@/lib/api';
+import { ImagePlus, Sparkles, Upload, X } from 'lucide-react';
+import { api, uploadRaw } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Field, Select, Textarea } from '@/components/ui/form';
+import { Field, Select, Switch, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { ContentTabs, CreditsBadge, FORMAT_LABELS, STYLE_LABELS, useContentMeta } from './common';
 import { cleanOverlay, ImageCard, OverlayFields } from './ImageCard';
@@ -30,12 +30,24 @@ export default function Studio() {
     format: '1:1',
     n: 2,
     overlay: { position: 'bottom' },
+    useLogo: false,
+  });
+  // Reference images: { id, url, name, kind: 'product' | 'style' }.
+  const [refs, setRefs] = useState([]);
+  const addRef = useMutation({
+    mutationFn: (file) => uploadRaw(`/w/${workspace.id}/content/references`, file),
+    onSuccess: (r) => setRefs((x) => [...x, { ...r.file, kind: 'product' }].slice(0, 4)),
+    onError: (e) => toast.error(e.message),
   });
   const [results, setResults] = useState([]);
   const [error, setError] = useState(null);
   const gen = useMutation({
     mutationFn: () =>
-      api.post(`/w/${workspace.id}/content/images`, { ...f, overlay: cleanOverlay(f.overlay) }),
+      api.post(`/w/${workspace.id}/content/images`, {
+        ...f,
+        overlay: cleanOverlay(f.overlay),
+        references: refs.map((r) => ({ id: r.id, kind: r.kind })),
+      }),
     onSuccess: (r) => {
       setError(null);
       setResults((x) => [...r.items, ...x]);
@@ -98,6 +110,85 @@ export default function Studio() {
                   </button>
                 ))}
               </div>
+              <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+                <legend className="px-1 text-sm font-medium">
+                  Your logo and photos (optional)
+                </legend>
+                <p className="text-xs text-muted-foreground">
+                  Add your product photos or other pictures and the AI designs around them.
+                </p>
+                {m.brandKit?.logoUrl && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2 text-sm">
+                      <img
+                        src={m.brandKit.logoUrl}
+                        alt=""
+                        className="size-8 shrink-0 rounded object-contain"
+                      />
+                      Put my logo in the design
+                    </span>
+                    <Switch
+                      checked={f.useLogo}
+                      onChange={(v) => setF({ ...f, useLogo: v })}
+                      label="Put my logo in the design"
+                    />
+                  </div>
+                )}
+                {refs.length > 0 && (
+                  <ul className="grid grid-cols-2 gap-2">
+                    {refs.map((r, i) => (
+                      <li key={r.id} className="min-w-0 rounded-lg border border-border p-1.5">
+                        <div className="relative">
+                          <img
+                            src={r.url}
+                            alt={r.name}
+                            className="aspect-square w-full rounded-md object-cover"
+                          />
+                          <button
+                            type="button"
+                            aria-label={`Remove ${r.name}`}
+                            onClick={() => setRefs((x) => x.filter((y) => y.id !== r.id))}
+                            className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/60 text-white"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
+                        <Select
+                          aria-label={`How to use ${r.name}`}
+                          className="mt-1.5 h-8 text-xs"
+                          value={r.kind}
+                          onChange={(e) =>
+                            setRefs((x) =>
+                              x.map((y, k) => (k === i ? { ...y, kind: e.target.value } : y)),
+                            )
+                          }
+                        >
+                          <option value="product">Show it</option>
+                          <option value="logo">Logo</option>
+                          <option value="style">Style only</option>
+                        </Select>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {refs.length < 4 && (
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground hover:bg-muted">
+                    <Upload className="size-4" />
+                    {addRef.isPending ? 'Uploading…' : 'Upload a photo (PNG, JPG, WebP)'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      disabled={addRef.isPending}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) addRef.mutate(file);
+                      }}
+                    />
+                  </label>
+                )}
+              </fieldset>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Type">
                   {(p) => (
@@ -189,7 +280,9 @@ export default function Studio() {
                 <Link className="underline" to={wsPath(workspace, 'content/brand')}>
                   brand kit
                 </Link>{' '}
-                colours, font and logo. Prompts are checked against our content policy.
+                colours, font and logo. A short description is enough: the AI turns it into a full
+                professional design brief. Put exact words in quotes (e.g. "50% OFF") to have them
+                written in the image. Prompts are checked against our content policy.
               </p>
             </CardContent>
           </Card>

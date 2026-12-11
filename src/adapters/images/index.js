@@ -36,14 +36,23 @@ export function openaiImageDriver({
       });
       return { images: decode(json), usage: json?.usage ?? null };
     },
-    /** Edit a whole image with a prompt (and an optional transparent-area mask). */
-    async edit({ image, mask, prompt, size }) {
+    /**
+     * Edit an image, or design a new one from reference images (logo, product photos: up to 16,
+     * sent as repeated `image[]` fields), with a prompt and an optional mask for the first image.
+     */
+    async edit({ image, images, mask, prompt, size, n = 1 }) {
+      const inputs = (images ?? [image]).filter(Boolean).slice(0, 16);
       const form = new FormData();
       form.append('model', model);
       form.append('prompt', prompt);
       form.append('size', size);
       form.append('quality', quality);
-      form.append('image', new Blob([image], { type: 'image/png' }), 'image.png');
+      if (n > 1) form.append('n', String(n));
+      const field = inputs.length > 1 ? 'image[]' : 'image';
+      inputs.forEach((buf, i) => {
+        const t = sniff(buf);
+        form.append(field, new Blob([buf], { type: t.mime }), `image-${i + 1}.${t.ext}`);
+      });
       if (mask) form.append('mask', new Blob([mask], { type: 'image/png' }), 'mask.png');
       const { json } = await providerFetch(`${base}/images/edits`, {
         method: 'POST',
@@ -54,6 +63,13 @@ export function openaiImageDriver({
       return { images: decode(json), usage: json?.usage ?? null };
     },
   };
+}
+
+/** PNG / JPEG / WebP by magic bytes (the edits endpoint accepts these three). */
+function sniff(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xd8) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (buf.slice(8, 12).toString() === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
+  return { mime: 'image/png', ext: 'png' };
 }
 
 const hsl = (h, s, l) => `hsl(${Math.round(h) % 360} ${s}% ${l}%)`;
@@ -91,13 +107,37 @@ export function mockImageDriver() {
         images.push(await draw({ prompt, size, colors, seedSalt: String(i) }));
       return { images, usage: null };
     },
-    async edit({ image, prompt }) {
-      const hash = crypto.createHash('sha256').update(prompt).digest();
-      const out = await sharp(image)
-        .modulate({ hue: hash[0] % 120, saturation: 1.1 })
-        .png()
-        .toBuffer();
-      return { images: [out], usage: null };
+    async edit({ image, images, prompt, size = '1024x1024', n = 1, colors }) {
+      // A plain edit tints the picture; with references, demo artwork shows them laid out in it.
+      if (!images) {
+        const hash = crypto.createHash('sha256').update(prompt).digest();
+        const out = await sharp(image)
+          .modulate({ hue: hash[0] % 120, saturation: 1.1 })
+          .png()
+          .toBuffer();
+        return { images: [out], usage: null };
+      }
+      const [w, h] = size.split('x').map(Number);
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const bg = await draw({ prompt, size, colors, seedSalt: String(i) });
+        const box = Math.round(Math.min(w, h) / Math.max(2, images.length + 1));
+        const layers = [];
+        for (const [k, buf] of images.entries()) {
+          const pic = await sharp(buf)
+            .resize({ width: box, height: box, fit: 'inside' })
+            .png()
+            .toBuffer({ resolveWithObject: true });
+          const step = w / (images.length + 1);
+          layers.push({
+            input: pic.data,
+            left: Math.max(0, Math.round(step * (k + 1) - pic.info.width / 2)),
+            top: Math.round((h - pic.info.height) / 2),
+          });
+        }
+        out.push(await sharp(bg).composite(layers).png().toBuffer());
+      }
+      return { images: out, usage: null };
     },
   };
 }

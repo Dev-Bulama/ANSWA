@@ -30,39 +30,63 @@ const FONT_DIR = path.resolve(
   '../../../assets/fonts',
 );
 
+/** Design types. `hint` is the art direction a senior designer would give for that format. */
 export const PRESETS = {
   product_shot: {
     label: 'Product shot',
-    hint: 'clean commercial product photography, soft studio light, simple background',
+    hint: 'premium commercial product photograph for a luxury catalogue: the product is the hero, perfectly in focus, three-point softbox lighting with a subtle rim light, clean seamless backdrop with a soft natural reflection and contact shadow, 100mm lens at f/8, true-to-life colours and materials',
   },
   social_post: {
     label: 'Social post',
-    hint: 'eye-catching social media image, vibrant, scroll-stopping composition',
+    hint: 'scroll-stopping social media visual in the style of top Pinterest and Instagram creatives: one bold focal point, strong colour contrast, rule-of-thirds composition, layered foreground and background for depth, editorial colour grading',
   },
   flyer: {
     label: 'Flyer / promo banner',
-    hint: 'promotional banner composition with generous empty space for a headline',
+    hint: 'professional promotional flyer artwork by a senior graphic designer: clear visual hierarchy, a striking hero visual, balanced layout with generous clean space reserved for the headline and details, cohesive palette, print-ready finish',
   },
   ad_creative: {
     label: 'Ad creative',
-    hint: 'high-converting advertising visual, clear focal point, room for text',
+    hint: 'high-converting paid social ad creative with agency polish: readable at a glance, one clear message, hero subject large in frame, clean uncluttered background that leaves room for copy',
   },
   whatsapp_status: {
     label: 'WhatsApp status',
-    hint: 'vertical mobile story image, bold and simple, room for a short headline',
+    hint: 'vertical mobile story design, bold and simple, subject in the middle third, top and bottom areas kept clean for text and app buttons, vibrant and thumb-stopping',
   },
-  blog_header: { label: 'Blog header', hint: 'wide editorial header image, calm and uncluttered' },
+  blog_header: {
+    label: 'Blog header',
+    hint: 'wide editorial header image like a Forbes or Monocle feature opener: calm, sophisticated and uncluttered, cinematic depth of field, subject offset to one side',
+  },
 };
 export const STYLES = {
-  photo: 'photorealistic',
-  studio: 'studio photography, seamless backdrop',
-  lifestyle: 'natural lifestyle photography, warm daylight',
-  flat: 'flat vector illustration',
-  '3d': 'soft 3D render',
-  watercolor: 'watercolour illustration',
-  minimal: 'minimalist, lots of negative space',
-  bold: 'bold graphic design, strong colour blocks',
+  photo:
+    'photorealistic, shot on a full-frame camera with a prime lens, natural light, lifelike detail',
+  studio: 'high-end studio photography, seamless backdrop, controlled softbox lighting',
+  lifestyle: 'authentic lifestyle photography, warm golden daylight, candid and aspirational',
+  flat: 'refined flat vector illustration, clean geometric shapes, harmonious limited palette',
+  '3d': 'polished 3D render, soft global illumination, smooth materials, octane-style quality',
+  watercolor: 'elegant watercolour illustration, delicate washes, visible paper texture',
+  minimal: 'minimalist luxury aesthetic, lots of negative space, restrained palette',
+  bold: 'bold modern graphic design, strong colour blocks, confident contrast',
 };
+
+/** Applied to every image, whatever the user typed: the quality bar. */
+const QUALITY = [
+  'Quality bar: award-winning, magazine-cover quality (Forbes, Vogue, Kinfolk) with a Pinterest-trending aesthetic',
+  'ultra-detailed and tack-sharp on the subject, crisp edges, rich realistic textures and materials, accurate anatomy and hands, natural skin tones',
+  'professional colour grading, high dynamic range, beautiful intentional lighting, clean composition with purposeful negative space',
+  'Avoid: distortions, extra or missing fingers, warped objects, blurry or noisy areas, watermarks, signatures, borders, collage frames, clip-art look, low-resolution artefacts',
+].join('; ');
+
+/** What each kind of reference image is for, in the instructions to the model. */
+const REF_ROLES = {
+  logo: 'the business logo: place it unchanged (exact shapes, colours and proportions), clearly visible but tidy, as a brand mark; never redraw, restyle or distort it',
+  product:
+    'the business’s own product or photo: keep it exactly as shown (shape, label, colours, details) and integrate it naturally into the scene with matching light, perspective and shadows',
+  style:
+    'a style and mood reference: borrow its colours, lighting and feel, but do not copy its content',
+};
+export const REFERENCE_KINDS = Object.keys(REF_ROLES);
+
 export const FORMATS = { '1:1': [1, 1], '4:5': [4, 5], '9:16': [9, 16], '16:9': [16, 9] };
 
 /** Which driver makes images for this workspace: own OpenAI key → platform key (if allowed) → demo. */
@@ -128,18 +152,75 @@ async function spend(ws, n) {
   await bump(ws.id, monthKey(), 'image_credits', n);
 }
 
-function buildPrompt({ prompt, preset, style, kit, overlay, ws }) {
-  const parts = [prompt.trim()];
-  if (PRESETS[preset]) parts.push(PRESETS[preset].hint);
+const ART_DIRECTOR = [
+  'You are the creative director of a world-class design studio. Turn a business owner’s short request into one rich, concrete image brief for an AI image model.',
+  'Describe, in 70–120 words: the subject and what it is doing, the setting, composition and camera angle, lighting, colour palette, mood and the small details that make it feel premium and real.',
+  'Stay faithful to the request and the business; never add brands, celebrities or real people’s likenesses. Write the brief as plain prose, no lists, no headings, no quotes, nothing else.',
+].join(' ');
+
+/** Ask the chat model to expand a short request into a full visual brief (null in Demo Mode). */
+async function enhancePrompt(ws, { prompt, preset, style, kit }) {
+  if ((await getSetting('content')).enhancePrompts === false) return null;
+  try {
+    const { aiText } = await import('../toolkit/ai.js');
+    const out = await aiText(ws, {
+      system: ART_DIRECTOR,
+      prompt: [
+        `Request: ${prompt}`,
+        `Business: ${ws.name}${ws.industry ? ` (${String(ws.industry).replace(/_/g, ' ')})` : ''}`,
+        `Design type: ${PRESETS[preset]?.label ?? preset}. Style: ${STYLES[style] ?? style}.`,
+        `Brand colours: ${kit.colors.join(', ')}. Brand tone: ${kit.tone}.`,
+      ].join('\n'),
+      maxTokens: 300,
+    });
+    return out ? out.replace(/^["“]|["”]$/g, '').slice(0, 1500) : null;
+  } catch {
+    return null;
+  }
+}
+
+const countryName = (code) => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code);
+  } catch {
+    return null;
+  }
+};
+
+/** Exact text the user asked to appear in the image, if they put it in quotes. */
+export function quotedText(prompt) {
+  return [...String(prompt).matchAll(/["“]([^"”]{1,80})["”]/g)].map((m) => m[1].trim());
+}
+
+/** The full instructions for the image model: brief, art direction, brand, references, rules. */
+export function buildPrompt({ prompt, brief, preset, style, kit, overlay, ws, refs = [] }) {
+  const parts = [brief || prompt.trim()];
+  if (brief) parts.push(`(Original request: ${prompt.trim()})`);
+  if (PRESETS[preset]) parts.push(`Art direction: ${PRESETS[preset].hint}`);
   if (STYLES[style]) parts.push(`Style: ${STYLES[style]}`);
-  parts.push(`Brand colours ${kit.colors.join(', ')}; mood: ${kit.tone}. For ${ws.name}.`);
-  // Typography is added afterwards, so ask for an image without words.
   parts.push(
-    overlay?.headline
-      ? 'Do not include any text, letters or logos; leave clear space for a headline.'
-      : 'Do not include any text, letters or logos.',
+    `Brand: ${ws.name}. Use the brand colours ${kit.colors.join(', ')} as the main accents; mood: ${kit.tone}`,
   );
-  return parts.join('. ');
+  const country = ws.country ? countryName(ws.country) : null;
+  if (country) parts.push(`If people or places appear, they should look authentic to ${country}`);
+  if (refs.length)
+    parts.push(
+      `Reference images supplied: ${refs.map((r, i) => `image ${i + 1} is ${REF_ROLES[r.kind] ?? REF_ROLES.product}`).join('; ')}`,
+    );
+  parts.push(QUALITY);
+  // Typography is added afterwards (models used to garble text), unless the user quoted exact words.
+  const words = quotedText(prompt);
+  if (words.length)
+    parts.push(
+      `Render only this text, spelled exactly, in clean modern professional typography: ${words.map((w) => `"${w}"`).join(', ')}. No other words or letters`,
+    );
+  else
+    parts.push(
+      overlay?.headline
+        ? 'Do not include any text or letters other than a supplied logo; leave clear, calm space for a headline'
+        : 'Do not include any text or letters other than a supplied logo',
+    );
+  return parts.join('. ') + '.';
 }
 
 const esc = (s) =>
@@ -236,6 +317,41 @@ async function readFile(fileId) {
   return readStored(f.storage_key, f.driver);
 }
 
+/** A reference image (logo, product photo) uploaded for a design. Returns { id, url, name }. */
+export async function uploadReference(ws, user, { buffer, filename }) {
+  const stored = await storeUpload({
+    buffer,
+    filename,
+    allowed: ['image/png', 'image/jpeg', 'image/webp'],
+    maxBytes: 10 * 1024 * 1024,
+    workspaceId: ws.id,
+    userId: user?.id ?? null,
+    purpose: 'content:reference',
+  });
+  return { id: stored.id, url: stored.url, name: filename };
+}
+
+/** Load the chosen reference images (this workspace's files only) plus the brand logo if asked. */
+async function loadReferences(ws, kit, references = [], useLogo = false) {
+  const refs = [];
+  if (useLogo && kit.logoFileId) {
+    const data = await readFile(kit.logoFileId);
+    if (data) refs.push({ kind: 'logo', data });
+  }
+  for (const r of references.slice(0, 4)) {
+    const f = await db('files').where({ public_id: r.id, workspace_id: ws.id }).first();
+    if (!f)
+      throw new AppError('NOT_FOUND', 'One of the reference images is no longer available.', 404);
+    if (!/^image\/(png|jpeg|webp)$/.test(f.mime))
+      throw new AppError('FILE_TYPE', 'Reference images must be PNG, JPG or WebP.', 415);
+    const data = await readStored(f.storage_key, f.driver);
+    if (!data)
+      throw new AppError('NOT_FOUND', 'One of the reference images is no longer available.', 404);
+    refs.push({ kind: r.kind ?? 'product', data });
+  }
+  return refs;
+}
+
 async function save(ws, buffer, name) {
   const stored = await storeUpload({
     buffer,
@@ -264,6 +380,8 @@ export async function generateImages(
     overlay = null,
     n = 1,
     parent = null,
+    references = [],
+    useLogo = false,
   },
 ) {
   await checkPrompt(
@@ -276,16 +394,30 @@ export async function generateImages(
   const { driver, keySource } = await imageDriver(ws);
   await spend(ws, n * cfg.creditsPerImage);
   const kit = brandKit(ws);
-  const full = buildPrompt({ prompt, preset, style, kit, overlay, ws });
   let out;
+  let brief;
   try {
-    out = await driver.generate({
-      prompt: full,
-      size: cfg.sizes[format] ?? '1024x1024',
-      n,
-      colors: kit.colors,
-    });
+    const refs = await loadReferences(ws, kit, references, useLogo);
+    brief = keySource === 'test' ? null : await enhancePrompt(ws, { prompt, preset, style, kit });
+    const full = buildPrompt({ prompt, brief, preset, style, kit, overlay, ws, refs });
+    const size = cfg.sizes[format] ?? '1024x1024';
+    // With reference images (logo, product photos) the model designs around them via its edit endpoint.
+    out = refs.length
+      ? await driver.edit({
+          images: refs.map((r) => r.data),
+          prompt: full,
+          size,
+          n,
+          colors: kit.colors,
+        })
+      : await driver.generate({ prompt: full, size, n, colors: kit.colors });
+    // The logo is already in the design: don't stamp it a second time.
+    if (refs.some((r) => r.kind === 'logo')) kit.applyLogo = false;
   } catch (err) {
+    if (err instanceof AppError && err.status < 500) {
+      await bump(ws.id, monthKey(), 'image_credits', -n * cfg.creditsPerImage);
+      throw err;
+    }
     await bump(ws.id, monthKey(), 'image_credits', -n * cfg.creditsPerImage);
     throw new AppError('IMAGE_FAILED', `The image service said: ${err.message}`, 502);
   }
@@ -309,7 +441,12 @@ export async function generateImages(
       format,
       style,
       file_id: fileId,
-      overlay: JSON.stringify({ ...(overlay ?? {}), baseFileId: baseId }),
+      overlay: JSON.stringify({
+        ...(overlay ?? {}),
+        baseFileId: baseId,
+        ...(brief ? { brief } : {}),
+        ...(references.length || useLogo ? { references, useLogo } : {}),
+      }),
       provider: driver.name,
       model: driver.model,
       credits: cfg.creditsPerImage,

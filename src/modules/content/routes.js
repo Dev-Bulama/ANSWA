@@ -58,11 +58,27 @@ export async function serializeItem(i) {
       font: o.font ?? null,
     },
     url: await fileUrl(i.file_id),
+    shareUrl: i.share_token ? shareUrl(i.share_token) : null,
+    references: (o.references ?? []).length + (o.useLogo ? 1 : 0),
     provider: i.provider,
     favourite: Boolean(i.favourite),
     createdAt: i.created_at,
   };
 }
+const shareUrl = (token) => `${env.APP_URL.replace(/\/$/, '')}/i/${token}`;
+const referenceSchema = z
+  .array(z.object({ id: ULID, kind: z.enum(images.REFERENCE_KINDS).default('product') }))
+  .max(4)
+  .default([]);
+
+const safeDecode = (v) => {
+  try {
+    return decodeURIComponent(String(v));
+  } catch {
+    return String(v);
+  }
+};
+
 async function itemBy(repo, id) {
   const i = await repo.table('content_items').where({ public_id: id }).first();
   if (!i) throw notFound('Item');
@@ -108,6 +124,8 @@ export function registerContentRoutes(r) {
         format: z.enum(Object.keys(images.FORMATS)).default('1:1'),
         overlay: overlaySchema,
         n: z.number().int().min(1).max(4).default(1),
+        references: referenceSchema,
+        useLogo: z.boolean().default(false),
       }),
     }),
     async (req, res) => {
@@ -124,13 +142,21 @@ export function registerContentRoutes(r) {
     validate({ params: IP, body: z.object({ n: z.number().int().min(1).max(4).default(2) }) }),
     async (req, res) => {
       const it = await itemBy(req.ctx.repo, req.valid.params.itemId);
-      const o = json(it.overlay) ?? {};
+      const {
+        baseFileId: _b,
+        brief: _br,
+        references = [],
+        useLogo = false,
+        ...o
+      } = json(it.overlay) ?? {};
       const items = await images.generateImages(req.ctx.workspace, req.ctx.user, {
         prompt: it.prompt,
         preset: it.preset,
         style: it.style,
         format: it.format,
         overlay: o.headline ? o : null,
+        references,
+        useLogo,
         n: req.valid.body.n,
         parent: it,
       });
@@ -156,6 +182,46 @@ export function registerContentRoutes(r) {
         item: await serializeItem(item),
         credits: await images.credits(req.ctx.workspace),
       });
+    },
+  );
+  // Reference images (logo, product photos) for a design.
+  r.post(
+    '/content/references',
+    requirePermission('campaigns.manage'),
+    express.raw({ type: () => true, limit: '10mb' }),
+    async (req, res) => {
+      const file = await images.uploadReference(req.ctx.workspace, req.ctx.user, {
+        buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        filename: safeDecode(req.get('x-filename') || 'image')
+          .replace(/[^\w.\- ]+/g, '_')
+          .slice(0, 120),
+      });
+      res.status(201).json({ file });
+    },
+  );
+  // Public share link (/i/:token) with social previews.
+  r.post(
+    '/content/images/:itemId/share',
+    requirePermission('campaigns.manage'),
+    validate({ params: IP }),
+    async (req, res) => {
+      const it = await itemBy(req.ctx.repo, req.valid.params.itemId);
+      let token = it.share_token;
+      if (!token) {
+        token = crypto.randomBytes(12).toString('base64url');
+        await db('content_items').where({ id: it.id }).update({ share_token: token });
+      }
+      res.json({ shareUrl: shareUrl(token) });
+    },
+  );
+  r.delete(
+    '/content/images/:itemId/share',
+    requirePermission('campaigns.manage'),
+    validate({ params: IP }),
+    async (req, res) => {
+      const it = await itemBy(req.ctx.repo, req.valid.params.itemId);
+      await db('content_items').where({ id: it.id }).update({ share_token: null });
+      res.json({ shareUrl: null });
     },
   );
   r.put(
