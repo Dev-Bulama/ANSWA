@@ -1256,3 +1256,17 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   arrives while the guides are still being read waits (job re-queued every 20 s, up to ~5 min). The same bot
   backs Help → "Ask a question". A Site chat bot, when picked, still wins.
 - **Why:** zero setup, and the guides are already the single source of truth for how the product works.
+
+## D-119: Signed file links carry the signature in the path
+
+- **Context:** generated images and chat attachments (private files, served by `/files/<key>?e=&s=`)
+  showed as broken images in production while public files (logos) loaded. CDNs in front of the app,
+  Hostinger's included, may drop or ignore query strings on `.png`/`.jpg` requests, so the signature never
+  reached the app and it answered 403.
+- **Decision:** `signedUrl()` now returns `/files/s/<expiry>-<sig>/<key>`; `parseFilesPath()` reads both
+  this and the old query form, so links already handed out keep working. The files route now says why a
+  file can't be served (`LINK_EXPIRED`, `FILE_MISSING`, `STORAGE_READ_FAILED`, logged), and the Content
+  Studio card shows that reason instead of a broken image.
+- Widget: attachments waiting to be sent show a thumbnail (images) or a shortened name, with a remove
+  button; the sent message shows the image straight away. Phone pickers name photos with long hashes,
+  which used to overflow the chat as text.

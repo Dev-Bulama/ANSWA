@@ -8,6 +8,7 @@ const en = {
   close: 'Close chat',
   menu: 'More options',
   attach: 'Attach a file',
+  remove: 'Remove',
   voice: 'Record a voice note',
   stopVoice: 'Stop recording',
   listening: 'Listening… tap to stop',

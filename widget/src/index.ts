@@ -105,7 +105,7 @@ class Widget {
   botPaused = false;
   unread = 0;
   menuOpen = false;
-  pending: { id: string; name: string }[] = [];
+  pending: { id: string; name: string; mime: string; size: number; url: string }[] = [];
   pollTimer: number | undefined;
   recording: { stop: () => void } | null = null;
   sheet: HTMLElement | null = null;
@@ -366,7 +366,26 @@ class Widget {
         ? h(
             'div',
             { class: 'pend' },
-            ...this.pending.map((p) => h('span', { html: `${I.file}` }, p.name)),
+            ...this.pending.map((p) =>
+              h(
+                'span',
+                p.mime.startsWith('image/')
+                  ? { title: p.name }
+                  : { title: p.name, html: `${I.file}` },
+                p.mime.startsWith('image/')
+                  ? h('img', { src: this.abs(p.url), alt: p.name })
+                  : h('b', {}, p.name),
+                h('button', {
+                  type: 'button',
+                  'aria-label': `${t.remove} ${p.name}`,
+                  html: I.x,
+                  onclick: () => {
+                    this.pending = this.pending.filter((x) => x !== p);
+                    this.render();
+                  },
+                }),
+              ),
+            ),
           )
         : null,
       comp,
@@ -703,7 +722,7 @@ class Widget {
       type: 'text',
       text,
       citations: [],
-      files: [],
+      files,
       agentName: null,
       at: new Date().toISOString(),
     };
@@ -785,7 +804,13 @@ class Widget {
         type: f.type || 'application/octet-stream',
         headers: { 'x-filename': f.name.replace(/[^\w.\- ]+/g, '_') },
       });
-      this.pending.push({ id: file.id, name: f.name });
+      this.pending.push({
+        id: file.id,
+        name: f.name,
+        mime: file.mime || f.type || '',
+        size: Number(file.size ?? f.size),
+        url: file.url,
+      });
       this.render();
     } catch (e) {
       this.notice(e instanceof ApiError ? e.message : this.t.error);

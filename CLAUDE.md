@@ -422,3 +422,5 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - No top-level `await` anywhere under `server.js` (hPanel `require()`s `server.cjs`, D-080). Put boot work in
   `start()` / `prepareDatabase()`.
 - Tests that need "N days out" should skip days some staff don't work (e.g. Sundays).
+- Private file links are `/files/s/<e>-<sig>/<key>` (D-119): never put signatures in query strings on image
+  URLs (CDNs drop them). Build links with `signedUrl()` only.

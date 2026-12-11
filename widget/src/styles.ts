@@ -49,7 +49,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .who{font-size:11px;color:var(--mut);margin:4px 4px -4px}
 .src{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .src a{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--bd);text-decoration:none;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.file{display:flex;align-items:center;gap:6px;text-decoration:underline}
+.file{display:flex;align-items:center;gap:6px;text-decoration:underline;overflow-wrap:anywhere;min-width:0}
 .file img{max-width:200px;max-height:200px;border-radius:10px;display:block}
 .typing{display:flex;gap:4px;padding:12px 14px}
 .typing i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:b 1.2s infinite}
@@ -82,7 +82,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .rec{color:#dc2626!important;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.5}}
 .pend{display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0}
-.pend span{font-size:12px;padding:3px 8px;background:var(--bub);border-radius:8px;display:flex;gap:6px;align-items:center}
+.pend span{font-size:12px;padding:4px 6px 4px 8px;background:var(--bub);border-radius:8px;display:flex;gap:6px;align-items:center;max-width:100%;min-width:0}.pend b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}.pend img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}.pend button{border:0;background:none;padding:2px;cursor:pointer;color:inherit;display:flex;flex-shrink:0}.pend button svg{width:14px;height:14px}
 .foot{text-align:center;font-size:11px;color:var(--mut);padding:0 0 8px}
 .foot a{color:inherit;text-decoration:none;font-weight:600}
 .sheet{position:absolute;inset:0;z-index:4;background:rgba(0,0,0,.35);display:flex;align-items:flex-end}

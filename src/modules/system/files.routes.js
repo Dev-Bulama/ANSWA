@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import path from 'node:path';
-import { readStored, verifySignedUrl, assertKey } from '../../adapters/storage/index.js';
+import {
+  readStored,
+  verifySignedUrl,
+  assertKey,
+  parseFilesPath,
+} from '../../adapters/storage/index.js';
+import { logger } from '../../lib/logger.js';
 import { db } from '../../db/knex.js';
 import { AppError, notFound } from '../../lib/errors.js';
 
@@ -8,18 +14,37 @@ import { AppError, notFound } from '../../lib/errors.js';
 export const filesRouter = Router();
 
 filesRouter.get('/*key', async (req, res) => {
-  const key = [].concat(req.params.key).join('/');
+  const { key, e, s } = parseFilesPath([].concat(req.params.key).join('/'), req.query);
   try {
     assertKey(key);
   } catch {
     throw notFound('File');
   }
-  if (!verifySignedUrl(key, req.query.e, req.query.s)) {
+  if (!verifySignedUrl(key, e, s)) {
     throw new AppError('LINK_EXPIRED', 'This file link has expired', 403);
   }
   const meta = await db('files').where({ storage_key: key }).first('mime', 'filename', 'driver');
-  const data = await readStored(key, meta?.driver ?? null);
-  if (!data) throw notFound('File');
+  let data;
+  try {
+    data = await readStored(key, meta?.driver ?? null);
+  } catch (err) {
+    logger.error({ err: err.message, key, driver: meta?.driver }, 'stored file could not be read');
+    throw new AppError(
+      'STORAGE_READ_FAILED',
+      `The file couldn’t be read from storage (${meta?.driver ?? 'unknown'}): ${err.message}`,
+      502,
+    );
+  }
+  if (!data) {
+    logger.warn({ key, driver: meta?.driver }, 'stored file is missing');
+    throw new AppError(
+      'FILE_MISSING',
+      meta
+        ? 'This file is no longer in storage. It was probably deleted by an update before cloud storage was set up: upload or generate it again.'
+        : 'File not found',
+      404,
+    );
+  }
   res.set('Content-Type', meta?.mime ?? 'application/octet-stream');
   res.set('X-Content-Type-Options', 'nosniff');
   res.set(

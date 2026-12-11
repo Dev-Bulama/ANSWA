@@ -138,13 +138,27 @@ export async function deleteStored(key) {
 
 const signSecret = () => `files:${env.SESSION_SECRET || 'dev-insecure-session-secret'}`;
 
-/** Signed URL served by GET /files/<key>?e=<expiry>&s=<sig> (works for every driver). */
+/**
+ * Signed URL served by GET /files/s/<expiry>-<sig>/<key> (works for every driver). The signature is in
+ * the path, not the query string: CDNs in front of the app (Hostinger's among them) may drop or ignore
+ * query strings on .png/.jpg requests, which turned every private image into a 403 (D-119).
+ */
 export function signedUrl(key, ttlSeconds = 900) {
   assertKey(key);
   if (key.startsWith('public/')) return `/files/${key}`;
   const e = Math.floor(Date.now() / 1000) + ttlSeconds;
   const s = hmac(signSecret(), `${key}:${e}`).slice(0, 32);
-  return `/files/${key}?e=${e}&s=${s}`;
+  return `/files/s/${e}-${s}/${key}`;
+}
+
+/**
+ * Split the path after /files/ into the storage key and its signature: `s/<e>-<sig>/<key>` (current
+ * links) or `<key>` with `?e=&s=` (links handed out before D-119).
+ */
+export function parseFilesPath(rest, query = {}) {
+  const m = /^s\/(\d{1,12})-([0-9a-f]{32})\/(.+)$/.exec(rest);
+  if (m) return { key: m[3], e: m[1], s: m[2] };
+  return { key: rest, e: query.e, s: query.s };
 }
 
 export function verifySignedUrl(key, e, s) {

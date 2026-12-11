@@ -6,6 +6,7 @@ import {
   localDriver,
   signedUrl,
   verifySignedUrl,
+  parseFilesPath,
   assertKey,
 } from '../../src/adapters/storage/index.js';
 
@@ -25,13 +26,16 @@ describe('storage adapter', () => {
   });
 
   it('signs private URLs with expiry; public keys need no signature', () => {
-    const url = new URL(signedUrl('w1/x.png', 60), 'http://h');
-    const key = url.pathname.replace('/files/', '');
-    expect(verifySignedUrl(key, url.searchParams.get('e'), url.searchParams.get('s'))).toBe(true);
-    expect(verifySignedUrl(key, url.searchParams.get('e'), 'x'.repeat(32))).toBe(false);
-    expect(
-      verifySignedUrl(key, String(Math.floor(Date.now() / 1000) - 5), url.searchParams.get('s')),
-    ).toBe(false);
+    const url = signedUrl('w1/x.png', 60);
+    // The signature is in the path (CDNs may drop query strings on images, D-119).
+    expect(url).toMatch(/^\/files\/s\/\d+-[0-9a-f]{32}\/w1\/x\.png$/);
+    const { key, e, s } = parseFilesPath(url.replace('/files/', ''));
+    expect(key).toBe('w1/x.png');
+    expect(verifySignedUrl(key, e, s)).toBe(true);
+    expect(verifySignedUrl(key, e, 'x'.repeat(32))).toBe(false);
+    expect(verifySignedUrl(key, String(Math.floor(Date.now() / 1000) - 5), s)).toBe(false);
+    // Old query-string links keep working.
+    expect(parseFilesPath('w1/x.png', { e, s })).toEqual({ key: 'w1/x.png', e, s });
     expect(signedUrl('public/logo.png')).toBe('/files/public/logo.png');
   });
 });

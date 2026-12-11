@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Copy, Download, Heart, Type, Wand2 } from 'lucide-react';
+import { Copy, Download, Heart, ImageOff, Type, Wand2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -132,16 +132,38 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
     },
     onError: (e) => toast.error(e.message),
   });
+  // When the picture won't load, ask the server why (expired link, file missing, storage error).
+  const [broken, setBroken] = useState(null);
+  async function explain() {
+    let why = 'This image couldn’t be loaded.';
+    try {
+      const r = await fetch(item.url, { credentials: 'same-origin' });
+      if (r.ok) why = 'This image couldn’t be displayed. Try downloading it.';
+      else why = (await r.json().catch(() => null))?.error?.message ?? `${why} (error ${r.status})`;
+    } catch {
+      /* keep the generic message */
+    }
+    setBroken(why);
+  }
   return (
     <figure className="group min-w-0 overflow-hidden rounded-xl border border-border bg-card">
       <div className={cn('relative bg-muted', ASPECT[item.format] ?? 'aspect-square')}>
-        {item.url && (
+        {item.url && !broken && (
           <img
             src={item.url}
             alt={item.prompt}
             className="absolute inset-0 size-full object-cover"
             loading="lazy"
+            onError={explain}
           />
+        )}
+        {(broken || !item.url) && (
+          <div className="absolute inset-0 grid place-items-center p-4 text-center text-xs text-muted-foreground">
+            <span className="break-words">
+              <ImageOff className="mx-auto mb-2 size-6" aria-hidden />
+              {broken ?? 'This image isn’t available.'}
+            </span>
+          </div>
         )}
         <button
           type="button"
