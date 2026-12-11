@@ -10,6 +10,11 @@
     "caption": "Share dialog (mobile)"
   },
   {
+    "file": "content-share-dialog-link-mobile.png",
+    "area": "content",
+    "caption": "Share dialog with link (mobile)"
+  },
+  {
     "file": "content-share-page-mobile.png",
     "area": "content",
     "caption": "Public share page (mobile)"

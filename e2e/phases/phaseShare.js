@@ -17,6 +17,11 @@ export default async function phaseShare({ BASE, env, newContext, track, shot, a
   const ctx = await newContext('mobile', { storageState: ada });
   const page = await ctx.newPage();
   track(page, 'share mobile');
+  // Phones can share files (WhatsApp status, stories): show that option like a real phone would.
+  await page.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async () => {};
+  });
   await page.goto(`${BASE}/app/w/${ws.public_id}/content`);
   await page.getByRole('heading', { name: 'Describe your image' }).waitFor();
   await page.getByLabel('What should it show?').fill('Weekend sale flyer, "30% OFF"');
@@ -33,9 +38,12 @@ export default async function phaseShare({ BASE, env, newContext, track, shot, a
     .getByRole('button', { name: /^Share/ })
     .first()
     .click();
-  await page.getByRole('button', { name: 'Create a share link' }).click();
-  await page.getByText('Stop sharing').waitFor();
+  // The network icons show straight away; tapping one makes the link on the spot.
+  await page.getByRole('button', { name: 'Share on WhatsApp' }).waitFor();
   await shot(page, 'content', 'share-dialog', 'mobile', 'Share dialog');
+  await page.getByRole('button', { name: 'Copy a share link' }).click();
+  await page.getByText('Stop sharing').waitFor();
+  await shot(page, 'content', 'share-dialog-link', 'mobile', 'Share dialog with link');
   const url = await page.locator('code').first().textContent();
   await page.goto(url.replace(/^https?:\/\/[^/]+/, BASE));
   await page.locator('img.share-img').waitFor();

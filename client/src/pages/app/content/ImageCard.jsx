@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Copy, Download, Heart, ImageOff, Share2, Type, Wand2 } from 'lucide-react';
+import { Copy, Download, Heart, ImageOff, Link2, Share2, Type, Wand2 } from 'lucide-react';
 import { CopyButton } from '@/pages/app/channels/common';
-import { SocialShare } from '@/components/SocialShare';
+import { SocialShare, ShareTile } from '@/components/SocialShare';
+import { shareTargets } from '@/lib/social';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -311,12 +312,35 @@ function ShareDialog({ item, workspace, onClose }) {
       setBusy(false);
     }
   }
+  /** Network buttons before a link exists: open the tab now (popup blockers), then create the link. */
+  async function pick(key) {
+    const tab = window.open('', '_blank');
+    try {
+      const r = await link.mutateAsync();
+      const target = shareTargets(r.shareUrl, text, `${r.shareUrl}/image.png`).find(
+        (t) => t.key === key,
+      );
+      if (tab) tab.location.href = target.href;
+      else window.location.href = target.href;
+    } catch {
+      tab?.close();
+    }
+  }
+  async function copyNew() {
+    try {
+      const r = await link.mutateAsync();
+      await navigator.clipboard?.writeText(r.shareUrl);
+      toast.success('Link copied');
+    } catch {
+      /* error toast from the mutation */
+    }
+  }
   return (
     <Dialog
       open
       onClose={onClose}
       title="Share image"
-      description="Post it to your status and stories, or share a link with a preview."
+      description="Post it to your status and stories, or send it with a link."
       footer={
         <Button variant="outline" onClick={onClose}>
           Close
@@ -324,18 +348,31 @@ function ShareDialog({ item, workspace, onClose }) {
       }
     >
       <div className="space-y-4">
+        <SocialShare
+          url={url}
+          text={text}
+          imageUrl={url ? `${url}/image.png` : null}
+          onPick={pick}
+          busy={link.isPending}
+          leading={
+            canShareFiles ? (
+              <ShareTile
+                label="Status"
+                busy={busy}
+                onClick={shareFile}
+                icon={<Share2 className="size-5" />}
+              />
+            ) : null
+          }
+        />
         {canShareFiles && (
-          <div className="space-y-1.5">
-            <Button className="w-full" onClick={shareFile} loading={busy}>
-              <Share2 className="size-4" /> Share to WhatsApp status, Instagram, Facebook…
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Opens your phone’s share menu with the picture itself.
-            </p>
-          </div>
+          <p className="text-xs text-muted-foreground">
+            <strong className="font-medium text-foreground">Status</strong> opens your phone’s share
+            menu with the picture itself, for WhatsApp status, Instagram stories and more.
+          </p>
         )}
         {url ? (
-          <div className="space-y-3">
+          <div className="space-y-2">
             <div className="flex min-w-0 items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 text-xs">
                 {url}
@@ -344,7 +381,6 @@ function ShareDialog({ item, workspace, onClose }) {
                 <CopyButton text={url} label="Copy link" />
               </span>
             </div>
-            <SocialShare url={url} text={text} imageUrl={`${url}/image.png`} />
             <button
               type="button"
               className="text-xs text-muted-foreground underline"
@@ -354,13 +390,8 @@ function ShareDialog({ item, workspace, onClose }) {
             </button>
           </div>
         ) : (
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={() => link.mutate()}
-            loading={link.isPending}
-          >
-            Create a share link
+          <Button variant="outline" className="w-full" onClick={copyNew} loading={link.isPending}>
+            <Link2 className="size-4" /> Copy a share link
           </Button>
         )}
       </div>
