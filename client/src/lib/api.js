@@ -18,6 +18,16 @@ function csrfToken() {
   return m ? decodeURIComponent(m[1]) : '';
 }
 
+/** A readable message for an error that came back as an HTML page instead of our JSON. */
+export function plainError(status) {
+  if (status === 413) return 'That file is too large to upload.';
+  if (status === 502 || status === 503)
+    return 'The server is busy or restarting. Please try again in a minute.';
+  if (status === 504 || status === 524)
+    return 'The server took too long to answer. Please try again.';
+  return `Something went wrong (error ${status}). Please try again.`;
+}
+
 export async function api(path, { method = 'GET', body, headers = {}, raw = false } = {}) {
   const init = {
     method,
@@ -33,9 +43,26 @@ export async function api(path, { method = 'GET', body, headers = {}, raw = fals
       init.body = JSON.stringify(body);
     }
   }
-  const res = await fetch(`/api${path}`, init);
+  let res;
+  try {
+    res = await fetch(`/api${path}`, init);
+  } catch {
+    throw new ApiError(0, {
+      error: {
+        code: 'NETWORK',
+        message: 'Couldn’t reach the server. Check your internet connection and try again.',
+      },
+    });
+  }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Not JSON: an error page from the hosting proxy or CDN (timeout, restart, upload too big).
+    data = { error: { code: `HTTP_${res.status}`, message: plainError(res.status) } };
+    if (res.ok) throw new ApiError(502, data);
+  }
   if (!res.ok) {
     const err = new ApiError(res.status, data);
     if (res.status === 401 && !path.startsWith('/auth'))

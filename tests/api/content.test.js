@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
-import { makeUser, loginAs, getApp, db } from '../helpers/index.js';
+import { makeUser, loginAs, getApp, db, drainJobs } from '../helpers/index.js';
 import { setProviderFetch } from '../../src/adapters/http.js';
 import { setSecret } from '../../src/modules/platform/settings.service.js';
 import { resolveStorage } from '../../src/adapters/storage/index.js';
@@ -395,6 +395,50 @@ describe('content studio: references, sharing and art direction (D-120)', () => 
     await a.put(W('/content/brand-kit')).send({ phone: '', location: '' });
     setProviderFetch(null);
     await setSecret('ai.openai.apiKey', '');
+  });
+
+  it('creates images in the background and reports progress (D-122)', async () => {
+    const start = await a
+      .post(W('/content/images?background=1'))
+      .send({ prompt: 'Ankara tote bag on a market stall', n: 2 });
+    expect(start.status, JSON.stringify(start.body)).toBe(202);
+    const id = start.body.generation.id;
+    expect((await a.get(W(`/content/generations/${id}`))).body.generation.status).toBe('pending');
+    await drainJobs();
+    const done = await a.get(W(`/content/generations/${id}`));
+    expect(done.body.generation.status).toBe('done');
+    expect(done.body.generation.items).toHaveLength(2);
+    expect(done.body.generation.items[0].url).toBeTruthy();
+    // Variations and edits go the same way.
+    const v = await a
+      .post(W(`/content/images/${done.body.generation.items[0].id}/variations?background=1`))
+      .send({ n: 1 });
+    expect(v.status).toBe(202);
+    await drainJobs();
+    const vd = await a.get(W(`/content/generations/${v.body.generation.id}`));
+    expect(vd.body.generation).toMatchObject({ kind: 'variations', status: 'done' });
+    // A refused prompt answers at once, without queuing anything.
+    const bad = await a
+      .post(W('/content/images?background=1'))
+      .send({ prompt: 'nude photo of a celebrity' });
+    expect(bad.status).toBe(422);
+  });
+
+  it('turns failures in the background into a readable error', async () => {
+    const free = await makeUser({ name: 'Bg Free', plan: 'free' });
+    const f = await loginAs(free);
+    const FW = (p) => `/api/w/${free.ws.public_id}${p}`;
+    // Use up the credits after the job is queued: the job fails with PLAN_LIMIT.
+    const start = await f.post(FW('/content/images?background=1')).send({ prompt: 'Fresh bread' });
+    expect(start.status).toBe(202);
+    const { bump, monthKey } = await import('../../src/modules/ai/metering.js');
+    await bump(free.ws.id, monthKey(), 'image_credits', 1000);
+    await drainJobs();
+    const g = (await f.get(FW(`/content/generations/${start.body.generation.id}`))).body.generation;
+    expect(g.status).toBe('failed');
+    expect(g.error).toMatchObject({ code: 'PLAN_LIMIT', status: 402 });
+    const now = await f.post(FW('/content/images?background=1')).send({ prompt: 'Fresh bread' });
+    expect(now.status).toBe(402);
   });
 
   it('shares an image on a public page with social previews', async () => {

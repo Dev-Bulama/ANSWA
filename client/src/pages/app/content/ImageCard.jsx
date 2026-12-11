@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
-import { ASPECT } from './common';
+import { ASPECT, runImageJob } from './common';
 
 export function OverlayFields({ value, onChange, fonts }) {
   const v = value ?? {};
@@ -104,7 +104,7 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
     },
   });
   const variations = useMutation({
-    mutationFn: () => api.post(`/w/${workspace.id}/content/images/${item.id}/variations`, { n: 2 }),
+    mutationFn: () => runImageJob(workspace, `/content/images/${item.id}/variations`, { n: 2 }),
     onSuccess: (r) => {
       onNew?.(r.items);
       done();
@@ -125,8 +125,7 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
     onError: (e) => toast.error(e.message),
   });
   const editImg = useMutation({
-    mutationFn: () =>
-      api.post(`/w/${workspace.id}/content/images/${item.id}/edit`, { prompt: edit }),
+    mutationFn: () => runImageJob(workspace, `/content/images/${item.id}/edit`, { prompt: edit }),
     onSuccess: (r) => {
       onNew?.([r.item]);
       done();

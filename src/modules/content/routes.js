@@ -11,6 +11,8 @@ import { newPublicId } from '../../lib/ids.js';
 import { signedUrl } from '../../adapters/storage/index.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import * as images from './images.js';
+import { getGeneration, runGeneration, startGeneration } from './generations.js';
+import { checkPrompt } from './safety.js';
 import { COPY_KINDS, LANGUAGES, generateCopy } from './copy.js';
 import { brandKit, brandKitSchema, saveBrandKit, FONTS, TONES } from './brandkit.js';
 import { PLATFORMS, generateMonth, serializePost, toCsv, toIcs } from './calendar.js';
@@ -81,6 +83,36 @@ const safeDecode = (v) => {
   }
 };
 
+/** `?background=1`: answer at once with a generation id instead of waiting for the images. */
+const BG = z.object({ background: z.enum(['0', '1']).optional() });
+
+/**
+ * Run an image generation now (API callers, tests) or in the background (the dashboard, D-122:
+ * a detailed flyer can outlast the hosting proxy's request timeout).
+ */
+async function respondGeneration(req, res, kind, request) {
+  const ws = req.ctx.workspace;
+  if (req.valid.query?.background === '1') {
+    // Cheap checks first, so a refused prompt or empty credits still answer straight away.
+    if (kind === 'generate')
+      await checkPrompt(
+        ws,
+        req.ctx.user,
+        'image',
+        `${request.prompt} ${request.overlay?.headline ?? ''} ${request.overlay?.sub ?? ''}`,
+      );
+    if (kind === 'edit') await checkPrompt(ws, req.ctx.user, 'image', request.prompt);
+    await images.assertCredits(ws, kind === 'edit' ? 1 : request.n);
+    const generation = await startGeneration(ws, req.ctx.user, kind, request);
+    return res.status(202).json({ generation });
+  }
+  const items = await runGeneration(ws, req.ctx.user, kind, request);
+  const credits = await images.credits(ws);
+  if (kind === 'edit')
+    return res.status(201).json({ item: await serializeItem(items[0]), credits });
+  res.status(201).json({ items: await Promise.all(items.map(serializeItem)), credits });
+}
+
 async function itemBy(repo, id) {
   const i = await repo.table('content_items').where({ public_id: id }).first();
   if (!i) throw notFound('Item');
@@ -125,6 +157,7 @@ export function registerContentRoutes(r) {
     requirePermission('campaigns.manage'),
     validate({
       params: WS,
+      query: BG,
       body: z.object({
         prompt: z.string().trim().min(3).max(1000),
         preset: z.enum(Object.keys(images.PRESETS)).default('social_post'),
@@ -139,61 +172,56 @@ export function registerContentRoutes(r) {
       }),
     }),
     async (req, res) => {
-      const items = await images.generateImages(req.ctx.workspace, req.ctx.user, req.valid.body);
-      res.status(201).json({
-        items: await Promise.all(items.map(serializeItem)),
-        credits: await images.credits(req.ctx.workspace),
-      });
+      await respondGeneration(req, res, 'generate', req.valid.body);
     },
   );
   r.post(
     '/content/images/:itemId/variations',
     requirePermission('campaigns.manage'),
-    validate({ params: IP, body: z.object({ n: z.number().int().min(1).max(4).default(2) }) }),
+    validate({
+      params: IP,
+      query: BG,
+      body: z.object({ n: z.number().int().min(1).max(4).default(2) }),
+    }),
     async (req, res) => {
       const it = await itemBy(req.ctx.repo, req.valid.params.itemId);
-      const {
-        baseFileId: _b,
-        brief: _br,
-        designed: _d,
-        copy: _c,
-        references = [],
-        useLogo = false,
-        contact,
-        ...o
-      } = json(it.overlay) ?? {};
-      const items = await images.generateImages(req.ctx.workspace, req.ctx.user, {
-        prompt: it.prompt,
-        preset: it.preset,
-        style: it.style,
-        format: it.format,
-        overlay: o.headline ? o : null,
-        references,
-        useLogo,
-        contact,
+      await respondGeneration(req, res, 'variations', {
+        itemId: it.public_id,
         n: req.valid.body.n,
-        parent: it,
-      });
-      res.status(201).json({
-        items: await Promise.all(items.map(serializeItem)),
-        credits: await images.credits(req.ctx.workspace),
       });
     },
   );
   r.post(
     '/content/images/:itemId/edit',
     requirePermission('campaigns.manage'),
-    validate({ params: IP, body: z.object({ prompt: z.string().trim().min(3).max(500) }) }),
+    validate({
+      params: IP,
+      query: BG,
+      body: z.object({ prompt: z.string().trim().min(3).max(500) }),
+    }),
     async (req, res) => {
       const it = await itemBy(req.ctx.repo, req.valid.params.itemId);
-      const item = await images.editImage(
-        req.ctx.workspace,
-        req.ctx.user,
-        it,
-        req.valid.body.prompt,
-      );
-      res.status(201).json({
-        item: await serializeItem(item),
+      await respondGeneration(req, res, 'edit', {
+        itemId: it.public_id,
+        prompt: req.valid.body.prompt,
+      });
+    },
+  );
+  // Where a background generation is (the dashboard checks every few seconds).
+  r.get(
+    '/content/generations/:genId',
+    requirePermission('workspace.read'),
+    validate({ params: z.object({ ws: ULID, genId: ULID }) }),
+    async (req, res) => {
+      const g = await getGeneration(req.ctx.workspace, req.valid.params.genId);
+      res.json({
+        generation: {
+          id: g.id,
+          kind: g.kind,
+          status: g.status,
+          error: g.error,
+          items: await Promise.all(g.items.map(serializeItem)),
+        },
         credits: await images.credits(req.ctx.workspace),
       });
     },

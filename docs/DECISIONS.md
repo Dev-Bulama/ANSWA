@@ -1313,3 +1313,20 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   Studio switch "Put my contact details on it" (default on for designed presets).
 - **Quality:** designed presets use `content.designQuality` (default `high`: small text needs it), with
   `content.imageUsdHigh` for usage reports; admins can lower it.
+
+## D-122: Images are created in the background
+
+- **Context:** a user saw `Unexpected token '<', "<html> <h"... is not valid JSON` after tapping Create
+  images. A typeset flyer (D-121: art-director brief, then a high-quality image, sometimes with reference
+  images) can take one to two minutes; the hosting proxy gives up on the request sooner and returns its
+  own HTML error page, which the SPA tried to parse as JSON.
+- **Decision:** the dashboard starts generations, variations and edits with `?background=1`: the route
+  runs the quick checks (content policy, image provider, credits) and answers `202 { generation }`;
+  job `content.images.generate` (queue `ai`, one attempt so credits are never spent twice, 10 min
+  timeout) does the work and records the result in `content_generations`; the SPA checks
+  `GET /content/generations/:id` every 2.5–5 s (`runImageJob` in `pages/app/content/common.jsx`).
+  Failures keep their code (`PLAN_LIMIT` still opens the upgrade dialog). A generation picked up again
+  after a restart, or still running after 12 minutes, is marked failed with a plain message. Without
+  `?background=1` the routes still answer synchronously (API callers, tests).
+- `api()` no longer crashes on non-JSON replies: proxy error pages and network failures become a
+  readable message (`plainError(status)`).

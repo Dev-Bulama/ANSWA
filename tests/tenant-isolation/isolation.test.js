@@ -56,6 +56,7 @@ const FILLERS = {
   dripId: (b) => b.dripId,
   reviewId: (b) => b.reviewId,
   itemId: (b) => b.itemId,
+  genId: (b) => b.genId,
   postId: (b) => b.postId,
   methodId: (b) => b.methodId,
   invoiceId: (b) => b.invoiceId,
@@ -816,6 +817,14 @@ describe('tenant isolation', () => {
       body: 'B review',
       posted_at: new Date(),
     });
+    await db('content_generations').insert({
+      public_id: (b.genId = newPublicId()),
+      workspace_id: b.ws.id,
+      kind: 'generate',
+      status: 'done',
+      request: JSON.stringify({ prompt: 'B' }),
+      item_ids: JSON.stringify([]),
+    });
     await db('content_items').insert({
       public_id: (b.itemId = newPublicId()),
       workspace_id: b.ws.id,
@@ -1183,6 +1192,7 @@ describe('tenant isolation', () => {
       ['patch', `/content/items/${b.itemId}`, { favourite: true }],
       ['delete', `/content/items/${b.itemId}`],
       ['post', `/content/images/${b.itemId}/variations`],
+      ['get', `/content/generations/${b.genId}`],
       ['put', `/content/posts/${b.postId}`, { date: '2030-01-01', platform: 'instagram' }],
       ['delete', `/content/posts/${b.postId}`],
     ]) {

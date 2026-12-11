@@ -32,6 +32,7 @@ import '../modules/billing/jobs.js';
 import '../modules/privacy/retention.js';
 import '../modules/system/backup.js';
 import '../modules/reviews/service.js';
+import '../modules/content/generations.js';
 import '../modules/toolkit/service.js';
 import '../modules/email/jobs.js';
 import '../modules/email/connected.js';

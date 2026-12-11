@@ -190,6 +190,9 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   (art director `BRIEF:`/`TEXT:` via `parseBrief`, `defaultCopy` fallback), `logoPalette()` + `designPalette()`
   (logo colours), `looksLikeLogo()` on reference upload, `businessFacts()`/`contactLine()` (brand kit
   `phone`/`location`). Settings `content.designedText`, `designQuality`, `imageUsdHigh`.
+- Background generations (D-122): `content/generations.js` (`startGeneration`, job `content.images.generate`,
+  `getGeneration`, `runGeneration`, `variationArgs`), table `content_generations`; routes take `?background=1`;
+  SPA `runImageJob()` polls. Anything slow that the dashboard waits on should follow this pattern.
 - SPA: `pages/app/campaigns/*` (wizard, report, drips), `pages/app/reviews/*`, `pages/app/content/*`.
 - Seeds: `src/db/seeds/growth.js`.
 
@@ -430,5 +433,7 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - No top-level `await` anywhere under `server.js` (hPanel `require()`s `server.cjs`, D-080). Put boot work in
   `start()` / `prepareDatabase()`.
 - Tests that need "N days out" should skip days some staff don't work (e.g. Sundays).
+- The hosting proxy cuts requests that run longer than about a minute and answers with HTML: run slow
+  provider work (image generation, long AI calls) as a job and poll (D-122).
 - Private file links are `/files/s/<e>-<sig>/<key>` (D-119): never put signatures in query strings on image
   URLs (CDNs drop them). Build links with `signedUrl()` only.

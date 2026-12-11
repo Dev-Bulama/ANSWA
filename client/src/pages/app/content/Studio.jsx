@@ -3,14 +3,21 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ImagePlus, Sparkles, Upload, X } from 'lucide-react';
-import { api, uploadRaw } from '@/lib/api';
+import { uploadRaw } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Switch, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
-import { ContentTabs, CreditsBadge, FORMAT_LABELS, STYLE_LABELS, useContentMeta } from './common';
+import {
+  ContentTabs,
+  CreditsBadge,
+  FORMAT_LABELS,
+  STYLE_LABELS,
+  runImageJob,
+  useContentMeta,
+} from './common';
 import { cleanOverlay, ImageCard, OverlayFields } from './ImageCard';
 
 const IDEAS = [
@@ -46,7 +53,7 @@ export default function Studio() {
   const [error, setError] = useState(null);
   const gen = useMutation({
     mutationFn: () =>
-      api.post(`/w/${workspace.id}/content/images`, {
+      runImageJob(workspace, '/content/images', {
         ...f,
         contact: designed ? f.contact : undefined,
         overlay: cleanOverlay(f.overlay),
@@ -323,6 +330,12 @@ export default function Studio() {
               >
                 <Sparkles className="size-4" /> Create images
               </Button>
+              {gen.isPending && (
+                <p role="status" className="text-center text-xs text-muted-foreground">
+                  Designing your images… Detailed flyers can take up to 2 minutes. You can keep this
+                  page open or come back later: finished images also appear in the Gallery.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 Uses your{' '}
                 <Link className="underline" to={wsPath(workspace, 'content/brand')}>

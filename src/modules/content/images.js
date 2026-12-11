@@ -153,6 +153,24 @@ export async function credits(ws) {
     left: limits.image_credits == null ? null : Math.max(0, limits.image_credits - used),
   };
 }
+/**
+ * Up-front checks before a background generation (D-122): an image provider is available and
+ * enough credits are left, so the user hears about it at once instead of after polling.
+ */
+export async function assertCredits(ws, n = 1) {
+  await imageDriver(ws);
+  const cfg = await getSetting('content');
+  const c = await credits(ws);
+  const need = n * cfg.creditsPerImage;
+  if (c.limit != null && c.used + need > c.limit)
+    throw new AppError(
+      'PLAN_LIMIT',
+      `You’ve used ${c.used} of ${c.limit} image credits this month. Upgrade for more, or wait until next month.`,
+      402,
+      { cta: ['upgrade'], details: { limit: 'image_credits', ...c } },
+    );
+}
+
 async function spend(ws, n) {
   const c = await credits(ws);
   if (c.limit != null && c.used + n > c.limit)
