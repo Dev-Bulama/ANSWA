@@ -141,9 +141,12 @@ describe('content studio', () => {
       model: 'gpt-image-2',
       size: '1024x1536',
       n: 1,
-      quality: 'medium',
+      // Statuses are typeset by the model: the sharper design quality (D-121).
+      quality: 'high',
     });
-    expect(JSON.parse(gen.body).prompt).toMatch(/Do not include any text/);
+    const statusPrompt = JSON.parse(gen.body).prompt;
+    expect(statusPrompt).toMatch(/Typography: print exactly this text/);
+    expect(statusPrompt).toContain(`"${owner.ws.name}"`);
     const { buf } = await fileOf(r.body.items[0].id);
     const m = await sharp(buf).metadata();
     expect([m.width, m.height]).toEqual([864, 1536]);
@@ -324,7 +327,72 @@ describe('content studio: references, sharing and art direction (D-120)', () => 
     expect(prompt).toMatch(/Reference images supplied: image 1 is the business’s own product/);
     expect(prompt).toMatch(/image 2 is a style and mood reference/);
     expect(prompt).toMatch(/Quality bar/);
-    expect(prompt).toMatch(/Render only this text, spelled exactly.*"50% OFF"/);
+    expect(prompt).toMatch(/Typography: print exactly this text.*"50% OFF"/);
+    setProviderFetch(null);
+    await setSecret('ai.openai.apiKey', '');
+  });
+
+  it('designs flyers around the logo: palette from the logo, logo pre-selected, AI copy (D-121)', async () => {
+    await setSecret('ai.openai.apiKey', 'sk-test');
+    // A transparent logo in a deep brown and cream: the design must use those colours.
+    const logo = await sharp({
+      create: { width: 200, height: 200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([
+        { input: await png(120, 120, '#5a3a22'), top: 10, left: 10 },
+        { input: await png(60, 60, '#e8c9a0'), top: 130, left: 130 },
+      ])
+      .png()
+      .toBuffer();
+    const up = await upload(a, owner.ws, logo, 'mark.png');
+    expect(up.body.file.kind).toBe('logo');
+    const calls = [];
+    const big = await png(1024, 1536);
+    setProviderFetch(async (url, init) => {
+      calls.push({ url: String(url), body: init.body });
+      if (String(url).endsWith('/moderations'))
+        return new Response(JSON.stringify({ results: [{ flagged: false, categories: {} }] }), {
+          status: 200,
+        });
+      if (String(url).includes('/images/'))
+        return new Response(JSON.stringify({ data: [{ b64_json: big.toString('base64') }] }), {
+          status: 200,
+        });
+      // The art director (chat model, streamed) writes the brief and the copy.
+      const reply =
+        'BRIEF: A glowing bride in a warm brown studio.\nTEXT:\n- GLOW BRIDAL\n- Makeup\n- Gele styling\n- BOOK NOW';
+      return new Response(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: reply } }] })}\n\ndata: [DONE]\n\n`,
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      );
+    });
+    await a
+      .put(W('/content/brand-kit'))
+      .send({ phone: '0803 111 2222', location: 'Wuse 2, Abuja' });
+    const r = await a.post(W('/content/images')).send({
+      prompt: 'Bridal makeup flyer',
+      preset: 'flyer',
+      format: '4:5',
+      references: [{ id: up.body.file.id, kind: 'logo' }],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.items[0].designed).toBe(true);
+    const edit = calls.find((c) => c.url.endsWith('/images/edits'));
+    const prompt = edit.body.get('prompt');
+    expect(edit.body.get('quality')).toBe('high');
+    expect(prompt).toMatch(/Colour palette taken from the logo: #5[0-9a-f]{5}/i);
+    expect(prompt).toMatch(/#e[0-9a-f]{5}/i);
+    expect(prompt).toMatch(/image 1 is the business logo.*Build the whole design around it/);
+    expect(prompt).toMatch(/Typography: print exactly this text.*"GLOW BRIDAL"/);
+    // The art director was told the real contact details, never asked to invent them.
+    const chat = calls.find((c) => !c.url.includes('/images/') && !c.url.endsWith('/moderations'));
+    const chatBody = typeof chat?.body === 'string' ? chat.body : '';
+    if (chat) expect(chatBody).toContain('0803 111 2222 · Wuse 2, Abuja');
+    // The typeset design gets no second text layer from us.
+    const meta = await a.get(W('/content/meta'));
+    expect(meta.body.contactLine).toContain('0803 111 2222');
+    expect(meta.body.presets.find((p) => p.key === 'flyer').designed).toBe(true);
+    await a.put(W('/content/brand-kit')).send({ phone: '', location: '' });
     setProviderFetch(null);
     await setSecret('ai.openai.apiKey', '');
   });

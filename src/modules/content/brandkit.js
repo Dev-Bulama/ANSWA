@@ -29,6 +29,9 @@ export const DEFAULT_BRAND_KIT = {
   applyLogo: true,
   logoPosition: 'top-right',
   tagline: '',
+  // Printed in the contact bar of flyers, ads and statuses (falls back to the business profile).
+  phone: '',
+  location: '',
 };
 
 export const brandKitSchema = z
@@ -39,6 +42,8 @@ export const brandKitSchema = z
     applyLogo: z.boolean(),
     logoPosition: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']),
     tagline: z.string().trim().max(80),
+    phone: z.string().trim().max(40),
+    location: z.string().trim().max(80),
   })
   .partial();
 

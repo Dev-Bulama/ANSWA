@@ -27,12 +27,12 @@ export function openaiImageDriver({
     name: 'openai',
     model,
     canEdit: true,
-    async generate({ prompt, size, n = 1 }) {
+    async generate({ prompt, size, n = 1, quality: q }) {
       const { json } = await providerFetch(`${base}/images/generations`, {
         method: 'POST',
         headers: { ...auth, 'content-type': 'application/json' },
         timeoutMs: 180_000,
-        body: JSON.stringify({ model, prompt, size, n, quality }),
+        body: JSON.stringify({ model, prompt, size, n, quality: q || quality }),
       });
       return { images: decode(json), usage: json?.usage ?? null };
     },
@@ -40,13 +40,13 @@ export function openaiImageDriver({
      * Edit an image, or design a new one from reference images (logo, product photos: up to 16,
      * sent as repeated `image[]` fields), with a prompt and an optional mask for the first image.
      */
-    async edit({ image, images, mask, prompt, size, n = 1 }) {
+    async edit({ image, images, mask, prompt, size, n = 1, quality: q }) {
       const inputs = (images ?? [image]).filter(Boolean).slice(0, 16);
       const form = new FormData();
       form.append('model', model);
       form.append('prompt', prompt);
       form.append('size', size);
-      form.append('quality', quality);
+      form.append('quality', q || quality);
       if (n > 1) form.append('n', String(n));
       const field = inputs.length > 1 ? 'image[]' : 'image';
       inputs.forEach((buf, i) => {
@@ -98,6 +98,8 @@ export function mockImageDriver() {
   }
   return {
     name: 'demo',
+    // The demo artwork can't set type: flyers keep our own text overlay.
+    rendersText: false,
     model: 'demo-art',
     isMock: true,
     canEdit: true,

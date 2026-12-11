@@ -31,12 +31,15 @@ export default function Studio() {
     n: 2,
     overlay: { position: 'bottom' },
     useLogo: false,
+    contact: true,
   });
   // Reference images: { id, url, name, kind: 'product' | 'style' }.
   const [refs, setRefs] = useState([]);
   const addRef = useMutation({
     mutationFn: (file) => uploadRaw(`/w/${workspace.id}/content/references`, file),
-    onSuccess: (r) => setRefs((x) => [...x, { ...r.file, kind: 'product' }].slice(0, 4)),
+    // The server pre-selects "Logo" for pictures that look like one (transparent or flat).
+    onSuccess: (r) =>
+      setRefs((x) => [...x, { ...r.file, kind: r.file.kind ?? 'product' }].slice(0, 4)),
     onError: (e) => toast.error(e.message),
   });
   const [results, setResults] = useState([]);
@@ -45,6 +48,7 @@ export default function Studio() {
     mutationFn: () =>
       api.post(`/w/${workspace.id}/content/images`, {
         ...f,
+        contact: designed ? f.contact : undefined,
         overlay: cleanOverlay(f.overlay),
         references: refs.map((r) => ({ id: r.id, kind: r.kind })),
       }),
@@ -65,6 +69,7 @@ export default function Studio() {
     );
   if (meta.error) return <ErrorState error={meta.error} onRetry={meta.refetch} />;
   const m = meta.data;
+  const designed = Boolean(m?.presets?.find((p) => p.key === f.preset)?.designed);
   return (
     <div>
       <PageHeader
@@ -195,7 +200,19 @@ export default function Studio() {
                     <Select
                       {...p}
                       value={f.preset}
-                      onChange={(e) => setF({ ...f, preset: e.target.value })}
+                      onChange={(e) => {
+                        const preset = e.target.value;
+                        // Flyers are portrait and statuses full-screen, like the ones people post.
+                        const format =
+                          f.format !== '1:1'
+                            ? f.format
+                            : preset === 'flyer'
+                              ? '4:5'
+                              : preset === 'whatsapp_status'
+                                ? '9:16'
+                                : f.format;
+                        setF({ ...f, preset, format });
+                      }}
                     >
                       {m.presets.map((x) => (
                         <option key={x.key} value={x.key}>
@@ -240,10 +257,41 @@ export default function Studio() {
                   ))}
                 </div>
               </fieldset>
+              {designed && (
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+                  <span className="min-w-0 text-sm">
+                    Put my contact details on it
+                    <span className="block break-words text-xs text-muted-foreground">
+                      {m.contactLine ? (
+                        m.contactLine
+                      ) : (
+                        <>
+                          Add your phone and location in your{' '}
+                          <Link className="underline" to={wsPath(workspace, 'content/brand')}>
+                            brand kit
+                          </Link>{' '}
+                          first.
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <Switch
+                    checked={f.contact}
+                    onChange={(v) => setF({ ...f, contact: v })}
+                    label="Put my contact details on it"
+                  />
+                </div>
+              )}
               <details className="rounded-lg border border-border p-3">
                 <summary className="cursor-pointer text-sm font-medium">
-                  Add text to the image
+                  {designed ? 'Your own headline (optional)' : 'Add text to the image'}
                 </summary>
+                {designed && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    The AI writes the headline, services and call to action for you. Add a headline
+                    here to use your own words instead.
+                  </p>
+                )}
                 <div className="mt-3">
                   <OverlayFields
                     value={f.overlay}

@@ -694,6 +694,9 @@ function ContentTab({ settings }) {
             imageUsdEach: Number(v.imageUsdEach),
             allowGlobalImages: Boolean(v.allowGlobalImages),
             enhancePrompts: v.enhancePrompts !== false,
+            designedText: v.designedText !== false,
+            designQuality: v.designQuality || 'high',
+            imageUsdHigh: Number(v.imageUsdHigh ?? 0),
           }))
         }
       >
@@ -745,6 +748,36 @@ function ContentTab({ settings }) {
                 />
               )}
             </Field>
+            <Field
+              label="Quality for flyers, ads and statuses"
+              hint="Small text on flyers needs high"
+              error={g.errors.designQuality}
+            >
+              {(a) => (
+                <Select {...a} {...g.bind('designQuality')}>
+                  {['high', 'medium', 'xhigh', 'max', 'auto', 'low'].map((q) => (
+                    <option key={q} value={q}>
+                      {q}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field
+              label="Your cost per high-quality image (USD)"
+              hint="Used for usage reports"
+              error={g.errors.imageUsdHigh}
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('imageUsdHigh', { type: 'number' })}
+                  type="number"
+                  min={0}
+                  step="0.001"
+                />
+              )}
+            </Field>
           </div>
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
@@ -772,6 +805,21 @@ function ContentTab({ settings }) {
               checked={g.values.enhancePrompts !== false}
               onChange={(v) => g.setPath('enhancePrompts', v)}
               label="Turn short prompts into a full design brief"
+            />
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Let the AI typeset flyers, ads and statuses</p>
+              <p className="text-sm text-muted-foreground">
+                The image model lays out the headline, services, offer, call to action and contact
+                bar like a professional flyer. Off: the image has no text and the headline is added
+                on top.
+              </p>
+            </div>
+            <Switch
+              checked={g.values.designedText !== false}
+              onChange={(v) => g.setPath('designedText', v)}
+              label="Let the AI typeset flyers, ads and statuses"
             />
           </div>
         </CardContent>

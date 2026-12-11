@@ -21,7 +21,7 @@ import {
 import { workspaceKey, platformKey } from '../ai/resolve.js';
 import { globalKeyStatus, bump, counter, monthKey, recordUsage } from '../ai/metering.js';
 import { planLimits } from '../../lib/planLimits.js';
-import { brandKit, FONTS } from './brandkit.js';
+import { brandKit, DEFAULT_BRAND_KIT, FONTS } from './brandkit.js';
 import { checkPrompt } from './safety.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -30,7 +30,11 @@ const FONT_DIR = path.resolve(
   '../../../assets/fonts',
 );
 
-/** Design types. `hint` is the art direction a senior designer would give for that format. */
+/**
+ * Design types. `hint` is the art direction a senior designer would give for that format.
+ * `designed`: the model lays out the typography itself (headline, offer, services, call to
+ * action, contact bar), like the professional flyers businesses post on Instagram and WhatsApp.
+ */
 export const PRESETS = {
   product_shot: {
     label: 'Product shot',
@@ -42,15 +46,24 @@ export const PRESETS = {
   },
   flyer: {
     label: 'Flyer / promo banner',
-    hint: 'professional promotional flyer artwork by a senior graphic designer: clear visual hierarchy, a striking hero visual, balanced layout with generous clean space reserved for the headline and details, cohesive palette, print-ready finish',
+    designed: true,
+    hint: [
+      'a complete, finished promotional flyer of the standard top Instagram and Pinterest graphic designers deliver for beauty, food, fashion and hospitality brands, ready to post as is',
+      'LAYOUT: typography-led design on a clear grid with generous margins; the logo neatly at the top (top-left or top-centre); a huge headline as the main graphic element with 2–3 clear levels of hierarchy (for example a heavy condensed sans-serif in the brand colours stacked over two or three lines, or an elegant glossy gold or metallic 3D script for festive and luxury themes) plus a short italic tagline',
+      'HERO: one photoreal hero (a well-lit person who fits the business, or the product) cut out cleanly with a soft rim light, large in frame on one side and overlapping the background shapes for depth, matching light and shadows',
+      'INFORMATION: organised in rounded panels, pills or ribbons, e.g. a services list with bullet points, a row of two or three small rounded photo thumbnails, an offer badge (circle or rounded tag) and a call-to-action burst or ribbon (e.g. "BOOK NOW!", "ORDER NOW"), and a contact footer bar with clean phone and WhatsApp icons and the location',
+      'DEPTH AND FINISH: layered curved shapes and waves, soft gradients, subtle drop shadows, gentle bokeh or sparkles and props that suit the business and occasion (seasonal ornaments, gift boxes, ribbons, garnish, fabric); a tight palette of 2–3 brand colours plus a warm neutral, with optional metallic gold accents; every word crisp and legible on a phone screen, nothing cramped or cut off at the edges',
+    ].join('. '),
   },
   ad_creative: {
     label: 'Ad creative',
-    hint: 'high-converting paid social ad creative with agency polish: readable at a glance, one clear message, hero subject large in frame, clean uncluttered background that leaves room for copy',
+    designed: true,
+    hint: 'high-converting paid social ad creative with agency polish: one clear message in a bold headline, the hero subject large in frame and cut out with rim light, an offer badge and a strong call-to-action button or ribbon, logo small at the top, clean layered brand-colour background, readable at a glance on a phone',
   },
   whatsapp_status: {
     label: 'WhatsApp status',
-    hint: 'vertical mobile story design, bold and simple, subject in the middle third, top and bottom areas kept clean for text and app buttons, vibrant and thumb-stopping',
+    designed: true,
+    hint: 'vertical mobile story flyer, bold and simple: logo at the top, a big stacked headline, the hero subject in the middle third, a call-to-action ribbon and the phone number near the bottom; keep the top 8% and bottom 10% free of important text for the app buttons; vibrant and thumb-stopping',
   },
   blog_header: {
     label: 'Blog header',
@@ -71,7 +84,7 @@ export const STYLES = {
 
 /** Applied to every image, whatever the user typed: the quality bar. */
 const QUALITY = [
-  'Quality bar: award-winning, magazine-cover quality (Forbes, Vogue, Kinfolk) with a Pinterest-trending aesthetic',
+  'Quality bar: award-winning, magazine-cover quality (Forbes, Vogue, Kinfolk) with a Pinterest-trending aesthetic; it must look made by a paid professional designer, never like generic AI art or a template',
   'ultra-detailed and tack-sharp on the subject, crisp edges, rich realistic textures and materials, accurate anatomy and hands, natural skin tones',
   'professional colour grading, high dynamic range, beautiful intentional lighting, clean composition with purposeful negative space',
   'Avoid: distortions, extra or missing fingers, warped objects, blurry or noisy areas, watermarks, signatures, borders, collage frames, clip-art look, low-resolution artefacts',
@@ -79,7 +92,7 @@ const QUALITY = [
 
 /** What each kind of reference image is for, in the instructions to the model. */
 const REF_ROLES = {
-  logo: 'the business logo: place it unchanged (exact shapes, colours and proportions), clearly visible but tidy, as a brand mark; never redraw, restyle or distort it',
+  logo: 'the business logo: place it unchanged (exact shapes, colours and proportions), clearly visible but tidy, as a brand mark; never redraw, restyle or distort it. Build the whole design around it: take the palette from the logo’s colours and match its personality (an elegant script or serif logo calls for an elegant, luxurious layout; a bold geometric logo for a bold modern one; a playful logo for a playful one)',
   product:
     'the business’s own product or photo: keep it exactly as shown (shape, label, colours, details) and integrate it naturally into the scene with matching light, perspective and shadows',
   style:
@@ -153,13 +166,58 @@ async function spend(ws, n) {
 }
 
 const ART_DIRECTOR = [
-  'You are the creative director of a world-class design studio. Turn a business owner’s short request into one rich, concrete image brief for an AI image model.',
-  'Describe, in 70–120 words: the subject and what it is doing, the setting, composition and camera angle, lighting, colour palette, mood and the small details that make it feel premium and real.',
-  'Stay faithful to the request and the business; never add brands, celebrities or real people’s likenesses. Write the brief as plain prose, no lists, no headings, no quotes, nothing else.',
-].join(' ');
+  'You are the creative director of a world-class design studio whose flyers and social designs trend on Pinterest and Instagram. Turn a business owner’s short request into one rich, concrete brief for an AI image model.',
+  'Describe, in 80–140 words of plain prose: the subject and what it is doing, the setting, composition and camera angle, lighting, the colour palette (use the brand colours given), mood, props and the small details that make it feel premium and real. For a flyer, ad or status design, also describe the layout: where the logo, headline, hero, panels, badge, call to action and contact bar go.',
+  'Stay faithful to the request and the business; never add other brands, celebrities or real people’s likenesses.',
+  'Reply in exactly this format and nothing else:',
+  'BRIEF: <the brief>',
+  'TEXT:',
+  '- <each piece of text to print on the design, one per line, in reading order>',
+  'Under TEXT, only for flyer, ad and status designs (otherwise write "TEXT: none"): a short punchy headline (2–5 words), an optional tagline, up to four services or highlights taken from the business description or request, the offer only if the request states one, a 1–3 word call to action, and the contact details exactly as given. Never invent prices, discounts, dates, phone numbers or addresses.',
+].join('\n');
 
-/** Ask the chat model to expand a short request into a full visual brief (null in Demo Mode). */
-async function enhancePrompt(ws, { prompt, preset, style, kit }) {
+/** What we know about the business, for the brief and the contact bar of a designed flyer. */
+export function businessFacts(ws, kit = brandKit(ws)) {
+  const st = json(ws.settings) ?? {};
+  const profile = st.profile ?? {};
+  let site;
+  try {
+    site = ws.website_url ? new URL(ws.website_url).host.replace(/^www\./, '') : null;
+  } catch {
+    site = null;
+  }
+  return {
+    name: ws.name,
+    industry: ws.industry ? String(ws.industry).replace(/_/g, ' ') : null,
+    description: profile.description || null,
+    tagline: kit.tagline || null,
+    phone: kit.phone || profile.phone || null,
+    location: kit.location || st.city || null,
+    website: site,
+  };
+}
+
+/** Parse the art director's reply: { brief, text: string[] }. */
+export function parseBrief(out) {
+  const raw = String(out ?? '').trim();
+  if (!raw) return { brief: null, text: [] };
+  const m = raw.match(/BRIEF:\s*([\s\S]*?)(?:\n\s*TEXT:([\s\S]*))?$/i);
+  const brief =
+    (m ? m[1] : raw)
+      .replace(/^["“]|["”]$/g, '')
+      .trim()
+      .slice(0, 1800) || null;
+  const text = (m?.[2] ?? '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*[-•*]\s*/, '').trim())
+    .filter((l) => l && !/^none\.?$/i.test(l))
+    .slice(0, 12)
+    .map((l) => l.slice(0, 90));
+  return { brief, text };
+}
+
+/** Ask the chat model to expand a short request into a full visual brief + copy (null in Demo Mode). */
+async function enhancePrompt(ws, { prompt, preset, style, palette, kit, facts, contact }) {
   if ((await getSetting('content')).enhancePrompts === false) return null;
   try {
     const { aiText } = await import('../toolkit/ai.js');
@@ -167,15 +225,94 @@ async function enhancePrompt(ws, { prompt, preset, style, kit }) {
       system: ART_DIRECTOR,
       prompt: [
         `Request: ${prompt}`,
-        `Business: ${ws.name}${ws.industry ? ` (${String(ws.industry).replace(/_/g, ' ')})` : ''}`,
+        `Business: ${facts.name}${facts.industry ? ` (${facts.industry})` : ''}${facts.description ? `. ${facts.description}` : ''}`,
+        facts.tagline ? `Tagline: ${facts.tagline}` : null,
         `Design type: ${PRESETS[preset]?.label ?? preset}. Style: ${STYLES[style] ?? style}.`,
-        `Brand colours: ${kit.colors.join(', ')}. Brand tone: ${kit.tone}.`,
-      ].join('\n'),
-      maxTokens: 300,
+        `Brand colours${palette.fromLogo ? ' (taken from the logo)' : ''}: ${palette.colors.join(', ')}. Brand tone: ${kit.tone}.`,
+        ws.country ? `Country: ${countryName(ws.country) ?? ws.country}` : null,
+        contact
+          ? `Contact details: ${contactLine(facts) || 'none given'}`
+          : 'Do not add contact details.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      maxTokens: 500,
     });
-    return out ? out.replace(/^["“]|["”]$/g, '').slice(0, 1500) : null;
+    const parsed = parseBrief(out);
+    return parsed.brief ? parsed : null;
   } catch {
     return null;
+  }
+}
+
+/** Contact line from the facts we have, e.g. "0803 000 0000 · Lekki, Lagos · site.ng". */
+export function contactLine(facts) {
+  return [facts.phone, facts.location, facts.website].filter(Boolean).join(' · ');
+}
+
+/**
+ * The logo's main colours (ignoring transparent and near-white background pixels), most used
+ * first, so a design can match the logo instead of the default brand kit colours.
+ */
+export async function logoPalette(buffer, max = 4) {
+  try {
+    const { data, info } = await sharp(buffer)
+      .resize(64, 64, { fit: 'inside' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const buckets = new Map();
+    for (let i = 0; i < data.length; i += info.channels) {
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      if (a < 128 || (r > 238 && g > 238 && b > 238)) continue;
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      const e = buckets.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
+      e.n += 1;
+      e.r += r;
+      e.g += g;
+      e.b += b;
+      buckets.set(key, e);
+    }
+    const sorted = [...buckets.values()]
+      .filter((e) => e.n >= 3)
+      .sort((x, y) => y.n - x.n)
+      .map((e) => [e.r / e.n, e.g / e.n, e.b / e.n]);
+    const picked = [];
+    for (const c of sorted) {
+      if (picked.every((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) > 60))
+        picked.push(c);
+      if (picked.length >= max) break;
+    }
+    return picked.map(
+      (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''),
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Does an uploaded picture look like a logo? Transparent background, or a flat graphic with
+ * few colours, or "logo" in the file name. Used to pre-select "Logo" for an upload.
+ */
+export async function looksLikeLogo(buffer, filename = '') {
+  if (/logo|brand|icon/i.test(filename)) return true;
+  try {
+    const { data, info } = await sharp(buffer)
+      .resize(48, 48, { fit: 'inside' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    let clear = 0;
+    const colours = new Set();
+    const px = data.length / info.channels;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i + 3] < 32) clear += 1;
+      colours.add(((data[i] >> 5) << 6) | ((data[i + 1] >> 5) << 3) | (data[i + 2] >> 5));
+    }
+    return clear / px > 0.15 || colours.size <= 24;
+  } catch {
+    return false;
   }
 }
 
@@ -192,14 +329,43 @@ export function quotedText(prompt) {
   return [...String(prompt).matchAll(/["“]([^"”]{1,80})["”]/g)].map((m) => m[1].trim());
 }
 
-/** The full instructions for the image model: brief, art direction, brand, references, rules. */
-export function buildPrompt({ prompt, brief, preset, style, kit, overlay, ws, refs = [] }) {
+/** Fallback copy for a designed flyer when no chat model writes it (Demo Mode, AI off). */
+function defaultCopy({ prompt, overlay, facts, contact }) {
+  const words = quotedText(prompt);
+  return [
+    ...(overlay?.headline ? [overlay.headline] : words.length ? [] : [facts.name]),
+    ...words,
+    ...(overlay?.sub ? [overlay.sub] : facts.tagline ? [facts.tagline] : []),
+    ...(contact && contactLine(facts) ? [contactLine(facts)] : []),
+  ];
+}
+
+/**
+ * The full instructions for the image model: brief, art direction, brand palette, references,
+ * the exact copy for designed flyers, and the quality rules.
+ */
+export function buildPrompt({
+  prompt,
+  brief,
+  preset,
+  style,
+  kit,
+  overlay,
+  ws,
+  refs = [],
+  palette = null,
+  copy = null,
+  designText = false,
+}) {
+  const colors = palette?.colors?.length ? palette.colors : kit.colors;
   const parts = [brief || prompt.trim()];
   if (brief) parts.push(`(Original request: ${prompt.trim()})`);
   if (PRESETS[preset]) parts.push(`Art direction: ${PRESETS[preset].hint}`);
   if (STYLES[style]) parts.push(`Style: ${STYLES[style]}`);
   parts.push(
-    `Brand: ${ws.name}. Use the brand colours ${kit.colors.join(', ')} as the main accents; mood: ${kit.tone}`,
+    palette?.fromLogo
+      ? `Brand: ${ws.name}. Colour palette taken from the logo: ${colors.join(', ')}. Build the backgrounds, shapes, panels and type from these hues (with their lighter tints and deeper shades) so everything is in sync with the logo; mood: ${kit.tone}`
+      : `Brand: ${ws.name}. Use the brand colours ${colors.join(', ')} as the main palette; mood: ${kit.tone}`,
   );
   const country = ws.country ? countryName(ws.country) : null;
   if (country) parts.push(`If people or places appear, they should look authentic to ${country}`);
@@ -208,18 +374,24 @@ export function buildPrompt({ prompt, brief, preset, style, kit, overlay, ws, re
       `Reference images supplied: ${refs.map((r, i) => `image ${i + 1} is ${REF_ROLES[r.kind] ?? REF_ROLES.product}`).join('; ')}`,
     );
   parts.push(QUALITY);
-  // Typography is added afterwards (models used to garble text), unless the user quoted exact words.
   const words = quotedText(prompt);
-  if (words.length)
+  if (designText && copy?.length) {
+    // Designed flyers: the model sets the type itself, like a real designer would.
+    parts.push(
+      `Typography: print exactly this text and no other words, spelled exactly, with a clear hierarchy (the first line is the headline): ${copy.map((w) => `"${w}"`).join(' / ')}. Use crisp, professional, perfectly kerned type with high contrast against its background; use simple phone and WhatsApp icons beside phone numbers`,
+    );
+  } else if (words.length) {
     parts.push(
       `Render only this text, spelled exactly, in clean modern professional typography: ${words.map((w) => `"${w}"`).join(', ')}. No other words or letters`,
     );
-  else
+  } else {
+    // Typography is added afterwards by our own overlay.
     parts.push(
       overlay?.headline
         ? 'Do not include any text or letters other than a supplied logo; leave clear, calm space for a headline'
         : 'Do not include any text or letters other than a supplied logo',
     );
+  }
   return parts.join('. ') + '.';
 }
 
@@ -328,7 +500,27 @@ export async function uploadReference(ws, user, { buffer, filename }) {
     userId: user?.id ?? null,
     purpose: 'content:reference',
   });
-  return { id: stored.id, url: stored.url, name: filename };
+  return {
+    id: stored.id,
+    url: stored.url,
+    name: filename,
+    kind: (await looksLikeLogo(buffer, filename)) ? 'logo' : 'product',
+  };
+}
+
+/**
+ * The palette for a design: when a logo is part of it (or the brand kit still has the default
+ * colours), the logo's own colours, so the design is in sync with the logo.
+ */
+async function designPalette(ws, kit, refs) {
+  const defaults = kit.colors.join() === DEFAULT_BRAND_KIT.colors.join();
+  let logo = refs.find((r) => r.kind === 'logo')?.data;
+  if (!logo && defaults && kit.logoFileId) logo = await readFile(kit.logoFileId);
+  if (logo) {
+    const colors = await logoPalette(logo);
+    if (colors.length) return { colors, fromLogo: true };
+  }
+  return { colors: kit.colors, fromLogo: false };
 }
 
 /** Load the chosen reference images (this workspace's files only) plus the brand logo if asked. */
@@ -382,6 +574,7 @@ export async function generateImages(
     parent = null,
     references = [],
     useLogo = false,
+    contact = null,
   },
 ) {
   await checkPrompt(
@@ -394,13 +587,54 @@ export async function generateImages(
   const { driver, keySource } = await imageDriver(ws);
   await spend(ws, n * cfg.creditsPerImage);
   const kit = brandKit(ws);
+  const facts = businessFacts(ws, kit);
+  // Flyers, ads and statuses: the model sets the type (headline, offer, contact bar) itself.
+  const designText =
+    !!PRESETS[preset]?.designed && cfg.designedText !== false && driver.rendersText !== false;
+  const withContact = contact ?? !!PRESETS[preset]?.designed;
   let out;
   let brief;
+  let copy = null;
   try {
     const refs = await loadReferences(ws, kit, references, useLogo);
-    brief = keySource === 'test' ? null : await enhancePrompt(ws, { prompt, preset, style, kit });
-    const full = buildPrompt({ prompt, brief, preset, style, kit, overlay, ws, refs });
+    const palette = await designPalette(ws, kit, refs);
+    const directed =
+      keySource === 'test'
+        ? null
+        : await enhancePrompt(ws, {
+            prompt,
+            preset,
+            style,
+            palette,
+            kit,
+            facts,
+            contact: withContact,
+          });
+    brief = directed?.brief ?? null;
+    if (designText) {
+      copy = directed?.text?.length
+        ? directed.text
+        : defaultCopy({ prompt, overlay, facts, contact: withContact });
+      // The user's own headline and words always make it onto the design.
+      for (const w of [overlay?.headline, overlay?.sub, ...quotedText(prompt)])
+        if (w && !copy.some((c) => c.toLowerCase().includes(w.toLowerCase()))) copy.unshift(w);
+    }
+    const full = buildPrompt({
+      prompt,
+      brief,
+      preset,
+      style,
+      kit,
+      overlay,
+      ws,
+      refs,
+      palette,
+      copy,
+      designText,
+    });
     const size = cfg.sizes[format] ?? '1024x1024';
+    // Typeset designs need the sharper "design" quality so small text stays legible.
+    const quality = designText ? cfg.designQuality || undefined : undefined;
     // With reference images (logo, product photos) the model designs around them via its edit endpoint.
     out = refs.length
       ? await driver.edit({
@@ -408,9 +642,10 @@ export async function generateImages(
           prompt: full,
           size,
           n,
-          colors: kit.colors,
+          quality,
+          colors: palette.colors,
         })
-      : await driver.generate({ prompt: full, size, n, colors: kit.colors });
+      : await driver.generate({ prompt: full, size, n, quality, colors: palette.colors });
     // The logo is already in the design: don't stamp it a second time.
     if (refs.some((r) => r.kind === 'logo')) kit.applyLogo = false;
   } catch (err) {
@@ -427,7 +662,8 @@ export async function generateImages(
     const baseId = await save(ws, raw, 'base.png');
     const fileId = await save(
       ws,
-      await compose(raw, { format, overlay, kit, logo }),
+      // A typeset design already carries its headline: no second text layer on top.
+      await compose(raw, { format, overlay: designText ? null : overlay, kit, logo }),
       `${preset}.png`,
     );
     const publicId = newPublicId();
@@ -445,6 +681,8 @@ export async function generateImages(
         ...(overlay ?? {}),
         baseFileId: baseId,
         ...(brief ? { brief } : {}),
+        ...(designText ? { designed: true, copy } : {}),
+        ...(contact != null ? { contact } : {}),
         ...(references.length || useLogo ? { references, useLogo } : {}),
       }),
       provider: driver.name,
@@ -461,7 +699,13 @@ export async function generateImages(
       provider: 'openai',
       model: driver.model,
       units: out.images.length,
-      costMicros: Math.round(cfg.imageUsdEach * 1e6 * out.images.length),
+      costMicros: Math.round(
+        (designText && cfg.designQuality === 'high'
+          ? (cfg.imageUsdHigh ?? cfg.imageUsdEach)
+          : cfg.imageUsdEach) *
+          1e6 *
+          out.images.length,
+      ),
       keySource,
     });
   return items;
@@ -483,7 +727,15 @@ export async function reOverlay(ws, item, overlay) {
     .where({ id: item.id })
     .update({
       file_id: fileId,
-      overlay: JSON.stringify({ ...(overlay ?? {}), baseFileId: meta.baseFileId }),
+      // Keep what the design was made from (brief, references, typeset copy).
+      overlay: JSON.stringify({
+        ...Object.fromEntries(
+          Object.entries(meta).filter(
+            ([k]) => !['headline', 'sub', 'position', 'color', 'font'].includes(k),
+          ),
+        ),
+        ...(overlay ?? {}),
+      }),
     });
   return db('content_items').where({ id: item.id }).first();
 }

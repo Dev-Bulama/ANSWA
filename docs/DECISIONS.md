@@ -1287,3 +1287,29 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - **Sharing:** a random `share_token` per image gives a public page `/i/:token` (Open Graph image, social
   buttons, phone share sheet with the file itself for WhatsApp/Instagram status) and `/i/:token/image.png`.
   The owner can turn the link off.
+
+## D-121: Finished, typeset flyers in the logo's colours
+
+- **Context:** a user uploaded a logo and the flyer came out off-brand (default brand-kit colours, not the
+  logo's) and not like a professional flyer: no typography, no structure. Their reference flyers are
+  typography-led: big stacked headline, cut-out hero, services panel, offer badge, call-to-action burst,
+  contact bar with phone/WhatsApp icons, themed props, 2–3 colours.
+- **Typeset designs:** presets `flyer`, `ad_creative` and `whatsapp_status` are `designed`: the image model
+  sets the type itself (current GPT image models render text well). The art director (chat model) now
+  replies `BRIEF:` + `TEXT:` lines (headline, tagline, up to 4 services, offer only if the user gave one,
+  call to action, contact details exactly as given; never invented prices, dates or numbers); without a
+  chat model we fall back to business name + quoted words + headline + contact line. The user's own
+  headline and quoted words are always included. Our sharp text overlay is skipped for those designs
+  (the item stores `designed` + `copy`). Setting `content.designedText` turns this off. The demo driver
+  can't set type (`rendersText: false`), so demo flyers keep the overlay.
+- **Logo palette:** when a logo is in the design (or the brand kit still has the default colours and a
+  logo), `logoPalette()` takes its main colours with sharp (ignores transparent and near-white pixels,
+  merges near-identical shades) and the prompt builds backgrounds, panels and type from them. The logo
+  role also asks the model to match the logo's personality.
+- **Logo detection:** uploads that look like logos (transparent background, few flat colours, or "logo"
+  in the file name) come back with `kind: 'logo'`, so the Studio pre-selects "Logo" instead of
+  "Show it" (which treated logos as product photos).
+- **Contact bar:** brand kit `phone` and `location` (fall back to the onboarding profile phone and city);
+  Studio switch "Put my contact details on it" (default on for designed presets).
+- **Quality:** designed presets use `content.designQuality` (default `high`: small text needs it), with
+  `content.imageUsdHigh` for usage reports; admins can lower it.

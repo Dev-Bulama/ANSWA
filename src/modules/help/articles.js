@@ -276,9 +276,10 @@ export const ARTICLES = [
     minutes: 5,
     app: 'content',
     steps: [
-      'Open **Content Studio → Brand kit** and add your logo and colours once.',
+      'Open **Content Studio → Brand kit** and add your logo, colours, and the phone number and location you want on your flyers, once.',
       'Click **Create image** and describe what you want in a few words (“Weekend sale, 20% off shoes”). The AI turns it into a full professional design brief, so you don’t need a long description. Put exact words in quotes (“50% OFF”) to have them written in the picture.',
-      'To use your own pictures, tap **Upload a photo** under *Your logo and photos*: add up to 4 product photos (or a picture whose style you like) and switch on **Put my logo in the design**. The AI designs the flyer around them.',
+      'To use your own pictures, tap **Upload a photo** under *Your logo and photos*: add up to 4 product photos (or a picture whose style you like) and switch on **Put my logo in the design**. A logo you upload is recognised as a logo. The AI designs the flyer around them and takes its colours from your logo.',
+      'Choose **Flyer**, **Ad creative** or **WhatsApp status** for a finished design with headline, services, call to action and your contact details, like the flyers professional designers make. Switch off **Put my contact details on it** if you don’t want them.',
       'Tap **Share** on any image: on a phone, **Share to WhatsApp status, Instagram, Facebook…** posts the picture itself; or create a link with a preview for WhatsApp, Facebook, X, LinkedIn, Telegram and Pinterest.',
       'Use **Copy** to write captions in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, French or Spanish.',
       'Use **Calendar** to plan a whole month of posts, then download them.',

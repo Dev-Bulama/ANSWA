@@ -60,6 +60,8 @@ export async function serializeItem(i) {
     url: await fileUrl(i.file_id),
     shareUrl: i.share_token ? shareUrl(i.share_token) : null,
     references: (o.references ?? []).length + (o.useLogo ? 1 : 0),
+    // The model typeset this design itself (flyers, ads, statuses).
+    designed: Boolean(o.designed),
     provider: i.provider,
     favourite: Boolean(i.favourite),
     createdAt: i.created_at,
@@ -96,7 +98,13 @@ export function registerContentRoutes(r) {
       imageSource = err.code === 'NEEDS_OPENAI' ? 'needs_key' : 'demo';
     }
     res.json({
-      presets: Object.entries(images.PRESETS).map(([k, v]) => ({ key: k, label: v.label })),
+      presets: Object.entries(images.PRESETS).map(([k, v]) => ({
+        key: k,
+        label: v.label,
+        designed: Boolean(v.designed),
+      })),
+      // What a flyer's contact bar would say (phone · location · website), if anything.
+      contactLine: images.contactLine(images.businessFacts(ws, kit)) || null,
       styles: Object.keys(images.STYLES),
       formats: Object.keys(images.FORMATS),
       copyKinds: Object.entries(COPY_KINDS).map(([k, v]) => ({ key: k, label: v.label })),
@@ -126,6 +134,8 @@ export function registerContentRoutes(r) {
         n: z.number().int().min(1).max(4).default(1),
         references: referenceSchema,
         useLogo: z.boolean().default(false),
+        // Flyers, ads and statuses: put the phone and location on the design (default on).
+        contact: z.boolean().optional(),
       }),
     }),
     async (req, res) => {
@@ -145,8 +155,11 @@ export function registerContentRoutes(r) {
       const {
         baseFileId: _b,
         brief: _br,
+        designed: _d,
+        copy: _c,
         references = [],
         useLogo = false,
+        contact,
         ...o
       } = json(it.overlay) ?? {};
       const items = await images.generateImages(req.ctx.workspace, req.ctx.user, {
@@ -157,6 +170,7 @@ export function registerContentRoutes(r) {
         overlay: o.headline ? o : null,
         references,
         useLogo,
+        contact,
         n: req.valid.body.n,
         parent: it,
       });

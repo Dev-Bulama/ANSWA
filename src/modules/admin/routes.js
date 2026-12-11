@@ -813,6 +813,9 @@ const GROUP_SCHEMAS = {
       creditsPerImage: z.number().int().min(1).max(20),
       allowGlobalImages: z.boolean(),
       enhancePrompts: z.boolean(),
+      designedText: z.boolean(),
+      designQuality: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'auto']),
+      imageUsdHigh: z.number().min(0).max(5),
       blockedTerms: z.array(z.string().trim().min(2).max(60)).max(200),
     })
     .partial(),

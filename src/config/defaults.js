@@ -371,6 +371,11 @@ export const SETTING_DEFAULTS = {
     allowGlobalImages: true,
     // Expand short prompts into a full art-directed brief with the chat model before generating (D-120).
     enhancePrompts: true,
+    // Flyers, ads and statuses: the model typesets headline, offer, services and contact bar (D-121).
+    designedText: true,
+    // Quality used for those typeset designs (small text needs it); others use imageQuality.
+    designQuality: 'high',
+    imageUsdHigh: 0.167,
     blockedTerms: [],
     verify: true,
   },

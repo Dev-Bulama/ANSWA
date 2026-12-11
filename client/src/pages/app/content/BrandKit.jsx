@@ -42,6 +42,8 @@ export default function BrandKit() {
         applyLogo: k.applyLogo,
         logoPosition: k.logoPosition,
         tagline: k.tagline,
+        phone: k.phone ?? '',
+        location: k.location ?? '',
       }),
     onSuccess: (r) => {
       refresh(r);
@@ -228,6 +230,29 @@ export default function BrandKit() {
                       value={k.tagline}
                       onChange={(e) => set({ tagline: e.target.value })}
                       placeholder="Fresh from our kitchen to your door"
+                    />
+                  )}
+                </Field>
+                <Field label="Phone or WhatsApp for flyers" optional>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="tel"
+                      maxLength={40}
+                      value={k.phone ?? ''}
+                      onChange={(e) => set({ phone: e.target.value })}
+                      placeholder="0803 000 0000"
+                    />
+                  )}
+                </Field>
+                <Field label="Location for flyers" optional>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      maxLength={80}
+                      value={k.location ?? ''}
+                      onChange={(e) => set({ location: e.target.value })}
+                      placeholder="Lekki Phase 1, Lagos"
                     />
                   )}
                 </Field>

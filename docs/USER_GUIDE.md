@@ -203,7 +203,11 @@ month of posts, and publish a link-in-bio page with a QR code. Images use your p
   (lighting, composition, magazine-level finish). Put exact words in quotes to have them written in
   the image.
 - **Your own pictures:** upload up to 4 product photos or style references and switch on "Put my logo
-  in the design"; the AI designs around them.
+  in the design"; the AI designs around them. A logo you upload is recognised as a logo, and the
+  design takes its colours from it.
+- **Finished flyers:** Flyer, Ad creative and WhatsApp status come out as complete designs (logo,
+  big headline, services, call to action and a contact bar with your phone and location from the
+  brand kit), like the flyers professional designers make. You can switch the contact details off.
 - **Share:** post the picture straight to your WhatsApp status or Instagram from your phone, or share
   a link with a preview (WhatsApp, Facebook, X, LinkedIn, Telegram, Pinterest). You can turn a link off.
 

@@ -186,6 +186,10 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `enhancePrompt` (chat model writes the brief; setting `content.enhancePrompts`), `uploadReference` +
   `loadReferences` (refs go to the driver's `edit({ images })`, OpenAI `image[]`), share links
   `content_items.share_token` → public `/i/:token` (+ `/image.png`) in `content/public.js`.
+- Typeset flyers (D-121): `PRESETS[*].designed` (flyer/ad/status) → the model sets the type from `copy`
+  (art director `BRIEF:`/`TEXT:` via `parseBrief`, `defaultCopy` fallback), `logoPalette()` + `designPalette()`
+  (logo colours), `looksLikeLogo()` on reference upload, `businessFacts()`/`contactLine()` (brand kit
+  `phone`/`location`). Settings `content.designedText`, `designQuality`, `imageUsdHigh`.
 - SPA: `pages/app/campaigns/*` (wizard, report, drips), `pages/app/reviews/*`, `pages/app/content/*`.
 - Seeds: `src/db/seeds/growth.js`.
 
