@@ -26,6 +26,7 @@ import {
 import { parseTelegramUpdate } from '../../adapters/channels/telegram.js';
 import { parseGupshupWebhook } from '../../adapters/channels/gupshup.js';
 import { recordInbound } from './inbound.js';
+import { parseCommentWebhook, recordComments } from '../social/service.js';
 
 export const webhooksRouter = express.Router();
 const raw = express.raw({ type: '*/*', limit: '2mb' });
@@ -95,6 +96,9 @@ webhooksRouter.post(
       for (const entry of body.entry ?? [])
         for (const change of entry.changes ?? [])
           if (change.field === 'leadgen') await handleLeadgen(change);
+    // New comments on Page posts (field "feed") and Instagram media ("comments"): AI replies (D-124).
+    if (body.object === 'page' || body.object === 'instagram')
+      await recordComments(parseCommentWebhook(body));
     const parsed =
       body.object === 'whatsapp_business_account'
         ? { type: 'whatsapp', events: parseWhatsAppWebhook(body) }

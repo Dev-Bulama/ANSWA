@@ -76,6 +76,7 @@ const ContentCalendar = lazy(() => import('@/pages/app/content/Calendar'));
 const Gallery = lazy(() => import('@/pages/app/content/Gallery'));
 const BrandKit = lazy(() => import('@/pages/app/content/BrandKit'));
 const BioBuilder = lazy(() => import('@/pages/app/content/Bio'));
+const SocialPosts = lazy(() => import('@/pages/app/content/Social'));
 const Billing = lazy(() => import('@/pages/app/billing/Billing'));
 const BillingPlans = lazy(() => import('@/pages/app/billing/Plans'));
 const Referrals = lazy(() => import('@/pages/app/billing/Referrals'));
@@ -353,6 +354,7 @@ export default function App() {
           <Route path="content/gallery" element={lazyPage(<Gallery />)} />
           <Route path="content/brand" element={lazyPage(<BrandKit />)} />
           <Route path="content/bio" element={lazyPage(<BioBuilder />)} />
+          <Route path="content/social" element={lazyPage(<SocialPosts />)} />
           <Route path="billing" element={lazyPage(<Billing />)} />
           <Route path="billing/plans" element={lazyPage(<BillingPlans />)} />
           <Route path="billing/referrals" element={lazyPage(<Referrals />)} />

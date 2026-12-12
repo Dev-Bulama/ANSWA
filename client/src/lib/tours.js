@@ -547,6 +547,20 @@ export const TOURS = {
       },
     ],
   },
+  'content/social': {
+    title: 'Facebook & Instagram',
+    steps: [
+      {
+        title: 'Post without leaving',
+        text: 'Connect your Facebook Page once. Pick an image you made, write a caption and post to Facebook and Instagram now or at a set time.',
+        target: 'title',
+      },
+      {
+        title: 'Comments answered for you',
+        text: 'Choose how your AI answers comments: a public reply, a private message, or both. Every reply shows under Comment replies.',
+      },
+    ],
+  },
   'content/calendar': {
     title: 'Content calendar',
     steps: [

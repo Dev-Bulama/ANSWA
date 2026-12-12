@@ -388,6 +388,19 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - SPA `pages/app/domains/Domains.jsx`, admin `pages/admin/Domains.jsx` (setup guide, prices, orders, waitlist).
   Marketing feature `domains-hosting` only shows while `domains.selling`. Tests: `tests/api/domains.test.js`.
 
+## Where things live (Facebook & Instagram, D-124)
+
+- Adapter `src/adapters/social/index.js` (`socialDriver({ demo })`, `metaSocialDriver`, `demoSocialDriver`,
+  `setSocialDriverFactory`, `META_SCOPES`, `PAGE_FIELDS`; HTTP via `setProviderFetch`). Settings
+  `messaging.meta` (+ `pagesConfigId`), secret `messaging.meta.appSecret`.
+- `src/modules/social/service.js`: connect (`startConnect` → pending login in `integrations` `meta_pages`,
+  `connectPage` → `social_accounts` + Messenger/Instagram channels via `connectChannel`), posts
+  (`createPost`, job `social.publish`, scheduler `social.tick`, `postImage` for `/sm/:token.jpg` in
+  `public.js`), comments (`parseCommentWebhook` + `recordComments` called from `/webhooks/meta`, job
+  `social.comment` → `answerComment` with `respond()`). Routes `routes.js` (`registerSocialRoutes`).
+- SPA: `pages/app/content/Social.jsx` (`content/social`), `pages/app/channels/SocialConnectDialog.jsx`,
+  "Post" on `ImageCard`. Tests `tests/api/social.test.js`; screenshots `e2e/phases/phaseSocial.js`.
+
 ## Where things live (AI-first tickets, D-117)
 
 - `src/modules/help/ai.js`: `supportBot`, `aiFirst`, `answerTicket` (job `help.ai_reply`), `escalate` (assigns

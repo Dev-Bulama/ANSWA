@@ -77,6 +77,8 @@ const FILLERS = {
   ticketId: (b) => b.ticketId,
   feature: () => 'domains',
   domainServiceId: (b) => b.domainServiceId,
+  accountId: (b) => b.socialAccountId,
+  socialPostId: (b) => b.socialPostId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -263,6 +265,11 @@ async function snapshot(wsId) {
     db('kb_chunks').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('usage_events').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('channels').where({ workspace_id: wsId }).count({ n: '*' }).first(),
+    db('social_accounts')
+      .where({ workspace_id: wsId })
+      .orderBy('id')
+      .select('status', 'comment_mode'),
+    db('social_posts').where({ workspace_id: wsId }).orderBy('id').select('status', 'caption'),
     db('channels')
       .where({ workspace_id: wsId })
       .orderBy('id')
@@ -995,6 +1002,22 @@ describe('tenant isolation', () => {
       subject: 'B secret pitch',
       body: 'secret',
     });
+    const [saId] = await db('social_accounts').insert({
+      public_id: (b.socialAccountId = newPublicId()),
+      workspace_id: b.ws.id,
+      page_id: '990000001',
+      page_name: 'B secret page',
+      demo: true,
+    });
+    await db('social_posts').insert({
+      public_id: (b.socialPostId = newPublicId()),
+      workspace_id: b.ws.id,
+      account_id: saId,
+      caption: 'B secret post',
+      targets: '["facebook"]',
+      status: 'scheduled',
+      scheduled_at: new Date(Date.now() + 86400_000),
+    });
     await db('support_tickets').insert({
       public_id: (b.ticketId = newPublicId()),
       workspace_id: b.ws.id,
@@ -1127,6 +1150,16 @@ describe('tenant isolation', () => {
       ['patch', `/growth/messages/${b.growthMessageId}`, { subject: 'Pwned subject' }],
       ['post', `/growth/messages/${b.growthMessageId}/approve`],
       ['post', `/growth/messages/${b.growthMessageId}/discard`],
+      ['patch', `/social/accounts/${b.socialAccountId}`, { commentMode: 'off' }],
+      ['delete', `/social/accounts/${b.socialAccountId}`],
+      ['post', `/social/accounts/${b.socialAccountId}/test-comment`, { text: 'pwned' }],
+      [
+        'post',
+        `/social/posts`,
+        { accountId: b.socialAccountId, caption: 'x', targets: ['facebook'] },
+      ],
+      ['post', `/social/posts/${b.socialPostId}/cancel`],
+      ['delete', `/social/posts/${b.socialPostId}`],
       ['get', `/help/tickets/${b.ticketId}`],
       ['post', `/help/tickets/${b.ticketId}/replies`, { body: 'pwned' }],
       ['delete', `/developer/keys/${b.apiKeyId}`],

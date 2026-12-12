@@ -109,8 +109,8 @@ function MetaSetup({ g, secrets }) {
           <CardHeader>
             <CardTitle>Meta app</CardTitle>
             <CardDescription>
-              Lets businesses connect WhatsApp with a Facebook login (Embedded Signup). Values from
-              developers.facebook.com.
+              Lets businesses connect WhatsApp (Embedded Signup) and their Facebook Page + Instagram
+              with a Facebook login. Values from developers.facebook.com.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -119,6 +119,14 @@ function MetaSetup({ g, secrets }) {
             </Field>
             <Field label="Embedded Signup configuration ID" error={g.errors['meta.configId']}>
               {(a) => <Input {...a} {...g.bind('meta.configId')} inputMode="numeric" />}
+            </Field>
+            <Field
+              label="Pages configuration ID"
+              optional
+              hint="Facebook Login for Business config for Facebook & Instagram. Empty = classic login with the permission list."
+              error={g.errors['meta.pagesConfigId']}
+            >
+              {(a) => <Input {...a} {...g.bind('meta.pagesConfigId')} inputMode="numeric" />}
             </Field>
             <Field
               label="Graph API version"

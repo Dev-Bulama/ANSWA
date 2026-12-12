@@ -119,6 +119,16 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
   signup window. Messages are billed to your partner wallet: raise or lower one business's limit in
   Workspaces → open it → WhatsApp. **Test mode** (Demo Mode only) simulates Gupshup so you can try it
   before your partner account is approved: turn it off before going live.
+- **Facebook & Instagram (Pages):** uses the same Meta app (app ID + app secret). In the app dashboard
+  add the Facebook Login (or Facebook Login for Business) product and, under Webhooks, subscribe the
+  **Page** object to `messages`, `messaging_postbacks`, `feed` (and `leadgen`), and the **Instagram**
+  object to `messages` and `comments`, with the same callback URL (`/webhooks/meta`). Request Advanced
+  Access in App Review for `pages_show_list`, `pages_manage_metadata`, `pages_messaging`,
+  `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `instagram_basic`,
+  `instagram_manage_messages`, `instagram_content_publish` and `instagram_manage_comments` (until then
+  only people with a role on the app can connect). Optional: a Facebook Login for Business
+  configuration with those permissions; paste its ID in **Pages configuration ID**. The checklist on the
+  Messaging page repeats these steps.
 - **Voice:** Telnyx and Signals (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
   Signals), **Test connection**, the realtime voice engine and gateway status.
 

@@ -532,6 +532,7 @@ const GROUP_SCHEMAS = {
         .object({
           appId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
           configId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
+          pagesConfigId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
           graphBase: httpsBase,
           graphVersion: z.string().regex(/^v\d{1,3}\.\d$/, 'Like v26.0'),
           sdkVersion: z.string().regex(/^v\d{1,3}\.\d$/, 'Like v26.0'),
@@ -1904,6 +1905,12 @@ adminRouter.get(
           'Create an Embedded Signup configuration (Facebook Login for Business)',
           cfg.meta.configId,
           'Paste the Configuration ID below.',
+        ),
+        step(
+          'social',
+          'Facebook & Instagram (Pages): webhook fields and permissions',
+          false,
+          'In the app dashboard subscribe the Page object to "messages", "messaging_postbacks" and "feed", and the Instagram object to "messages" and "comments". Request Advanced Access (App Review) for pages_show_list, pages_manage_metadata, pages_messaging, pages_read_engagement, pages_manage_posts, pages_manage_engagement, instagram_basic, instagram_manage_messages, instagram_content_publish and instagram_manage_comments. Optional: a Facebook Login for Business configuration with those permissions (Pages configuration ID below).',
         ),
         step(
           'system',

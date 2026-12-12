@@ -39,6 +39,10 @@ Paid plans start with a free trial. Billing (left menu) shows how many days are 
   messaging people first) are under Channels → Templates.
 - **SMS:** Termii, Africa's Talking or Twilio with your account details.
 - **Telegram:** paste your bot token.
+- **Facebook & Instagram:** click **Connect Facebook & Instagram**, log in with Facebook and pick your
+  Page. The Instagram Business or Creator account linked to the Page comes along. Your AI then answers
+  Messenger and Instagram messages, and comments on your posts (see Content Studio → Post to Facebook &
+  Instagram).
 
 Use **Simulator** on a channel to send yourself a test message.
 
@@ -210,6 +214,14 @@ month of posts, and publish a link-in-bio page with a QR code. Images use your p
   brand kit), like the flyers professional designers make. You can switch the contact details off.
 - **Share:** post the picture straight to your WhatsApp status or Instagram from your phone, or share
   a link with a preview (WhatsApp, Facebook, X, LinkedIn, Telegram, Pinterest). You can turn a link off.
+- **Post to Facebook & Instagram:** after connecting your Page (Channels), open **Post to Facebook &
+  Instagram** (or press **Post** on any image). Pick the image, write the caption, choose Facebook,
+  Instagram or both, and post now or schedule a date and time. Instagram posts need an image. Failed
+  posts show the reason and a **Try again** button.
+- **Comments answered for you:** choose what the AI does when someone comments: reply under the comment,
+  send them a private message instead, both (private answer + a short public "we've sent you a message"),
+  or nothing. Questions it isn't sure about are left for you. Every reply is listed under
+  **Comment replies**.
 
 ## 11b. Website Toolkit
 

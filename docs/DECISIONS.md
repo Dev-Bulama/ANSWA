@@ -1350,3 +1350,33 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   (it has no business email to send from) but the admin can change that.
 - Admin → Plans has a Growth Agent section (monthly and yearly columns); plan cards in the app and on
   /pricing show the agent's numbers for the chosen interval.
+
+## D-124: Facebook & Instagram through one Facebook Login (DMs, posting, comment replies)
+
+- **Context:** Messenger and Instagram DMs had a driver and webhook parsing but no way to connect, and
+  businesses asked for auto-posting and AI comment replies.
+- **Decision:** one Facebook Login (classic, with the permission list `META_SCOPES` in
+  `src/adapters/social/index.js`, or a Facebook Login for Business configuration in
+  `messaging.meta.pagesConfigId`) returns a code or user token; we exchange it for a long-lived user
+  token, read the Pages (`/me/accounts` with each Page token and its `instagram_business_account`), keep
+  them encrypted in an `integrations` row (`meta_pages`) until the person picks one, then store the Page
+  token in `social_accounts.token_enc`. Page tokens from a long-lived user token don't expire; a Graph
+  error 190 marks the account `error` with a "Reconnect" prompt.
+- Connecting a Page subscribes it (`/{page}/subscribed_apps`: messages, messaging_postbacks, feed,
+  leadgen) and creates Messenger / Instagram channels through `connectChannel` (external id = Page id /
+  Instagram account id, so the existing webhook routing and AI replies work unchanged). Instagram webhook
+  fields can only be set in the app dashboard (documented in the admin checklist). A Page can belong to one
+  workspace at a time.
+- Posts (`social_posts`, job `social.publish`, scheduler `social.tick` every minute): Facebook via
+  `/{page}/photos` (image) or `/{page}/feed`; Instagram via container → `status_code` → `media_publish`
+  → permalink, re-checked once a minute (up to 6 passes) while the container is `IN_PROGRESS`. Images are
+  served as JPEG (Instagram accepts JPEG only) from an unguessable public link `/sm/:token.jpg` built with
+  sharp. Instagram posts need an image; captions up to 2,200 characters.
+- Comments: page `feed` changes (item comment, verb add) and Instagram `comments` changes are stored once
+  in `social_comments` (unique comment id), ignoring our own replies, and job `social.comment` answers
+  with `respond()` using the account's assistant. Modes: `public` (reply under the comment), `private`
+  (one private reply via `/{page}/messages` with `recipient.comment_id`), `both` (private answer + short
+  public note) or `off`. Unsure answers (handoff / no answer) are left for a person.
+- Demo Mode: `demoSocialDriver()` (a "Demo Page" with a linked Instagram account), demo channels, and
+  "test comment" on demo Pages. Feature flag `messenger_instagram` is no longer coming soon; the
+  migration turns on `messaging.providers.messenger|instagram`.

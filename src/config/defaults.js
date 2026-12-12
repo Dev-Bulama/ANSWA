@@ -168,12 +168,15 @@ export const SETTING_DEFAULTS = {
       },
       sms: { twilio: true, termii: true, africastalking: true },
       telegram: true,
-      messenger: false,
-      instagram: false,
+      messenger: true,
+      instagram: true,
     },
     meta: {
       appId: '',
       configId: '',
+      // Facebook Login for Business configuration for Pages + Instagram (D-124). Empty = classic
+      // Facebook Login with the permission list in src/adapters/social/index.js.
+      pagesConfigId: '',
       graphBase: 'https://graph.facebook.com',
       graphVersion: 'v26.0',
       sdkVersion: 'v26.0',
@@ -849,7 +852,7 @@ export const FEATURE_FLAGS = [
   { key: 'growth', label: 'Growth Agent', comingSoon: false },
   { key: 'analytics', label: 'Analytics', comingSoon: false },
   { key: 'domains', label: 'Domains & Hosting', comingSoon: true },
-  { key: 'messenger_instagram', label: 'Messenger & Instagram', comingSoon: true },
+  { key: 'messenger_instagram', label: 'Facebook & Instagram', comingSoon: false },
   { key: 'email_reseller', label: 'Mailbox reseller provisioning', comingSoon: true },
   { key: 'agency', label: 'Agency & white-label', comingSoon: false },
 ];

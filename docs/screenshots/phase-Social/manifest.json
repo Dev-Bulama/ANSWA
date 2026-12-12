@@ -1,0 +1,42 @@
+[
+  {
+    "file": "social-connect-start-desktop.png",
+    "area": "social",
+    "caption": "One login connects the Page and Instagram (desktop)"
+  },
+  {
+    "file": "social-connect-pick-desktop.png",
+    "area": "social",
+    "caption": "Pick the Page, DMs and comment replies (desktop)"
+  },
+  {
+    "file": "social-channels-desktop.png",
+    "area": "social",
+    "caption": "Channels: Facebook & Instagram connected (desktop)"
+  },
+  {
+    "file": "social-posts-desktop.png",
+    "area": "social",
+    "caption": "Compose, schedule and see published posts (desktop)"
+  },
+  {
+    "file": "social-comments-desktop.png",
+    "area": "social",
+    "caption": "Comments the AI answered (desktop)"
+  },
+  {
+    "file": "social-posts-mobile.png",
+    "area": "social",
+    "caption": "Compose, schedule and see published posts (mobile)"
+  },
+  {
+    "file": "social-comments-mobile.png",
+    "area": "social",
+    "caption": "Comments the AI answered (mobile)"
+  },
+  {
+    "file": "admin-meta-pages-desktop.png",
+    "area": "admin",
+    "caption": "Admin: Meta app with the Pages configuration (desktop)"
+  }
+]

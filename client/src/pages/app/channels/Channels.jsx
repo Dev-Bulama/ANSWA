@@ -26,6 +26,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { CopyButton } from './common';
 import ConnectDialog from './ConnectDialog';
+import SocialConnectDialog from './SocialConnectDialog';
 import { STATUS_BADGE, TYPES } from './providers';
 
 const ICONS = {
@@ -45,6 +46,14 @@ export default function Channels() {
   const { data: boot } = useBootstrap();
   const voiceOn = boot?.features?.voice?.enabled !== false;
   const emailOn = boot?.features?.business_email?.enabled !== false;
+  const socialOn = boot?.features?.messenger_instagram?.enabled !== false;
+  const [socialOpen, setSocialOpen] = useState(false);
+  const social = useQuery({
+    queryKey: ['social', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/social`),
+    enabled: socialOn,
+  });
+  const pages = social.data?.accounts ?? [];
   const q = useQuery({
     queryKey: ['channels', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/channels`),
@@ -223,6 +232,46 @@ export default function Channels() {
               );
             })}
         </div>
+      )}
+
+      {q.data && socialOn && (
+        <>
+          <h2 className="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Facebook & Instagram
+          </h2>
+          <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Camera className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">Facebook Page & Instagram</p>
+              <p className="text-sm text-muted-foreground">
+                {pages.length
+                  ? `${pages.map((p) => p.pageName).join(', ')}: the AI answers messages and comments. Post from Content Studio.`
+                  : 'One login: your AI answers Messenger and Instagram messages and comments, and you can post and schedule from Content Studio.'}
+              </p>
+            </div>
+            {pages.length ? (
+              <Link
+                to={wsPath(workspace, 'content/social')}
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Open social posts
+              </Link>
+            ) : (
+              canManage && (
+                <Button size="sm" onClick={() => setSocialOpen(true)}>
+                  Connect Facebook & Instagram
+                </Button>
+              )
+            )}
+          </Card>
+          <SocialConnectDialog
+            open={socialOpen}
+            onClose={() => setSocialOpen(false)}
+            options={social.data?.options}
+          />
+        </>
       )}
 
       {q.data && voiceOn && (

@@ -248,6 +248,10 @@ export function metaMessengerDriver(creds, cfg, kind) {
   };
   return {
     kind,
+    async check() {
+      const { json } = await providerFetch(`${base}/me?fields=id,name`, { headers });
+      return { ok: true, name: json?.name ?? null };
+    },
     async send(msg) {
       const message = msg.media
         ? {

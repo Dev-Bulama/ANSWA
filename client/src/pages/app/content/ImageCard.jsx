@@ -1,7 +1,18 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Copy, Download, Heart, ImageOff, Link2, Share2, Type, Wand2 } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  Heart,
+  ImageOff,
+  Link2,
+  Megaphone,
+  Share2,
+  Type,
+  Wand2,
+} from 'lucide-react';
 import { CopyButton } from '@/pages/app/channels/common';
 import { SocialShare, ShareTile } from '@/components/SocialShare';
 import { shareTargets } from '@/lib/social';
@@ -206,6 +217,14 @@ export function ImageCard({ item, workspace, meta, onNew, compact }) {
             <Share2 className="size-4" />{' '}
             <span className={compact ? 'sr-only' : undefined}>Share</span>
           </Button>
+          <Link
+            to={`/app/w/${workspace.id}/content/social?image=${item.id}`}
+            title="Post to Facebook & Instagram"
+            className={buttonVariants({ size: 'sm', variant: 'ghost' })}
+          >
+            <Megaphone className="size-4" />{' '}
+            <span className={compact ? 'sr-only' : undefined}>Post</span>
+          </Link>
           {meta && (
             <Button size="sm" variant="ghost" title="Edit" onClick={() => setDialog('edit')}>
               <Wand2 className="size-4" />{' '}

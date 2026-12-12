@@ -273,6 +273,8 @@ export async function connectChannel(
   } else {
     externalId =
       creds.phoneNumberId ??
+      // Instagram DMs arrive addressed to the Instagram account, not the Page (D-124).
+      (type === 'instagram' ? creds.igId : null) ??
       creds.pageId ??
       creds.accountSid ??
       creds.username ??

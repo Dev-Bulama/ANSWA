@@ -15,7 +15,7 @@ import { Snippet } from './common';
 import PartnerConnect from './PartnerConnect';
 
 /** Load Meta's JS SDK once (CSP allows connect.facebook.net on the dashboard). */
-function loadFacebookSdk({ appId, sdkVersion }) {
+export function loadFacebookSdk({ appId, sdkVersion }) {
   if (window.FB) return Promise.resolve(window.FB);
   return new Promise((resolve, reject) => {
     window.fbAsyncInit = () => {

@@ -11,6 +11,7 @@ export function ContentTabs() {
       tabs={[
         ['content', 'Create images', true],
         ['content/copy', 'Write copy'],
+        ['content/social', 'Post to Facebook & Instagram'],
         ['content/calendar', 'Calendar'],
         ['content/gallery', 'Gallery'],
         ['content/brand', 'Brand kit'],
