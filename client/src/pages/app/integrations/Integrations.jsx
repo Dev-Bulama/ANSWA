@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -514,9 +515,11 @@ export default function Integrations() {
               ))}
             </ul>
           )}
-          <p className="mt-4 text-xs text-muted-foreground">
-            Coming with later modules: {q.data.upcomingEvents.map((e) => e.label).join(', ')}.
-          </p>
+          {q.data.upcomingEvents.length > 0 && (
+            <p className="mt-4 text-xs text-muted-foreground">
+              Coming with later modules: {q.data.upcomingEvents.map((e) => e.label).join(', ')}.
+            </p>
+          )}
         </CardContent>
       </Card>
       <SheetsCard data={q.data.sheets} />
@@ -552,6 +555,14 @@ export default function Integrations() {
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{i.description}</p>
                   </div>
+                  {i.to && (
+                    <Link
+                      to={`/app/w/${workspace.id}/${i.to}`}
+                      className="shrink-0 self-center text-sm font-medium text-primary hover:underline"
+                    >
+                      {i.status === 'connected' ? 'Manage' : 'Set up'}
+                    </Link>
+                  )}
                 </Card>
               ))}
           </div>

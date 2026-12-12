@@ -24,7 +24,8 @@ const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const P = z.object({ ws: ULID, botId: ULID });
 
 /** Channels not built yet (shown as "coming soon" cards). Phone calls live under AI Receptionist. */
-const UPCOMING = [{ type: 'email', name: 'Business email inbox', phase: '9B' }];
+/** Channels still being built (shown as "Coming soon"). Business email shipped in 9B. */
+const UPCOMING = [];
 
 async function planGates(workspace) {
   const { code } = await planLimits(workspace);
@@ -218,6 +219,15 @@ export function registerWidgetRoutes(r) {
       // AI receptionist lines (set up under AI Receptionist → Phone numbers).
       phoneLines: lines.map((l) => ({ number: l.e164, forwardedFrom: l.forwarded_from ?? null })),
       upcoming: UPCOMING,
+      emailAddresses: Number(
+        (
+          await req.ctx.repo
+            .table('email_addresses')
+            .whereNull('deleted_at')
+            .count({ n: '*' })
+            .first()
+        ).n,
+      ),
     });
   });
 }

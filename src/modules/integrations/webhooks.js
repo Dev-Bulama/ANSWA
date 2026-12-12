@@ -158,7 +158,79 @@ export const WEBHOOK_EVENTS = {
     label: 'SSL certificate or domain expiring soon',
     build: async (p) => monitorData(p),
   },
+  'booking.created': { label: 'New booking', build: async (p) => bookingData(p) },
+  'booking.cancelled': { label: 'Booking cancelled', build: async (p) => bookingData(p) },
+  'order.paid': { label: 'Order paid', build: async (p) => orderData(p) },
+  'call.completed': { label: 'Call completed', build: async (p) => callData(p) },
 };
+
+async function bookingData(p) {
+  const b = await db('bookings as b')
+    .join('services as s', 's.id', 'b.service_id')
+    .where('b.id', p.bookingId)
+    .first('b.*', 's.name as service_name');
+  if (!b) return null;
+  return {
+    booking: {
+      id: b.public_id,
+      service: b.service_name,
+      status: b.status,
+      startsAt: b.starts_at,
+      endsAt: b.ends_at,
+      price: { amount: Number(b.price), currency: b.currency },
+      customer: { name: b.customer_name, phone: b.customer_phone, email: b.customer_email },
+      channel: b.channel,
+      notes: b.notes,
+      cancelReason: b.cancel_reason,
+    },
+    contact: b.contact_id ? await contactData(b.contact_id) : null,
+  };
+}
+
+async function orderData(p) {
+  const o = await db('orders').where({ id: p.orderId }).first();
+  if (!o) return null;
+  const items = await db('order_items').where({ order_id: o.id });
+  return {
+    order: {
+      id: o.public_id,
+      number: o.number,
+      status: o.status,
+      paymentStatus: o.payment_status,
+      total: { amount: Number(o.total), currency: o.currency },
+      items: items.map((i) => ({
+        name: i.name,
+        quantity: i.qty,
+        unitPrice: Number(i.unit_price),
+      })),
+      customer: { name: o.customer_name, phone: o.customer_phone, email: o.customer_email },
+      fulfilment: o.fulfilment,
+      address: o.address,
+      paidAt: o.paid_at,
+    },
+    contact: o.contact_id ? await contactData(o.contact_id) : null,
+  };
+}
+
+async function callData(p) {
+  const c = await db('calls').where({ id: p.callId }).first();
+  if (!c) return null;
+  return {
+    call: {
+      id: c.public_id,
+      direction: c.direction,
+      from: c.from_number,
+      to: c.to_number,
+      outcome: c.outcome,
+      afterHours: Boolean(c.after_hours),
+      startedAt: c.started_at,
+      endedAt: c.ended_at,
+      durationSeconds: c.duration_s,
+      summary: c.summary,
+    },
+    contact: c.contact_id ? await contactData(c.contact_id) : null,
+  };
+}
 
 async function monitorData(p) {
   const m = await db('monitors').where({ id: p.monitorId }).first();
@@ -187,11 +259,7 @@ async function monitorData(p) {
   };
 }
 /** Triggers that arrive with later modules (shown as coming soon). */
-export const UPCOMING_EVENTS = [
-  { key: 'booking.created', label: 'New booking' },
-  { key: 'order.paid', label: 'Order paid' },
-  { key: 'call.completed', label: 'Call completed' },
-];
+export const UPCOMING_EVENTS = [];
 
 export function publicWebhook(w) {
   return {

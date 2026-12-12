@@ -57,55 +57,65 @@ const CATALOGUE = [
     description: 'Add a row for every new lead, contact or won deal.',
   },
   {
-    key: 'hubspot',
-    name: 'HubSpot',
-    category: 'CRM & data',
-    description: 'Two-way contact sync.',
-    comingSoon: true,
-  },
-  {
     key: 'whatsapp',
     name: 'WhatsApp Business',
     category: 'Channels',
-    description: 'Connect your number with Meta’s official API.',
-    comingSoon: true,
+    description:
+      'Your AI answers on WhatsApp: official API, one-click sign-up or your own provider.',
+    to: 'channels',
   },
   {
     key: 'paystack',
     name: 'Paystack',
     category: 'Payments',
-    description: 'Payment links and checkout in chat.',
-    comingSoon: true,
+    description: 'Payment links and checkout in chat, shop and bookings.',
+    to: 'settings/payments',
   },
   {
     key: 'flutterwave',
     name: 'Flutterwave',
     category: 'Payments',
-    description: 'Payment links and checkout in chat.',
-    comingSoon: true,
+    description: 'Payment links and checkout in chat, shop and bookings.',
+    to: 'settings/payments',
   },
   {
     key: 'stripe',
     name: 'Stripe',
     category: 'Payments',
-    description: 'Payment links and checkout in chat.',
-    comingSoon: true,
+    description: 'Card payments in chat, shop and bookings.',
+    to: 'settings/payments',
   },
   {
     key: 'google_calendar',
     name: 'Google Calendar',
     category: 'Scheduling',
-    description: 'Sync bookings with your calendar.',
-    comingSoon: true,
+    description:
+      'Each team member’s bookings sync with their Google Calendar, busy times included.',
+    to: 'bookings/team',
   },
 ];
 
 export function registerIntegrationRoutes(r) {
   r.get('/integrations', requirePermission('settings.manage'), async (req, res) => {
-    const [count, sheets] = await Promise.all([
-      req.ctx.repo.table('webhooks').where({ enabled: true }).count({ n: '*' }).first(),
-      req.ctx.repo.table('integrations').where({ provider: 'google_sheets' }).first(),
+    const repo = req.ctx.repo;
+    const [count, sheets, whatsapp, payments, calendars] = await Promise.all([
+      repo.table('webhooks').where({ enabled: true }).count({ n: '*' }).first(),
+      repo.table('integrations').where({ provider: 'google_sheets' }).first(),
+      repo
+        .table('channels')
+        .where({ type: 'whatsapp' })
+        .whereNot('status', 'disconnected')
+        .first('id'),
+      repo.table('payment_accounts').where({ status: 'active' }).pluck('provider'),
+      repo.table('calendar_connections').where({ provider: 'google' }).count({ n: '*' }).first(),
     ]);
+    const live = {
+      whatsapp: Boolean(whatsapp),
+      paystack: payments.includes('paystack'),
+      flutterwave: payments.includes('flutterwave'),
+      stripe: payments.includes('stripe'),
+      google_calendar: Number(calendars.n) > 0,
+    };
     res.json({
       integrations: CATALOGUE.map((c) => ({
         ...c,
@@ -120,7 +130,9 @@ export function registerIntegrationRoutes(r) {
                 : 'available'
               : c.comingSoon
                 ? 'coming_soon'
-                : 'available',
+                : live[c.key]
+                  ? 'connected'
+                  : 'available',
       })),
       webhookEvents: Object.entries(hooks.WEBHOOK_EVENTS).map(([key, v]) => ({
         key,

@@ -153,6 +153,16 @@ describe('Google Sheets', () => {
     ]);
     const list = await a.get(`/api/w/${ws}/integrations`);
     expect(list.body.integrations.find((i) => i.key === 'google_sheets').status).toBe('connected');
+    // Built modules aren't "coming soon": they link to their setup page.
+    const byKey = Object.fromEntries(list.body.integrations.map((i) => [i.key, i]));
+    for (const k of ['whatsapp', 'paystack', 'flutterwave', 'stripe', 'google_calendar']) {
+      expect(byKey[k].status).not.toBe('coming_soon');
+      expect(byKey[k].to).toBeTruthy();
+    }
+    expect(list.body.upcomingEvents).toEqual([]);
+    expect(list.body.webhookEvents.map((e) => e.key)).toEqual(
+      expect.arrayContaining(['booking.created', 'order.paid', 'call.completed']),
+    );
     expect(
       (
         await a.put(`/api/w/${ws}/integrations/google-sheets`).send({

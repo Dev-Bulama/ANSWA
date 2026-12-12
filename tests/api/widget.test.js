@@ -434,7 +434,8 @@ describe('widget settings, install tools and channels', () => {
     const web = r.body.channels.find((c) => c.bot?.id === bot.id);
     expect(web).toMatchObject({ type: 'web', installedOn: 1 });
     // Phone calls are live under AI Receptionist; only the email inbox is still to come.
-    expect(r.body.upcoming.map((u) => u.type)).toEqual(['email']);
+    expect(r.body.upcoming).toEqual([]); // business email shipped (9B)
+    expect(r.body.emailAddresses).toBe(0);
     expect(r.body.phoneLines).toEqual([]);
   });
 

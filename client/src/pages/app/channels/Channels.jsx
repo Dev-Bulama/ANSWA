@@ -44,6 +44,7 @@ export default function Channels() {
   const [connect, setConnect] = useState({ open: false, type: null });
   const { data: boot } = useBootstrap();
   const voiceOn = boot?.features?.voice?.enabled !== false;
+  const emailOn = boot?.features?.business_email?.enabled !== false;
   const q = useQuery({
     queryKey: ['channels', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/channels`),
@@ -252,6 +253,36 @@ export default function Channels() {
               })}
             >
               {q.data.phoneLines?.length ? 'Open receptionist' : 'Set up a phone line'}
+            </Link>
+          </Card>
+        </>
+      )}
+
+      {q.data && emailOn && (
+        <>
+          <h2 className="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Email
+          </h2>
+          <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Mail className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">Business email</p>
+              <p className="text-sm text-muted-foreground">
+                {q.data.emailAddresses
+                  ? `${q.data.emailAddresses} address${q.data.emailAddresses === 1 ? '' : 'es'} on your domain. Emails land in your inbox and the AI can reply.`
+                  : 'Send and receive as info@yourbusiness.com, right in your inbox. The AI can answer emails too.'}
+              </p>
+            </div>
+            <Link
+              to={wsPath(workspace, q.data.emailAddresses ? 'email' : 'email/domains/new')}
+              className={buttonVariants({
+                variant: q.data.emailAddresses ? 'outline' : 'default',
+                size: 'sm',
+              })}
+            >
+              {q.data.emailAddresses ? 'Open email' : 'Set up business email'}
             </Link>
           </Card>
         </>
