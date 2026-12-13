@@ -141,9 +141,10 @@ _Let the AI answer your WhatsApp Business number, day and night. About 10 minute
 _Reach customers who don’t use WhatsApp or your website. About 5 minutes._
 
 1. **Telegram:** open Telegram, talk to @BotFather, send `/newbot`, follow the steps and copy the token. In **Channels → Telegram**, paste it and click **Connect**.
-2. **SMS:** in **Channels → SMS**, pick your SMS provider (Termii, Africa’s Talking or Twilio), paste the API key from their dashboard and your sender ID, then click **Test**.
-3. **Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.
-4. **Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.
+2. **SMS (quickest):** in **Channels → SMS**, choose **Send SMS through us** and click **Turn on SMS**. No SMS account or API key: texts count against your plan’s SMS allowance. Type your business name (3–11 letters) to ask for your own sender name; until it is approved (usually 1–3 working days) customers see ours.
+3. **SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.
+4. **Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.
+5. **Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.
 
 <a id="inbox"></a>
 

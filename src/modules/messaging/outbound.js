@@ -157,11 +157,15 @@ registerJob('messaging.send', async ({ messageId }, job) => {
   };
   try {
     const partner = channel.provider === 'gupshup_partner';
+    const platformSms = channel.provider === 'platform_sms';
     // Platform-paid WhatsApp: each business has a monthly message cap (D-085).
     if (partner) await (await import('./gupshup-partner.js')).assertPartnerQuota(channel);
+    // Platform-paid SMS: the plan's monthly SMS allowance (D-127).
+    if (platformSms) await (await import('./platform-sms.js')).assertSmsQuota(channel);
     const driver = await channelDriver(channel);
     const r = await driver.send(msg);
     if (partner) await (await import('./gupshup-partner.js')).countPartnerSend(channel);
+    if (platformSms) await (await import('./platform-sms.js')).countSmsSend(channel, msg.text);
     await db('messages')
       .where({ id: m.id })
       .update({ status: 'sent', external_id: r.externalId, error: null });

@@ -29,6 +29,45 @@ export function termiiDriver(creds, cfg) {
   };
 }
 
+/**
+ * Termii sender IDs (D-127): list (GET /api/sender-id?api_key&page → paginated `data[]` with
+ * `sender_id`, `status` unblock|pending|block) and request (POST /api/sender-id/request with
+ * `sender_id`, `usecase`, `company`, `api_key`).
+ */
+export function termiiSenders(apiKey, cfg) {
+  const base = cfg.baseUrl.replace(/\/+$/, '');
+  return {
+    async request({ senderId, usecase, company }) {
+      const { json } = await providerFetch(`${base}/api/sender-id/request`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sender_id: senderId, usecase, company, api_key: apiKey }),
+      });
+      return { message: json?.message ?? null };
+    },
+    /** Status of each sender ID on the account: { MYSHOP: 'approved' | 'pending' | 'blocked' }. */
+    async statuses({ maxPages = 10 } = {}) {
+      const out = {};
+      for (let page = 1; page <= maxPages; page++) {
+        const { json } = await providerFetch(
+          `${base}/api/sender-id?api_key=${encodeURIComponent(apiKey)}&page=${page}`,
+        );
+        for (const r of json?.data ?? []) {
+          const st = String(r.status ?? '').toLowerCase();
+          out[String(r.sender_id).toUpperCase()] =
+            st === 'unblock' || st === 'active' || st === 'approved'
+              ? 'approved'
+              : st === 'block' || st === 'blocked' || st === 'rejected'
+                ? 'blocked'
+                : 'pending';
+        }
+        if (!json?.next_page_url || page >= Number(json?.last_page ?? 1)) break;
+      }
+      return out;
+    },
+  };
+}
+
 /** Termii inbound (field names vary between Termii products; we accept the common ones). */
 export function parseTermiiWebhook(p) {
   const from = p.sender ?? p.from ?? p.phone_number;

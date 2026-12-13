@@ -213,6 +213,20 @@ export const SETTING_DEFAULTS = {
       isvAccountSid: '',
     },
     termii: { baseUrl: 'https://api.ng.termii.com', channel: 'generic', verify: true },
+    /**
+     * SMS through the platform's own Termii account (D-127): businesses connect SMS without an account
+     * or key. Secret: messaging.platformSms.apiKey. `senderId` is the platform's approved sender used
+     * until a business's own sender name is approved. `monthlyCap` applies when a plan has no
+     * `sms_messages` limit (0 = no cap). testMode (Demo Mode only) simulates Termii.
+     */
+    platformSms: {
+      enabled: false,
+      senderId: '',
+      channel: 'generic',
+      monthlyCap: 200,
+      allowOwnSender: true,
+      testMode: false,
+    },
     africastalking: { baseUrl: 'https://api.africastalking.com/version1', verify: true },
     telegram: { apiBase: 'https://api.telegram.org' },
     /** WhatsApp per-message fees (USD) by recipient country and category: sample values, update from Meta's rate card. */
@@ -828,6 +842,7 @@ export const SECRET_KEYS = [
   'billing.stripe.secretKey',
   'billing.stripe.webhookSecret',
   'billingOutreach.sms.apiKey',
+  'messaging.platformSms.apiKey',
   'billingOutreach.whatsapp.accessToken',
   'growth.brave.apiKey',
   'growth.google.apiKey',

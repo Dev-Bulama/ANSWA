@@ -1,0 +1,32 @@
+[
+  {
+    "file": "admin-platform-sms-desktop.png",
+    "area": "admin",
+    "caption": "Admin: SMS through us (Termii account) (desktop)"
+  },
+  {
+    "file": "channels-sms-options-desktop.png",
+    "area": "channels",
+    "caption": "SMS options: “Send SMS through us” first (desktop)"
+  },
+  {
+    "file": "channels-platform-sms-connect-desktop.png",
+    "area": "channels",
+    "caption": "One click, optional own sender name (desktop)"
+  },
+  {
+    "file": "channels-platform-sms-detail-desktop.png",
+    "area": "channels",
+    "caption": "Channel: sender name waiting (desktop)"
+  },
+  {
+    "file": "channels-sms-options-mobile.png",
+    "area": "channels",
+    "caption": "SMS options: “Send SMS through us” first (mobile)"
+  },
+  {
+    "file": "channels-platform-sms-connect-mobile.png",
+    "area": "channels",
+    "caption": "One click, optional own sender name (mobile)"
+  }
+]

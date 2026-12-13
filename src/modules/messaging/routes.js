@@ -13,6 +13,7 @@ import { getBot } from '../bots/service.js';
 import { getConversation } from '../inbox/service.js';
 import * as svc from './channels.service.js';
 import * as partner from './gupshup-partner.js';
+import * as platformSms from './platform-sms.js';
 import * as tpl from './templates.js';
 import * as reg from './sms-registration.js';
 
@@ -249,6 +250,51 @@ export function registerMessagingRoutes(r) {
     },
   );
 
+  // ---- SMS through the platform's Termii account (D-127) ----
+  r.post(
+    '/channels/sms/platform',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        senderId: z.string().trim().max(11).optional().or(z.literal('')),
+        botId: ULID.optional(),
+      }),
+    }),
+    async (req, res) => {
+      const b = req.valid.body;
+      const bot = b.botId ? await getBot(req.ctx.repo, b.botId) : null;
+      const ch = await platformSms.connectPlatformSms(req.ctx.workspace, {
+        senderId: b.senderId || null,
+        botId: bot?.id ?? null,
+      });
+      await audit(req, 'channel.connect', {
+        targetType: 'channel',
+        targetId: ch.public_id,
+        meta: { type: 'sms', provider: 'platform_sms' },
+      });
+      res.status(201).json({ channel: svc.serializeChannel(ch) });
+    },
+  );
+
+  r.post(
+    '/channels/:channelId/sender',
+    requirePermission('channels.manage'),
+    rateLimit({
+      name: 'sms-sender',
+      limit: 5,
+      windowSec: 3600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({ params: CH, body: z.object({ senderId: z.string().trim().max(11) }) }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      if (ch.provider !== 'platform_sms') throw notFound('Channel');
+      const after = await platformSms.requestSender(ch, req.ctx.workspace, req.valid.body.senderId);
+      res.json({ channel: svc.serializeChannel(after) });
+    },
+  );
+
   const partnerChannel = async (req) => {
     const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
     if (ch.provider !== 'gupshup_partner') throw notFound('Channel');
@@ -343,6 +389,9 @@ export function registerMessagingRoutes(r) {
           bot: bot ? { id: bot.public_id, name: bot.name } : null,
           conversations30d: Number(convs?.n ?? 0),
           failed7d: Number(failed?.n ?? 0),
+          ...(ch.provider === 'platform_sms'
+            ? { smsUsage: await platformSms.smsUsage(req.ctx.workspace) }
+            : {}),
           templates: Object.fromEntries(templates.map((t) => [t.status, Number(t.n)])),
           ...(ch.provider === 'gupshup_partner'
             ? { usage: await partner.partnerUsage(ch.workspace_id) }

@@ -66,6 +66,7 @@ export function serializeChannel(ch, extra = {}) {
     lastSeenAt: ch.last_seen_at,
     createdAt: ch.created_at,
     isDemo: ch.provider === 'demo' || Boolean(partner && creds.demo),
+    ...(ch.provider === 'platform_sms' ? { sender: json(ch.config)?.sender ?? null } : {}),
     ...(partner
       ? {
           signup: {
@@ -81,9 +82,14 @@ export function serializeChannel(ch, extra = {}) {
       url: webhookUrl(ch),
       // Manual WhatsApp setup: they paste this into their own Meta app.
       verifyToken: ch.provider === 'manual' ? (creds.verifyToken ?? null) : null,
-      registered: ['dialog360', 'telegram', 'meta', 'demo', 'gupshup_partner'].includes(
-        ch.provider,
-      ),
+      registered: [
+        'dialog360',
+        'telegram',
+        'meta',
+        'demo',
+        'gupshup_partner',
+        'platform_sms',
+      ].includes(ch.provider),
     },
     ...extra,
   };
@@ -106,8 +112,15 @@ export async function connectOptions() {
   const d360 = Boolean(cfg.providers.whatsapp.dialog360 && cfg.dialog360.partnerId && partnerKey);
   const { partnerOption } = await import('./gupshup-partner.js');
   const gupshupPartner = await partnerOption(cfg);
+  const { platformSmsOption } = await import('./platform-sms.js');
+  const platformSms = await platformSmsOption(cfg.platformSms ?? {});
   return {
-    providers: cfg.providers,
+    providers: {
+      ...cfg.providers,
+      sms: { ...cfg.providers.sms, platform_sms: Boolean(platformSms) },
+    },
+    // "Send SMS through us": the platform's Termii account, no keys (D-127).
+    platformSms,
     recommended: {
       whatsapp: recommendedWhatsApp(cfg, { embedded, d360, partner: Boolean(gupshupPartner) }),
     },
@@ -450,7 +463,8 @@ export async function testChannel(ch) {
 
 /** Demo channels: pretend a customer messaged us (shows the whole pipeline without a provider). */
 export async function simulateInbound(ch, { from, name, text }) {
-  const testPartner = ch.provider === 'gupshup_partner' && channelCredentials(ch).demo;
+  const testPartner =
+    ['gupshup_partner', 'platform_sms'].includes(ch.provider) && channelCredentials(ch).demo;
   if (ch.provider !== 'demo' && !testPartner)
     throw new AppError('NOT_DEMO', 'The simulator only works on demo channels.', 422);
   const address =

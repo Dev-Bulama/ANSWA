@@ -654,6 +654,157 @@ function Keywords({ g }) {
   );
 }
 
+// SMS through the platform's own Termii account (D-127).
+function PlatformSms({ g, secrets }) {
+  const p = g.values.platformSms ?? {};
+  const [testing, setTesting] = useState(false);
+  const ready = Boolean(secrets['messaging.platformSms.apiKey']?.set && p.senderId);
+  const test = async () => {
+    setTesting(true);
+    try {
+      const r = await api.post('/admin/messaging/platform-sms/test');
+      if (!r.ok) toast.error('Termii refused the key', { description: r.error });
+      else if (r.test) toast.success('Test mode is on: nothing is sent to real phones');
+      else
+        toast.success('Termii accepted the key', {
+          description: r.senderStatus ? `Sender name ${p.senderId}: ${r.senderStatus}` : undefined,
+        });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setTesting(false);
+    }
+  };
+  const field = (path, label, hint, props = {}) => (
+    <Field key={path} label={label} hint={hint} error={g.errors[path]}>
+      {(a) => <Input {...a} {...g.bind(path, props)} />}
+    </Field>
+  );
+  const toggle = (path, label, hint) => (
+    <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+      <span className="min-w-0 text-sm">
+        <span className="block font-medium">{label}</span>
+        <span className="block text-muted-foreground">{hint}</span>
+      </span>
+      <Switch
+        label={label}
+        checked={Boolean(get(g.values, path))}
+        onChange={(v) => g.setPath(path, v)}
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Send SMS through us</CardTitle>
+          <CardDescription>
+            Businesses connect SMS with one click: no Termii account and no API key. Their texts go
+            out through your Termii account and count against the “SMS through us / mo” limit of
+            their plan (Admin → Plans). When a plan has no SMS limit, the monthly cap below applies.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {p.enabled && !ready && !p.testMode && (
+            <Alert variant="warning" title="Not offered to businesses yet">
+              Save your Termii API key and an approved sender name, or turn on test mode.
+            </Alert>
+          )}
+          {toggle(
+            'platformSms.enabled',
+            'Offer “Send SMS through us”',
+            'Shows as the first SMS option when a business connects a channel.',
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field(
+              'platformSms.senderId',
+              'Platform sender name',
+              '3–11 letters or digits, approved on your Termii account. Used until a business’s own name is approved.',
+            )}
+            {field(
+              'platformSms.monthlyCap',
+              'SMS per business per month',
+              'Only when the plan has no SMS limit. 0 = no cap.',
+              { type: 'number' },
+            )}
+            <Field label="Route" hint="DND reaches numbers on Do-Not-Disturb (costs more)">
+              {(a) => (
+                <Select
+                  {...a}
+                  value={p.channel ?? 'generic'}
+                  onChange={(e) => g.setPath('platformSms.channel', e.target.value)}
+                >
+                  <option value="generic">Generic</option>
+                  <option value="dnd">DND (transactional)</option>
+                </Select>
+              )}
+            </Field>
+          </div>
+          {toggle(
+            'platformSms.allowOwnSender',
+            'Let businesses request their own sender name',
+            'We submit it to Termii for them; texts use it once Termii approves it (usually 1–3 working days).',
+          )}
+          {toggle(
+            'platformSms.testMode',
+            'Test mode',
+            'Simulates Termii (nothing sent to real phones) so you can try the flow. Needs Demo Mode.',
+          )}
+        </CardContent>
+        <CardFooter className="flex-wrap justify-end gap-2">
+          <Button
+            variant="outline"
+            onClick={test}
+            loading={testing}
+            disabled={!secrets['messaging.platformSms.apiKey']?.set && !p.testMode}
+          >
+            Test connection
+          </Button>
+          <Button
+            onClick={(e) => g.save(e, (v) => ({ platformSms: v.platformSms }))}
+            loading={g.saving}
+          >
+            Save
+          </Button>
+        </CardFooter>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Termii API key</CardTitle>
+          <CardDescription>
+            From your Termii dashboard → API settings. Encrypted, never shown again.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <SecretField
+            secretKey="messaging.platformSms.apiKey"
+            label="API key"
+            status={secrets['messaging.platformSms.apiKey']}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Before you switch it on</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+            <li>
+              Create a Termii account for the platform and complete its business verification.
+            </li>
+            <li>Fund the Termii wallet: every business’s texts are paid from it.</li>
+            <li>Request a sender name in Termii (Sender ID) and wait for approval.</li>
+            <li>Save the API key and the sender name here, then “Test connection”.</li>
+            <li>
+              Set an SMS allowance on each plan (Admin → Plans), price it above your Termii cost.
+            </li>
+          </ol>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function Body({ data }) {
   const [tab, setTab] = useState('meta');
   const g = useGroup('messaging', data.settings.messaging);
@@ -666,6 +817,7 @@ function Body({ data }) {
         tabs={[
           { value: 'meta', label: 'WhatsApp (Meta)' },
           { value: 'gupshup', label: 'Gupshup partner' },
+          { value: 'sms', label: 'SMS through us' },
           { value: 'providers', label: 'Providers' },
           { value: 'gateways', label: 'Gateways' },
           { value: 'fees', label: 'Fee rates' },
@@ -674,6 +826,7 @@ function Body({ data }) {
       />
       {tab === 'meta' && <MetaSetup g={g} secrets={data.secrets} />}
       {tab === 'gupshup' && <GupshupPartner g={g} secrets={data.secrets} />}
+      {tab === 'sms' && <PlatformSms g={g} secrets={data.secrets} />}
       {tab === 'providers' && <Providers g={g} />}
       {tab === 'gateways' && <Gateways g={g} secrets={data.secrets} />}
       {tab === 'fees' && <Fees g={g} />}

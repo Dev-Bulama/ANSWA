@@ -37,7 +37,8 @@ Paid plans start with a free trial. Billing (left menu) shows how many days are 
   number goes live by itself (it shows as "Pending" until then). The number can't be in use on the
   WhatsApp app at the same time. Message templates (for
   messaging people first) are under Channels → Templates.
-- **SMS:** Termii, Africa's Talking or Twilio with your account details.
+- **SMS:** **Send SMS through us** (one click, no account or API key, uses your plan's SMS allowance; you
+  can ask for your own sender name), or Termii, Africa's Talking or Twilio with your own account details.
 - **Telegram:** paste your bot token.
 - **Facebook & Instagram:** click **Connect Facebook & Instagram**, log in with Facebook and pick your
   Page. The Instagram Business or Creator account linked to the Page comes along. Your AI then answers

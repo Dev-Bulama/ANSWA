@@ -9,7 +9,7 @@ const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 export const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
 
 /** Metrics that reset monthly (top-ups add to the current month). */
-export const MONTHLY = ['ai_messages', 'voice_minutes', 'image_credits'];
+export const MONTHLY = ['ai_messages', 'voice_minutes', 'image_credits', 'sms_messages'];
 
 export const LIMIT_LABELS = {
   bots: ['AI assistant', 'AI assistants'],
@@ -21,6 +21,7 @@ export const LIMIT_LABELS = {
   phone_numbers: ['phone line', 'phone lines'],
   voice_minutes: ['voice minute', 'voice minutes'],
   image_credits: ['image credit', 'image credits'],
+  sms_messages: ['SMS sent through us', 'SMS sent through us'],
   monitors: ['monitor', 'monitors'],
   email_domains: ['email domain', 'email domains'],
   email_addresses: ['email address', 'email addresses'],
@@ -125,6 +126,7 @@ export async function usage(workspace) {
     ai,
     images,
     voice,
+    sms,
     clients,
     monitors,
     emailDomains,
@@ -168,6 +170,7 @@ export async function usage(workspace) {
       .where({ workspace_id: ws, period, metric: 'image_credits' })
       .first('value'),
     voiceMinutesUsed(ws, period),
+    db('usage_counters').where({ workspace_id: ws, period, metric: 'sms_messages' }).first('value'),
     clientCount(workspace),
     count(db('monitors').where({ workspace_id: ws }).whereNot('type', 'widget')),
     count(db('email_domains').where({ workspace_id: ws })),
@@ -190,6 +193,7 @@ export async function usage(workspace) {
     ai_messages: Number(ai?.value ?? 0),
     image_credits: Number(images?.value ?? 0),
     voice_minutes: voice,
+    sms_messages: Number(sms?.value ?? 0),
     client_workspaces: clients,
     monitors,
     email_domains: emailDomains,

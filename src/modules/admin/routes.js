@@ -580,6 +580,23 @@ const GROUP_SCHEMAS = {
         })
         .partial(),
       termii: z.object({ baseUrl: httpsBase, channel: z.enum(['generic', 'dnd']) }).partial(),
+      // SMS through the platform's own Termii account (D-127).
+      platformSms: z
+        .object({
+          enabled: z.boolean(),
+          senderId: z.union([
+            z
+              .string()
+              .trim()
+              .regex(/^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/, '3–11 letters or digits'),
+            z.literal(''),
+          ]),
+          channel: z.enum(['generic', 'dnd']),
+          monthlyCap: z.number().int().min(0).max(10_000_000),
+          allowOwnSender: z.boolean(),
+          testMode: z.boolean(),
+        })
+        .partial(),
       africastalking: z.object({ baseUrl: httpsBase }).partial(),
       telegram: z.object({ apiBase: httpsBase }).partial(),
       feeRates: z
@@ -1958,6 +1975,23 @@ adminRouter.post(
       await audit(req, 'admin.messaging.gupshup_partner_test', { meta: { ok: true } });
       res.json(r);
     } catch (err) {
+      res.json({ ok: false, error: String(err.message).slice(0, 300) });
+    }
+  },
+);
+
+// Platform SMS account (D-127): check the saved Termii key and sender name.
+adminRouter.post(
+  '/messaging/platform-sms/test',
+  requirePlatform('admin.settings.write'),
+  async (req, res) => {
+    const { testPlatformSms } = await import('../messaging/platform-sms.js');
+    try {
+      const r = await testPlatformSms();
+      await audit(req, 'admin.messaging.platform_sms_test', { meta: { ok: true } });
+      res.json(r);
+    } catch (err) {
+      if (err instanceof AppError && err.status === 422) throw err;
       res.json({ ok: false, error: String(err.message).slice(0, 300) });
     }
   },

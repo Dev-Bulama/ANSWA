@@ -8,7 +8,7 @@ export const TYPES = {
   sms: {
     label: 'SMS',
     blurb: 'Two-way text messages on a local number or sender ID.',
-    providers: ['termii', 'africastalking', 'twilio'],
+    providers: ['platform_sms', 'termii', 'africastalking', 'twilio'],
   },
   telegram: {
     label: 'Telegram',
@@ -155,6 +155,11 @@ export const PROVIDERS = {
     ],
     webhookHelp:
       'In your Meta app → WhatsApp → Configuration, set this callback URL and verify token, then subscribe to “messages”:',
+  },
+  'sms:platform_sms': {
+    name: 'Send SMS through us',
+    blurb: 'Quickest: no SMS account or API key. Uses your plan’s SMS allowance.',
+    platformSms: true,
   },
   'sms:termii': {
     name: 'Termii',

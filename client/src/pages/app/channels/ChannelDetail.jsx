@@ -46,7 +46,9 @@ export default function ChannelDetail() {
         ]
       : []),
     ...(ch.type === 'whatsapp' ? [{ value: 'link', label: 'Link & QR' }] : []),
-    ...(ch.type === 'sms' ? [{ value: 'us', label: 'US registration' }] : []),
+    ...(ch.type === 'sms' && ch.provider !== 'platform_sms'
+      ? [{ value: 'us', label: 'US registration' }]
+      : []),
     ...(ch.isDemo ? [{ value: 'simulator', label: 'Simulator' }] : []),
   ];
   return (
@@ -168,6 +170,9 @@ function Overview({ ch, canManage, queryKey }) {
             </CardContent>
           </Card>
         )}
+        {ch.provider === 'platform_sms' && (
+          <SenderCard ch={ch} canManage={canManage} url={url} queryKey={queryKey} />
+        )}
         {ch.signup?.enteredNumber && (
           <Alert variant="warning" title="A different number was connected">
             You entered {ch.signup.enteredNumber}, but the WhatsApp signup connected {ch.address}.
@@ -187,6 +192,17 @@ function Overview({ ch, canManage, queryKey }) {
             value={ch.lastSeenAt ? timeAgo(ch.lastSeenAt) : 'None yet'}
             className="col-span-2 sm:col-span-1"
           />
+          {ch.smsUsage && (
+            <Stat
+              label="SMS this month"
+              value={
+                ch.smsUsage.limit == null
+                  ? ch.smsUsage.used.toLocaleString()
+                  : `${ch.smsUsage.used.toLocaleString()} / ${ch.smsUsage.limit.toLocaleString()}`
+              }
+              className="col-span-2 sm:col-span-3"
+            />
+          )}
           {ch.usage?.limit > 0 && (
             <Stat
               label="WhatsApp messages this month"
@@ -259,11 +275,13 @@ function Overview({ ch, canManage, queryKey }) {
           <CardHeader>
             <CardTitle>Connection</CardTitle>
             <CardDescription>
-              {ch.isDemo
-                ? 'Demo channels simulate customers and delivery receipts. Nothing reaches real phones.'
-                : ch.webhook?.registered
-                  ? 'We registered our webhook with the provider for you.'
-                  : 'Messages arrive through the webhook on the left.'}
+              {ch.provider === 'platform_sms'
+                ? 'Texts go out through our SMS account. Nothing to set up.'
+                : ch.isDemo
+                  ? 'Demo channels simulate customers and delivery receipts. Nothing reaches real phones.'
+                  : ch.webhook?.registered
+                    ? 'We registered our webhook with the provider for you.'
+                    : 'Messages arrive through the webhook on the left.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
@@ -289,7 +307,14 @@ function Overview({ ch, canManage, queryKey }) {
                   send an approved template.
                 </li>
               )}
-              {['whatsapp', 'sms'].includes(ch.type) && (
+              {ch.provider === 'platform_sms' && (
+                <li>
+                  Customers can’t reply to a sender name. Use it for missed-call text-backs,
+                  reminders, order updates and campaigns; connect your own SMS provider for two-way
+                  texting.
+                </li>
+              )}
+              {['whatsapp', 'sms'].includes(ch.type) && ch.provider !== 'platform_sms' && (
                 <li>
                   Customers who reply STOP are opted out automatically; START opts them back in.
                 </li>
@@ -305,7 +330,9 @@ function Overview({ ch, canManage, queryKey }) {
                   Only private chats with your bot reach the inbox; group messages are ignored.
                 </li>
               )}
-              <li>Voice notes are transcribed so your assistant can answer them.</li>
+              {ch.provider !== 'platform_sms' && (
+                <li>Voice notes are transcribed so your assistant can answer them.</li>
+              )}
             </ul>
           </CardContent>
         </Card>
@@ -321,6 +348,92 @@ function Overview({ ch, canManage, queryKey }) {
         confirmLabel="Disconnect"
       />
     </div>
+  );
+}
+
+const SENDER_RE = /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/;
+const SENDER_BADGE = {
+  pending: ['warning', 'Waiting for approval'],
+  approved: ['success', 'Approved'],
+  blocked: ['danger', 'Not approved'],
+};
+
+/** SMS through us (D-127): which sender name customers see, and asking for your own. */
+function SenderCard({ ch, canManage, url, queryKey }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const s = ch.sender;
+  const request = async (e) => {
+    e.preventDefault();
+    const v = name.trim();
+    if (!SENDER_RE.test(v)) {
+      setError('3–11 letters or digits, no spaces (for example MyShop).');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post(`${url}/sender`, { senderId: v });
+      setName('');
+      qc.invalidateQueries({ queryKey });
+      toast.success('Sender name requested', {
+        description: 'Approval usually takes 1–3 working days. We’ll let you know.',
+      });
+    } catch (err) {
+      setError(err.details?.fields?.senderId ?? '');
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sender name</CardTitle>
+        <CardDescription>
+          Customers see <strong className="text-foreground">{ch.address}</strong> as the sender of
+          your texts. No SMS account or API key needed: texts go out through us and count against
+          your plan’s SMS allowance.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {s && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Your name {s.name}:</span>
+            <Badge variant={SENDER_BADGE[s.status]?.[0]}>
+              {SENDER_BADGE[s.status]?.[1] ?? s.status}
+            </Badge>
+          </div>
+        )}
+        {canManage && s?.status !== 'pending' && s?.status !== 'approved' && (
+          <form onSubmit={request} className="flex flex-wrap items-end gap-2">
+            <Field
+              label={s ? 'Try another name' : 'Use your own name'}
+              hint="3–11 letters or digits, like your business name"
+              error={error}
+              className="min-w-0 flex-1"
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  value={name}
+                  maxLength={11}
+                  placeholder="MyShop"
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setError('');
+                  }}
+                />
+              )}
+            </Field>
+            <Button type="submit" loading={busy} className="shrink-0">
+              Request
+            </Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

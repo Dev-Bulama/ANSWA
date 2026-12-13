@@ -27,6 +27,8 @@ export const TASKS = {
   'messaging.templates': { every: 15, job: 'messaging.template.sync' },
   // Gupshup partner signups whose tab was closed: go live without the business coming back (D-085).
   'messaging.partner': { every: 5, job: 'messaging.partner.sync' },
+  // Sender names requested through the platform SMS account: approved/blocked (D-127).
+  'messaging.platformSms': { every: 30, job: 'messaging.platformSms.senders' },
   'commerce.followups': { every: 15, job: 'commerce.followups' },
   'bookings.reminders': { every: 5, job: 'bookings.reminders' },
   'bookings.holds': { every: 5, job: 'bookings.holds' },

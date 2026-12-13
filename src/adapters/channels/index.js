@@ -27,6 +27,11 @@ export function channelCredentials(channel) {
 
 export async function channelDriver(channel) {
   if (override) return override(channel);
+  if (channel.provider === 'platform_sms') {
+    // The platform's Termii account (D-127).
+    const { platformSmsDriver } = await import('../../modules/messaging/platform-sms.js');
+    return platformSmsDriver(channelCredentials(channel), channel);
+  }
   return driverWith(channel.type, channel.provider, channelCredentials(channel));
 }
 

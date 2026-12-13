@@ -58,6 +58,24 @@ the **retention offer** (Gateways & settings → Retention coupon code) shown wh
   wholesale percentage, referral commission.
 - Without a gateway, workspaces see a demo checkout (no real money).
 
+## SMS through the platform (D-127)
+
+**Messaging → SMS through us** lets businesses turn on SMS with one click, on your Termii account:
+
+- Create a Termii account for the platform, complete its verification and fund the wallet (every
+  business's texts are paid from it).
+- Request a sender name in Termii and wait for approval, then save the **API key** and the **platform
+  sender name** here and click **Test connection**.
+- Choose the route (Generic, or DND to reach Do-Not-Disturb numbers), and whether businesses may request
+  their own sender name (we submit it to Termii for them and switch to it once approved; checked every
+  30 minutes).
+- Set **SMS through us / mo** on each plan (Admin → Plans) and price plans above your Termii cost. Empty
+  uses the cap on this page; 0 means not included. Texts stop at the allowance and owners are notified.
+- Replies from customers can't reach an alphanumeric sender name: platform SMS is for outbound texts
+  (missed-call text-back, reminders, order updates, campaigns). Businesses that need two-way SMS connect
+  their own provider.
+- **Test mode** (Demo Mode only) simulates Termii so you can try the flow first.
+
 ## Billing reminders and AI calls
 
 **Billing → Reminders & calls:**

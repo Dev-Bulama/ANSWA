@@ -40,6 +40,7 @@ const LIMIT_KEYS = [
   'phone_numbers',
   'voice_minutes',
   'image_credits',
+  'sms_messages',
   'monitors',
   'scan_interval_min',
   'email_domains',

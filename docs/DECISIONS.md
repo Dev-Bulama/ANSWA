@@ -1409,3 +1409,18 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   Email Routing. Forward + Cloudflare is accepted without a service: the domain is forward-only
   (`sending_provider` null, no DKIM/return-path records, ready once the Cloudflare MX/SPF pass). When a
   service is connected nothing changes: the existing flow registers the domain as before.
+
+## D-127: SMS through the platform's Termii account
+
+- **Context:** businesses had to open their own SMS account, fund it, get a sender ID approved and paste
+  an API key before sending a single text. WhatsApp already has a platform-held option (D-085).
+- **Decision:** provider `platform_sms`: one platform Termii account (settings `messaging.platformSms`,
+  secret `messaging.platformSms.apiKey`). A business connects with one click; texts go out under the
+  platform sender name, or the business's own name once Termii approves it (`termiiSenders` request +
+  status list; job `messaging.platformSms.senders` every 30 minutes; `channels.config.sender`).
+- Paid from plan credits: new limit `sms_messages` (monthly, plan editor "SMS through us / mo"; empty
+  falls back to the admin `monthlyCap`, 0 = not included). One count per 160-character page in the send
+  job (`assertSmsQuota` / `countSmsSend`) and for receptionist owner alerts. At the cap sends fail
+  permanently and owners get one notice a month.
+- Outbound only: customers can't reply to an alphanumeric sender. Own-provider SMS stays available for
+  two-way. Test mode (Demo Mode) uses the mock driver and approves names on the next check.

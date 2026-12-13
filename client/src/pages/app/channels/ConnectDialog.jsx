@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { TYPES, PROVIDERS, providerAllowed } from './providers';
 import { Snippet } from './common';
 import PartnerConnect from './PartnerConnect';
+import PlatformSmsConnect from './PlatformSmsConnect';
 
 /** Load Meta's JS SDK once (CSP allows connect.facebook.net on the dashboard). */
 export function loadFacebookSdk({ appId, sdkVersion }) {
@@ -373,6 +374,19 @@ export default function ConnectDialog({ open, onClose, initialType = null }) {
           onDone={(channel) => {
             qc.invalidateQueries({ queryKey: ['channels', workspace.id] });
             toast.success(`WhatsApp is live on ${channel.address}`);
+            onClose();
+            navigate(wsPath(workspace, `channels/m/${channel.id}`));
+          }}
+        />
+      ) : meta.platformSms ? (
+        <PlatformSmsConnect
+          option={opts?.platformSms}
+          botId={botId}
+          botPicker={<BotPicker bots={bots.data?.bots} value={botId} onChange={setBotId} />}
+          onBack={back}
+          onDone={(channel) => {
+            qc.invalidateQueries({ queryKey: ['channels', workspace.id] });
+            toast.success('SMS is on');
             onClose();
             navigate(wsPath(workspace, `channels/m/${channel.id}`));
           }}

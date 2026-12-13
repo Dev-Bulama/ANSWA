@@ -411,6 +411,17 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   jobs `integrations.hubspot.sync|tick`. Routes `/integrations/hubspot*` in `integrations/routes.js`.
 - SPA `pages/app/integrations/HubspotCard.jsx`. Tests `tests/api/hubspot.test.js`.
 
+## Where things live (platform SMS, D-127)
+
+- `src/modules/messaging/platform-sms.js` (`platformSmsOption`, `connectPlatformSms`, `requestSender`,
+  `platformSmsDriver`, `assertSmsQuota`/`countSmsSend`, `smsUsage`, `syncSenders` job
+  `messaging.platformSms.senders`, `testPlatformSms`); Termii sender IDs via `termiiSenders` in
+  `src/adapters/channels/sms-africa.js`. Provider key `platform_sms`; plan limit `sms_messages`.
+- Routes `/channels/sms/platform`, `/channels/:id/sender`; admin `/api/admin/messaging/platform-sms/test`.
+  Settings `messaging.platformSms`, secret `messaging.platformSms.apiKey`.
+- SPA `channels/PlatformSmsConnect.jsx`, `SenderCard` in `ChannelDetail.jsx`, admin tab in
+  `pages/admin/Messaging.jsx`. Tests `tests/api/platform-sms.test.js`.
+
 ## Where things live (AI-first tickets, D-117)
 
 - `src/modules/help/ai.js`: `supportBot`, `aiFirst`, `answerTicket` (job `help.ai_reply`), `escalate` (assigns

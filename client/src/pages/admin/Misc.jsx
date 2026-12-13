@@ -24,6 +24,7 @@ const LIMIT_LABELS = {
   phone_numbers: 'Phone numbers',
   voice_minutes: 'Voice minutes',
   image_credits: 'Image credits',
+  sms_messages: 'SMS through us / mo',
   monitors: 'Monitors',
   email_domains: 'Email domains',
   email_addresses: 'Email addresses',
