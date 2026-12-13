@@ -129,6 +129,11 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
   only people with a role on the app can connect). Optional: a Facebook Login for Business
   configuration with those permissions; paste its ID in **Pages configuration ID**. The checklist on the
   Messaging page repeats these steps.
+- **HubSpot (Settings → Integrations):** in a HubSpot developer account create an app that uses OAuth,
+  add the redirect URL `<APP_URL>/oauth/hubspot` and the scopes `oauth`, `crm.objects.contacts.read` and
+  `crm.objects.contacts.write`, then paste the client ID and client secret. Businesses then connect in
+  one click from Integrations. The API version (default `2026-09`) and sync interval (minutes) are on the
+  same tab. Until this is set, businesses can only try the demo account (in Demo Mode).
 - **Voice:** Telnyx and Signals (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
   Signals), **Test connection**, the realtime voice engine and gateway status.
 

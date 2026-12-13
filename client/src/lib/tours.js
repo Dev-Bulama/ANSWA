@@ -742,7 +742,7 @@ export const TOURS = {
     steps: [
       {
         title: 'Connect your other tools',
-        text: 'Send new leads and orders to Google Sheets, Zapier, Make or your own system with webhooks.',
+        text: 'Send new leads and orders to Google Sheets, HubSpot, Zapier, Make or your own system with webhooks.',
         target: 'title',
       },
       {

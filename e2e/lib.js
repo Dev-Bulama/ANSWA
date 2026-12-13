@@ -61,10 +61,12 @@ export async function createHarness({ phase, base }) {
     await page.waitForTimeout(250);
   }
 
-  async function shot(page, area, name, viewport, caption, { fullPage = true } = {}) {
+  /** `element` (a locator) captures just that part of the page. */
+  async function shot(page, area, name, viewport, caption, { fullPage = true, element } = {}) {
     await settle(page);
     const file = `${area}-${name}-${viewport}.png`;
-    await page.screenshot({ path: path.join(OUT, file), fullPage });
+    if (element) await element.screenshot({ path: path.join(OUT, file) });
+    else await page.screenshot({ path: path.join(OUT, file), fullPage });
     shots.push({ file, area, caption: `${caption} (${viewport})` });
     process.stdout.write('.');
   }

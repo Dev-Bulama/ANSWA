@@ -1380,3 +1380,22 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - Demo Mode: `demoSocialDriver()` (a "Demo Page" with a linked Instagram account), demo channels, and
   "test comment" on demo Pages. Feature flag `messenger_instagram` is no longer coming soon; the
   migration turns on `messaging.providers.messenger|instagram`.
+
+## D-125: HubSpot two-way contact sync over OAuth
+
+- **Context:** HubSpot showed in Integrations as a wish; HubSpot no longer lets anyone create legacy
+  private apps (from Oct 2026), so a per-business pasted token isn't an option.
+- **Decision:** one platform HubSpot app (settings `integrations.hubspot.clientId`, secret
+  `integrations.hubspot.clientSecret`, admin Settings → Integrations). Businesses connect through
+  `/oauth/hubspot` (state HMAC-signed, 15 minutes, owner/admin only); tokens (30-minute access + refresh)
+  are kept encrypted in an `integrations` row (`provider = 'hubspot'`) and refreshed when under a minute
+  is left. Adapter `src/adapters/crm/hubspot.js` with a demo driver; the API version (`2026-09`, date
+  versioned `/crm/objects/<version>/contacts`) and bases are settings.
+- Sync (job `integrations.hubspot.sync`, scheduler `integrations.hubspot.tick` every 5 minutes enqueuing
+  connections older than `syncEvery`): **pull** = contact search on `lastmodifieddate > lastPullAt`
+  (20 pages of 100 per run); matched by email then phone, new ones created with source `hubspot` (no lead
+  notifications), existing ones only get empty fields filled. **Push** = our contacts with an email changed
+  since `lastPushAt` (1000 per run) → batch upsert by email. Direction both / pull / push.
+- Echoes are harmless: a pushed contact comes back as an unchanged match, so the loop settles.
+- Auth failures (401, `invalid_grant`) set `status = error` with "Connect it again"; the tick keeps
+  retrying errored rows.

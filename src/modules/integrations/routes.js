@@ -15,6 +15,15 @@ import { env } from '../../config/env.js';
 import { EVENTS, CHANNELS, prefsFor, setPrefs } from '../notifications/service.js';
 import * as hooks from './webhooks.js';
 import { connectSheets, publicIntegration, SHEETS_EVENTS } from './sheets.js';
+import {
+  DIRECTIONS,
+  connectDemo,
+  connectUrl,
+  disconnectHubspot,
+  hubspotOverview,
+  syncNow,
+  updateHubspot,
+} from './hubspot.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const W = z.object({ ws: ULID, webhookId: ULID });
@@ -55,6 +64,12 @@ const CATALOGUE = [
     name: 'Google Sheets',
     category: 'CRM & data',
     description: 'Add a row for every new lead, contact or won deal.',
+  },
+  {
+    key: 'hubspot',
+    name: 'HubSpot',
+    category: 'CRM & data',
+    description: 'Two-way contact sync: new leads go to HubSpot, HubSpot contacts come here.',
   },
   {
     key: 'whatsapp',
@@ -98,7 +113,7 @@ const CATALOGUE = [
 export function registerIntegrationRoutes(r) {
   r.get('/integrations', requirePermission('settings.manage'), async (req, res) => {
     const repo = req.ctx.repo;
-    const [count, sheets, whatsapp, payments, calendars] = await Promise.all([
+    const [count, sheets, whatsapp, payments, calendars, hubspot] = await Promise.all([
       repo.table('webhooks').where({ enabled: true }).count({ n: '*' }).first(),
       repo.table('integrations').where({ provider: 'google_sheets' }).first(),
       repo
@@ -108,6 +123,7 @@ export function registerIntegrationRoutes(r) {
         .first('id'),
       repo.table('payment_accounts').where({ status: 'active' }).pluck('provider'),
       repo.table('calendar_connections').where({ provider: 'google' }).count({ n: '*' }).first(),
+      hubspotOverview(req.ctx.workspace),
     ]);
     const live = {
       whatsapp: Boolean(whatsapp),
@@ -128,11 +144,13 @@ export function registerIntegrationRoutes(r) {
               ? sheets
                 ? sheets.status
                 : 'available'
-              : c.comingSoon
-                ? 'coming_soon'
-                : live[c.key]
-                  ? 'connected'
-                  : 'available',
+              : c.key === 'hubspot'
+                ? (hubspot.integration?.status ?? 'available')
+                : c.comingSoon
+                  ? 'coming_soon'
+                  : live[c.key]
+                    ? 'connected'
+                    : 'available',
       })),
       webhookEvents: Object.entries(hooks.WEBHOOK_EVENTS).map(([key, v]) => ({
         key,
@@ -144,7 +162,43 @@ export function registerIntegrationRoutes(r) {
         events: Object.entries(SHEETS_EVENTS).map(([key, label]) => ({ key, label })),
         demoAvailable: env.DEMO_MODE !== 'off',
       },
+      hubspot,
     });
+  });
+
+  // ---- HubSpot (D-125) ----
+  const HS = requirePermission('settings.manage');
+  r.get('/integrations/hubspot', HS, async (req, res) => {
+    res.json(await hubspotOverview(req.ctx.workspace));
+  });
+  r.post(
+    '/integrations/hubspot/connect',
+    HS,
+    validate({ body: z.object({ demo: z.boolean().default(false) }) }),
+    async (req, res) => {
+      if (req.valid.body.demo) {
+        const integration = await connectDemo(req.ctx.workspace);
+        await audit(req, 'integration.connected', { meta: { provider: 'hubspot', demo: true } });
+        return res.json({ integration });
+      }
+      res.json({ url: await connectUrl(req.ctx.workspace, req.ctx.user) });
+    },
+  );
+  r.patch(
+    '/integrations/hubspot',
+    HS,
+    validate({ body: z.object({ direction: z.enum(DIRECTIONS) }) }),
+    async (req, res) => {
+      res.json({ integration: await updateHubspot(req.ctx.workspace, req.valid.body) });
+    },
+  );
+  r.post('/integrations/hubspot/sync', HS, async (req, res) => {
+    res.status(202).json({ integration: await syncNow(req.ctx.workspace) });
+  });
+  r.delete('/integrations/hubspot', HS, async (req, res) => {
+    await disconnectHubspot(req.ctx.workspace);
+    await audit(req, 'integration.disconnected', { meta: { provider: 'hubspot' } });
+    res.json({ ok: true });
   });
 
   // ---- webhooks ----

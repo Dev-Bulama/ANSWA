@@ -416,6 +416,12 @@ bookings and conversations, compared with the previous period. Below that:
 contacts). The key is shown once: copy it and send it to your developer safely. Revoke it any time. Docs
 are at `/developers` on our website.
 
+**HubSpot:** on **Integrations**, click **Connect HubSpot**, sign in to HubSpot and allow access. Contacts
+then sync every few minutes: new leads from chats, calls and forms go to HubSpot, and HubSpot contacts
+appear in your Contacts (matched by email, then phone; we only fill empty fields and never overwrite
+yours). Choose **Sync direction** if you only want one way, press **Sync now** any time, or
+**Disconnect**. If HubSpot shows "Needs attention", click **Connect again**.
+
 ## Need help?
 
 - **Help** (left menu, or the life-buoy icon at the top) has step-by-step guides with videos. Type what

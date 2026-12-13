@@ -25,6 +25,7 @@ import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/
 import { Dialog, ConfirmDialog } from '@/components/ui/dialog';
 import { copyText } from '../channels/common';
 import DeveloperApiCard from './DeveloperApiCard';
+import HubspotCard from './HubspotCard';
 
 function EventPicker({ events, value, onChange }) {
   return (
@@ -406,7 +407,7 @@ export default function Integrations() {
     <div className="space-y-6">
       <PageHeader
         title="Integrations"
-        description="Connect your other tools: webhooks for Zapier and Make, Google Sheets, and the developer API."
+        description="Connect your other tools: webhooks for Zapier and Make, Google Sheets, HubSpot, and the developer API."
       />
       <Card>
         <CardHeader className="flex-row items-start gap-4">
@@ -523,6 +524,7 @@ export default function Integrations() {
         </CardContent>
       </Card>
       <SheetsCard data={q.data.sheets} />
+      <HubspotCard workspace={workspace} data={q.data.hubspot} />
       <DeveloperApiCard workspace={workspace} />
       {groups.map((g) => (
         <section key={g}>

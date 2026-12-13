@@ -408,13 +408,14 @@ export const ARTICLES = [
   {
     slug: 'developer-api',
     category: 'manage',
-    title: 'Connect other apps (Zapier, Make, webhooks, API)',
+    title: 'Connect other apps (Zapier, Make, HubSpot, webhooks, API)',
     summary: 'Send leads and orders to your other tools, or let your developer use the API.',
     minutes: 5,
     app: 'integrations',
     steps: [
       '**No code:** open **Integrations → Webhooks**, paste a “Catch hook” address from Zapier or Make, and tick the events you want (new lead, order paid…).',
       '**Google Sheets:** click **Google Sheets → Connect** to add a row for every new lead.',
+      '**HubSpot:** click **Connect HubSpot** and allow access. Contacts sync both ways every few minutes (matched by email, then phone).',
       '**Developer API:** in **Integrations → Developer API**, click **Create key**, choose what it may read or write, and copy the key (it’s shown once).',
       'Give the key and the API docs link (on the same page) to your developer. Revoke a key any time with one click.',
     ],

@@ -401,6 +401,16 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - SPA: `pages/app/content/Social.jsx` (`content/social`), `pages/app/channels/SocialConnectDialog.jsx`,
   "Post" on `ImageCard`. Tests `tests/api/social.test.js`; screenshots `e2e/phases/phaseSocial.js`.
 
+## Where things live (HubSpot, D-125)
+
+- Adapter `src/adapters/crm/hubspot.js` (`hubspotDriver({ demo })`, `hubspotClient`, `demoHubspotDriver`,
+  `setCrmDriverFactory`; HTTP via `setProviderFetch`). Settings `integrations.hubspot`, secret
+  `integrations.hubspot.clientSecret` (admin Settings → Integrations).
+- `src/modules/integrations/hubspot.js`: OAuth (`connectUrl`, `signState`/`readState`, `finishConnect`;
+  callback `/oauth/hubspot` in `bookings/routes.js` `calendarOAuthRouter`), `syncIntegration` (pull/push),
+  jobs `integrations.hubspot.sync|tick`. Routes `/integrations/hubspot*` in `integrations/routes.js`.
+- SPA `pages/app/integrations/HubspotCard.jsx`. Tests `tests/api/hubspot.test.js`.
+
 ## Where things live (AI-first tickets, D-117)
 
 - `src/modules/help/ai.js`: `supportBot`, `aiFirst`, `answerTicket` (job `help.ai_reply`), `escalate` (assigns

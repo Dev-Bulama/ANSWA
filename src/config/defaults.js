@@ -255,6 +255,17 @@ export const SETTING_DEFAULTS = {
       calendarScope:
         'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
     },
+    /** HubSpot two-way contact sync through the platform's HubSpot app (OAuth, D-125). */
+    hubspot: {
+      clientId: '',
+      authBase: 'https://app.hubspot.com',
+      apiBase: 'https://api.hubapi.com',
+      // Date-versioned CRM API (/crm/objects/<version>/contacts); check HubSpot's changelog before changing.
+      apiVersion: '2026-09',
+      scopes: ['oauth', 'crm.objects.contacts.read', 'crm.objects.contacts.write'],
+      // Minutes between automatic syncs.
+      syncEvery: 15,
+    },
   },
   /** AI receptionist: phone numbers, realtime voice and the IVR fallback (D-063). */
   voice: {
@@ -806,6 +817,7 @@ export const SECRET_KEYS = [
   'messaging.gupshupPartner.mintedToken',
   'messaging.twilio.isvAuthToken',
   'integrations.google.clientSecret',
+  'integrations.hubspot.clientSecret',
   'voice.twilio.authToken',
   'voice.telnyx.apiKey',
   'voice.signals.apiKey',

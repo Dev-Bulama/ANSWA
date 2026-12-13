@@ -1,0 +1,22 @@
+[
+  {
+    "file": "hubspot-connect-desktop.png",
+    "area": "hubspot",
+    "caption": "HubSpot before connecting (desktop)"
+  },
+  {
+    "file": "hubspot-connected-desktop.png",
+    "area": "hubspot",
+    "caption": "Connected: last sync, direction, Sync now (desktop)"
+  },
+  {
+    "file": "hubspot-connected-mobile.png",
+    "area": "hubspot",
+    "caption": "Connected: last sync, direction, Sync now (mobile)"
+  },
+  {
+    "file": "admin-hubspot-desktop.png",
+    "area": "admin",
+    "caption": "Admin: HubSpot app credentials and steps (desktop)"
+  }
+]

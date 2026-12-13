@@ -1436,6 +1436,119 @@ function ToolkitTab({ settings, secrets }) {
   );
 }
 
+/** HubSpot app credentials for two-way contact sync (D-125). */
+function IntegrationsTab({ settings, secrets }) {
+  const initial = useMemo(() => settings.integrations ?? {}, [settings.integrations]);
+  const g = useGroup('integrations', initial);
+  const hs = g.values.hubspot ?? {};
+  const redirect = `${location.origin}/oauth/hubspot`;
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="min-w-0">
+        <form
+          onSubmit={(e) =>
+            g.save(e, (v) => ({
+              ...v,
+              hubspot: {
+                clientId: String(v.hubspot?.clientId ?? '').trim(),
+                authBase: v.hubspot?.authBase,
+                apiBase: v.hubspot?.apiBase,
+                apiVersion: v.hubspot?.apiVersion,
+                syncEvery: Number(v.hubspot?.syncEvery),
+              },
+            }))
+          }
+        >
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              HubSpot{' '}
+              {hs.clientId && secrets['integrations.hubspot.clientSecret']?.set ? (
+                <Badge variant="success">Ready</Badge>
+              ) : (
+                <Badge>Not set up</Badge>
+              )}
+            </CardTitle>
+            <CardDescription>
+              Businesses connect their HubSpot account in one click and their contacts sync both
+              ways. Until this is set up they can only try the demo connection.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Field label="Client ID" error={g.errors['hubspot.clientId']}>
+              {(a) => <Input {...a} {...g.bind('hubspot.clientId')} autoComplete="off" />}
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="API version"
+                error={g.errors['hubspot.apiVersion']}
+                hint="HubSpot’s dated API version, like 2026-09."
+              >
+                {(a) => <Input {...a} {...g.bind('hubspot.apiVersion')} />}
+              </Field>
+              <Field
+                label="Sync every (minutes)"
+                error={g.errors['hubspot.syncEvery']}
+                hint="5 to 1440."
+              >
+                {(a) => (
+                  <Input
+                    {...a}
+                    type="number"
+                    min={5}
+                    max={1440}
+                    {...g.bind('hubspot.syncEvery', { type: 'number' })}
+                  />
+                )}
+              </Field>
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" loading={g.saving}>
+              Save
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
+      <div className="min-w-0 space-y-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>HubSpot secret</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SecretField
+              secretKey="integrations.hubspot.clientSecret"
+              label="Client secret"
+              status={secrets['integrations.hubspot.clientSecret']}
+              hint="From your HubSpot app’s Auth page."
+            />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>How to set it up</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="list-decimal space-y-2 pl-5 text-sm">
+              <li>
+                In a HubSpot developer account, create an app that uses OAuth (a public app, so any
+                business can install it).
+              </li>
+              <li>
+                Add this redirect URL: <code className="break-all">{redirect}</code>
+              </li>
+              <li>
+                Add the scopes <code>oauth</code>, <code>crm.objects.contacts.read</code> and{' '}
+                <code>crm.objects.contacts.write</code>.
+              </li>
+              <li>Paste the client ID here and the client secret on the right, then save.</li>
+            </ol>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminSettings() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['admin-settings'],
@@ -1460,6 +1573,7 @@ export default function AdminSettings() {
           { value: 'content', label: 'Content Studio' },
           { value: 'toolkit', label: 'Website Toolkit' },
           { value: 'keys', label: 'Platform keys' },
+          { value: 'integrations', label: 'Integrations' },
           { value: 'site', label: 'Maintenance & site' },
         ]}
       />
@@ -1478,6 +1592,9 @@ export default function AdminSettings() {
           {tab === 'content' && <ContentTab settings={data.settings} />}
           {tab === 'toolkit' && <ToolkitTab settings={data.settings} secrets={data.secrets} />}
           {tab === 'keys' && <PlatformKeysTab settings={data.settings} />}
+          {tab === 'integrations' && (
+            <IntegrationsTab settings={data.settings} secrets={data.secrets} />
+          )}
           {tab === 'site' && <MaintenanceTab settings={data.settings} />}
         </>
       )}

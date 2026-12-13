@@ -122,7 +122,7 @@ on('conversation.rated', async ({ workspaceId, conversationId, rating }) => {
 
 // Owners and admins hear about new leads and won deals (Settings → Notifications).
 on('lead.captured', async ({ workspaceId, contactId, source }) => {
-  if (source === 'import') return;
+  if (source === 'import' || source === 'hubspot') return; // bulk imports: no alert per contact
   const [c, ws] = await Promise.all([
     db('contacts').where({ id: contactId }).first('public_id', 'name', 'email', 'phone_e164'),
     db('workspaces').where({ id: workspaceId }).first('public_id'),

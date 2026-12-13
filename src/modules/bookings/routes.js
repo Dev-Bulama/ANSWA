@@ -659,6 +659,25 @@ export function registerBookingRoutes(r) {
 
 /** GET /oauth/google/calendar?code&state: finish connecting a staff member's Google Calendar. */
 export const calendarOAuthRouter = express.Router();
+
+/** GET /oauth/hubspot?code&state: finish connecting HubSpot (D-125). */
+calendarOAuthRouter.get('/hubspot', async (req, res) => {
+  const { readState, finishConnect } = await import('../integrations/hubspot.js');
+  const state = readState(req.query.state);
+  const back = (ws, msg) =>
+    res.redirect(`/app/w/${ws ?? ''}/integrations?hubspot=${encodeURIComponent(msg)}`);
+  if (!state)
+    return res
+      .status(400)
+      .send('This link expired. Go back to the dashboard and try connecting again.');
+  if (req.query.error) return back(state.ws, 'cancelled');
+  try {
+    await finishConnect(state, req.query.code);
+    back(state.ws, 'connected');
+  } catch (err) {
+    back(state.ws, `error:${String(err.message).slice(0, 120)}`);
+  }
+});
 calendarOAuthRouter.get('/google/calendar', async (req, res) => {
   const state = readState(req.query.state);
   const back = (ws, msg) =>

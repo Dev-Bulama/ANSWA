@@ -622,6 +622,15 @@ const GROUP_SCHEMAS = {
           calendarScope: z.string().trim().max(400),
         })
         .partial(),
+      hubspot: z
+        .object({
+          clientId: z.string().trim().max(100),
+          authBase: httpsBase,
+          apiBase: httpsBase,
+          apiVersion: z.string().regex(/^(v3|\d{4}-\d{2})$/, 'Like 2026-09'),
+          syncEvery: z.number().int().min(5).max(1440),
+        })
+        .partial(),
     })
     .partial(),
   campaigns: z
