@@ -1468,3 +1468,19 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   `/voice/byom-check` through the public `APP_URL`, and the Voicebip card lists the last 25 webhook
   requests (in memory) with status and reply time. Voicebip turns also accept the caller's words from
   `messages[]` when `transcription` is missing.
+
+## D-130: A separate minute allowance for Nigerian lines
+
+- **Context:** a minute on a Nigerian platform line costs ~₦50 (Voicebip), far more than elsewhere. With
+  one shared `voice_minutes` allowance, fully used Pro and Agency plans would lose money.
+- **Decision:** new monthly plan limit `voice_minutes_ng` ("Nigerian line minutes"). When a plan sets it,
+  minutes on platform lines with `country = 'NG'` count against it and not against `voice_minutes`
+  (`voiceSplit`, `voiceMinutesUsed(..., { scope })`, `voiceAllowance(ws, { number })`). Empty = shared,
+  as before. Lines on the business's own provider account never count.
+- Defaults (seeds, and a migration for existing plans with phone lines): Growth 150, Pro 400, Agency 1,000.
+  At ₦50/min plus ₦5,000 per line that is at most ₦12.5k / ₦35k / ₦100k of the ₦35k / ₦75k / ₦150k
+  prices. Voice top-ups also add to the Nigerian allowance.
+- Pay-as-you-go: setting `billing.overage.voiceMinuteNg` (default ₦100/min), billed as its own invoice
+  line. When minutes run out without pay-as-you-go, the AI takes a spoken message.
+- The usage count for `phone_numbers` now also leaves out own-account lines (it already did for the
+  limit check).

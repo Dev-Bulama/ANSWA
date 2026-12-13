@@ -101,7 +101,10 @@ async function markupFor(number, ws) {
 async function aiMarkup(ws, call, M, { recording }) {
   const s = receptionistSettings(ws);
   // Out of voice minutes (and no pay-as-you-go): take a message instead of failing the call.
-  if (!(await voiceAllowance(ws)).ok) {
+  const number = call.phone_number_id
+    ? await db('phone_numbers').where({ id: call.phone_number_id }).first()
+    : null;
+  if (!(await voiceAllowance(ws, { number })).ok) {
     await patchCall(call, { engine: 'voicemail' });
     return voicemailMarkup(ws, call, M);
   }
@@ -438,7 +441,8 @@ async function screen(ws, number, call) {
   if (!s.enabled) return forwardTo ? forward() : messageMode(ws, call);
   if (open && forwardTo && s.whenOpen !== 'ai') return forward();
   if (!open && s.whenClosed === 'voicemail') return messageMode(ws, call);
-  if (!number.own_account && !(await voiceAllowance(ws)).ok) return messageMode(ws, call);
+  if (!number.own_account && !(await voiceAllowance(ws, { number })).ok)
+    return messageMode(ws, call);
   await patchCall(call, { engine: 'ivr' });
   const g = greeting(ws);
   await appendTranscript(call, 'ai', g);

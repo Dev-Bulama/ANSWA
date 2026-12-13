@@ -15,7 +15,12 @@ import {
 } from '../../src/modules/platform/settings.service.js';
 import { signVoicebip, verifyVoicebipSignature } from '../../src/adapters/voice/voicebip.js';
 import { numberDriver } from '../../src/modules/receptionist/voicebip.js';
-import { voiceMinutesUsed } from '../../src/modules/billing/limits.js';
+import {
+  voiceMinutesUsed,
+  voiceSplit,
+  voiceAllowance,
+  effectiveLimits,
+} from '../../src/modules/billing/limits.js';
 import { buildSystemPrompt } from '../../src/modules/ai/guardrails.js';
 import { env } from '../../src/config/env.js';
 
@@ -437,6 +442,57 @@ describe('Voicebip', () => {
         .put('/api/admin/settings/voice')
         .send({ costGuards: { maxCallMinutes: 8, voiceModel: { openai: '' } } });
       expect(s.status, JSON.stringify(s.body)).toBeLessThan(300);
+    });
+  });
+
+  describe('Nigerian line minutes (D-130)', () => {
+    let planId;
+    let original;
+    beforeAll(async () => {
+      const ws = await db('workspaces').where({ id: owner.ws.id }).first();
+      planId = ws.plan_id;
+      original = (await db('plans').where({ id: planId }).first()).limits;
+    });
+    afterAll(async () => {
+      await db('plans')
+        .where({ id: planId })
+        .update({ limits: JSON.stringify(j(original)) });
+    });
+
+    it('counts Nigerian platform lines against their own allowance', async () => {
+      const ws = await db('workspaces').where({ id: owner.ws.id }).first();
+      const { limits } = await effectiveLimits(ws);
+      expect(limits.voice_minutes_ng).toBe(150);
+      const split = await voiceSplit(ws);
+      expect(split.voice_minutes_ng).toBeGreaterThan(0);
+      expect(split.voice_minutes).toBe(0); // every platform call here was on the Nigerian line
+      const u = await a.get(W('/billing'));
+      expect(u.status).toBe(200);
+    });
+
+    it('takes a message when the Nigerian allowance is used up', async () => {
+      const ws = await db('workspaces').where({ id: owner.ws.id }).first();
+      await db('plans')
+        .where({ id: planId })
+        .update({ limits: JSON.stringify({ ...j(original), voice_minutes_ng: 1 }) });
+      const number = await db('phone_numbers').where({ public_id: platformLine.id }).first();
+      expect((await voiceAllowance(ws, { number })).ok).toBe(false);
+      // Lines in other countries still use the main allowance.
+      expect((await voiceAllowance(ws, { number: { country: 'US' } })).ok).toBe(true);
+      await setSetting('voice', { costGuards: { callsPerCallerPerHour: 0 } });
+      const r = await byom(
+        pub,
+        `/voice/byom/${platformLine.id}`,
+        { event: 'call.screening', call_id: 'vb_ng_out', from_number: '+2348061234567' },
+        OWN_SECRET,
+      );
+      expect(r.body.end_call).toBe(false);
+      expect(r.body.text).toMatch(/message/);
+      // Empty = shared again.
+      await db('plans')
+        .where({ id: planId })
+        .update({ limits: JSON.stringify({ ...j(original), voice_minutes_ng: null }) });
+      expect((await voiceSplit(ws)).voice_minutes).toBeGreaterThan(0);
     });
   });
 });

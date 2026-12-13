@@ -21,10 +21,11 @@ const SHOW = {
   bots: ['AI assistant', 'AI assistants'],
   phone_numbers: ['phone line', 'phone lines'],
   voice_minutes: ['voice minute', 'voice minutes'],
+  voice_minutes_ng: ['minute on Nigerian lines', 'minutes on Nigerian lines'],
   image_credits: ['image credit', 'image credits'],
   client_workspaces: ['client workspace', 'client workspaces'],
 };
-const MONTHLY = ['ai_messages', 'voice_minutes', 'image_credits'];
+const MONTHLY = ['ai_messages', 'voice_minutes', 'voice_minutes_ng', 'image_credits'];
 const feature = (k, n) =>
   `${Number(n).toLocaleString()} ${n === 1 ? SHOW[k][0] : SHOW[k][1]}${MONTHLY.includes(k) ? ' a month' : ''}`;
 

@@ -185,6 +185,7 @@ and transfers urgent calls. After every call you get a summary.
 - **Leads:** forms, Facebook and Google lead ads are answered within a minute by SMS (and optionally a
   call), respecting quiet hours and opt-outs.
 - If you run out of voice minutes, calls go to voicemail, unless you turn on pay-as-you-go in Billing.
+  Nigerian (+234) lines have their own monthly minutes on paid plans; Billing shows both.
 
 ## 9. Campaigns
 

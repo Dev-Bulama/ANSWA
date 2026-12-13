@@ -35,6 +35,7 @@ export const LIMIT_LABELS = {
   channels: 'Messaging channels',
   phone_numbers: 'Phone lines',
   voice_minutes: 'Voice minutes / month',
+  voice_minutes_ng: 'Nigerian line minutes / month',
   image_credits: 'Image credits / month',
   kb_pages: 'Knowledge pages',
   kb_files: 'Uploaded files',

@@ -9,7 +9,13 @@ const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 export const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
 
 /** Metrics that reset monthly (top-ups add to the current month). */
-export const MONTHLY = ['ai_messages', 'voice_minutes', 'image_credits', 'sms_messages'];
+export const MONTHLY = [
+  'ai_messages',
+  'voice_minutes',
+  'voice_minutes_ng',
+  'image_credits',
+  'sms_messages',
+];
 
 export const LIMIT_LABELS = {
   bots: ['AI assistant', 'AI assistants'],
@@ -20,6 +26,7 @@ export const LIMIT_LABELS = {
   channels: ['channel', 'channels'],
   phone_numbers: ['phone line', 'phone lines'],
   voice_minutes: ['voice minute', 'voice minutes'],
+  voice_minutes_ng: ['Nigerian line minute', 'Nigerian line minutes'],
   image_credits: ['image credit', 'image credits'],
   sms_messages: ['SMS sent through us', 'SMS sent through us'],
   monitors: ['monitor', 'monitors'],
@@ -85,6 +92,8 @@ export async function effectiveLimits(workspace) {
   ]);
   const limits = limitsForInterval(plan.limits, sub?.interval ?? 'monthly');
   for (const [k, n] of Object.entries(more)) if (limits[k] != null) limits[k] += n;
+  // Voice top-ups are minutes usable on any line, Nigerian ones included (D-130).
+  if (splitsNg(limits) && more.voice_minutes) limits.voice_minutes_ng += more.voice_minutes;
   return {
     code: plan.code,
     name: plan.name,
@@ -94,8 +103,19 @@ export async function effectiveLimits(workspace) {
   };
 }
 
-/** Voice minutes used this month (rounded up per call; test calls don't count). */
-export async function voiceMinutesUsed(workspaceId, period = monthKey()) {
+/**
+ * Nigerian lines have their own monthly allowance when the plan sets `voice_minutes_ng` (D-130):
+ * their minutes cost several times more than elsewhere. Empty = they share `voice_minutes`.
+ */
+export const splitsNg = (limits) =>
+  limits?.voice_minutes_ng != null && limits.voice_minutes_ng !== '';
+const ngLines = () => db('phone_numbers').where({ country: 'NG', own_account: false }).select('id');
+
+/**
+ * Voice minutes used this month (rounded up per call; test calls don't count).
+ * `scope`: 'all', 'ng' (platform Nigerian lines only) or 'other' (everything else).
+ */
+export async function voiceMinutesUsed(workspaceId, period = monthKey(), { scope = 'all' } = {}) {
   const from = new Date(`${period}-01T00:00:00Z`);
   const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
   const r = await db('calls')
@@ -111,6 +131,11 @@ export async function voiceMinutesUsed(workspaceId, period = monthKey()) {
           db('phone_numbers').where({ own_account: true }).select('id'),
         ),
     )
+    .modify((q) => {
+      if (scope === 'ng') q.whereIn('phone_number_id', ngLines());
+      if (scope === 'other')
+        q.where((w) => w.whereNull('phone_number_id').orWhereNotIn('phone_number_id', ngLines()));
+    })
     .where('started_at', '>=', from)
     .where('started_at', '<', to)
     .sum({ s: db.raw('CEIL(duration_s / 60)') })
@@ -157,7 +182,8 @@ export async function usage(workspace) {
         .whereNot('status', 'disconnected')
         .whereNotIn('type', ['web', 'voice', 'email']),
     ),
-    count(db('phone_numbers').where({ workspace_id: ws, status: 'active' })),
+    // Lines on the business's own provider account don't count (D-128).
+    count(db('phone_numbers').where({ workspace_id: ws, status: 'active', own_account: false })),
     count(
       db('kb_sources')
         .where({ workspace_id: ws })
@@ -178,7 +204,7 @@ export async function usage(workspace) {
     db('usage_counters')
       .where({ workspace_id: ws, period, metric: 'image_credits' })
       .first('value'),
-    voiceMinutesUsed(ws, period),
+    voiceSplit(workspace, period),
     db('usage_counters').where({ workspace_id: ws, period, metric: 'sms_messages' }).first('value'),
     clientCount(workspace),
     count(db('monitors').where({ workspace_id: ws }).whereNot('type', 'widget')),
@@ -201,7 +227,8 @@ export async function usage(workspace) {
     kb_pages: pages,
     ai_messages: Number(ai?.value ?? 0),
     image_credits: Number(images?.value ?? 0),
-    voice_minutes: voice,
+    voice_minutes: voice.voice_minutes,
+    voice_minutes_ng: voice.voice_minutes_ng,
     sms_messages: Number(sms?.value ?? 0),
     client_workspaces: clients,
     monitors,
@@ -210,6 +237,18 @@ export async function usage(workspace) {
     email_storage_mb: Math.ceil(Number(emailBytes?.n ?? 0) / 1_048_576),
     emails_per_day: emailsToday,
   };
+}
+
+/** Minutes per allowance: with a Nigerian allowance, Nigerian lines leave `voice_minutes` alone. */
+export async function voiceSplit(workspace, period = monthKey()) {
+  const { limits } = await planOf(workspace);
+  const [all, ng] = await Promise.all([
+    voiceMinutesUsed(workspace.id, period),
+    voiceMinutesUsed(workspace.id, period, { scope: 'ng' }),
+  ]);
+  return splitsNg(limits)
+    ? { voice_minutes: all - ng, voice_minutes_ng: ng }
+    : { voice_minutes: all, voice_minutes_ng: ng };
 }
 
 async function clientCount(workspace) {
@@ -223,11 +262,17 @@ async function clientCount(workspace) {
   );
 }
 
-/** Can the AI answer another call? Out of minutes → voicemail, unless pay-as-you-go is on. */
-export async function voiceAllowance(workspace) {
+/**
+ * Can the AI answer another call? Out of minutes → voicemail, unless pay-as-you-go is on.
+ * Pass the `number` so a Nigerian line checks the Nigerian allowance when the plan has one.
+ */
+export async function voiceAllowance(workspace, { number = null } = {}) {
   const { limits } = await effectiveLimits(workspace);
-  const used = await voiceMinutesUsed(workspace.id);
-  const limit = limits.voice_minutes ?? null;
+  const ng = splitsNg(limits) && number?.country === 'NG' && !number.own_account;
+  const used = splitsNg(limits)
+    ? await voiceMinutesUsed(workspace.id, monthKey(), { scope: ng ? 'ng' : 'other' })
+    : await voiceMinutesUsed(workspace.id);
+  const limit = (ng ? limits.voice_minutes_ng : limits.voice_minutes) ?? null;
   const sub = await db('subscriptions')
     .where({ workspace_id: workspace.id })
     .first('allow_overage');

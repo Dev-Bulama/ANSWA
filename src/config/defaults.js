@@ -483,7 +483,8 @@ export const SETTING_DEFAULTS = {
       },
     },
     // Pay-as-you-go voice minutes beyond the plan (only when the workspace turns overage on).
-    overage: { voiceMinute: { NGN: 15000, USD: 15 } },
+    // voiceMinuteNg: Nigerian lines with their own allowance (D-130; ~₦50/min cost on Voicebip).
+    overage: { voiceMinute: { NGN: 15000, USD: 15 }, voiceMinuteNg: { NGN: 10000, USD: 10 } },
     // Agencies pay this share of the list price for each client workspace.
     agencyWholesalePercent: 60,
     referral: {

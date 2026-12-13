@@ -696,6 +696,9 @@ const GROUP_SCHEMAS = {
       ),
       overage: z.object({
         voiceMinute: z.object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) }),
+        voiceMinuteNg: z
+          .object({ NGN: z.number().int().min(0), USD: z.number().int().min(0) })
+          .optional(),
       }),
       agencyWholesalePercent: z.number().int().min(1).max(100),
       bankTransfer: z

@@ -20,7 +20,7 @@ import { sendTemplate } from '../mail/mailer.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { billingAlert } from './outreach.js';
 import { billingDriver, configuredGateways } from '../../adapters/billing/index.js';
-import { monthKey, voiceMinutesUsed, effectiveLimits, usage } from './limits.js';
+import { monthKey, effectiveLimits, usage, voiceSplit, splitsNg } from './limits.js';
 
 const DAY = 86400_000;
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -1095,16 +1095,32 @@ export async function renewalInvoice(ws, sub) {
   if (sub.allow_overage) {
     const period = monthKey(new Date(new Date(sub.current_period_end).getTime() - DAY));
     const { limits } = await effectiveLimits(ws);
-    const over = Math.max(0, (await voiceMinutesUsed(ws.id, period)) - (limits.voice_minutes ?? 0));
-    const rate = Number(cfg.overage?.voiceMinute?.[sub.currency] ?? 0);
-    if (over > 0 && rate > 0)
-      lines.push({
-        kind: 'usage',
-        description: `Extra voice minutes (${period})`,
-        quantity: over,
-        unitAmount: rate,
-        amount: over * rate,
-      });
+    const split = await voiceSplit(ws, period);
+    const extra = [
+      ['voice_minutes', `Extra voice minutes (${period})`, cfg.overage?.voiceMinute],
+      // Nigerian lines with their own allowance (D-130) have their own rate.
+      ...(splitsNg(limits)
+        ? [
+            [
+              'voice_minutes_ng',
+              `Extra Nigerian line minutes (${period})`,
+              cfg.overage?.voiceMinuteNg ?? cfg.overage?.voiceMinute,
+            ],
+          ]
+        : []),
+    ];
+    for (const [key, description, rates] of extra) {
+      const over = Math.max(0, split[key] - (limits[key] ?? 0));
+      const rate = Number(rates?.[sub.currency] ?? 0);
+      if (over > 0 && rate > 0)
+        lines.push({
+          kind: 'usage',
+          description,
+          quantity: over,
+          unitAmount: rate,
+          amount: over * rate,
+        });
+    }
   }
   for (const fn of extraLineProviders) lines.push(...((await fn(ws, sub)) ?? []));
   const coupon =

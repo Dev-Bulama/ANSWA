@@ -162,6 +162,10 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
   "signed correctly"). Set the Nigeria country rule to Voicebip, get a line for a test business, call it,
   ask a question and ask for a person. Watch **Live test** on the card: replies over 2,000 ms feel like
   silence, so keep the bot on the fast model.
+- **Nigerian line minutes (Admin → Plans):** each plan can give Nigerian lines their own monthly
+  minutes (defaults 150 / 400 / 1,000 for Growth / Pro / Agency), because those minutes cost more. Empty
+  means they share the plan's voice minutes. Pay-as-you-go above it is billed at
+  `billing.overage.voiceMinuteNg` (default ₦100/min).
 - **Call cost guards (Voice page):** maximum call length, calls per caller per hour (more are dropped
   unanswered), maximum reply length, and an optional cheaper model for phone calls. They apply to every
   provider. Businesses can also block numbers in AI Receptionist → Settings.
