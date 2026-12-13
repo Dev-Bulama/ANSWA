@@ -11,8 +11,9 @@ import { env } from '../../config/env.js';
 import { verifyTwilioSignature } from '../channels/twilio.js';
 import { telnyxVoiceDriver } from './telnyx.js';
 import { signalsVoiceDriver } from './signals.js';
+import { voicebipVoiceDriver } from './voicebip.js';
 
-export { telnyxVoiceDriver, signalsVoiceDriver };
+export { telnyxVoiceDriver, signalsVoiceDriver, voicebipVoiceDriver };
 
 let override = null;
 export function setVoiceDriverFactory(fn) {
@@ -187,7 +188,7 @@ export function mockVoiceDriver() {
   };
 }
 
-export const VOICE_PROVIDERS = ['telnyx', 'signals', 'twilio'];
+export const VOICE_PROVIDERS = ['telnyx', 'signals', 'voicebip', 'twilio'];
 
 /** Build a provider's driver from Admin → Voice, or null when it isn't set up. */
 export async function configuredDriver(provider) {
@@ -210,6 +211,13 @@ export async function configuredDriver(provider) {
     return apiKey && authToken && cfg.signals.accountSid
       ? signalsVoiceDriver({ ...cfg.signals, apiKey, authToken })
       : null;
+  }
+  if (provider === 'voicebip') {
+    const [apiKey, signingSecret] = await Promise.all([
+      getSecret('voice.voicebip.apiKey'),
+      getSecret('voice.voicebip.signingSecret'),
+    ]);
+    return apiKey ? voicebipVoiceDriver({ ...cfg.voicebip, apiKey, signingSecret }) : null;
   }
   return null;
 }

@@ -1424,3 +1424,26 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   permanently and owners get one notice a month.
 - Outbound only: customers can't reply to an alphanumeric sender. Own-provider SMS stays available for
   two-way. Test mode (Demo Mode) uses the mock driver and approves names on the next check.
+
+## D-128: Voicebip for Nigerian AI phone lines (platform account or the business's own)
+
+- **Context:** Nigerian +234 numbers that an AI can answer and dial out from are hard to get. Voicebip
+  (Temlio Communications) sells geographic and mobile virtual numbers with a "bring your own model" mode:
+  it does speech-to-text and text-to-speech and POSTs every caller turn to a webhook that answers with text.
+  Source of truth: the official Go SDK (`github.com/voicebip/voicebip-go`, generated from their OpenAPI);
+  the npm SDK isn't published and the docs site isn't reachable from our build environment.
+- **Decision:** a fourth voice provider `voicebip` (`src/adapters/voice/voicebip.js`, dialect `byom`). Each
+  number gets its own BYOM agent whose `webhook_url` is `/voice/byom/:number`; screening requests get our
+  greeting (or a transfer / spoken-message mode, like `/voice/incoming`), turns go through `ivrTurn()`, and
+  `call.completed` events finish the call. Webhooks are verified with HMAC-SHA256 over
+  `{timestamp}.{raw body}` (±300 s, previous-secret header accepted during rotations).
+- **Two ways to use it, like AI keys:** the platform's account (Admin → Voice; plan limits `phone_numbers`
+  and `voice_minutes` apply), or the business's own account: they paste only their API key, we create
+  the signing secret through `POST /v1/workspace/signing-secret/rotate` and keep both encrypted in
+  `integrations` (provider `voicebip`). Their lines have `phone_numbers.own_account = true`: no line limit,
+  `cost_price` 0, and their minutes are left out of `voiceMinutesUsed`. Admin switch
+  `voice.voicebip.allowOwnAccount`. Every driver lookup for an existing number goes through
+  `numberDriver(number)`.
+- **Limits:** Voicebip has no call recording, so voicemail becomes a spoken message the AI takes down; the
+  admin Test creates a platform signing secret when none is saved. Billing-outreach and payment calls stay
+  on Telnyx/Signals/Twilio.

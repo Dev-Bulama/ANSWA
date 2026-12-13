@@ -302,6 +302,17 @@ export const SETTING_DEFAULTS = {
       projectId: '',
     },
     twilio: { accountSid: '', apiBase: 'https://api.twilio.com/2010-04-01' },
+    // Voicebip (Nigerian numbers, D-128): our AI answers every turn over a webhook (BYOM agents).
+    voicebip: {
+      apiBase: 'https://api.voicebip.com',
+      // geo_did (Lagos/Abuja landlines) | mobile_virtual
+      numberType: 'geo_did',
+      language: 'en',
+      // A voice id from Voicebip's GET /v1/voice/models; empty = their default.
+      ttsVoice: '',
+      // Businesses may connect their own Voicebip account (their bill, no plan limits on it).
+      allowOwnAccount: true,
+    },
     // wss URL of the voice gateway; empty = embedded in this app at /voice/stream (needs WebSockets).
     gatewayUrl: '',
     realtime: {
@@ -836,6 +847,8 @@ export const SECRET_KEYS = [
   'voice.telnyx.apiKey',
   'voice.signals.apiKey',
   'voice.signals.authToken',
+  'voice.voicebip.apiKey',
+  'voice.voicebip.signingSecret',
   'billing.paystack.secretKey',
   'billing.flutterwave.secretKey',
   'billing.flutterwave.webhookHash',

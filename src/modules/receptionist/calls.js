@@ -15,7 +15,7 @@ import { notifyWorkspace } from '../notifications/service.js';
 import { resolveChat, resolveTranscription } from '../ai/resolve.js';
 import { recordUsage, chatCostMicros } from '../ai/metering.js';
 import { channelDriver } from '../../adapters/channels/index.js';
-import { voiceDriver } from '../../adapters/voice/index.js';
+import { numberDriver } from './voicebip.js';
 import { storeUpload } from '../system/files.service.js';
 import { resolveCustomer } from '../commerce/customers.js';
 import { canContact } from './compliance.js';
@@ -426,7 +426,7 @@ export async function driverForCall(call) {
   const number = call.phone_number_id
     ? await db('phone_numbers').where({ id: call.phone_number_id }).first()
     : null;
-  return number ? voiceDriver(number.provider) : null;
+  return number ? numberDriver(number) : null;
 }
 
 /** Download a provider recording into our storage. */

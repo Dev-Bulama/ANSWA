@@ -175,6 +175,9 @@ existing number to it with the codes shown. The assistant answers, books appoint
 and transfers urgent calls. After every call you get a summary.
 
 - **Test call** lets you try it from the browser.
+- **Your own Voicebip account (Nigeria):** in **Get my AI phone line** click **Use my own Voicebip**,
+  paste your Voicebip API key and get a +234 line. Voicebip bills you directly and the line doesn't use
+  your plan's lines or minutes. Voicebip doesn't record calls, so voicemail is a spoken message instead.
 - **Settings:** when it answers (always, after-hours, when you don't pick up), greeting, transfers,
   recording.
 - **Leads:** forms, Facebook and Google lead ads are answered within a minute by SMS (and optionally a

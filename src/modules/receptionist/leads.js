@@ -15,7 +15,7 @@ import { decrypt, encrypt } from '../../lib/crypto.js';
 import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { providerFetch } from '../../adapters/http.js';
-import { voiceDriver } from '../../adapters/voice/index.js';
+import { numberDriver } from './voicebip.js';
 import { getSetting } from '../platform/settings.service.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { resolveCustomer } from '../commerce/customers.js';
@@ -362,7 +362,7 @@ async function callLead(ws, contact, phone, sub) {
     .where({ workspace_id: ws.id, status: 'active' })
     .orderBy('id')
     .first();
-  const driver = number ? await voiceDriver(number.provider) : null;
+  const driver = number ? await numberDriver(number) : null;
   if (!number || !driver) return false;
   const call = await startCall(ws, {
     number,
@@ -377,6 +377,8 @@ async function callLead(ws, contact, phone, sub) {
     to: phone,
     from: number.e164,
     url,
+    // Voicebip (D-128): its agent asks our turn webhook what to say, tagged with this call.
+    webhookUrl: `${base()}/voice/byom/${number.public_id}?call=${call.public_id}`,
     statusCallback: `${base()}/voice/number-status/${number.public_id}`,
     timeout: 25,
     number,

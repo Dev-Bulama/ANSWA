@@ -19,11 +19,14 @@ import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
 import { voiceDriver, providerStatus } from '../../adapters/voice/index.js';
+import { numberDriver, ownDriver } from './voicebip.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 export const voiceUrls = (n) => ({
   voiceUrl: `${base()}/voice/incoming/${n.public_id}`,
   statusCallback: `${base()}/voice/number-status/${n.public_id}`,
+  // Voicebip (D-128): every caller turn and call event comes here.
+  byomUrl: `${base()}/voice/byom/${n.public_id}`,
 });
 
 const notAvailable = () =>
@@ -65,6 +68,7 @@ export function serializeNumber(n) {
     country: n.country,
     locality: n.locality,
     isDemo: n.provider === 'demo',
+    ownAccount: Boolean(n.own_account),
     capabilities: typeof n.capabilities === 'string' ? JSON.parse(n.capabilities) : n.capabilities,
     forwardedFrom: n.forwarded_from,
     status: n.status,
@@ -84,15 +88,19 @@ export function serializeNumber(n) {
 export async function buyNumber(
   ws,
   { e164, type = 'local', country = 'US', locality = null },
-  { botId = null, found = null } = {},
+  { botId = null, found = null, driver: chosen = null } = {},
 ) {
-  const active = await db('phone_numbers')
-    .where({ workspace_id: ws.id })
-    .whereNot({ status: 'released' })
-    .count({ n: '*' })
-    .first();
-  await assertWithinLimit(ws, 'phone_numbers', Number(active.n));
-  const driver = await voiceDriver(null, { country });
+  const own = Boolean(chosen?.own);
+  // Lines on the business's own provider account are on their bill: no plan limit.
+  if (!own) {
+    const active = await db('phone_numbers')
+      .where({ workspace_id: ws.id, own_account: false })
+      .whereNot({ status: 'released' })
+      .count({ n: '*' })
+      .first();
+    await assertWithinLimit(ws, 'phone_numbers', Number(active.n));
+  }
+  const driver = chosen ?? (await voiceDriver(null, { country }));
   if (!driver) throw notAvailable();
   const number = normalizePhone(e164, country) ?? e164;
   if (
@@ -114,8 +122,9 @@ export async function buyNumber(
       sms: driver.provider === 'twilio' || Boolean(driver.isMock),
     }),
     monthly_price: 0, // included in the plan
-    cost_price: cost,
+    cost_price: own ? 0 : cost,
     currency,
+    own_account: own,
   };
   let bought;
   try {
@@ -123,9 +132,13 @@ export async function buyNumber(
       ...voiceUrls(row),
       smsUrl: null,
       name: `${ws.name} · ${number}`,
+      providerId: found?.providerId ?? null,
+      greeting: `Hello, this is ${ws.name}.`,
     });
   } catch (err) {
     logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');
+    // The business's own account: let the caller explain a bad key or low balance.
+    if (own && [401, 402, 403].includes(err.status)) throw err;
     // Telnyx 85000/85001: the number came from our search moments ago, so its account can't order it.
     const refused = /search for the number|don.t recognize the number|no longer available/i.test(
       String(err.message),
@@ -139,6 +152,7 @@ export async function buyNumber(
       { details: { provider: String(err.message).slice(0, 300) } },
     );
   }
+  const finalE164 = bought.e164 ?? number;
   const textable = driver.provider === 'twilio' || driver.isMock;
   const cfg = await getSetting('voice');
   const smsCreds =
@@ -159,10 +173,10 @@ export async function buyNumber(
       workspace_id: ws.id,
       type: 'voice',
       provider: driver.isMock ? 'demo' : driver.provider,
-      name: `Phone ${number}`,
+      name: `Phone ${finalE164}`,
       bot_id: botId,
-      external_id: `voice:${number}`,
-      address: number,
+      external_id: `voice:${finalE164}`,
+      address: finalE164,
       status: 'active',
       config: JSON.stringify({}),
     },
@@ -189,6 +203,8 @@ export async function buyNumber(
   const sc = textable ? await db('channels').where({ public_id: smsCh }).first('id') : null;
   await db('phone_numbers').insert({
     ...row,
+    // Voicebip can hand out a different number than the one listed (auto-provision).
+    e164: finalE164,
     provider_sid: bought.sid,
     provider_meta: JSON.stringify(bought.meta ?? {}),
     voice_channel_id: vc.id,
@@ -260,12 +276,36 @@ export async function connectLine(ws, params = {}, opts = {}) {
   }
 }
 
+/** A line on the business's own Voicebip account (D-128): their bill, no plan line limit. */
+export async function connectOwnLine(ws, { areaCode = null } = {}, { botId = null } = {}) {
+  const driver = await ownDriver(ws.id);
+  if (!driver)
+    throw new AppError('VOICEBIP_NOT_CONNECTED', 'Connect your Voicebip account first.', 409);
+  try {
+    return await connectLineIn(ws, { country: 'NG', areaCode }, { botId, driver });
+  } catch (err) {
+    if (err.status === 401 || err.status === 403)
+      throw new AppError(
+        'VOICEBIP_KEY_REJECTED',
+        'Voicebip rejected your API key. Connect your account again with a current key.',
+        422,
+      );
+    if (err.status === 402)
+      throw new AppError(
+        'VOICEBIP_NO_BALANCE',
+        'Your Voicebip balance is too low for a new number. Top up in your Voicebip dashboard, then try again.',
+        402,
+      );
+    throw lineError(err, 'NG');
+  }
+}
+
 async function connectLineIn(
   ws,
   { country: c, areaCode = null, type = 'local' },
-  { botId = null },
+  { botId = null, driver: chosen = null },
 ) {
-  const driver = await voiceDriver(null, { country: c });
+  const driver = chosen ?? (await voiceDriver(null, { country: c }));
   if (!driver) throw notAvailable();
   let found = await driver.searchNumbers({ country: c, type, areaCode, limit: 5 });
   if (!found.length && areaCode) found = await driver.searchNumbers({ country: c, type, limit: 5 });
@@ -281,7 +321,7 @@ async function connectLineIn(
       return await buyNumber(
         ws,
         { e164: n.e164, type, country: c, locality: n.locality },
-        { botId, found: n },
+        { botId, found: n, driver: chosen },
       );
     } catch (err) {
       if (err.code === 'PLAN_LIMIT' || err.code === 'VOICE_NOT_CONFIGURED') throw err;
@@ -305,7 +345,7 @@ registerJob('voice.route', async ({ publicId }) => {
 });
 
 export async function releaseNumber(n) {
-  const driver = await voiceDriver(n.provider);
+  const driver = await numberDriver(n);
   if (driver && n.provider_sid && n.provider !== 'demo') await driver.releaseNumber(n);
   await db('phone_numbers')
     .where({ id: n.id })

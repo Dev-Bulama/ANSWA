@@ -156,6 +156,7 @@ export const ARTICLES = [
     ],
     tips: [
       'Turn on **Missed-call text-back** so anyone the AI couldn’t reach gets an SMS or WhatsApp right away.',
+      'In Nigeria and already on Voicebip? In **Get your AI phone line**, click **Use my own Voicebip**, paste your API key and get a +234 line billed to your Voicebip account. It doesn’t use your plan’s lines or minutes.',
     ],
   },
   // ---------------- sell ----------------

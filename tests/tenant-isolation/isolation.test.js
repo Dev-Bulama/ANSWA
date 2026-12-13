@@ -195,6 +195,8 @@ const BODIES = {
   'POST /receptionist/numbers': { e164: '+12145550999', type: 'local', country: 'US' },
   'PATCH /receptionist/numbers/:numberId': { forwardedFrom: '+15555550101' },
   'POST /receptionist/numbers/connect': { country: 'US' },
+  'POST /receptionist/numbers/connect-own': {},
+  'POST /receptionist/voicebip': { apiKey: 'vb_live_pwned_000000' },
   'POST /receptionist/simulator': { from: '+15555550102' },
   'POST /receptionist/simulator/:callId': { text: 'pwned' },
   'POST /receptionist/lead-sources': { type: 'form', name: 'Pwned' },

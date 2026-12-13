@@ -102,6 +102,15 @@ export async function voiceMinutesUsed(workspaceId, period = monthKey()) {
     .where({ workspace_id: workspaceId })
     .whereNot('engine', 'simulator')
     .whereIn('engine', ['realtime', 'ivr'])
+    // Calls on a business's own provider account (D-128) are on their bill.
+    .where((q) =>
+      q
+        .whereNull('phone_number_id')
+        .orWhereNotIn(
+          'phone_number_id',
+          db('phone_numbers').where({ own_account: true }).select('id'),
+        ),
+    )
     .where('started_at', '>=', from)
     .where('started_at', '<', to)
     .sum({ s: db.raw('CEIL(duration_s / 60)') })

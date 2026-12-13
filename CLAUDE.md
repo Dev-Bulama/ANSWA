@@ -422,6 +422,20 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - SPA `channels/PlatformSmsConnect.jsx`, `SenderCard` in `ChannelDetail.jsx`, admin tab in
   `pages/admin/Messaging.jsx`. Tests `tests/api/platform-sms.test.js`.
 
+## Where things live (Voicebip, D-128)
+
+- Adapter `src/adapters/voice/voicebip.js` (`voicebipVoiceDriver`, dialect `byom`; `verifyVoicebipSignature`,
+  `signVoicebip`; HTTP via `setProviderFetch`). Settings `voice.voicebip`, secrets
+  `voice.voicebip.{apiKey,signingSecret}` (admin Test creates the secret).
+- Webhook `/voice/byom/:number` in `receptionist/voice.routes.js` (JSON: `call.screening`, turns → `ivrTurn`,
+  `event_type` lifecycle events). Outbound calls add `?call=<public_id>`.
+- Business's own account: `src/modules/receptionist/voicebip.js` (`ownDriver`, `numberDriver`, `ownStatus`,
+  `connectOwn`, `disconnectOwn`; tests `setOwnVoicebipFactory`), `numbers.connectOwnLine`, routes
+  `/receptionist/voicebip` + `/receptionist/numbers/connect-own`. `phone_numbers.own_account` lines skip the
+  line limit and are excluded from `voiceMinutesUsed`. Always get an existing number's driver with `numberDriver()`.
+- SPA `OwnVoicebip` in `pages/app/receptionist/Numbers.jsx`; admin card in `pages/admin/Voice.jsx`.
+  Tests `tests/api/voicebip.test.js`.
+
 ## Where things live (AI-first tickets, D-117)
 
 - `src/modules/help/ai.js`: `supportBot`, `aiFirst`, `answerTicket` (job `help.ai_reply`), `escalate` (assigns

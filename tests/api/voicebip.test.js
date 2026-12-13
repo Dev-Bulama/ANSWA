@@ -1,0 +1,334 @@
+/**
+ * Voicebip (D-128) against a fake Voicebip API: a line on the platform account
+ * (plan limits apply), signed BYOM webhooks (screening, turns, call events), and
+ * a business's own Voicebip account (their key, no plan limits).
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { makeUser, loginAs, getApp, db, freshTotpWindow } from '../helpers/index.js';
+import { setProviderFetch } from '../../src/adapters/http.js';
+import {
+  getSecret,
+  getSetting,
+  setSetting,
+  setSecret,
+} from '../../src/modules/platform/settings.service.js';
+import { signVoicebip, verifyVoicebipSignature } from '../../src/adapters/voice/voicebip.js';
+import { numberDriver } from '../../src/modules/receptionist/voicebip.js';
+import { voiceMinutesUsed } from '../../src/modules/billing/limits.js';
+import { env } from '../../src/config/env.js';
+
+const base = () => env.APP_URL.replace(/\/$/, '');
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const ALL_WEEK = Object.fromEntries(
+  ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, [['00:00', '23:59']]]),
+);
+const j = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+
+const PLATFORM_KEY = 'vb_live_platform_key_0001';
+const PLATFORM_SECRET = 'whsec_platform_signing_secret';
+const OWN_KEY = 'vb_live_business_key_0002';
+const OWN_SECRET = 'whsec_generated_for_business';
+
+/** POST a body to our webhook signed like Voicebip. */
+function byom(pub, path, body, secret, { ts } = {}) {
+  const raw = JSON.stringify(body);
+  return pub
+    .post(path)
+    .set('content-type', 'application/json')
+    .set(signVoicebip(secret, raw, ts))
+    .send(raw);
+}
+
+describe('Voicebip', () => {
+  let saved;
+  let owner;
+  let a;
+  let pub;
+  let admin;
+  let platformLine;
+  let ownLine;
+  const calls = [];
+  let seq = 0;
+  const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+
+  beforeAll(async () => {
+    saved = await getSetting('voice');
+    setProviderFetch(async (url, init = {}) => {
+      const u = new URL(String(url));
+      const method = init.method ?? 'GET';
+      const headers = Object.fromEntries(new Headers(init.headers ?? {}));
+      const body = init.body ? JSON.parse(init.body) : null;
+      const key = headers.authorization?.replace(/^Bearer /, '');
+      calls.push({ host: u.host, path: u.pathname, search: u.search, method, body, key });
+      if (![PLATFORM_KEY, OWN_KEY].includes(key))
+        return json({ error: { code: 'unauthorized', message: 'Invalid API key' } }, 401);
+      const route = `${method} ${u.pathname}`;
+      if (route === 'GET /v1/billing/balance')
+        return json({ workspace_id: 'ws_1', balance_kobo: 200000, currency: 'NGN' });
+      if (route === 'POST /v1/workspace/signing-secret/rotate')
+        return json({ signing_secret: OWN_SECRET, rotated_at: new Date().toISOString() });
+      if (route === 'GET /v1/numbers/available')
+        return json({
+          numbers: [
+            {
+              number_id: `num_${key === OWN_KEY ? 'own' : 'plat'}_${++seq}`,
+              e164: `+234201330${String(1000 + seq).slice(-4)}`,
+              type: 'geo_did',
+              status: 'available',
+              channels: ['voice', 'sms'],
+            },
+          ],
+        });
+      if (route === 'POST /v1/agents') return json({ agent_id: `agt_${++seq}` }, 201);
+      if (route === 'POST /v1/numbers')
+        return json({ number_id: body.number_id, e164: null, agent_id: body.agent_id }, 201);
+      if (route === 'POST /v1/calls')
+        return json({ call_id: `call_out_${++seq}`, status: 'queued' }, 201);
+      if (method === 'DELETE') return new Response(null, { status: 204 });
+      return json({ error: { message: `no fake for ${route}` } }, 404);
+    });
+    await setSecret('voice.voicebip.apiKey', PLATFORM_KEY);
+    await setSecret('voice.voicebip.signingSecret', PLATFORM_SECRET);
+    await setSetting('voice', { countryProviders: { NG: 'voicebip' } });
+
+    owner = await makeUser({ name: 'Lagos Clinic', plan: 'growth' });
+    await db('workspaces')
+      .where({ id: owner.ws.id })
+      .update({ country: 'NG', timezone: 'Africa/Lagos', currency: 'NGN' });
+    a = await loginAs(owner);
+    pub = request(await getApp());
+    await a.post(W('/bots')).send({ name: 'Front desk' });
+    await a.put(W('/bookings-settings')).send({ hours: ALL_WEEK });
+    await a.patch(W('/receptionist/settings')).send({ transfer: { number: '+2348031234567' } });
+    await freshTotpWindow(3);
+    admin = await loginAs(
+      await makeUser({ platformRole: 'owner', workspace: false, twoFactor: true }),
+    );
+  });
+  afterEach(() => calls.splice(0));
+  afterAll(async () => {
+    setProviderFetch(null);
+    await setSetting('voice', { ...saved, countryProviders: { NG: 'default' } });
+    await setSecret('voice.voicebip.apiKey', '');
+    await setSecret('voice.voicebip.signingSecret', '');
+  });
+
+  it('checks signatures: current or previous secret, fresh timestamp, exact body', () => {
+    const raw = '{"call_id":"c1"}';
+    const h = signVoicebip('s1', raw);
+    expect(verifyVoicebipSignature({ secrets: ['s1'], headers: h, rawBody: raw })).toBe(true);
+    expect(verifyVoicebipSignature({ secrets: ['s2'], headers: h, rawBody: raw })).toBe(false);
+    expect(verifyVoicebipSignature({ secrets: ['s1'], headers: h, rawBody: `${raw} ` })).toBe(
+      false,
+    );
+    const old = signVoicebip('s1', raw, Math.floor(Date.now() / 1000) - 900);
+    expect(verifyVoicebipSignature({ secrets: ['s1'], headers: old, rawBody: raw })).toBe(false);
+    expect(verifyVoicebipSignature({ secrets: [''], headers: h, rawBody: raw })).toBe(false);
+    // During a rotation Voicebip also signs with the previous secret.
+    const prev = {
+      'x-voicebip-timestamp': h['x-voicebip-timestamp'],
+      'x-voicebip-signature': signVoicebip('new', raw)['x-voicebip-signature'],
+      'x-voicebip-signature-previous': h['x-voicebip-signature'],
+    };
+    expect(verifyVoicebipSignature({ secrets: ['s1'], headers: prev, rawBody: raw })).toBe(true);
+  });
+
+  it('connects a Nigerian line on the platform account: BYOM agent + number', async () => {
+    const r = await a.post(W('/receptionist/numbers/connect')).send({ country: 'NG' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    platformLine = r.body.number;
+    expect(platformLine.ownAccount).toBe(false);
+    const agent = calls.find((c) => c.path === '/v1/agents');
+    expect(agent.key).toBe(PLATFORM_KEY);
+    expect(agent.body).toMatchObject({
+      ai_provider: 'byom',
+      webhook_url: `${base()}/voice/byom/${platformLine.id}`,
+      screening_enabled: true,
+      screening_fail_closed: false,
+    });
+    const provision = calls.find((c) => c.path === '/v1/numbers' && c.method === 'POST');
+    expect(provision.body).toMatchObject({ channels: ['voice'] });
+    expect(provision.body.number_id).toMatch(/^num_plat_/);
+    const row = await db('phone_numbers').where({ public_id: platformLine.id }).first();
+    expect(row).toMatchObject({ provider: 'voicebip', own_account: 0 });
+    expect(j(row.provider_meta).agentId).toMatch(/^agt_/);
+  });
+
+  it('keeps the plan’s phone-line limit for platform lines', async () => {
+    const r = await a.post(W('/receptionist/numbers/connect')).send({ country: 'NG' });
+    expect(r.status).toBe(402);
+    expect(r.body.error.code).toBe('PLAN_LIMIT');
+  });
+
+  it('answers through the BYOM webhook: screening, turns, transfer, call end', async () => {
+    const path = `/voice/byom/${platformLine.id}`;
+    const screening = {
+      event: 'call.screening',
+      agent_id: 'agt_2',
+      call_id: 'vb_call_1',
+      from_number: '+2348091112222',
+      to_number: platformLine.e164,
+      messages: [],
+    };
+    expect((await pub.post(path).send(screening)).status).toBe(401);
+    expect((await byom(pub, path, screening, 'wrong-secret')).status).toBe(401);
+    const r = await byom(pub, path, screening, PLATFORM_SECRET);
+    expect(r.status).toBe(200);
+    expect(r.body.end_call).toBe(false);
+    expect(r.body.text).toMatch(/Lagos Clinic/);
+    const call = await db('calls').where({ provider_sid: 'vb_call_1' }).first();
+    expect(call).toMatchObject({ direction: 'inbound', engine: 'ivr' });
+
+    const turn = await byom(
+      pub,
+      path,
+      { ...screening, event: 'turn', transcription: 'I need a real person please' },
+      PLATFORM_SECRET,
+    );
+    expect(turn.body).toMatchObject({ end_call: false, transfer_to: '+2348031234567' });
+
+    const done = await byom(
+      pub,
+      path,
+      {
+        event_id: 'evt_1',
+        event_type: 'call.completed',
+        agent_id: 'agt_2',
+        payload: { call_id: 'vb_call_1', status: 'completed', duration_seconds: 42 },
+      },
+      PLATFORM_SECRET,
+    );
+    expect(done.status).toBe(204);
+    expect(await db('calls').where({ id: call.id }).first()).toMatchObject({
+      outcome: 'transferred',
+      duration_s: 42,
+    });
+    // Platform minutes count against the plan.
+    expect(await voiceMinutesUsed(owner.ws.id)).toBeGreaterThan(0);
+  });
+
+  it('a business connects its own Voicebip key; we create the signing secret', async () => {
+    let r = await a.get(W('/receptionist/voicebip'));
+    expect(r.body).toMatchObject({ allowed: true, connected: false });
+    r = await a.post(W('/receptionist/voicebip')).send({ apiKey: 'vb_live_wrong_key_9999' });
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe('VOICEBIP_KEY_REJECTED');
+    r = await a.post(W('/receptionist/voicebip')).send({ apiKey: OWN_KEY });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body).toMatchObject({
+      connected: true,
+      generatedSecret: true,
+      balance: { amount: 2000, currency: 'NGN' },
+    });
+    expect(calls.find((c) => c.path === '/v1/workspace/signing-secret/rotate').key).toBe(OWN_KEY);
+    const row = await db('integrations')
+      .where({ workspace_id: owner.ws.id, provider: 'voicebip' })
+      .first();
+    expect(String(row.credentials_enc)).not.toContain(OWN_KEY);
+    expect((await a.get(W('/receptionist'))).body.voicebip.connected).toBe(true);
+  });
+
+  it('gets a line on the business’s own account, outside the plan limit', async () => {
+    const r = await a.post(W('/receptionist/numbers/connect-own')).send({});
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    ownLine = r.body.number;
+    expect(ownLine.ownAccount).toBe(true);
+    expect(calls.filter((c) => c.path.startsWith('/v1/')).every((c) => c.key === OWN_KEY)).toBe(
+      true,
+    );
+    const row = await db('phone_numbers').where({ public_id: ownLine.id }).first();
+    expect(row).toMatchObject({ provider: 'voicebip', own_account: 1, cost_price: 0 });
+  });
+
+  it('own lines verify with the business’s secret and their minutes are not counted', async () => {
+    const before = await voiceMinutesUsed(owner.ws.id);
+    const path = `/voice/byom/${ownLine.id}`;
+    const screening = {
+      event: 'call.screening',
+      call_id: 'vb_own_1',
+      from_number: '+2348093334444',
+      to_number: ownLine.e164,
+    };
+    expect((await byom(pub, path, screening, PLATFORM_SECRET)).status).toBe(401);
+    const r = await byom(pub, path, screening, OWN_SECRET);
+    expect(r.status).toBe(200);
+    expect(r.body.text).toMatch(/Lagos Clinic/);
+    const bye = await byom(
+      pub,
+      path,
+      { ...screening, event: 'turn', transcription: 'ok thanks bye' },
+      OWN_SECRET,
+    );
+    expect(bye.status).toBe(200);
+    await byom(
+      pub,
+      path,
+      {
+        event_type: 'call.completed',
+        payload: { call_id: 'vb_own_1', status: 'completed', duration_seconds: 300 },
+      },
+      OWN_SECRET,
+    );
+    expect((await db('calls').where({ provider_sid: 'vb_own_1' }).first()).duration_s).toBe(300);
+    expect(await voiceMinutesUsed(owner.ws.id)).toBe(before);
+  });
+
+  it('places outbound calls from the line’s agent with our turn webhook', async () => {
+    const number = await db('phone_numbers').where({ public_id: ownLine.id }).first();
+    const driver = await numberDriver(number);
+    const out = await driver.call({
+      to: '+2348095556666',
+      from: number.e164,
+      number,
+      webhookUrl: `${base()}/voice/byom/${ownLine.id}?call=X`,
+    });
+    expect(out.sid).toMatch(/^call_out_/);
+    const c = calls.find((x) => x.path === '/v1/calls');
+    expect(c.key).toBe(OWN_KEY);
+    expect(c.body).toMatchObject({
+      agent_id: j(number.provider_meta).agentId,
+      from_number: number.e164,
+      to_number: '+2348095556666',
+      webhook_url: `${base()}/voice/byom/${ownLine.id}?call=X`,
+    });
+  });
+
+  it('won’t disconnect while own lines exist; releasing uses the business key', async () => {
+    let r = await a.delete(W('/receptionist/voicebip'));
+    expect(r.status).toBe(409);
+    r = await a.delete(W(`/receptionist/numbers/${ownLine.id}`));
+    expect(r.status).toBeLessThan(300);
+    const dels = calls.filter((c) => c.method === 'DELETE');
+    expect(dels.map((c) => c.path)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^\/v1\/numbers\//),
+        expect.stringMatching(/^\/v1\/agents\//),
+      ]),
+    );
+    expect(dels.every((c) => c.key === OWN_KEY)).toBe(true);
+    r = await a.delete(W('/receptionist/voicebip'));
+    expect(r.status).toBe(200);
+    expect(r.body.connected).toBe(false);
+  });
+
+  it('respects the admin switch for own accounts', async () => {
+    await setSetting('voice', { voicebip: { allowOwnAccount: false } });
+    const r = await a.post(W('/receptionist/voicebip')).send({ apiKey: OWN_KEY });
+    expect(r.status).toBe(403);
+    await setSetting('voice', { voicebip: { allowOwnAccount: true } });
+  });
+
+  it('admin test creates and saves a signing secret when none is set', async () => {
+    await setSecret('voice.voicebip.signingSecret', '');
+    const r = await admin.post('/api/admin/voice/providers/voicebip/test');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, secretCreated: true });
+    expect(await getSecret('voice.voicebip.signingSecret')).toBe(OWN_SECRET);
+    const s = await admin
+      .put('/api/admin/settings/voice')
+      .send({ voicebip: { numberType: 'mobile_virtual', allowOwnAccount: true } });
+    expect(s.status, JSON.stringify(s.body)).toBeLessThan(300);
+  });
+});

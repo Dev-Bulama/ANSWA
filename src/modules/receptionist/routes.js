@@ -18,6 +18,7 @@ import {
   isOpen,
 } from './settings.js';
 import * as numbers from './numbers.js';
+import * as voicebip from './voicebip.js';
 import { CALL_FIELDS, startCall, finishCall, analyzeCall } from './calls.js';
 import { greeting, ivrTurn } from './ivr.js';
 import { realtimeAvailable } from './gateway.js';
@@ -74,6 +75,7 @@ export function registerReceptionistRoutes(r) {
       openNow: isOpen(ws),
       realtime: await realtimeAvailable(ws, s),
       forwardingGuides: numbers.FORWARDING_GUIDES,
+      voicebip: await voicebip.ownStatus(ws),
     });
   });
   r.patch(
@@ -207,6 +209,61 @@ export function registerReceptionistRoutes(r) {
         targetType: 'phone_number',
         targetId: row.public_id,
         meta: { e164: row.e164 },
+      });
+      res.status(201).json({ number: numbers.serializeNumber(row) });
+    },
+  );
+  // The business's own Voicebip account (D-128): their key, their bill, no plan limits.
+  r.get('/receptionist/voicebip', requirePermission('workspace.read'), async (req, res) =>
+    res.json(await voicebip.ownStatus(req.ctx.workspace)),
+  );
+  r.post(
+    '/receptionist/voicebip',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        apiKey: z.string().trim().min(10).max(300),
+        signingSecret: z.string().trim().max(300).optional(),
+      }),
+    }),
+    async (req, res) => {
+      const out = await voicebip.connectOwn(req.ctx.workspace, req.valid.body);
+      await audit(req, 'receptionist.voicebip.connect', { targetType: 'integration' });
+      res.status(201).json(out);
+    },
+  );
+  r.delete(
+    '/receptionist/voicebip',
+    requirePermission('channels.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      await voicebip.disconnectOwn(req.ctx.workspace);
+      await audit(req, 'receptionist.voicebip.disconnect', { targetType: 'integration' });
+      res.json(await voicebip.ownStatus(req.ctx.workspace));
+    },
+  );
+  r.post(
+    '/receptionist/numbers/connect-own',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        areaCode: z
+          .string()
+          .regex(/^\d{2,5}$/)
+          .nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const s = receptionistSettings(req.ctx.workspace);
+      const row = await numbers.connectOwnLine(req.ctx.workspace, req.valid.body, {
+        botId: s.botId,
+      });
+      await audit(req, 'receptionist.number.connect', {
+        targetType: 'phone_number',
+        targetId: row.public_id,
+        meta: { e164: row.e164, ownAccount: true },
       });
       res.status(201).json({ number: numbers.serializeNumber(row) });
     },

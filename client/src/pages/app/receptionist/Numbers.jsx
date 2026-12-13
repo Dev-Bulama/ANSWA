@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
-import { Phone, PhoneCall, PhoneForwarded, Plus, Search, Trash2 } from 'lucide-react';
+import { KeyRound, Phone, PhoneCall, PhoneForwarded, Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,9 +22,141 @@ const COUNTRIES = [
   ['KE', 'Kenya'],
 ];
 
-/** One click: we pick a free number in the business's country and wire it to the assistant. */
-function ConnectDialog({ open, onClose, workspace }) {
+/**
+ * The business's own Voicebip account (D-128): paste the API key, we create the webhook
+ * signing secret through their API, then get a +234 line billed to their account.
+ */
+function OwnVoicebip({ workspace, status, areaCode, setAreaCode, onDone, onBack }) {
   const qc = useQueryClient();
+  const [apiKey, setApiKey] = useState('');
+  const [secret, setSecret] = useState('');
+  const [error, setError] = useState(null);
+  const link = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/receptionist/voicebip`, {
+        apiKey: apiKey.trim(),
+        ...(secret.trim() ? { signingSecret: secret.trim() } : {}),
+      }),
+    onSuccess: (r) => {
+      setError(null);
+      qc.invalidateQueries({ queryKey: ['receptionist', workspace.id] });
+      toast.success(
+        r.balance
+          ? `Voicebip connected · balance ${r.balance.currency} ${r.balance.amount.toLocaleString()}`
+          : 'Voicebip connected',
+      );
+    },
+    onError: (err) => setError(err.message),
+  });
+  const line = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/receptionist/numbers/connect-own`, {
+        areaCode: areaCode || null,
+      }),
+    onSuccess: onDone,
+    onError: (err) => toast.error(err.message),
+  });
+  return (
+    <div className="space-y-4" data-testid="own-voicebip">
+      {!status.connected ? (
+        <>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>
+              Sign in at{' '}
+              <a
+                href="https://voicebip.ng"
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline"
+              >
+                voicebip.ng
+              </a>{' '}
+              and open <b>API keys</b>.
+            </li>
+            <li>Create a key, copy it and paste it below. We do the rest.</li>
+          </ol>
+          <Field label="Voicebip API key" error={error}>
+            {(p) => (
+              <Input
+                {...p}
+                type="password"
+                autoComplete="off"
+                placeholder="Paste your API key"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+            )}
+          </Field>
+          <details>
+            <summary className="cursor-pointer text-sm text-muted-foreground">
+              I already have a webhook signing secret
+            </summary>
+            <div className="mt-2">
+              <Field
+                label="Signing secret"
+                optional
+                hint="Leave empty and we’ll create a new one for you."
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="password"
+                    autoComplete="off"
+                    value={secret}
+                    onChange={(e) => setSecret(e.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+          </details>
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button variant="ghost" onClick={onBack}>
+              Back
+            </Button>
+            <Button
+              onClick={() => link.mutate()}
+              loading={link.isPending}
+              disabled={apiKey.trim().length < 10}
+            >
+              <KeyRound className="size-4" /> Connect my account
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <Alert variant="success" title="Your Voicebip account is connected">
+            Calls and the number are billed by Voicebip to your account, and don’t count against
+            your plan.
+          </Alert>
+          <Field label="Area code" optional hint="Leave empty for any Nigerian number.">
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="numeric"
+                placeholder="201"
+                value={areaCode}
+                onChange={(e) => setAreaCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button variant="ghost" onClick={onBack}>
+              Back
+            </Button>
+            <Button onClick={() => line.mutate()} loading={line.isPending}>
+              <PhoneCall className="size-4" /> Get a line on my Voicebip account
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** One click: we pick a free number in the business's country and wire it to the assistant. */
+function ConnectDialog({ open, onClose, workspace, voicebip }) {
+  const qc = useQueryClient();
+  const [own, setOwn] = useState(false);
   const [country, setCountry] = useState(
     COUNTRIES.some(([k]) => k === workspace.country) ? workspace.country : 'US',
   );
@@ -108,6 +240,24 @@ function ConnectDialog({ open, onClose, workspace }) {
             <li>Or simply share the new number with customers and put it on your website.</li>
           </ol>
         </div>
+      </Dialog>
+    );
+  if (own)
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Use my own Voicebip account"
+        description="Nigerian (+234) numbers on your own Voicebip account. You pay Voicebip directly."
+      >
+        <OwnVoicebip
+          workspace={workspace}
+          status={voicebip}
+          areaCode={areaCode}
+          setAreaCode={setAreaCode}
+          onDone={finish}
+          onBack={() => setOwn(false)}
+        />
       </Dialog>
     );
   return (
@@ -207,6 +357,16 @@ function ConnectDialog({ open, onClose, workspace }) {
           </div>
         )}
       </details>
+      {voicebip?.allowed && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+          <p className="min-w-0 text-sm text-muted-foreground">
+            Have a Voicebip account? Use your own key and pay Voicebip directly.
+          </p>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOwn(true)}>
+            <KeyRound className="size-4" /> Use my own Voicebip
+          </Button>
+        </div>
+      )}
     </Dialog>
   );
 }
@@ -216,10 +376,23 @@ export default function Numbers() {
   const qc = useQueryClient();
   const [buying, setBuying] = useState(false);
   const [releasing, setReleasing] = useState(null);
+  const [unlinking, setUnlinking] = useState(false);
   const canManage = ['owner', 'admin'].includes(workspace.role);
   const q = useQuery({
     queryKey: ['receptionist', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/receptionist`),
+  });
+  const unlink = useMutation({
+    mutationFn: () => api.del(`/w/${workspace.id}/receptionist/voicebip`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['receptionist', workspace.id] });
+      setUnlinking(false);
+      toast.success('Voicebip account disconnected');
+    },
+    onError: (err) => {
+      setUnlinking(false);
+      toast.error(err.message);
+    },
   });
   const release = useMutation({
     mutationFn: (n) => api.del(`/w/${workspace.id}/receptionist/numbers/${n.id}`),
@@ -280,6 +453,7 @@ export default function Numbers() {
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-2 font-medium tabular-nums">
                           {phone(n.e164)} {n.isDemo && <Badge variant="secondary">Demo</Badge>}
+                          {n.ownAccount && <Badge variant="outline">Your Voicebip account</Badge>}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
                           {[
@@ -310,6 +484,24 @@ export default function Numbers() {
                     </li>
                   ))}
                 </ul>
+              )}
+              {q.data.voicebip?.connected && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
+                  <span className="min-w-0 text-muted-foreground">
+                    Your own Voicebip account is connected
+                    {q.data.voicebip.status === 'error' ? ' (needs attention)' : ''}.
+                  </span>
+                  {canManage && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => setUnlinking(true)}
+                    >
+                      Disconnect
+                    </Button>
+                  )}
+                </div>
               )}
             </CardContent>
           </Card>
@@ -355,7 +547,24 @@ export default function Numbers() {
           </Card>
         </div>
       )}
-      {buying && <ConnectDialog open onClose={() => setBuying(false)} workspace={workspace} />}
+      {buying && (
+        <ConnectDialog
+          open
+          onClose={() => setBuying(false)}
+          workspace={workspace}
+          voicebip={q.data?.voicebip}
+        />
+      )}
+      <ConfirmDialog
+        open={unlinking}
+        onClose={() => setUnlinking(false)}
+        onConfirm={() => unlink.mutate()}
+        loading={unlink.isPending}
+        destructive
+        title="Disconnect your Voicebip account?"
+        description="Release the lines on your Voicebip account first. Your key is removed from here; nothing changes in Voicebip."
+        confirmLabel="Disconnect"
+      />
       <ConfirmDialog
         open={Boolean(releasing)}
         onClose={() => setReleasing(null)}

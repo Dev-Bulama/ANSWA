@@ -9,6 +9,7 @@
  *   /voice/number-status/:number call status callbacks (ended, missed…)
  *   /voice/outbound/:call        instructions for calls we place (speed-to-lead)
  *   /voice/session/:call         realtime session config for the voice-gateway (token auth)
+ *   /voice/byom/:number          Voicebip: screening, caller turns and call events as JSON (D-128)
  */
 import express from 'express';
 import { db } from '../../db/knex.js';
@@ -24,6 +25,7 @@ import { realtimeAvailable, gatewayUrl, streamToken, verifyStreamToken } from '.
 import { getSetting } from '../platform/settings.service.js';
 import { sessionConfig } from './realtime.js';
 import * as T from './twiml.js';
+import { numberDriver } from './voicebip.js';
 
 export const voiceRouter = express.Router();
 // Keep the raw body: Telnyx signs it byte for byte.
@@ -381,3 +383,117 @@ voiceRouter.post(
     res.json(await sessionAction(call, req.params.action, req.body ?? {}));
   }),
 );
+
+// ---------------- Voicebip (D-128) ----------------
+// Voicebip does speech-to-text and text-to-speech; we answer each turn with text.
+const byomJson = express.json({
+  limit: '256kb',
+  verify: (req, res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  },
+});
+const VOICEBIP_STATUS = {
+  no_answer: 'no-answer',
+  busy: 'busy',
+  failed: 'failed',
+  canceled: 'canceled',
+};
+
+/** What to say when the line can't go to the AI: take a spoken message (Voicebip has no voicemail). */
+async function messageMode(ws, call) {
+  const state = typeof call.state === 'string' ? JSON.parse(call.state) : (call.state ?? {});
+  await patchCall(call, { engine: 'ivr', state: { ...state, stage: 'message' } });
+  const text = `Thanks for calling ${ws.name}. We can’t take your call right now. Please tell me your name and your message, and we’ll get back to you.`;
+  await appendTranscript(call, 'ai', text);
+  return { text, end_call: false };
+}
+
+/** Screening (inbound, before anything is spoken): same choices as /voice/incoming. */
+async function screen(ws, number, call) {
+  const s = receptionistSettings(ws);
+  const open = isOpen(ws);
+  const forwardTo = s.forwardTo;
+  const forward = async () => {
+    await patchCall(call, { engine: 'forward' });
+    return { text: 'Please hold while I connect you.', end_call: false, transfer_to: forwardTo };
+  };
+  if (!s.enabled) return forwardTo ? forward() : messageMode(ws, call);
+  if (open && forwardTo && s.whenOpen !== 'ai') return forward();
+  if (!open && s.whenClosed === 'voicemail') return messageMode(ws, call);
+  if (!number.own_account && !(await voiceAllowance(ws)).ok) return messageMode(ws, call);
+  await patchCall(call, { engine: 'ivr' });
+  const g = greeting(ws);
+  await appendTranscript(call, 'ai', g);
+  return { text: g, end_call: false };
+}
+
+voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
+  try {
+    const number = await db('phone_numbers')
+      .where({ public_id: req.params.number, provider: 'voicebip', status: 'active' })
+      .first();
+    if (!number) return res.sendStatus(404);
+    const driver = await numberDriver(number);
+    if (!driver?.verifyWebhook({ headers: req.headers, rawBody: req.rawBody ?? '' }))
+      return res.sendStatus(401);
+    const ws = await db('workspaces').where({ id: number.workspace_id }).first();
+    const b = req.body ?? {};
+
+    // Lifecycle events: { event_type, payload: { call_id, status, duration_seconds, … } }.
+    if (b.event_type) {
+      const p = b.payload ?? {};
+      const call = p.call_id
+        ? await db('calls')
+            .where({ provider_sid: String(p.call_id), workspace_id: ws.id })
+            .first()
+        : null;
+      if (call && b.event_type === 'call.completed')
+        await finishCall(call, {
+          durationS: p.duration_seconds != null ? Number(p.duration_seconds) : null,
+          providerStatus: VOICEBIP_STATUS[p.status] ?? 'completed',
+        });
+      else if (call && b.event_type === 'call.initiated' && call.direction === 'outbound')
+        await patchCall(call, { answered_at: call.answered_at ?? new Date() });
+      return res.sendStatus(204);
+    }
+
+    const sid = String(b.call_id ?? '').slice(0, 64) || null;
+    let call = sid
+      ? await db('calls').where({ provider_sid: sid, workspace_id: ws.id }).first()
+      : null;
+    // Outbound calls we placed carry ?call=<our id> until the provider id is known.
+    if (!call && req.query.call) {
+      call = await db('calls')
+        .where({ public_id: String(req.query.call), workspace_id: ws.id })
+        .first();
+      if (call && sid && !call.provider_sid) call = await patchCall(call, { provider_sid: sid });
+    }
+    if (!call)
+      call = await startCall(ws, {
+        number,
+        from: b.from_number ?? null,
+        to: b.to_number ?? number.e164,
+        sid,
+        engine: 'ivr',
+      });
+    if (call.ended_at) return res.json({ text: 'Goodbye.', end_call: true });
+
+    if (b.event === 'call.screening') return res.json(await screen(ws, number, call));
+
+    if (call.direction === 'outbound' && !call.answered_at)
+      call = await patchCall(call, { answered_at: new Date() });
+    const said = String(b.transcription ?? '').trim() || null;
+    const turn = await ivrTurn(ws, call, said);
+    if (turn.action === 'transfer')
+      return res.json({ text: turn.say, end_call: false, transfer_to: turn.transferTo });
+    if (turn.action === 'hangup') return res.json({ text: turn.say, end_call: true });
+    return res.json({ text: turn.say, end_call: false });
+  } catch (err) {
+    logger.error({ err, path: req.path }, 'voicebip webhook failed');
+    if (!res.headersSent)
+      res.json({
+        text: 'Sorry, something went wrong. Please call back in a moment.',
+        end_call: true,
+      });
+  }
+});

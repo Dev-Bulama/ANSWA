@@ -1,0 +1,32 @@
+[
+  {
+    "file": "admin-voice-voicebip-desktop.png",
+    "area": "admin",
+    "caption": "Admin: Voicebip provider card (desktop)"
+  },
+  {
+    "file": "receptionist-line-dialog-desktop.png",
+    "area": "receptionist",
+    "caption": "Get a line: platform or own Voicebip (desktop)"
+  },
+  {
+    "file": "receptionist-voicebip-key-desktop.png",
+    "area": "receptionist",
+    "caption": "Own Voicebip: paste the API key (desktop)"
+  },
+  {
+    "file": "receptionist-line-dialog-mobile.png",
+    "area": "receptionist",
+    "caption": "Get a line: platform or own Voicebip (mobile)"
+  },
+  {
+    "file": "receptionist-voicebip-key-mobile.png",
+    "area": "receptionist",
+    "caption": "Own Voicebip: paste the API key (mobile)"
+  },
+  {
+    "file": "receptionist-voicebip-connected-desktop.png",
+    "area": "receptionist",
+    "caption": "Own Voicebip connected (desktop)"
+  }
+]

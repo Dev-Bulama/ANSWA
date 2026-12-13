@@ -28,6 +28,11 @@ const PROVIDERS = {
     tag: 'Nigerian numbers',
     docs: 'https://console.signals.pressone.africa',
   },
+  voicebip: {
+    name: 'Voicebip',
+    tag: 'Nigerian numbers · AI answers over a webhook · no call recording',
+    docs: 'https://voicebip.ng',
+  },
   twilio: { name: 'Twilio', tag: 'Global numbers', docs: 'https://console.twilio.com' },
 };
 const COUNTRIES = [
@@ -53,8 +58,12 @@ function TestButton({ provider, configured }) {
       onClick={async () => {
         setBusy(true);
         try {
-          await api.post(`/admin/voice/providers/${provider}/test`);
-          toast.success(`${PROVIDERS[provider].name} is connected`);
+          const r = await api.post(`/admin/voice/providers/${provider}/test`);
+          const bal = r?.balance ? ` · balance ${r.balance.currency} ${r.balance.amount}` : '';
+          toast.success(
+            `${PROVIDERS[provider].name} is connected${bal}` +
+              (r?.secretCreated ? '. We created and saved a webhook signing secret.' : ''),
+          );
         } catch (err) {
           toast.error(err.message);
         } finally {
@@ -306,6 +315,44 @@ function Body({ data }) {
             <Input {...a} {...g.bind('signals.projectId')} placeholder="prj_…" autoComplete="off" />
           )}
         </Field>
+      </ProviderCard>
+      <ProviderCard
+        id="voicebip"
+        g={g}
+        data={data}
+        status={status?.voicebip}
+        save={(e) => g.save(e, (x) => ({ voicebip: x.voicebip }))}
+      >
+        <SecretField
+          secretKey="voice.voicebip.apiKey"
+          label="API key"
+          status={sec('voice.voicebip.apiKey')}
+          hint="Voicebip dashboard → API keys."
+        />
+        <SecretField
+          secretKey="voice.voicebip.signingSecret"
+          label="Webhook signing secret"
+          status={sec('voice.voicebip.signingSecret')}
+          hint="Leave empty: Test connection creates one and saves it here."
+        />
+        <Field label="Number type" hint="Landline-style (geo) numbers or mobile virtual numbers.">
+          {(a) => (
+            <Select {...a} {...g.bind('voicebip.numberType')}>
+              <option value="geo_did">Geographic (+234 landline)</option>
+              <option value="mobile_virtual">Mobile virtual</option>
+            </Select>
+          )}
+        </Field>
+        <div className="flex items-center justify-between gap-4">
+          <span className="min-w-0 text-sm">
+            Businesses can use their own Voicebip account (their key, their bill, no plan limits)
+          </span>
+          <Switch
+            label="Allow businesses to use their own Voicebip account"
+            checked={g.values.voicebip?.allowOwnAccount !== false}
+            onChange={(x) => g.setPath('voicebip.allowOwnAccount', x)}
+          />
+        </div>
       </ProviderCard>
       <ProviderCard
         id="twilio"

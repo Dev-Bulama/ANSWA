@@ -848,11 +848,11 @@ const GROUP_SCHEMAS = {
     .partial(),
   voice: z
     .object({
-      defaultProvider: z.enum(['telnyx', 'signals', 'twilio']),
+      defaultProvider: z.enum(['telnyx', 'signals', 'voicebip', 'twilio']),
       // 'default' clears a country's rule (settings are merged, not replaced).
       countryProviders: z.partialRecord(
         z.string().regex(/^[A-Z]{2}$/),
-        z.enum(['telnyx', 'signals', 'twilio', 'default']),
+        z.enum(['telnyx', 'signals', 'voicebip', 'twilio', 'default']),
       ),
       telnyx: z
         .object({
@@ -876,6 +876,15 @@ const GROUP_SCHEMAS = {
             z.literal(''),
           ]),
           projectId: z.union([z.string().regex(/^prj_[0-9a-f-]{36}$/), z.literal('')]),
+        })
+        .partial(),
+      voicebip: z
+        .object({
+          apiBase: httpsBase,
+          numberType: z.enum(['geo_did', 'mobile_virtual']),
+          language: z.string().trim().min(2).max(16),
+          ttsVoice: z.string().trim().max(80),
+          allowOwnAccount: z.boolean(),
         })
         .partial(),
       twilio: z
@@ -1280,17 +1289,36 @@ adminRouter.get('/voice/providers', requirePlatform('admin.settings.read'), asyn
 adminRouter.post(
   '/voice/providers/:provider/test',
   requirePlatform('admin.settings.write'),
-  validate({ params: z.object({ provider: z.enum(['telnyx', 'signals', 'twilio']) }) }),
+  validate({
+    params: z.object({ provider: z.enum(['telnyx', 'signals', 'voicebip', 'twilio']) }),
+  }),
   async (req, res) => {
     const { configuredDriver } = await import('../../adapters/voice/index.js');
-    const driver = await configuredDriver(req.valid.params.provider);
+    const provider = req.valid.params.provider;
+    const driver = await configuredDriver(provider);
     if (!driver) throw new AppError('NOT_CONFIGURED', 'Add this provider’s keys first.', 422);
+    let result;
     try {
-      await driver.testConnection();
+      result = await driver.testConnection();
     } catch (err) {
       throw new AppError('PROVIDER_ERROR', `The provider said: ${err.message}`, 422);
     }
-    res.json({ ok: true });
+    // Voicebip: no signing secret saved yet → make one (it's shown only once) and keep it.
+    let secretCreated = false;
+    if (provider === 'voicebip' && !driver.hasSigningSecret) {
+      try {
+        const signingSecret = await driver.rotateSigningSecret();
+        await setSecret('voice.voicebip.signingSecret', signingSecret);
+        secretCreated = true;
+      } catch (err) {
+        throw new AppError(
+          'PROVIDER_ERROR',
+          `The key works, but Voicebip didn’t create a signing secret: ${err.message}`,
+          422,
+        );
+      }
+    }
+    res.json({ ok: true, balance: result?.balance ?? null, secretCreated });
   },
 );
 

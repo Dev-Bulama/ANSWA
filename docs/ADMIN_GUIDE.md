@@ -152,8 +152,12 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
   `crm.objects.contacts.write`, then paste the client ID and client secret. Businesses then connect in
   one click from Integrations. The API version (default `2026-09`) and sync interval (minutes) are on the
   same tab. Until this is set, businesses can only try the demo account (in Demo Mode).
-- **Voice:** Telnyx and Signals (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
-  Signals), **Test connection**, the realtime voice engine and gateway status.
+- **Voice:** Telnyx, Signals, Voicebip (and Twilio) keys, the default provider and country rules (e.g. Nigeria →
+  Signals or Voicebip), **Test connection**, the realtime voice engine and gateway status.
+- **Voicebip:** paste the API key and click **Test connection**: it shows the balance and creates and
+  saves the webhook signing secret if the field is empty. Choose geographic or mobile virtual numbers, and
+  whether businesses may connect their own Voicebip account (their bill, no plan limits). Platform
+  Voicebip lines count against each plan's phone lines and voice minutes. Voicebip has no call recording.
 
 ## Website Toolkit
 
