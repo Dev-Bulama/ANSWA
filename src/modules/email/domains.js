@@ -174,16 +174,31 @@ export async function chooseOption(
         402,
         { cta: ['upgrade'], details: { limit: 'email_addresses', max: 0, current: 0 } },
       );
-    if (!d.simulated && !(await providersReady()))
+    // Cloudflare Email Routing forwards by itself: without a platform email service the domain is
+    // forward-only (no sending from the dashboard), instead of being refused (D-126).
+    const cloudflareOnly = option === 'forward' && forwardMode === 'cloudflare';
+    const ready = d.simulated || (await providersReady());
+    if (!ready && !cloudflareOnly)
       throw new AppError(
         'EMAIL_PROVIDER_NOT_CONFIGURED',
-        'The Business inbox needs an email service, and none is connected on this platform yet. A platform admin connects one in Admin → Business Email (Resend, Mailgun, Postmark, Amazon SES or Brevo, with its API key). Until then, keep using your mailbox provider for this domain.',
+        d.option === 'mailbox'
+          ? 'The Business inbox needs an email service, and none is connected on this platform yet. Keep using your mailbox provider: connect your mailbox on this domain to read and answer its email here.'
+          : option === 'forward'
+            ? 'Forwarding through us needs an email service, and none is connected on this platform yet. If your domain’s DNS is on Cloudflare, choose “Cloudflare Email Routing” (free, no email service needed). Or choose “Use my mailbox provider” and connect your mailbox to read and answer email here.'
+            : 'The Business inbox needs an email service, and none is connected on this platform yet. You can still read and answer your email here: choose “Use my mailbox provider”, then connect your mailbox (Hostinger, Zoho, Google, Microsoft…) with its password.',
         503,
+        { cta: ['use_mailbox'] },
       );
     const providers = await currentProviders();
     const parts = json(d.provider_records) ?? {};
+    if (!ready) {
+      delete parts.sending;
+      patch.sending_provider = null;
+      patch.sending_provider_id = null;
+      patch.sending_verified_at = null;
+    }
     // Register with the sending provider once (DKIM keys are created by the provider).
-    if (!parts.sending || d.sending_provider !== providers.sending) {
+    else if (!parts.sending || d.sending_provider !== providers.sending) {
       const sender = await mailDriver(providers.sending);
       const reg = await sender.createDomain(d.domain);
       parts.sending = { records: reg.records, spfInclude: reg.spfInclude ?? null };
@@ -290,7 +305,9 @@ async function runCheck(d) {
   }
   const owned = Boolean(d.ownership_verified_at || patch.ownership_verified_at);
   const sending =
-    d.option === 'mailbox' || Boolean(d.sending_verified_at || patch.sending_verified_at);
+    d.option === 'mailbox' ||
+    (d.option === 'forward' && d.forward_mode === 'cloudflare' && !d.sending_provider) ||
+    Boolean(d.sending_verified_at || patch.sending_verified_at);
   const ready = allOk && owned && sending;
   if (ready && !d.dns_ok_at) {
     patch.dns_ok_at = new Date();

@@ -1399,3 +1399,13 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - Echoes are harmless: a pushed contact comes back as an unchanged match, so the loop settles.
 - Auth failures (401, `invalid_grant`) set `status = error` with "Connect it again"; the tick keeps
   retrying errored rows.
+
+## D-126: Email without a platform email service
+
+- **Context:** with no sending/receiving service connected in Admin → Business Email, choosing the Business
+  inbox or forwarding ended in a dead-end error, although two paths work without one.
+- **Decision:** the refusal now points to them (`cta: ['use_mailbox']`, one-click buttons in the wizard):
+  "Use my mailbox provider" + connect the mailbox over SMTP/IMAP (D-104), or, for forwarding, Cloudflare
+  Email Routing. Forward + Cloudflare is accepted without a service: the domain is forward-only
+  (`sending_provider` null, no DKIM/return-path records, ready once the Cloudflare MX/SPF pass). When a
+  service is connected nothing changes: the existing flow registers the domain as before.

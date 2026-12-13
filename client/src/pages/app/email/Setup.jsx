@@ -208,8 +208,33 @@ function OptionStep({ d, overview, onSaved, prefer }) {
         ))}
       </fieldset>
       {save.error?.code === NO_PROVIDER && option !== 'mailbox' && (
-        <Alert variant="danger" title="No email service is connected yet">
-          {save.error.message}
+        <Alert variant="warning" title="This option isn’t available on this platform yet">
+          <div className="space-y-3">
+            <p>{save.error.message}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  save.reset();
+                  setOption('mailbox');
+                }}
+              >
+                Use my mailbox provider
+              </Button>
+              {option === 'forward' && forwardMode !== 'cloudflare' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    save.reset();
+                    setForwardMode('cloudflare');
+                  }}
+                >
+                  Use Cloudflare Email Routing
+                </Button>
+              )}
+            </div>
+          </div>
         </Alert>
       )}
       {d.option === 'mailbox' && option !== 'mailbox' && (

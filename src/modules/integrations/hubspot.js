@@ -273,7 +273,16 @@ async function push(ws, driver, token, config, startedAt) {
   return { pushed, lastPushAt: new Date(last).toISOString() };
 }
 
-export async function syncIntegration(id) {
+// One sync per connection at a time (the scheduler and "Sync now" can overlap).
+const running = new Map();
+export function syncIntegration(id) {
+  if (running.has(id)) return running.get(id);
+  const p = runSync(id).finally(() => running.delete(id));
+  running.set(id, p);
+  return p;
+}
+
+async function runSync(id) {
   const row = await db('integrations').where({ id, provider: PROVIDER }).first();
   if (!row || row.status === 'disconnected' || !row.credentials_enc) return null;
   const ws = await db('workspaces').where({ id: row.workspace_id }).whereNull('deleted_at').first();
@@ -329,11 +338,8 @@ export async function tick() {
   const due = await db('integrations')
     .where({ provider: PROVIDER })
     .whereIn('status', ['connected', 'error'])
-    .where((w) =>
-      w
-        .whereNull('last_synced_at')
-        .orWhere('last_synced_at', '<', new Date(Date.now() - every * 60e3)),
-    )
+    // Never-synced rows already have their first sync queued (save()).
+    .where('last_synced_at', '<', new Date(Date.now() - every * 60e3))
     .limit(200)
     .select('id');
   for (const r of due) await enqueue('integrations.hubspot.sync', { id: r.id });

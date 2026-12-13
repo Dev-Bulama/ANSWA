@@ -364,7 +364,14 @@ describe('business email', () => {
       const r = await a.post(W(`/email/domains/${id}/option`)).send({ option: 'inbox' });
       expect(r.status).toBe(503);
       expect(r.body.error.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
-      expect(r.body.error.message).toMatch(/Admin → Business Email/);
+      expect(r.body.error.message).toMatch(/Use my mailbox provider/);
+      expect(r.body.error.cta).toEqual(['use_mailbox']);
+      // Forwarding through us needs a service too…
+      const fw = await a
+        .post(W(`/email/domains/${id}/option`))
+        .send({ option: 'forward', forwardMode: 'builtin' });
+      expect(fw.status).toBe(503);
+      expect(fw.body.error.message).toMatch(/Cloudflare Email Routing/);
       const recs = await db('email_dns_records')
         .join('email_domains', 'email_domains.id', 'email_dns_records.domain_id')
         .where('email_domains.public_id', id)
@@ -377,6 +384,22 @@ describe('business email', () => {
       const got = await a.get(W(`/email/domains/${id}`));
       expect(got.body.domain.placeholder).toBe(true);
       await a.delete(W(`/email/domains/${id}`));
+
+      // …but Cloudflare Email Routing forwards by itself: allowed, forward-only, real records.
+      const cf = (await a.post(W('/email/domains')).send({ domain: 'cfonly.example.org' })).body
+        .domain.id;
+      const ok = await a
+        .post(W(`/email/domains/${cf}/option`))
+        .send({ option: 'forward', forwardMode: 'cloudflare' });
+      expect(ok.status).toBe(200);
+      expect(ok.body.domain).toMatchObject({ option: 'forward', forwardMode: 'cloudflare' });
+      expect(ok.body.domain.placeholder).toBeFalsy();
+      const row = await db('email_domains').where({ public_id: cf }).first();
+      expect(row.sending_provider).toBeNull();
+      const vals = ok.body.domain.records.map((r) => r.value).join(' ');
+      expect(vals).toMatch(/mx\.cloudflare\.net/);
+      expect(vals).not.toMatch(/demo-mail\.invalid/);
+      await a.delete(W(`/email/domains/${cf}`));
     } finally {
       setMailDriverFactory(() => capturingDriver());
     }
