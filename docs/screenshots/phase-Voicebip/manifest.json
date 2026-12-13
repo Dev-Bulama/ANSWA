@@ -5,6 +5,11 @@
     "caption": "Admin: Voicebip provider card (desktop)"
   },
   {
+    "file": "admin-voice-cost-guards-desktop.png",
+    "area": "admin",
+    "caption": "Admin: call cost guards (desktop)"
+  },
+  {
     "file": "receptionist-line-dialog-desktop.png",
     "area": "receptionist",
     "caption": "Get a line: platform or own Voicebip (desktop)"

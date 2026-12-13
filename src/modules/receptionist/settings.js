@@ -47,6 +47,8 @@ export const DEFAULT_RECEPTIONIST = {
   },
   alerts: { email: true, push: true, sms: '' },
   avgJobValue: 0,
+  // Callers the business never wants the AI to answer (D-129): dropped before any minute is used.
+  blockedNumbers: [],
 };
 
 export const receptionistSchema = z
@@ -80,6 +82,7 @@ export const receptionistSchema = z
       .object({ email: z.boolean(), push: z.boolean(), sms: z.union([phone, z.literal('')]) })
       .partial(),
     avgJobValue: z.number().int().min(0).max(1e12),
+    blockedNumbers: z.array(phone).max(200),
   })
   .partial();
 

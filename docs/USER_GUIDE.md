@@ -175,6 +175,8 @@ existing number to it with the codes shown. The assistant answers, books appoint
 and transfers urgent calls. After every call you get a summary.
 
 - **Test call** lets you try it from the browser.
+- **Blocked numbers** (Settings): callers you list are hung up on before the AI answers, so they use
+  none of your minutes. Calls also end politely after the maximum call length.
 - **Your own Voicebip account (Nigeria):** in **Get my AI phone line** click **Use my own Voicebip**,
   paste your Voicebip API key and get a +234 line. Voicebip bills you directly and the line doesn't use
   your plan's lines or minutes. Voicebip doesn't record calls, so voicemail is a spoken message instead.

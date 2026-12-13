@@ -16,6 +16,7 @@ import {
 import { signVoicebip, verifyVoicebipSignature } from '../../src/adapters/voice/voicebip.js';
 import { numberDriver } from '../../src/modules/receptionist/voicebip.js';
 import { voiceMinutesUsed } from '../../src/modules/billing/limits.js';
+import { buildSystemPrompt } from '../../src/modules/ai/guardrails.js';
 import { env } from '../../src/config/env.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
@@ -60,6 +61,14 @@ describe('Voicebip', () => {
       const method = init.method ?? 'GET';
       const headers = Object.fromEntries(new Headers(init.headers ?? {}));
       const body = init.body ? JSON.parse(init.body) : null;
+      // Our own public URL (the admin webhook check): hand the request to the app.
+      if (u.host === new URL(env.APP_URL).host) {
+        const r = await pub
+          .post(u.pathname)
+          .set(headers)
+          .send(init.body ?? '');
+        return json(r.body, r.status);
+      }
       const key = headers.authorization?.replace(/^Bearer /, '');
       calls.push({ host: u.host, path: u.pathname, search: u.search, method, body, key });
       if (![PLATFORM_KEY, OWN_KEY].includes(key))
@@ -330,5 +339,104 @@ describe('Voicebip', () => {
       .put('/api/admin/settings/voice')
       .send({ voicebip: { numberType: 'mobile_virtual', allowOwnAccount: true } });
     expect(s.status, JSON.stringify(s.body)).toBeLessThan(300);
+  });
+
+  describe('cost guards (D-129)', () => {
+    const path = () => `/voice/byom/${platformLine.id}`;
+    const ring = (callId, from) =>
+      byom(
+        pub,
+        path(),
+        {
+          event: 'call.screening',
+          call_id: callId,
+          from_number: from,
+          to_number: platformLine.e164,
+        },
+        OWN_SECRET, // the platform secret after the admin test above
+      );
+    afterAll(async () => {
+      await setSetting('voice', {
+        costGuards: { maxCallMinutes: 10, callsPerCallerPerHour: 6, replyMaxTokens: 160 },
+      });
+      await a.patch(W('/receptionist/settings')).send({ blockedNumbers: [] });
+    });
+
+    it('drops blocked callers before the AI answers, with no text-back or analysis', async () => {
+      const r0 = await a
+        .patch(W('/receptionist/settings'))
+        .send({ blockedNumbers: ['+234 809 000 1111'] });
+      expect(r0.status, JSON.stringify(r0.body)).toBe(200);
+      const r = await ring('vb_blocked_1', '+2348090001111');
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ end_call: true });
+      const call = await db('calls').where({ provider_sid: 'vb_blocked_1' }).first();
+      expect(call).toMatchObject({ outcome: 'spam', duration_s: 0 });
+      expect(call.text_back_at).toBeNull();
+      expect(
+        await db('jobs')
+          .where({ name: 'calls.analyze' })
+          .whereRaw("JSON_EXTRACT(payload, '$.callId') = ?", [call.id])
+          .first(),
+      ).toBeUndefined();
+    });
+
+    it('drops a caller who rings too often in an hour', async () => {
+      await setSetting('voice', { costGuards: { callsPerCallerPerHour: 2 } });
+      expect((await ring('vb_flood_1', '+2348077770000')).body.end_call).toBe(false);
+      expect((await ring('vb_flood_2', '+2348077770000')).body.end_call).toBe(false);
+      expect((await ring('vb_flood_3', '+2348077770000')).body.end_call).toBe(true);
+      expect((await ring('vb_other_1', '+2348077771111')).body.end_call).toBe(false);
+    });
+
+    it('wraps up calls that pass the maximum length', async () => {
+      await setSetting('voice', { costGuards: { maxCallMinutes: 1 } });
+      const call = await db('calls').where({ provider_sid: 'vb_other_1' }).first();
+      await db('calls')
+        .where({ id: call.id })
+        .update({ started_at: new Date(Date.now() - 90_000) });
+      const r = await byom(
+        pub,
+        path(),
+        {
+          call_id: 'vb_other_1',
+          // No `transcription`: the caller's words come from the last message.
+          messages: [
+            { role: 'agent', text: 'Hello' },
+            { role: 'caller', text: 'What are your prices?' },
+          ],
+        },
+        OWN_SECRET,
+      );
+      expect(r.body.end_call).toBe(true);
+      expect(r.body.text).toMatch(/time limit/);
+      const t = j((await db('calls').where({ id: call.id }).first()).transcript);
+      expect(t.some((x) => x.role === 'caller' && x.text === 'What are your prices?')).toBe(true);
+    });
+
+    it('tells the model to keep phone replies short', () => {
+      const args = {
+        promptBase: 'You help {{business}}.',
+        workspace: { name: 'X', currency: 'NGN', timezone: 'Africa/Lagos', settings: '{}' },
+        bot: { persona: '{}', guardrails: '{}' },
+        items: [],
+        canary: 'ref-1',
+      };
+      expect(buildSystemPrompt({ ...args, channel: 'voice' })).toMatch(/phone call/);
+      expect(buildSystemPrompt(args)).not.toMatch(/phone call/);
+    });
+
+    it('admin can check the webhook and see recent requests', async () => {
+      const r = await admin.post('/api/admin/voice/voicebip/check');
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body).toMatchObject({ ok: true, url: `${base()}/voice/byom-check` });
+      const p = await admin.get('/api/admin/voice/providers');
+      expect(p.body.voicebipRecent.length).toBeGreaterThan(0);
+      expect(p.body.voicebipRecent[0]).toMatchObject({ status: expect.any(Number) });
+      const s = await admin
+        .put('/api/admin/settings/voice')
+        .send({ costGuards: { maxCallMinutes: 8, voiceModel: { openai: '' } } });
+      expect(s.status, JSON.stringify(s.body)).toBeLessThan(300);
+    });
   });
 });

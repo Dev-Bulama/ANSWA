@@ -165,6 +165,7 @@ export async function respond({
     bot,
     items: retrieval.items,
     canary,
+    channel,
   });
   const messages = [
     ...history.slice(-MAX_HISTORY).map((m) => ({
@@ -179,7 +180,11 @@ export async function respond({
     text: it.text,
     url: it.url,
   }));
-  const attempts = [{ provider: bot.provider, model: bot.model }];
+  // Phone turns (D-129): optionally a cheaper model, and always a short reply.
+  const guards = channel === 'voice' ? ((await getSetting('voice')).costGuards ?? {}) : null;
+  const attempts = [
+    { provider: bot.provider, model: guards?.voiceModel?.[bot.provider] || bot.model },
+  ];
   if (bot.fallback_provider && bot.fallback_model)
     attempts.push({ provider: bot.fallback_provider, model: bot.fallback_model });
 
@@ -226,7 +231,12 @@ export async function respond({
         messages,
         context,
         greeting: persona.greeting,
-        maxTokens: ai.providers?.[resolved.provider]?.maxTokens,
+        maxTokens: guards?.replyMaxTokens
+          ? Math.min(
+              guards.replyMaxTokens,
+              ai.providers?.[resolved.provider]?.maxTokens ?? Infinity,
+            )
+          : ai.providers?.[resolved.provider]?.maxTokens,
         onDelta,
         signal,
       });

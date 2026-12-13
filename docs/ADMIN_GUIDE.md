@@ -158,6 +158,13 @@ calls. Days count from sign-up, or from the moment you turn it on for businesses
   saves the webhook signing secret if the field is empty. Choose geographic or mobile virtual numbers, and
   whether businesses may connect their own Voicebip account (their bill, no plan limits). Platform
   Voicebip lines count against each plan's phone lines and voice minutes. Voicebip has no call recording.
+- **Voicebip live test:** after **Test connection**, click **Check webhook** (it must say HTTPS and
+  "signed correctly"). Set the Nigeria country rule to Voicebip, get a line for a test business, call it,
+  ask a question and ask for a person. Watch **Live test** on the card: replies over 2,000 ms feel like
+  silence, so keep the bot on the fast model.
+- **Call cost guards (Voice page):** maximum call length, calls per caller per hour (more are dropped
+  unanswered), maximum reply length, and an optional cheaper model for phone calls. They apply to every
+  provider. Businesses can also block numbers in AI Receptionist → Settings.
 
 ## Website Toolkit
 

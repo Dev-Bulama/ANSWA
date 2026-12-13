@@ -104,12 +104,13 @@ export async function finishCall(call, { durationS = null, providerStatus = 'com
   const ws = await db('workspaces').where({ id: call.workspace_id }).first();
   if (['missed', 'abandoned'].includes(outcome) && call.direction === 'inbound')
     await textBack(ws, call);
-  // Voicemails wait a little for the recording transcript.
-  await enqueue(
-    'calls.analyze',
-    { callId: call.id },
-    { workspaceId: ws.id, maxAttempts: 3, delayMs: outcome === 'voicemail' ? 45_000 : 0 },
-  );
+  // Voicemails wait a little for the recording transcript. Dropped spam needs no analysis.
+  if (outcome !== 'spam')
+    await enqueue(
+      'calls.analyze',
+      { callId: call.id },
+      { workspaceId: ws.id, maxAttempts: 3, delayMs: outcome === 'voicemail' ? 45_000 : 0 },
+    );
   emit('call.completed', {
     workspaceId: ws.id,
     callId: call.id,
@@ -269,7 +270,8 @@ export async function analyzeCall(callId) {
   const bot =
     (s.botId && (await db('bots').where({ public_id: s.botId }).first())) ??
     (await db('bots').where({ workspace_id: ws.id }).whereNull('deleted_at').orderBy('id').first());
-  if (transcript.length && bot) {
+  // Only conversations are worth a model call: rings where the caller never spoke use the heuristic.
+  if (transcript.some((x) => x.role === 'caller') && bot) {
     try {
       const ai = await getSetting('ai');
       const resolved = await resolveChat(ws, {

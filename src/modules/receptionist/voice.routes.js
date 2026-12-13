@@ -22,10 +22,12 @@ import { voiceAllowance } from '../billing/limits.js';
 import { startCall, finishCall, patchCall, appendTranscript } from './calls.js';
 import { greeting, ivrTurn } from './ivr.js';
 import { realtimeAvailable, gatewayUrl, streamToken, verifyStreamToken } from './gateway.js';
-import { getSetting } from '../platform/settings.service.js';
+import { getSetting, getSecret } from '../platform/settings.service.js';
 import { sessionConfig } from './realtime.js';
 import * as T from './twiml.js';
-import { numberDriver } from './voicebip.js';
+import { numberDriver, noteWebhook } from './voicebip.js';
+import { verifyVoicebipSignature } from '../../adapters/voice/voicebip.js';
+import { screenCaller } from './guards.js';
 
 export const voiceRouter = express.Router();
 // Keep the raw body: Telnyx signs it byte for byte.
@@ -56,6 +58,12 @@ const handle = (fn) => async (req, res) => {
 };
 
 const xml = (res, ...parts) => res.type('text/xml').send(T.response(...parts));
+
+/** A call the cost guards refused: logged as spam (no text-back, no analysis). */
+async function dropCall(call) {
+  await patchCall(call, { outcome: 'spam' });
+  await finishCall(call, { durationS: 0 });
+}
 
 /** The number's provider signed this request (demo numbers: only while Demo Mode allows). */
 async function verified(req, number) {
@@ -151,6 +159,11 @@ voiceRouter.post(
         sid: b.CallSid ?? null,
         engine: 'ivr',
       });
+    // Cost guard (D-129): blocked or flooding callers are dropped before anything is spoken.
+    if (!(await screenCaller(ws, b.From, { exceptCallId: call.id })).ok) {
+      await dropCall(call);
+      return xml(res, M.hangup());
+    }
     const s = receptionistSettings(ws);
     const open = isOpen(ws);
     const driver = await voiceDriver(number.provider);
@@ -410,6 +423,11 @@ async function messageMode(ws, call) {
 
 /** Screening (inbound, before anything is spoken): same choices as /voice/incoming. */
 async function screen(ws, number, call) {
+  // Cost guard (D-129): Voicebip rejects the call before it's answered, so it costs nothing.
+  if (!(await screenCaller(ws, call.from_number, { exceptCallId: call.id })).ok) {
+    await dropCall(call);
+    return { text: '', end_call: true };
+  }
   const s = receptionistSettings(ws);
   const open = isOpen(ws);
   const forwardTo = s.forwardTo;
@@ -427,7 +445,37 @@ async function screen(ws, number, call) {
   return { text: g, end_call: false };
 }
 
+/** Admin "Check webhook" (D-129): a request signed with the platform secret proves the URL and secret work. */
+voiceRouter.post('/byom-check', byomJson, async (req, res) => {
+  const secret = await getSecret('voice.voicebip.signingSecret');
+  const ok = verifyVoicebipSignature({
+    secrets: [secret],
+    headers: req.headers,
+    rawBody: req.rawBody ?? '',
+  });
+  res.status(ok ? 200 : 401).json({ ok });
+});
+
+/** The caller's latest words: `transcription`, else the last caller line in `messages`. */
+function callerText(b) {
+  if (typeof b.transcription === 'string' && b.transcription.trim()) return b.transcription.trim();
+  const last = [...(Array.isArray(b.messages) ? b.messages : [])]
+    .reverse()
+    .find((m) => m?.role === 'caller' && m.text);
+  return last ? String(last.text).trim() : null;
+}
+
 voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
+  const t0 = Date.now();
+  const b0 = req.body ?? {};
+  res.on('finish', () =>
+    noteWebhook({
+      number: req.params.number,
+      event: b0.event_type ?? b0.event ?? 'turn',
+      status: res.statusCode,
+      ms: Date.now() - t0,
+    }),
+  );
   try {
     const number = await db('phone_numbers')
       .where({ public_id: req.params.number, provider: 'voicebip', status: 'active' })
@@ -482,7 +530,7 @@ voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
 
     if (call.direction === 'outbound' && !call.answered_at)
       call = await patchCall(call, { answered_at: new Date() });
-    const said = String(b.transcription ?? '').trim() || null;
+    const said = callerText(b);
     const turn = await ivrTurn(ws, call, said);
     if (turn.action === 'transfer')
       return res.json({ text: turn.say, end_call: false, transfer_to: turn.transferTo });

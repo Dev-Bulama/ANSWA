@@ -77,6 +77,122 @@ function TestButton({ provider, configured }) {
   );
 }
 
+/** Live-test helpers for Voicebip (D-129): webhook self-check and the latest requests. */
+function VoicebipLive({ configured, recent }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  return (
+    <div className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 text-sm font-medium">Live test</p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          disabled={!configured}
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              setResult(await api.post('/admin/voice/voicebip/check'));
+            } catch (err) {
+              toast.error(err.message);
+            } finally {
+              setBusy(false);
+              qc.invalidateQueries({ queryKey: ['admin-voice-providers'] });
+            }
+          }}
+        >
+          Check webhook
+        </Button>
+      </div>
+      {result && (
+        <Alert
+          variant={result.ok && result.https ? 'success' : 'warning'}
+          title={
+            result.ok
+              ? result.https
+                ? `Webhook reachable and signed correctly (${result.ms} ms)`
+                : 'Webhook works, but the address isn’t HTTPS'
+              : 'Voicebip couldn’t reach the webhook'
+          }
+        >
+          <span className="break-all">{result.url}</span>
+          {result.error ? ` · ${result.error}` : ''}
+        </Alert>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Then get a line for a test business, call it, and watch the requests below. Replies over
+        2,000 ms feel like silence on the phone.
+      </p>
+      {recent?.length ? (
+        <ul className="divide-y divide-border text-xs">
+          {recent.slice(0, 8).map((r) => (
+            <li key={`${r.at}-${r.event}`} className="flex items-center gap-2 py-1">
+              <span className="min-w-0 flex-1 truncate font-mono">{r.event}</span>
+              <Badge variant={r.status < 300 ? 'success' : 'danger'}>{r.status}</Badge>
+              <span
+                className={`shrink-0 tabular-nums ${r.ms > 2000 ? 'text-danger' : 'text-muted-foreground'}`}
+              >
+                {r.ms} ms
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">No Voicebip requests since the app started.</p>
+      )}
+    </div>
+  );
+}
+
+/** Platform-wide cost guards for AI phone calls (D-129). */
+function CostGuards({ g }) {
+  const num = (k) => ({
+    value: g.values.costGuards?.[k] ?? '',
+    onChange: (e) =>
+      g.setPath(`costGuards.${k}`, e.target.value === '' ? 0 : Number(e.target.value)),
+  });
+  return (
+    <Card className="min-w-0 lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Call cost guards</CardTitle>
+        <CardDescription>
+          Every answered minute and every AI reply costs money. These apply to all AI phone lines.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Max call length (min)" hint="The AI wraps up politely. 0 = no limit.">
+          {(a) => <Input {...a} type="number" min={0} max={120} {...num('maxCallMinutes')} />}
+        </Field>
+        <Field
+          label="Calls per caller per hour"
+          hint="More than this is dropped unanswered. 0 = off."
+        >
+          {(a) => (
+            <Input {...a} type="number" min={0} max={100} {...num('callsPerCallerPerHour')} />
+          )}
+        </Field>
+        <Field label="Max reply length (tokens)" hint="Short phone answers: cheaper and quicker.">
+          {(a) => <Input {...a} type="number" min={60} max={1000} {...num('replyMaxTokens')} />}
+        </Field>
+        <Field label="Cheaper phone model (OpenAI)" optional hint="Empty = the bot’s own model.">
+          {(a) => <Input {...a} {...g.bind('costGuards.voiceModel.openai')} autoComplete="off" />}
+        </Field>
+      </CardContent>
+      <CardFooter className="justify-end">
+        <Button
+          onClick={(e) => g.save(e, (x) => ({ costGuards: x.costGuards }))}
+          loading={g.saving}
+        >
+          Save
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
 function ProviderCard({ id, g, status, children, save }) {
   const p = PROVIDERS[id];
   const isDefault = g.values.defaultProvider === id;
@@ -353,6 +469,7 @@ function Body({ data }) {
             onChange={(x) => g.setPath('voicebip.allowOwnAccount', x)}
           />
         </div>
+        <VoicebipLive configured={status?.voicebip?.configured} recent={st.data?.voicebipRecent} />
       </ProviderCard>
       <ProviderCard
         id="twilio"
@@ -373,6 +490,7 @@ function Body({ data }) {
           hint="Also verifies Twilio’s webhooks."
         />
       </ProviderCard>
+      <CostGuards g={g} />
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Webhooks</CardTitle>

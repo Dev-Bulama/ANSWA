@@ -435,6 +435,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   line limit and are excluded from `voiceMinutesUsed`. Always get an existing number's driver with `numberDriver()`.
 - SPA `OwnVoicebip` in `pages/app/receptionist/Numbers.jsx`; admin card in `pages/admin/Voice.jsx`.
   Tests `tests/api/voicebip.test.js`.
+- Cost guards (D-129): `receptionist/guards.js` (`screenCaller` blocked/flood before answering,
+  `callTimeUp` used by `ivrTurn`), settings `voice.costGuards`, `receptionist.blockedNumbers`; phone replies
+  are short via `buildSystemPrompt({ channel: 'voice' })` + `replyMaxTokens` in `respond()`. Live test:
+  `/voice/byom-check`, admin `POST /api/admin/voice/voicebip/check`, `recentWebhooks()`.
 
 ## Where things live (AI-first tickets, D-117)
 

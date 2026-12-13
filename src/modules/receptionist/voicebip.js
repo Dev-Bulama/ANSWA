@@ -123,3 +123,13 @@ export async function disconnectOwn(ws) {
   await db('integrations').where({ workspace_id: ws.id, provider: PROVIDER }).delete();
   return ownStatus(ws);
 }
+
+// ---------------- live-test diagnostics (D-129) ----------------
+// The last few webhook requests (in memory, this process only): event, status and how long
+// our reply took. Voicebip waits for each reply, so slow turns mean silence on the call.
+const RECENT = [];
+export function noteWebhook(entry) {
+  RECENT.unshift({ ...entry, at: new Date().toISOString() });
+  RECENT.length = Math.min(RECENT.length, 25);
+}
+export const recentWebhooks = () => RECENT.slice();

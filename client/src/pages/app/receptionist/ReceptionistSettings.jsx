@@ -17,6 +17,8 @@ import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form';
 import { Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { ReceptionistTabs } from './common';
 
+const lines = (v) => (v ?? []).map((x) => x.trim()).filter(Boolean);
+
 const VOICES = [
   'alloy',
   'ash',
@@ -82,7 +84,12 @@ export default function ReceptionistSettings() {
         ...s,
         ringSeconds: Number(s.ringSeconds),
         avgJobValue: Math.round(Number(s.avgJobValue) || 0),
-        transfer: { ...s.transfer, keywords: s.transfer.keywords.filter(Boolean) },
+        transfer: {
+          ...s.transfer,
+          keywords: s.transfer.keywords.filter(Boolean),
+          vipNumbers: lines(s.transfer.vipNumbers),
+        },
+        blockedNumbers: lines(s.blockedNumbers),
       });
       const { compliance } = await api.patch(`/w/${workspace.id}/receptionist/compliance`, c);
       qc.setQueryData(['receptionist', workspace.id], { ...q.data, settings, compliance });
@@ -354,10 +361,8 @@ export default function ReceptionistSettings() {
                           sub(
                             'transfer',
                             'vipNumbers',
-                            e.target.value
-                              .split('\n')
-                              .map((x) => x.trim())
-                              .filter(Boolean),
+                            // Empty lines are dropped on save, so Enter can start a new line.
+                            e.target.value.split('\n'),
                           )
                         }
                       />
@@ -365,6 +370,21 @@ export default function ReceptionistSettings() {
                   </Field>
                 </>
               )}
+              <Field
+                label="Blocked numbers"
+                optional
+                hint="One per line. These callers are hung up on before the AI answers, so they use no minutes."
+              >
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    rows={2}
+                    disabled={dis}
+                    value={(s.blockedNumbers ?? []).join('\n')}
+                    onChange={(e) => set('blockedNumbers', e.target.value.split('\n'))}
+                  />
+                )}
+              </Field>
               <Field label="Voicemail greeting" error={errors.voicemailGreeting}>
                 {(p) => (
                   <Textarea

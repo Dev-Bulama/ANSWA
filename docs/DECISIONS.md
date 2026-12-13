@@ -1447,3 +1447,24 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - **Limits:** Voicebip has no call recording, so voicemail becomes a spoken message the AI takes down; the
   admin Test creates a platform signing secret when none is saved. Billing-outreach and payment calls stay
   on Telnyx/Signals/Twilio.
+
+## D-129: Cost guards for AI phone calls, and the Voicebip live test
+
+- **Context:** every answered minute (₦50 on Voicebip) and every AI turn costs money, and at full use
+  the Pro and Agency plans would cost more in calls than they bring in.
+- **Decision:** platform settings `voice.costGuards`, applied to every provider's speech-turn calls:
+  - `maxCallMinutes` (default 10): `ivrTurn()` wraps up and hangs up once the call is longer.
+  - `callsPerCallerPerHour` (default 6) plus the business's own `receptionist.blockedNumbers`:
+    `screenCaller()` (`receptionist/guards.js`) drops those calls before anything is spoken. On Voicebip
+    the screening reply rejects the call, so it isn't billed. Dropped calls are logged as `spam` with no
+    text-back and no analysis.
+  - `replyMaxTokens` (default 160) and a phone line in the system prompt ("one or two short sentences")
+    for `channel: 'voice'`; optional cheaper `voiceModel` per AI provider.
+- Post-call AI analysis now runs only when the caller actually spoke (rings and hang-ups use the
+  heuristic), saving one model call per missed call.
+- Text-back stays on SMS: a first WhatsApp message to a caller needs an approved template and Meta's
+  per-message fee, which isn't cheaper than an SMS page in Nigeria.
+- Live test: admin **Check webhook** posts a request signed with the platform secret to
+  `/voice/byom-check` through the public `APP_URL`, and the Voicebip card lists the last 25 webhook
+  requests (in memory) with status and reply time. Voicebip turns also accept the caller's words from
+  `messages[]` when `transcription` is missing.

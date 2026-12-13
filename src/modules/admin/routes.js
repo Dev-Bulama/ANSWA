@@ -878,6 +878,16 @@ const GROUP_SCHEMAS = {
           projectId: z.union([z.string().regex(/^prj_[0-9a-f-]{36}$/), z.literal('')]),
         })
         .partial(),
+      costGuards: z
+        .object({
+          maxCallMinutes: z.number().int().min(0).max(120),
+          callsPerCallerPerHour: z.number().int().min(0).max(100),
+          replyMaxTokens: z.number().int().min(60).max(1000),
+          voiceModel: z
+            .object({ openai: z.string().trim().max(80), anthropic: z.string().trim().max(80) })
+            .partial(),
+        })
+        .partial(),
       voicebip: z
         .object({
           apiBase: httpsBase,
@@ -1281,11 +1291,48 @@ adminRouter.get('/voice/providers', requirePlatform('admin.settings.read'), asyn
   const { gatewayUrl } = await import('../receptionist/gateway.js');
   res.json({
     providers: await providerStatus(),
+    voicebipRecent: (await import('../receptionist/voicebip.js')).recentWebhooks(),
     demoMode: env.DEMO_MODE,
     // Whether this server can stream calls to the realtime model (VOICE_GATEWAY_MODE).
     gateway: { mode: env.VOICE_GATEWAY_MODE, url: await gatewayUrl() },
   });
 });
+/**
+ * Voicebip live-test check (D-129): post a request signed with the platform secret to our own
+ * public webhook URL, the way Voicebip will. Proves APP_URL is reachable and the secret matches.
+ */
+adminRouter.post(
+  '/voice/voicebip/check',
+  requirePlatform('admin.settings.write'),
+  async (req, res) => {
+    const { signVoicebip } = await import('../../adapters/voice/voicebip.js');
+    const { providerFetch } = await import('../../adapters/http.js');
+    const secret = await getSecret('voice.voicebip.signingSecret');
+    if (!secret)
+      throw new AppError(
+        'NOT_CONFIGURED',
+        'Save the API key and click Test connection first (it creates the signing secret).',
+        422,
+      );
+    const url = `${env.APP_URL.replace(/\/$/, '')}/voice/byom-check`;
+    const raw = JSON.stringify({ event: 'check', at: new Date().toISOString() });
+    const t0 = Date.now();
+    let ok = false;
+    let error = null;
+    try {
+      const r = await providerFetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...signVoicebip(secret, raw) },
+        body: raw,
+        timeoutMs: 10_000,
+      });
+      ok = Boolean(r.json?.ok);
+    } catch (err) {
+      error = String(err.message).slice(0, 200);
+    }
+    res.json({ ok, url, https: url.startsWith('https://'), ms: Date.now() - t0, error });
+  },
+);
 adminRouter.post(
   '/voice/providers/:provider/test',
   requirePlatform('admin.settings.write'),

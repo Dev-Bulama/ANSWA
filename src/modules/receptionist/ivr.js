@@ -9,6 +9,7 @@ import { respond } from '../ai/chat.service.js';
 import { appendTranscript, markTransferred, patchCall } from './calls.js';
 import { receptionistSettings, fill } from './settings.js';
 import { speakable } from './twiml.js';
+import { callTimeUp } from './guards.js';
 import {
   bookSlot,
   findSlots,
@@ -69,6 +70,15 @@ export async function ivrTurn(ws, call, text) {
     return { say, action, ...extra };
   };
 
+  // Cost guard (D-129): wrap up calls that run past the maximum length.
+  if (state.stage !== 'done' && (await callTimeUp(call))) {
+    state.stage = 'done';
+    if (text) await appendTranscript(call, 'caller', text);
+    return out(
+      `We’ve reached the time limit for this call. I’ve noted everything, and someone from ${ws.name} will follow up with you. Goodbye!`,
+      'hangup',
+    );
+  }
   if (!text) {
     state.silence = (state.silence ?? 0) + 1;
     if (state.silence >= 2)

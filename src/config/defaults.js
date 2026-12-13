@@ -313,6 +313,17 @@ export const SETTING_DEFAULTS = {
       // Businesses may connect their own Voicebip account (their bill, no plan limits on it).
       allowOwnAccount: true,
     },
+    // Cost guards for AI phone calls (D-129): every minute and every AI turn costs money.
+    costGuards: {
+      // The AI wraps up and hangs up after this many minutes (0 = no limit).
+      maxCallMinutes: 10,
+      // The same caller ringing more often than this per hour is dropped before the AI answers (0 = off).
+      callsPerCallerPerHour: 6,
+      // Phone replies are short: fewer tokens, fewer seconds of speech.
+      replyMaxTokens: 160,
+      // Optional cheaper chat model for phone turns, per AI provider (empty = the bot's model).
+      voiceModel: { openai: '', anthropic: '' },
+    },
     // wss URL of the voice gateway; empty = embedded in this app at /voice/stream (needs WebSockets).
     gatewayUrl: '',
     realtime: {

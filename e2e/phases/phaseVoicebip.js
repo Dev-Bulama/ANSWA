@@ -18,6 +18,9 @@ export default async function phaseVoicebip({ BASE, env, newContext, track, shot
     await card.waitFor();
     await card.scrollIntoViewIfNeeded();
     await shot(page, 'admin', 'voice-voicebip', 'desktop', 'Admin: Voicebip provider card');
+    const guards = page.getByText('Call cost guards');
+    await guards.scrollIntoViewIfNeeded();
+    await shot(page, 'admin', 'voice-cost-guards', 'desktop', 'Admin: call cost guards');
     await ctx.close();
   }
 
