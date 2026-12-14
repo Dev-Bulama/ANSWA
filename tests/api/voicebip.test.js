@@ -95,6 +95,9 @@ describe('Voicebip', () => {
             },
           ],
         });
+      // Like the live API: strict decoding refuses `greeting_text` even though the SDK lists it.
+      if (route === 'POST /v1/agents' && 'greeting_text' in body)
+        return json({ error: { message: 'json: unknown field "greeting_text"' } }, 400);
       if (route === 'POST /v1/agents') return json({ agent_id: `agt_${++seq}` }, 201);
       if (route === 'POST /v1/numbers')
         return json({ number_id: body.number_id, e164: null, agent_id: body.agent_id }, 201);
@@ -154,8 +157,9 @@ describe('Voicebip', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     platformLine = r.body.number;
     expect(platformLine.ownAccount).toBe(false);
-    const agent = calls.find((c) => c.path === '/v1/agents');
+    const agent = calls.findLast((c) => c.path === '/v1/agents');
     expect(agent.key).toBe(PLATFORM_KEY);
+    expect(agent.body).not.toHaveProperty('greeting_text');
     expect(agent.body).toMatchObject({
       ai_provider: 'byom',
       webhook_url: `${base()}/voice/byom/${platformLine.id}`,

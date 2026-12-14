@@ -1650,3 +1650,7 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   (023 API access not enabled for a live account, 027 server IP not whitelisted). Connect now shows
   VTpass's own reason and code ("… (VTpass code 023)"), with what to ask VTpass support, instead of a
   generic "didn't accept these keys".
+- **Voicebip agent fields (D-128 follow-up):** live Voicebip refused `POST /v1/agents` with `400 json: unknown field
+"greeting_text"`, although the Go SDK lists that field. `createAgent()` now drops any optional field the
+  API calls unknown and retries (required: display_name, ai_provider, webhook_url). Inbound greetings come
+  from our webhook anyway, so only the outbound opening line is lost on such accounts.

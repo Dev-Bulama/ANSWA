@@ -45,6 +45,8 @@ export function signVoicebip(secret, rawBody, ts = Math.floor(Date.now() / 1000)
   return { 'x-voicebip-timestamp': String(ts), 'x-voicebip-signature': `sha256=${sig}` };
 }
 
+const REQUIRED_AGENT_FIELDS = new Set(['display_name', 'ai_provider', 'webhook_url']);
+
 export function voicebipVoiceDriver({
   apiKey,
   signingSecret = '',
@@ -59,6 +61,25 @@ export function voicebipVoiceDriver({
   const write = { ...auth, 'content-type': 'application/json' };
   const post = (path, body, method = 'POST') =>
     providerFetch(`${base}${path}`, { method, headers: write, body: JSON.stringify(body) });
+
+  /**
+   * Create an agent. The live API decodes strictly and can lag its SDK (it refused
+   * `greeting_text`, which the SDK lists): drop an optional field it calls unknown and retry.
+   */
+  const createAgent = async (body) => {
+    const fields = { ...body };
+    for (;;) {
+      try {
+        return await post('/v1/agents', fields);
+      } catch (err) {
+        const msg = `${err.message} ${JSON.stringify(err.body ?? '')}`;
+        const field = /unknown field \\?"([a-z_]+)\\?"/i.exec(msg)?.[1];
+        if (err.status !== 400 || !field || REQUIRED_AGENT_FIELDS.has(field) || !(field in fields))
+          throw err;
+        delete fields[field];
+      }
+    }
+  };
 
   return {
     provider: 'voicebip',
@@ -110,7 +131,7 @@ export function voicebipVoiceDriver({
     },
     /** Create the number's BYOM agent (webhook = ours), then attach the number to it. */
     async buyNumber(e164, { byomUrl, name, providerId, greeting }) {
-      const { json: agent } = await post('/v1/agents', {
+      const { json: agent } = await createAgent({
         display_name: String(name ?? `Receptionist ${e164}`).slice(0, 120),
         ai_provider: 'byom',
         webhook_url: byomUrl,
