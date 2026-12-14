@@ -872,7 +872,13 @@ describe('commerce', () => {
     expect(img.headers['content-type']).toBe('image/jpeg');
     const meta = await sharp(img.body).metadata();
     expect(meta.format).toBe('jpeg');
-    expect(meta.width).toBeLessThanOrEqual(1024);
+    expect(meta.width).toBeLessThanOrEqual(800);
+    // Rendered once and kept on disk, so the provider's fetch doesn't wait for a conversion.
+    const { warmProduct } = await import('../../src/modules/commerce/card-image.js');
+    const row = await db('products').where({ public_id: phone.id }).first('id');
+    await warmProduct(row.id);
+    const v = path.split('.')[1];
+    expect(await localDriver().get(`card-images/${phone.id}-${v}.jpg`)).toBeTruthy();
     expect(
       (await pub.get(path.replace(/\.([0-9a-f]{20})\.jpg$/, '.00000000000000000000.jpg'))).status,
     ).toBe(404);

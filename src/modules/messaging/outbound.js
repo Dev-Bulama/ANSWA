@@ -296,6 +296,10 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       msg.text = `${msg.text}${payload.cardsText ?? ''}`;
       msg.buttons = msg.buttons ?? payload.cardButtons ?? null;
     }
+    // Card photos render while the answer goes out, so the provider's fetch is instant (D-137).
+    const warming = asCards
+      ? import('../commerce/card-image.js').then((x) => x.warmCardImages(cards.map((c) => c.image)))
+      : null;
     const r = await driver.send(msg);
     if (partner) await (await import('./gupshup-partner.js')).countPartnerSend(channel);
     if (platformSms) await (await import('./platform-sms.js')).countSmsSend(channel, msg.text);
@@ -306,7 +310,10 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       .where({ id: channel.id })
       .update({ last_seen_at: new Date(), last_error: null });
     emitStatus(m, conv);
-    if (asCards) await sendCards(driver, to.address, cards, channel, m);
+    if (asCards) {
+      await Promise.race([warming, new Promise((ok) => setTimeout(ok, 4000))]);
+      await sendCards(driver, to.address, cards, channel, m);
+    }
     if (r.simulateStatuses)
       await enqueue(
         'messaging.simulate',

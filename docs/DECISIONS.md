@@ -1622,3 +1622,8 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   content type; `caption` is the footer. Image cards were sent with the body in `caption` and no `text`:
   Gupshup answered "submitted" and WhatsApp never delivered them. `gupshupMessage` now puts the body in
   `text` (docs: Gupshup API reference, "Quick Replies").
+- **Speed:** WhatsApp downloads a card's photo while delivering it, so a slow first conversion delayed
+  the card. Photos are now rendered once per photo version (≤ 800 px, quality 78) and kept on local disk
+  (`card-images/`, a rebuildable cache) and in memory: on `product.created|updated` (job
+  `commerce.card_image`), and while the text answer is being sent (`warmCardImages`, waited for at most
+  4 s before the cards go out). Concurrent requests share one render.

@@ -4,13 +4,17 @@
  * PNG with odd colour profiles, or bigger than they like. Cards therefore link to
  * /pc/<product>.<version>.<sig>.jpg: the product's first photo turned into a small JPEG.
  * The link is signed (no listing of products) and changes when the photo changes (no stale
- * caches on the provider side). Conversions are cached in memory for an hour.
+ * caches on the provider side). Rendered once per photo (on save, or while the answer is being
+ * sent), kept on local disk and in memory.
  */
 import sharp from 'sharp';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { hmac, safeEqual, sha256 } from '../../lib/crypto.js';
-import { readStored } from '../../adapters/storage/index.js';
+import { readStored, localDriver } from '../../adapters/storage/index.js';
+import { on } from '../../lib/events.js';
+import { enqueue } from '../../jobs/queue.js';
+import { registerJob } from '../../jobs/registry.js';
 import { safeFetch } from '../../lib/ssrf.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -41,24 +45,33 @@ function remember(key, buf) {
   cache.set(key, { buf, at: Date.now() });
 }
 
-/** Turn any image into a JPEG WhatsApp accepts (≤ 1024 px, well under 5 MB). */
+/**
+ * Turn any image into a JPEG WhatsApp accepts and fetches fast: ≤ 800 px (cards show it small),
+ * typically 40–90 KB.
+ */
 export function toCardJpeg(data) {
   return sharp(data, { failOn: 'none' })
     .rotate()
     .flatten({ background: '#ffffff' })
-    .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
-    .jpeg({ quality: 82, mozjpeg: true })
+    .resize({ width: 800, height: 800, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 78, mozjpeg: true })
     .toBuffer();
 }
 
-/** The JPEG for a /pc/ file name, or null (bad signature, product gone, photo changed). */
-export async function cardImage(file) {
+const parseFile = (file) => {
   const m = /^([0-9A-Za-z]{10,40})\.([0-9a-f]{10})\.([0-9a-f]{20})\.jpg$/.exec(String(file));
-  if (!m) return null;
-  const [, id, v, sig] = m;
-  if (!safeEqual(sig, sign(id, v))) return null;
-  const hit = cache.get(file);
-  if (hit && Date.now() - hit.at < TTL) return hit.buf;
+  return m ? { id: m[1], v: m[2], sig: m[3] } : null;
+};
+// Rendered photos live on local disk: a cache we can always rebuild, and the fastest read.
+const diskKey = (id, v) => `card-images/${id}-${v}.jpg`;
+const pending = new Map();
+
+/** Render (or load) the JPEG for a product photo version, once per process at a time. */
+async function render(id, v) {
+  const disk = await localDriver()
+    .get(diskKey(id, v))
+    .catch(() => null);
+  if (disk) return disk;
   const p = await db('products')
     .where({ public_id: id, status: 'active' })
     .whereNull('deleted_at')
@@ -73,9 +86,59 @@ export async function cardImage(file) {
   }
   if (!data) return null;
   const buf = await toCardJpeg(data);
-  remember(file, buf);
+  await localDriver()
+    .put(diskKey(id, v), buf)
+    .catch(() => {});
   return buf;
 }
+
+async function load(id, v, key) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.buf;
+  if (!pending.has(key))
+    pending.set(
+      key,
+      render(id, v).finally(() => pending.delete(key)),
+    );
+  const buf = await pending.get(key);
+  if (buf) remember(key, buf);
+  return buf;
+}
+
+/** The JPEG for a /pc/ file name, or null (bad signature, product gone, photo changed). */
+export async function cardImage(file) {
+  const f = parseFile(file);
+  if (!f || !safeEqual(f.sig, sign(f.id, f.v))) return null;
+  return load(f.id, f.v, `${f.id}.${f.v}`);
+}
+
+/**
+ * Have the card photos ready before the provider asks for them (D-137): WhatsApp fetches the
+ * photo while delivering, so a slow first render delays the card. Never throws.
+ * @param {string[]} urls card image links (only our /pc/ links are warmed)
+ */
+export async function warmCardImages(urls) {
+  await Promise.allSettled(
+    urls
+      .map((u) => /\/pc\/([^/?#]+)$/.exec(String(u ?? ''))?.[1])
+      .filter(Boolean)
+      .map((file) => cardImage(file)),
+  );
+}
+
+/** Render a product's card photo as soon as it is saved, so the first card is quick too. */
+export async function warmProduct(productId) {
+  const p = await db('products').where({ id: productId }).first('public_id', 'images');
+  if (!p) return;
+  const path = cardImagePath({ id: p.public_id, imageRefs: json(p.images) ?? [] });
+  if (path) await warmCardImages([path]);
+}
+
+registerJob('commerce.card_image', ({ productId }) => warmProduct(productId));
+for (const ev of ['product.created', 'product.updated'])
+  on(ev, ({ workspaceId, productId }) =>
+    enqueue('commerce.card_image', { productId }, { workspaceId }).catch(() => {}),
+  );
 
 /** GET /pc/:file (public, no session): the card photo providers download. */
 export function registerCardImages(router) {
