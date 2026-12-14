@@ -22,12 +22,14 @@ export default function UtilityProviderCard({ workspace, canManage }) {
   const [busy, setBusy] = useState(false);
   const [filling, setFilling] = useState(false);
   const [errors, setErrors] = useState({});
+  const [problem, setProblem] = useState(null);
   const p = q.data?.provider;
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const connect = async (e) => {
     e.preventDefault();
     setBusy(true);
     setErrors({});
+    setProblem(null);
     try {
       const r = await api.put(`/w/${workspace.id}/commerce/utility/provider`, form);
       qc.setQueryData(key, (old) => ({ ...old, provider: r.provider }));
@@ -37,7 +39,8 @@ export default function UtilityProviderCard({ workspace, canManage }) {
       setFilling(true);
     } catch (err) {
       setErrors(err.fields ?? {});
-      if (!Object.keys(err.fields ?? {}).length) toast.error(err.message);
+      // VTpass's reasons come with steps: keep them on screen, not in a toast that fades.
+      if (!Object.keys(err.fields ?? {}).length) setProblem(err.message);
     } finally {
       setBusy(false);
     }
@@ -77,12 +80,16 @@ export default function UtilityProviderCard({ workspace, canManage }) {
               </Button>
             )}
           </div>
-        ) : (
-          p?.demo && (
-            <p className="text-xs text-muted-foreground">
-              Demo Mode: automatic products deliver a sample token so you can try the flow.
-            </p>
-          )
+        ) : null}
+        {p?.connected && p.lastError ? (
+          <p role="alert" className="text-sm text-danger">
+            Last VTpass error: {p.lastError} Use “Change keys” to fix it.
+          </p>
+        ) : null}
+        {!p?.connected && p?.demo && (
+          <p className="text-xs text-muted-foreground">
+            Demo Mode: automatic products deliver a sample token so you can try the flow.
+          </p>
         )}
         {canManage && !open && (
           <div className="flex flex-wrap gap-2">
@@ -106,9 +113,18 @@ export default function UtilityProviderCard({ workspace, canManage }) {
         )}
         {open && (
           <form className="space-y-3" onSubmit={connect} noValidate>
+            <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+              <li>In VTpass, open Profile → API Keys.</li>
+              <li>
+                Set <strong>API Authentication Type</strong> to “API Keys” (or “All”) and save.
+              </li>
+              <li>
+                Copy the API key, then generate the public and secret key and copy both at once:
+                VTpass shows them only once, and generating again cancels the old pair.
+              </li>
+            </ol>
             <p className="text-xs text-muted-foreground">
-              In VTpass: Profile → API Keys. Copy the API key, public key and secret key. Keys are
-              encrypted and never shown again.
+              Keys are encrypted and never shown again. We never ask for your VTpass password.
             </p>
             <Field label="API key" error={errors.apiKey}>
               {(a) => (
@@ -144,6 +160,14 @@ export default function UtilityProviderCard({ workspace, canManage }) {
                 onChange={(on) => setForm((f) => ({ ...f, sandbox: on }))}
               />
             </div>
+            {problem && (
+              <p
+                role="alert"
+                className="rounded-md border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
+              >
+                {problem}
+              </p>
+            )}
             <div className="flex gap-2">
               <Button type="submit" size="sm" loading={busy}>
                 Check &amp; connect

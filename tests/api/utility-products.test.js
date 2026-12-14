@@ -212,6 +212,104 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(cancelled.text).toMatch(/cancelled that/);
   });
 
+  it('explains VTpass key problems and follows the VTpass docs for every call (D-138)', async () => {
+    const denied = () =>
+      new Response(JSON.stringify({ code: '087', message: 'INVALID CREDENTIALS' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    const keys = { apiKey: 'api-key-123456', publicKey: 'PK_123456789', secretKey: 'SK_123456789' };
+    // Sandbox keys pasted with "Sandbox" off: live refuses, sandbox accepts → say so.
+    fakeVtpass([
+      [
+        'vtpass.com/api/balance',
+        (u) => (u.includes('sandbox.') ? ok({ code: 1, contents: { balance: 50 } }) : denied()),
+      ],
+    ]);
+    let r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toMatch(/sandbox \(test\) VTpass keys/);
+    // Refused everywhere: the steps (authentication type, regenerate the pair, all three keys).
+    fakeVtpass([['/balance', denied]]);
+    r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toMatch(/API Authentication Type to “API Keys” \(or “All”\)/);
+    expect(r.body.error.message).toMatch(/generate a new public and secret key/);
+
+    // The driver, call by call.
+    const { vtpassDriver } = await import('../../src/adapters/utilities/vtpass.js');
+    const driver = vtpassDriver(keys, { baseUrl: 'https://sandbox.vtpass.com/api' });
+    const replies = [];
+    const calls = fakeVtpass([['/pay', () => ok(replies.shift())]]);
+    const buy = (extra) =>
+      driver.purchase({
+        requestId: '202612140900abc',
+        serviceId: 'mtn',
+        service: 'airtime',
+        account: '08011111111',
+        amount: 20000,
+        phone: '08099999999',
+        ...extra,
+      });
+    // Airtime: the number to top up goes in `phone` (the buyer's chat number must not get it).
+    replies.push({ code: '000', content: { transactions: { status: 'delivered' } } });
+    expect((await buy()).status).toBe('delivered');
+    expect(calls[0].body).toMatchObject({ serviceID: 'mtn', phone: '08011111111', amount: 200 });
+    expect(calls[0].headers).toMatchObject({
+      'api-key': keys.apiKey,
+      'secret-key': keys.secretKey,
+    });
+    // Data: recipient in billersCode, the customer's number in phone.
+    replies.push({ code: '000', content: { transactions: { status: 'delivered' } } });
+    await buy({ serviceId: 'mtn-data', service: 'data', variationCode: 'mtn-10mb-100' });
+    expect(calls[1].body).toMatchObject({
+      billersCode: '08011111111',
+      phone: '08099999999',
+      variation_code: 'mtn-10mb-100',
+    });
+    // Codes: low wallet fails with a clear reason; anything unexpected is re-checked, never failed.
+    replies.push({ code: '018', response_description: 'LOW WALLET BALANCE' });
+    expect(await buy()).toMatchObject({ status: 'failed', message: /wallet balance is too low/ });
+    replies.push({ code: '099' });
+    expect((await buy()).status).toBe('pending');
+    replies.push({ code: '777', response_description: 'SOMETHING NEW' });
+    expect((await buy()).status).toBe('pending');
+    replies.push({ code: '000', content: { transactions: { status: 'reversed' } } });
+    expect((await buy()).status).toBe('failed');
+
+    // Keys revoked after connecting: the paid order fails at once (nothing was bought), the team
+    // is told, and the dashboard shows why, instead of re-checking for minutes.
+    fakeVtpass([
+      ['/balance', () => ok({ code: 1, contents: { balance: 900 } })],
+      ['/pay', denied],
+    ]);
+    expect(
+      (await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: true })).status,
+    ).toBe(200);
+    const airtime = await product({
+      name: 'MTN airtime',
+      utility: { service: 'airtime', amountMode: 'fixed', delivery: 'auto', serviceId: 'mtn' },
+      price: 50000,
+    });
+    const cart = (await pub.post(S('/api/cart'))).body.token;
+    const added = await pub
+      .post(S(`/api/cart/${cart}/items`))
+      .send({ productId: airtime.id, qty: 1, inputs: { account: '08031112222' } });
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    const out = await pub
+      .post(S(`/api/cart/${cart}/checkout`))
+      .send({ name: 'Ada', phone: '08035550000', fulfilment: 'pickup' });
+    await payDemo(out.body.redirect);
+    await runJobs(1);
+    const order = await db('orders').orderBy('id', 'desc').first();
+    const line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('failed');
+    const delivery = typeof line.delivery === 'string' ? JSON.parse(line.delivery) : line.delivery;
+    expect(delivery.error).toMatch(/rejected the API keys/);
+    const status = (await a.get(W('/commerce/utility'))).body.provider;
+    expect(status.lastError).toMatch(/rejected the API keys/);
+  });
+
   it('delivers automatically through the connected VTpass account (data plans, pending re-check)', async () => {
     const calls = fakeVtpass([
       ['/balance', () => ok({ code: 1, contents: { balance: 25000 } })],

@@ -22,6 +22,7 @@ import { formatMoney } from '../../lib/money.js';
 import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { newRequestId, utilityDriver } from '../../adapters/utilities/index.js';
+import { isAuthError, vtpassError } from '../../adapters/utilities/vtpass.js';
 import { getSetting } from '../platform/settings.service.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { messageCustomer } from './customers.js';
@@ -92,11 +93,7 @@ export async function connectProvider(ws, input) {
   try {
     info = await (await utilityDriver(draft)).check();
   } catch (err) {
-    throw new AppError(
-      'PROVIDER_CHECK_FAILED',
-      `VTpass didn’t accept these keys: ${err.message}`,
-      422,
-    );
+    throw new AppError('PROVIDER_CHECK_FAILED', await connectHelp(draft, creds, err), 422);
   }
   const row = {
     ...draft,
@@ -111,6 +108,33 @@ export async function connectProvider(ws, input) {
   if (existing) await db('integrations').where({ id: existing.id }).update(row);
   else await db('integrations').insert({ ...row, workspace_id: ws.id });
   return providerStatus(ws.id);
+}
+
+/**
+ * What to tell the business when VTpass refuses the keys (D-138). The usual causes: sandbox keys used
+ * on live (or the other way round), the "API Authentication Type" set to Basic only, or a public/secret
+ * key pair that was replaced (VTpass shows them once; generating again voids the old pair).
+ */
+async function connectHelp(draft, creds, err) {
+  if (!err.auth) return `VTpass didn’t accept these keys: ${err.message}`;
+  // One extra call, only on failure: are these keys for the other VTpass environment?
+  const other = { ...draft, config: JSON.stringify({ sandbox: !creds.sandbox }) };
+  const otherWorks = await (
+    await utilityDriver(other)
+  )
+    .check()
+    .then(() => true)
+    .catch(() => false);
+  if (otherWorks)
+    return creds.sandbox
+      ? 'These are live VTpass keys. Turn off “Sandbox (test) keys” and connect again.'
+      : 'These are sandbox (test) VTpass keys. Turn on “Sandbox (test) keys”, or use the keys from your live VTpass profile.';
+  return [
+    'VTpass rejected these keys (invalid credentials). In VTpass, open Profile → API Keys and:',
+    '1) set API Authentication Type to “API Keys” (or “All”) and save;',
+    '2) copy the API key, then click to generate a new public and secret key and copy both straight away (VTpass shows them once, and generating again cancels the old pair);',
+    '3) paste all three here. Live keys only work on live, sandbox keys only with “Sandbox” on.',
+  ].join(' ');
 }
 
 export async function disconnectProvider(ws) {
@@ -244,10 +268,20 @@ async function buy(ws, order, item) {
       });
     }
   } catch (err) {
-    // Network trouble: the purchase may or may not have gone through; re-check by request id.
     logger.warn({ err: err.message, item: item.id }, 'utility purchase call failed');
-    r = { status: 'pending', message: err.message };
+    const refused = err.status >= 400 && err.status < 500 && err.status !== 429;
+    if (refused && account.id && isAuthError(err))
+      await db('integrations')
+        .where({ id: account.id })
+        .update({ last_error: vtpassError(err).message.slice(0, 500) });
+    // The provider answered "no" (bad keys, bad request): nothing was bought, so it failed. Network
+    // trouble or a server error: it may have gone through; re-check by request id.
+    r = refused
+      ? { status: 'failed', message: vtpassError(err).message }
+      : { status: 'pending', message: err.message };
   }
+  if (r.status === 'delivered' && account.id)
+    await db('integrations').where({ id: account.id }).update({ last_error: null });
   await settle(ws, order, fresh, r, account.provider);
 }
 

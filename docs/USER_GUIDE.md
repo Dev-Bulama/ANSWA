@@ -160,6 +160,9 @@ form (number, meter type, amount) instead of **Add**. Tokens and airtime are nev
   keys). In each product choose **Automatic** and enter the VTpass service ID (for example `ikeja-electric`,
   `mtn`, `mtn-data`, `dstv`; the box suggests them). For data and TV, click **Load plans from VTpass** to fill
   the plans with names, prices and plan codes. Purchases come from your VTpass wallet, so keep it topped up.
+  In VTpass, set **API Authentication Type** to _API Keys_ (or _All_) before generating the public and secret
+  key; _Basic_ alone won't work, because the dashboard never asks for your VTpass password. VTpass shows the
+  public and secret key only once, and generating them again cancels the old pair.
   With automatic delivery the assistant also checks the meter or smartcard and shows the owner's name before
   the customer pays.
 - If an automatic purchase fails (for example an empty wallet), the customer is told it's taking a little

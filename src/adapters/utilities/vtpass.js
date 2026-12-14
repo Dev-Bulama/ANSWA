@@ -15,6 +15,56 @@ const clean = (t) =>
         .replace(/^\s*(token|pin)\s*:?\s*/i, '')
         .trim() || null;
 
+/**
+ * Response codes that mean "not done, nothing charged" (VTpass "Response Codes" page). Per the docs any
+ * other unexpected answer is treated as pending and re-queried, so a token is never sent twice.
+ */
+const FAILED_CODES = new Set([
+  '010',
+  '011',
+  '012',
+  '013',
+  '015',
+  '016',
+  '017',
+  '018',
+  '019',
+  '021',
+  '022',
+  '023',
+  '024',
+  '027',
+  '028',
+  '030',
+  '031',
+  '032',
+  '034',
+  '035',
+  '040',
+  '085',
+  '087',
+  '091',
+]);
+const FRIENDLY = {
+  '018': 'Your VTpass wallet balance is too low. Top up your VTpass wallet, then retry.',
+  '023': 'API access isn’t enabled on this VTpass account yet. Ask VTpass support to enable it.',
+  '027': 'VTpass needs this server’s IP address whitelisted. Contact VTpass support.',
+  '028': 'This product isn’t whitelisted on your VTpass account (VTpass → API Keys → Whitelist).',
+  '087': 'VTpass rejected the API keys.',
+};
+
+/** True when VTpass refused the credentials (HTTP 401 / code 087). */
+export function isAuthError(err) {
+  return err?.status === 401 || String(err?.body?.code ?? '') === '087';
+}
+
+/** A clear message for a failed VTpass call (thrown by providerFetch). */
+export function vtpassError(err) {
+  const code = String(err?.body?.code ?? '');
+  if (isAuthError(err)) return new Error(FRIENDLY['087']);
+  return new Error(FRIENDLY[code] ?? err?.body?.response_description ?? err.message);
+}
+
 function result(json) {
   const code = String(json?.code ?? '');
   const tx = json?.content?.transactions ?? {};
@@ -22,9 +72,9 @@ function result(json) {
   const status =
     code === '000' && raw === 'delivered'
       ? 'delivered'
-      : code === '099' || ['pending', 'initiated'].includes(raw) || (code === '000' && !raw)
-        ? 'pending'
-        : 'failed';
+      : FAILED_CODES.has(code) || (code === '000' && ['failed', 'reversed'].includes(raw))
+        ? 'failed'
+        : 'pending';
   const token = clean(json?.purchased_code ?? json?.mainToken ?? json?.token ?? json?.Token);
   const units = json?.units ?? json?.mainTokenUnits ?? json?.Units ?? null;
   return {
@@ -32,7 +82,7 @@ function result(json) {
     token,
     units: units == null ? null : String(units),
     reference: tx.transactionId ?? json?.requestId ?? null,
-    message: json?.response_description ?? tx.product_name ?? null,
+    message: FRIENDLY[code] ?? json?.response_description ?? tx.product_name ?? null,
   };
 }
 
@@ -60,7 +110,9 @@ export function vtpassDriver(creds, { baseUrl }) {
   return {
     name: 'vtpass',
     async check() {
-      const j = await get('/balance');
+      const j = await get('/balance').catch((err) => {
+        throw Object.assign(vtpassError(err), { auth: isAuthError(err) });
+      });
       if (j?.code != null && Number(j.code) !== 1 && String(j.code) !== '000')
         throw new Error(j?.response_description || 'VTpass didn’t accept these keys.');
       return { balance: j?.contents?.balance ?? j?.content?.balance ?? null };
@@ -94,7 +146,9 @@ export function vtpassDriver(creds, { baseUrl }) {
         serviceID: p.serviceId,
         billersCode: p.account,
         amount: Math.round(p.amount / 100),
-        phone: p.phone,
+        // Airtime goes to the number in `phone` (it has no billersCode); for data, TV and power the
+        // recipient is billersCode and `phone` is the customer's contact number.
+        phone: p.service === 'airtime' ? p.account : p.phone,
       };
       if (p.service === 'electricity') body.variation_code = p.meterType || 'prepaid';
       else if (p.variationCode) body.variation_code = p.variationCode;

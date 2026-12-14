@@ -1627,3 +1627,22 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   (`card-images/`, a rebuildable cache) and in memory: on `product.created|updated` (job
   `commerce.card_image`), and while the text answer is being sent (`warmCardImages`, waited for at most
   4 s before the cards go out). Concurrent requests share one render.
+
+## D-138: VTpass authentication, error handling and airtime recipient
+
+- **Authentication:** VTpass offers "Basic" (VTpass email + password), "API Keys" and "All" (either). We use
+  API keys only (`api-key` + `public-key` on GET, `api-key` + `secret-key` on POST, per VTpass's
+  Authentication page) and never ask for the VTpass password. "Basic" alone therefore always fails with
+  401/087. "All" is fine: our requests still use the keys; it only means VTpass would _also_ accept the
+  account's email + password, which already open the VTpass dashboard anyway.
+- **Connect errors:** a 401/087 on the balance check makes one extra balance call against the other
+  environment. If that works, the message says the keys are sandbox (or live) keys. Otherwise it lists
+  the steps: authentication type "API Keys"/"All", regenerate the public/secret pair (shown once;
+  regenerating voids the old pair), paste all three. The SPA keeps the message on screen and shows
+  `lastError` for a connected account.
+- **Response codes:** per VTpass's "Response Codes" page, only the codes that mean "not processed" are
+  failed (`FAILED_CODES`, plus `000` with status failed/reversed). Anything unexpected is pending and
+  re-queried, so a line is never marked failed (and re-sent by the team) when it may have gone through.
+  A 4xx from `/pay` is a refusal: the line fails at once, and a 401 saves `last_error` on the integration.
+- **Airtime recipient:** VTpass airtime tops up the number in `phone`. We now send the number the
+  customer entered there, not the buyer's chat phone.
