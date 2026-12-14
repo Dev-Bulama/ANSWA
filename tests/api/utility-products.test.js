@@ -235,6 +235,17 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(r.status).toBe(422);
     expect(r.body.error.message).toMatch(/API Authentication Type to “API Keys” \(or “All”\)/);
     expect(r.body.error.message).toMatch(/generate a new public and secret key/);
+    // Live answers 200 with another refusal code (023/027): show VTpass's real reason + code.
+    fakeVtpass([
+      ['/balance', () => ok({ code: '023', message: 'API ACCESS NOT ENABLE FOR USER' })],
+    ]);
+    r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toMatch(/activate API access/);
+    expect(r.body.error.message).toMatch(/VTpass code 023/);
+    fakeVtpass([['/balance', () => ok({ code: '029', message: 'SOMETHING ELSE' })]]);
+    r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
+    expect(r.body.error.message).toMatch(/SOMETHING ELSE \(VTpass code 029\)/);
 
     // The driver, call by call.
     const { vtpassDriver } = await import('../../src/adapters/utilities/vtpass.js');

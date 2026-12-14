@@ -47,8 +47,10 @@ const FAILED_CODES = new Set([
 ]);
 const FRIENDLY = {
   '018': 'Your VTpass wallet balance is too low. Top up your VTpass wallet, then retry.',
-  '023': 'API access isn’t enabled on this VTpass account yet. Ask VTpass support to enable it.',
-  '027': 'VTpass needs this server’s IP address whitelisted. Contact VTpass support.',
+  '023':
+    'API access isn’t enabled on this live VTpass account yet. Live accounts need VTpass support to activate API access (after sandbox testing): email or chat VTpass support and ask them to enable live API access for your account.',
+  '027':
+    'VTpass needs this server’s IP address whitelisted. Send your hosting server’s outgoing IP address to VTpass support (or add it under Profile → API Keys if your account shows an IP whitelist).',
   '028': 'This product isn’t whitelisted on your VTpass account (VTpass → API Keys → Whitelist).',
   '087': 'VTpass rejected the API keys.',
 };
@@ -113,8 +115,17 @@ export function vtpassDriver(creds, { baseUrl }) {
       const j = await get('/balance').catch((err) => {
         throw Object.assign(vtpassError(err), { auth: isAuthError(err) });
       });
-      if (j?.code != null && Number(j.code) !== 1 && String(j.code) !== '000')
-        throw new Error(j?.response_description || 'VTpass didn’t accept these keys.');
+      if (j?.code != null && Number(j.code) !== 1 && String(j.code) !== '000') {
+        // A 2xx refusal (e.g. 023 API access not enabled, 027 IP not whitelisted): show
+        // VTpass's own reason and code, never a generic "didn't accept".
+        const code = String(j.code);
+        const why =
+          FRIENDLY[code] ?? j.message ?? j.response_description ?? 'VTpass refused the request';
+        throw Object.assign(new Error(`${why} (VTpass code ${code})`), {
+          code,
+          auth: code === '087',
+        });
+      }
       return { balance: j?.contents?.balance ?? j?.content?.balance ?? null };
     },
     async verify({ serviceId, account, meterType }) {

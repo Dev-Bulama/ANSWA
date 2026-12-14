@@ -116,7 +116,7 @@ export async function connectProvider(ws, input) {
  * key pair that was replaced (VTpass shows them once; generating again voids the old pair).
  */
 async function connectHelp(draft, creds, err) {
-  if (!err.auth) return `VTpass didn’t accept these keys: ${err.message}`;
+  if (!err.auth) return `VTpass refused the connection: ${err.message}`;
   // One extra call, only on failure: are these keys for the other VTpass environment?
   const other = { ...draft, config: JSON.stringify({ sandbox: !creds.sandbox }) };
   const otherWorks = await (

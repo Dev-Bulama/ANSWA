@@ -1646,3 +1646,7 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   A 4xx from `/pay` is a refusal: the line fails at once, and a 401 saves `last_error` on the integration.
 - **Airtime recipient:** VTpass airtime tops up the number in `phone`. We now send the number the
   customer entered there, not the buyer's chat phone.
+- **Live refusals that aren't 401:** live VTpass can answer `/balance` with HTTP 200 and a refusal code
+  (023 API access not enabled for a live account, 027 server IP not whitelisted). Connect now shows
+  VTpass's own reason and code ("… (VTpass code 023)"), with what to ask VTpass support, instead of a
+  generic "didn't accept these keys".
