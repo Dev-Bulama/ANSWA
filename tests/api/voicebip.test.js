@@ -98,19 +98,19 @@ describe('Voicebip', () => {
       // Like the live API: strict decoding refuses `greeting_text` even though the SDK lists it.
       if (route === 'POST /v1/agents' && 'greeting_text' in body)
         return json({ error: { message: 'json: unknown field "greeting_text"' } }, 400);
-      // …and, against its docs, wants a catalogue model for byom agents.
-      if (route === 'POST /v1/agents' && body.ai_model !== 'byom-relay')
+      // …and, against its docs, wants a catalogue model for byom agents (and lists none).
+      if (route === 'POST /v1/agents' && body.ai_provider === 'byom')
         return json(
           { error: { message: `unsupported model "${body.ai_model ?? ''}" for provider "byom"` } },
           400,
         );
       if (route === 'GET /v1/ai/models')
         return json({
-          models: [
-            { provider_id: 'gemini', model_id: 'gemini-flash', is_platform_default: true },
-            { provider_id: 'byom', model_id: 'byom-relay', is_platform_default: true },
-          ],
+          models: [{ provider_id: 'gemini', model_id: 'gemini-flash', is_platform_default: true }],
         });
+      // The documented switch to byom on an existing agent works.
+      if (method === 'PATCH' && u.pathname.startsWith('/v1/agents/'))
+        return json({ agent_id: u.pathname.split('/').pop(), ...body });
       if (route === 'POST /v1/agents') return json({ agent_id: `agt_${++seq}` }, 201);
       if (route === 'POST /v1/numbers')
         return json({ number_id: body.number_id, e164: null, agent_id: body.agent_id }, 201);
@@ -170,11 +170,16 @@ describe('Voicebip', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     platformLine = r.body.number;
     expect(platformLine.ownAccount).toBe(false);
+    // Live Voicebip refuses byom at creation: created on its hosted default, then switched.
     const agent = calls.findLast((c) => c.path === '/v1/agents');
     expect(agent.key).toBe(PLATFORM_KEY);
     expect(agent.body).not.toHaveProperty('greeting_text');
-    expect(agent.body.ai_model).toBe('byom-relay');
-    expect(agent.body).toMatchObject({
+    expect(agent.body).not.toHaveProperty('ai_provider');
+    const agentRow = await db('phone_numbers').where({ public_id: platformLine.id }).first();
+    const patch = calls.find(
+      (c) => c.method === 'PATCH' && c.path === `/v1/agents/${j(agentRow.provider_meta).agentId}`,
+    );
+    expect(patch.body).toMatchObject({
       ai_provider: 'byom',
       webhook_url: `${base()}/voice/byom/${platformLine.id}`,
       screening_enabled: true,

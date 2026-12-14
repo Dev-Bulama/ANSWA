@@ -63,60 +63,108 @@ export function voicebipVoiceDriver({
   const post = (path, body, method = 'POST') =>
     providerFetch(`${base}${path}`, { method, headers: write, body: JSON.stringify(body) });
 
-  /**
-   * Create an agent. The live API decodes strictly and can lag its SDK (it refused
-   * `greeting_text`, which the SDK lists): drop an optional field it calls unknown and retry.
-   */
-  /**
-   * Models to try when the live API insists on `ai_model` for a BYOM agent (its docs say the
-   * field is ignored for byom, yet it answers `unsupported model "" for provider "byom"`):
-   * the admin's choice, then the catalogue's byom models (platform default first).
-   */
-  const byomModels = async () => {
-    const { json: r } = await providerFetch(`${base}/v1/ai/models`, { headers: auth }).catch(
-      () => ({ json: null }),
-    );
-    const listed = (r?.models ?? [])
-      .filter((m) => m?.model_id && String(m.provider_id).toLowerCase() === 'byom')
-      .sort(
-        (a, b) => Number(Boolean(b.is_platform_default)) - Number(Boolean(a.is_platform_default)),
-      )
-      .map((m) => m.model_id);
-    return [...new Set([aiModel, ...listed].filter(Boolean))];
-  };
+  const errText = (err) => `${err.message} ${JSON.stringify(err.body ?? '')}`;
+  const unsupportedModel = (err) => err.status === 400 && /unsupported model/i.test(errText(err));
 
   /**
-   * Create an agent. The live API decodes strictly and can lag its SDK (it refused
+   * Send a JSON body; the live API decodes strictly and can lag its SDK (it refused
    * `greeting_text`, which the SDK lists): drop an optional field it calls unknown and retry.
    */
-  const createAgent = async (body) => {
-    const fields = { ...body, ...(aiModel ? { ai_model: aiModel } : {}) };
-    let models = null;
-    for (let tries = 0; tries < 12; tries++) {
+  const lenient = async (path, body, method = 'POST') => {
+    const fields = { ...body };
+    for (let tries = 0; tries < 10; tries++) {
       try {
-        return await post('/v1/agents', fields);
+        return await post(path, fields, method);
       } catch (err) {
-        if (err.status !== 400) throw err;
-        const msg = `${err.message} ${JSON.stringify(err.body ?? '')}`;
-        if (/unsupported model/i.test(msg)) {
-          models ??= (await byomModels()).filter((m) => m !== fields.ai_model);
-          const next = models.shift();
-          if (!next)
-            throw Object.assign(
-              new Error(
-                'Voicebip wants an AI model for webhook (BYOM) agents but lists none for this account. Ask Voicebip support which ai_model to use for ai_provider "byom", then set it in Admin → Voice → Voicebip (AI model).',
-              ),
-              { status: 400, permanent: true, body: err.body },
-            );
-          fields.ai_model = next;
-          continue;
-        }
-        const field = /unknown field \\?"([a-z_]+)\\?"/i.exec(msg)?.[1];
-        if (!field || REQUIRED_AGENT_FIELDS.has(field) || !(field in fields)) throw err;
+        const field = /unknown field \\?"([a-z_]+)\\?"/i.exec(errText(err))?.[1];
+        if (err.status !== 400 || !field || REQUIRED_AGENT_FIELDS.has(field) || !(field in fields))
+          throw err;
         delete fields[field];
       }
     }
     throw new Error('Voicebip kept refusing the agent settings');
+  };
+
+  /** Voicebip's model catalogue (GET /v1/ai/models), platform defaults first. */
+  const catalogue = async () => {
+    const { json: r } = await providerFetch(`${base}/v1/ai/models`, { headers: auth }).catch(
+      () => ({ json: null }),
+    );
+    return (r?.models ?? [])
+      .filter((m) => m?.model_id)
+      .sort(
+        (a, b) => Number(Boolean(b.is_platform_default)) - Number(Boolean(a.is_platform_default)),
+      );
+  };
+
+  /**
+   * Create a BYOM agent. The live API can insist on `ai_model` for byom although its docs say
+   * the field is ignored (`unsupported model "" for provider "byom"`), so on that error:
+   *  1. retry with the admin's model, then the catalogue's byom models;
+   *  2. else create it on Voicebip's default hosted AI and PATCH it to byom straight away
+   *     (the documented way to switch an agent to your own webhook). A failed switch deletes it.
+   */
+  const createAgent = async (body) => {
+    const pinned = aiModel ? { ai_model: aiModel } : {};
+    let firstErr;
+    try {
+      return await lenient('/v1/agents', { ...body, ...pinned });
+    } catch (err) {
+      if (!unsupportedModel(err)) throw err;
+      firstErr = err;
+    }
+    const models = await catalogue();
+    const byom = models
+      .filter((m) => String(m.provider_id).toLowerCase() === 'byom')
+      .map((m) => m.model_id)
+      .filter((id) => id !== aiModel);
+    for (const id of byom) {
+      try {
+        return await lenient('/v1/agents', { ...body, ai_model: id });
+      } catch (err) {
+        if (!unsupportedModel(err)) throw err;
+      }
+    }
+
+    // 2. Hosted first, then switch to byom.
+    const { ai_provider: _p, screening_enabled, screening_fail_closed, ...hostedBody } = body;
+    const hosted = models.find((m) => String(m.provider_id).toLowerCase() !== 'byom');
+    let created;
+    try {
+      created = await lenient('/v1/agents', hostedBody);
+    } catch (err) {
+      if (!unsupportedModel(err) || !hosted) throw err;
+      created = await lenient('/v1/agents', {
+        ...hostedBody,
+        ai_provider: hosted.provider_id,
+        ai_model: hosted.model_id,
+      });
+    }
+    const agentId = created?.json?.agent_id ?? created?.json?.id;
+    if (!agentId) throw firstErr;
+    try {
+      await lenient(
+        `/v1/agents/${agentId}`,
+        {
+          ai_provider: 'byom',
+          webhook_url: body.webhook_url,
+          ...(screening_enabled != null ? { screening_enabled, screening_fail_closed } : {}),
+        },
+        'PATCH',
+      );
+    } catch (err) {
+      await providerFetch(`${base}/v1/agents/${agentId}`, {
+        method: 'DELETE',
+        headers: auth,
+      }).catch(() => {});
+      throw Object.assign(
+        new Error(
+          `Voicebip won’t create a webhook (BYOM) agent on this account (${err.message}). Ask Voicebip support to enable BYOM agents, or which ai_model to use for ai_provider "byom" (then set it in Admin → Voice → Voicebip → AI model).`,
+        ),
+        { status: 400, permanent: true, body: err.body },
+      );
+    }
+    return created;
   };
 
   return {
