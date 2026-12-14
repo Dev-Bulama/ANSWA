@@ -324,6 +324,9 @@ export const SETTING_DEFAULTS = {
       language: 'en',
       // A voice id from Voicebip's GET /v1/voice/models; empty = their default.
       ttsVoice: '',
+      // BYOM agents: Voicebip's live API may insist on a model id even though our webhook answers.
+      // Empty = pick the byom model from their GET /v1/ai/models catalogue.
+      aiModel: '',
       // Businesses may connect their own Voicebip account (their bill, no plan limits on it).
       allowOwnAccount: true,
     },

@@ -54,6 +54,7 @@ export function voicebipVoiceDriver({
   numberType = 'geo_did',
   language = 'en',
   ttsVoice = '',
+  aiModel = '',
   own = false,
 }) {
   const base = apiBase.replace(/\/+$/, '');
@@ -66,19 +67,56 @@ export function voicebipVoiceDriver({
    * Create an agent. The live API decodes strictly and can lag its SDK (it refused
    * `greeting_text`, which the SDK lists): drop an optional field it calls unknown and retry.
    */
+  /**
+   * Models to try when the live API insists on `ai_model` for a BYOM agent (its docs say the
+   * field is ignored for byom, yet it answers `unsupported model "" for provider "byom"`):
+   * the admin's choice, then the catalogue's byom models (platform default first).
+   */
+  const byomModels = async () => {
+    const { json: r } = await providerFetch(`${base}/v1/ai/models`, { headers: auth }).catch(
+      () => ({ json: null }),
+    );
+    const listed = (r?.models ?? [])
+      .filter((m) => m?.model_id && String(m.provider_id).toLowerCase() === 'byom')
+      .sort(
+        (a, b) => Number(Boolean(b.is_platform_default)) - Number(Boolean(a.is_platform_default)),
+      )
+      .map((m) => m.model_id);
+    return [...new Set([aiModel, ...listed].filter(Boolean))];
+  };
+
+  /**
+   * Create an agent. The live API decodes strictly and can lag its SDK (it refused
+   * `greeting_text`, which the SDK lists): drop an optional field it calls unknown and retry.
+   */
   const createAgent = async (body) => {
-    const fields = { ...body };
-    for (;;) {
+    const fields = { ...body, ...(aiModel ? { ai_model: aiModel } : {}) };
+    let models = null;
+    for (let tries = 0; tries < 12; tries++) {
       try {
         return await post('/v1/agents', fields);
       } catch (err) {
+        if (err.status !== 400) throw err;
         const msg = `${err.message} ${JSON.stringify(err.body ?? '')}`;
+        if (/unsupported model/i.test(msg)) {
+          models ??= (await byomModels()).filter((m) => m !== fields.ai_model);
+          const next = models.shift();
+          if (!next)
+            throw Object.assign(
+              new Error(
+                'Voicebip wants an AI model for webhook (BYOM) agents but lists none for this account. Ask Voicebip support which ai_model to use for ai_provider "byom", then set it in Admin → Voice → Voicebip (AI model).',
+              ),
+              { status: 400, permanent: true, body: err.body },
+            );
+          fields.ai_model = next;
+          continue;
+        }
         const field = /unknown field \\?"([a-z_]+)\\?"/i.exec(msg)?.[1];
-        if (err.status !== 400 || !field || REQUIRED_AGENT_FIELDS.has(field) || !(field in fields))
-          throw err;
+        if (!field || REQUIRED_AGENT_FIELDS.has(field) || !(field in fields)) throw err;
         delete fields[field];
       }
     }
+    throw new Error('Voicebip kept refusing the agent settings');
   };
 
   return {

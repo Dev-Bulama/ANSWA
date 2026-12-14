@@ -459,6 +459,12 @@ function Body({ data }) {
             </Select>
           )}
         </Field>
+        <Field
+          label="AI model (optional)"
+          hint="Leave empty. Only if Voicebip says “unsupported model” for byom: the model id Voicebip support gives you."
+        >
+          {(a) => <Input {...a} placeholder="Automatic" {...g.bind('voicebip.aiModel')} />}
+        </Field>
         <div className="flex items-center justify-between gap-4">
           <span className="min-w-0 text-sm">
             Businesses can use their own Voicebip account (their key, their bill, no plan limits)

@@ -1654,3 +1654,8 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 "greeting_text"`, although the Go SDK lists that field. `createAgent()` now drops any optional field the
   API calls unknown and retries (required: display_name, ai_provider, webhook_url). Inbound greetings come
   from our webhook anyway, so only the outbound opening line is lost on such accounts.
+- **BYOM model (D-128 follow-up):** live Voicebip then answered `400 unsupported model "" for provider
+"byom"`, although its docs say `ai_model` is ignored for byom. On that error `createAgent()` reads
+  `GET /v1/ai/models` and retries with the catalogue's byom models (platform default first). Admins can
+  pin one in `voice.voicebip.aiModel` (Admin → Voice → Voicebip). If none is listed, the error says to
+  ask Voicebip support which model to use.

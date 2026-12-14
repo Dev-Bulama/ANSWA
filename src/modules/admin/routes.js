@@ -944,6 +944,7 @@ const GROUP_SCHEMAS = {
           numberType: z.enum(['geo_did', 'mobile_virtual']),
           language: z.string().trim().min(2).max(16),
           ttsVoice: z.string().trim().max(80),
+          aiModel: z.string().trim().max(120),
           allowOwnAccount: z.boolean(),
         })
         .partial(),
