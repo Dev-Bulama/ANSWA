@@ -1600,3 +1600,21 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   sent once). Months with no activity are stored but not sent. Owners turn it off in Analytics
   (`settings.analytics.monthlyReport`). Dashboard: "What your AI front desk earned you" card on
   Analytics (this month so far + past months).
+
+## D-137: Product cards that always arrive, and "what do you sell?"
+
+- **Problem:** in a live WhatsApp test the AI named a product and said "tap Add to cart", but no card
+  arrived, and "What product do you have?" got "I'm not sure". Cards were sent fire-and-forget: a
+  provider that refused the photo (WebP/HEIC/large PNG, or accepted then failed it) dropped the card
+  silently, and a general question names no product, so neither cards nor live facts were found.
+- **Card photos:** cards link to `/pc/<product>.<version>.<sig>.jpg` (`commerce/card-image.js`): the first
+  photo converted with sharp to a JPEG ≤ 1024 px, HMAC-signed, version = hash of the photo so a new photo
+  gets a new link. Cached in memory for an hour. The widget keeps the original photo.
+- **Fallbacks:** each card is tried as photo + buttons → buttons only → text with "Reply 1 for …"
+  (`cardAttempts`). Each card is stored as a bot message (`payload.productCard`, with its ticks and
+  error), so the inbox shows it. A card the provider later reports `failed` is re-sent in the next simpler
+  form (job `messaging.card.retry`). `numberedChoice` skips stored cards that have no numbered options.
+- **General questions:** `RE.browse` ("what products do you have", "what do you sell", "send your menu /
+  price list / catalogue") shows `catalog.topProducts()` as cards (most asked about, in stock first), and
+  `liveProductContext` gives the AI a catalogue overview (up to 15 names and prices + "and N more") when
+  a shopping or browsing question names no product. One small query; no extra AI calls.

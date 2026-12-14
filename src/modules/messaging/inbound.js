@@ -18,7 +18,7 @@ import { resolveTranscription } from '../ai/resolve.js';
 import { recordUsage } from '../ai/metering.js';
 import { channelDriver } from '../../adapters/channels/index.js';
 import { addMessage, visitorMessage } from '../widget/service.js';
-import { updateStatus, WINDOW_HOURS } from './outbound.js';
+import { updateStatus, retryFailedCard, WINDOW_HOURS } from './outbound.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const PHONE_CHANNELS = ['whatsapp', 'sms'];
@@ -245,6 +245,8 @@ export async function processEvent(eventRow) {
       .where({ workspace_id: channel.workspace_id, external_id: ev.externalId })
       .first();
     await updateStatus(m, ev.status, ev.error);
+    // A product card the provider dropped (often its photo): send it again more simply (D-137).
+    if (m && ev.status === 'failed') await retryFailedCard(m);
     return;
   }
 

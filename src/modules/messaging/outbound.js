@@ -14,6 +14,7 @@ import { signedUrl } from '../../adapters/storage/index.js';
 import { emitToWorkspace } from '../../realtime/io.js';
 import { emit } from '../../lib/events.js';
 import { channelDriver } from '../../adapters/channels/index.js';
+import { newPublicId } from '../../lib/ids.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 export const WINDOW_HOURS = 24;
@@ -123,22 +124,122 @@ export function cardCapable(channel) {
   return ['messenger', 'instagram', 'telegram'].includes(channel.type);
 }
 
-/** Each product as its own message after the answer. A failed card never re-sends the answer. */
-async function sendCards(driver, to, cards, channel) {
+/**
+ * The ways to send one card, richest first (D-137): photo + buttons, buttons only, plain text.
+ * A provider that rejects the photo (format, size, unreachable link) still gets the product.
+ */
+export function cardAttempts(c, channel) {
+  const text = channel.type === 'whatsapp' ? c.text : c.text.replace(/\*/g, '');
+  const steps = [];
+  if (c.image)
+    steps.push({
+      text,
+      media: { url: c.image, mime: 'image/jpeg', filename: 'product.jpg' },
+      buttons: c.buttons,
+      card: true,
+    });
+  steps.push({ text, media: null, buttons: c.buttons, card: true });
+  steps.push({
+    text: `${text}\n\n${(c.buttons ?? []).map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}`.trim(),
+    media: null,
+    buttons: null,
+  });
+  return steps;
+}
+
+/** A stored card; once sent as text, "1"/"2" pick its buttons (see `numberedChoice`). */
+const cardPayload = (c, step, total) => ({
+  productCard: { ...c, step },
+  ...(step === total - 1 ? { options: c.buttons ?? [] } : {}),
+});
+
+/**
+ * Each product as its own message after the answer, stored as a bot message so the inbox shows
+ * it with its ticks (and a failed one can be re-sent simply). A failed card never re-sends the
+ * answer; a card the provider refuses is retried without the photo, then as text.
+ */
+async function sendCards(driver, to, cards, channel, m) {
   for (const c of cards.slice(0, 4)) {
-    try {
-      await driver.send({
-        to,
-        text: channel.type === 'whatsapp' ? c.text : c.text.replace(/\*/g, ''),
-        media: c.image ? { url: c.image, mime: 'image/jpeg', filename: 'product.jpg' } : null,
-        buttons: c.buttons,
-        card: true,
-      });
-    } catch (err) {
-      logger.warn({ err: err.message, channel: channel.public_id }, 'product card not sent');
+    const steps = cardAttempts(c, channel);
+    let sent = null;
+    let step = 0;
+    let lastError = null;
+    for (; step < steps.length && !sent; step++) {
+      try {
+        sent = await driver.send({ to, ...steps[step] });
+      } catch (err) {
+        lastError = err;
+        logger.warn(
+          { err: err.message, channel: channel.public_id, step },
+          'product card not sent, trying a simpler form',
+        );
+      }
     }
+    await db('messages').insert({
+      public_id: newPublicId(),
+      workspace_id: m.workspace_id,
+      conversation_id: m.conversation_id,
+      direction: 'out',
+      sender: 'bot',
+      type: 'text',
+      body: c.text,
+      payload: JSON.stringify(cardPayload(c, sent ? step - 1 : step, steps.length)),
+      status: sent ? 'sent' : 'failed',
+      external_id: sent?.externalId ?? null,
+      error: sent ? null : String(lastError?.message ?? 'Not delivered').slice(0, 500),
+    });
   }
 }
+
+/**
+ * A card the provider accepted and then reported as failed (usually the photo): send it again
+ * in the next simpler form (job `messaging.card.retry`, D-137).
+ */
+export async function retryFailedCard(message) {
+  const card = json(message?.payload)?.productCard;
+  if (!card) return false;
+  const conv = await db('conversations').where({ id: message.conversation_id }).first();
+  const channel = conv && (await channelOf(conv));
+  if (!channel) return false;
+  const steps = cardAttempts(card, channel);
+  const next = (card.step ?? 0) + 1;
+  if (next >= steps.length) return false;
+  await enqueue(
+    'messaging.card.retry',
+    { messageId: message.id, step: next },
+    { workspaceId: message.workspace_id },
+  );
+  return true;
+}
+
+registerJob('messaging.card.retry', async ({ messageId, step }) => {
+  const m = await db('messages').where({ id: messageId }).first();
+  const card = json(m?.payload)?.productCard;
+  if (!card) return;
+  const conv = await db('conversations').where({ id: m.conversation_id }).first();
+  const channel = await channelOf(conv);
+  const to = await contactAddress(conv, channel);
+  if (!to || to.opted_out_at) return;
+  const steps = cardAttempts(card, channel);
+  const driver = await channelDriver(channel);
+  for (let i = step; i < steps.length; i++) {
+    try {
+      const r = await driver.send({ to: to.address, ...steps[i] });
+      await db('messages')
+        .where({ id: m.id })
+        .update({
+          status: 'sent',
+          error: null,
+          external_id: r.externalId ?? null,
+          payload: JSON.stringify(cardPayload(card, i, steps.length)),
+        });
+      emitStatus(m, conv);
+      return;
+    } catch (err) {
+      logger.warn({ err: err.message, channel: channel.public_id, step: i }, 'card retry failed');
+    }
+  }
+});
 
 registerJob('messaging.send', async ({ messageId }, job) => {
   const m = await db('messages').where({ id: messageId }).first();
@@ -205,7 +306,7 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       .where({ id: channel.id })
       .update({ last_seen_at: new Date(), last_error: null });
     emitStatus(m, conv);
-    if (asCards) await sendCards(driver, to.address, cards, channel);
+    if (asCards) await sendCards(driver, to.address, cards, channel, m);
     if (r.simulateStatuses)
       await enqueue(
         'messaging.simulate',

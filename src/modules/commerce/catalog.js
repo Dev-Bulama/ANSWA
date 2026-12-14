@@ -364,6 +364,25 @@ export async function searchProducts(workspaceId, text, limit = 4) {
 }
 
 /**
+ * The catalogue's front window for "what do you sell?" (D-137): active products, the ones
+ * customers ask about most first, in-stock before sold-out. One query plus hydrate.
+ */
+export async function topProducts(workspaceId, limit = 4) {
+  const rows = await db('products as p')
+    .where({ 'p.workspace_id': workspaceId, 'p.status': 'active' })
+    .whereNull('p.deleted_at')
+    .select('p.*')
+    .select(
+      db.raw('(SELECT COUNT(*) FROM product_inquiries i WHERE i.product_id = p.id) AS interest'),
+    )
+    .orderBy('interest', 'desc')
+    .orderBy('p.id', 'desc')
+    .limit(Math.max(limit * 3, 12));
+  const all = await hydrate(rows);
+  return [...all.filter((p) => p.inStock), ...all.filter((p) => !p.inStock)].slice(0, limit);
+}
+
+/**
  * Products whose name appears in any of the texts ("Jollof Rice", "jollof rice (large)" → its
  * base name), longest names first. Cheap: names only, no AI (D-133).
  */

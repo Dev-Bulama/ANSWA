@@ -738,7 +738,10 @@ describe('commerce', () => {
     const card = sent.find((m) => m.card);
     expect(card, JSON.stringify(sent)).toBeTruthy();
     expect(card.text).toMatch(/\*Beef Suya Platter\*\n₦4,000/);
-    expect(card.media.url).toBe('https://cdn.example/suya.jpg');
+    // The photo goes through our JPEG converter (D-137), never the raw upload.
+    expect(card.media.url).toMatch(
+      new RegExp(`/pc/${suya.id}\\.[0-9a-f]{10}\\.[0-9a-f]{20}\\.jpg$`),
+    );
     expect(card.buttons.map((b) => b.title)).toEqual(['Add to cart', 'Buy now']);
     // The answer itself carries no numbered list on a card channel.
     expect(sent.find((m) => !m.card).text).not.toMatch(/1\. Beef Suya Platter/);
@@ -772,5 +775,106 @@ describe('commerce', () => {
     const { cardCapable } = await import('../../src/modules/messaging/outbound.js');
     expect(cardCapable({ type: 'whatsapp', provider: 'twilio' })).toBe(false);
     expect(cardCapable({ type: 'telegram', provider: 'telegram' })).toBe(true);
+  });
+
+  it('answers "what products do you have?" with the catalogue and keeps cards arriving when a provider refuses them (D-137)', async () => {
+    const sharp = (await import('sharp')).default;
+    const { localDriver } = await import('../../src/adapters/storage/index.js');
+    const { setChannelDriverFactory } = await import('../../src/adapters/channels/index.js');
+    const { mockChannelDriver } = await import('../../src/adapters/channels/mock.js');
+    const { processEvent } = await import('../../src/modules/messaging/inbound.js');
+    const { liveProductContext } = await import('../../src/modules/commerce/chat.js');
+    const phone = await product({ name: 'Pixel Phone Case', price: 900000 });
+    // A PNG upload: cards serve it as a small JPEG at a signed /pc/ link.
+    const key = `tests/pc-${crypto.randomBytes(4).toString('hex')}.png`;
+    const png = await sharp({
+      create: { width: 1600, height: 1200, channels: 4, background: '#3366ff' },
+    })
+      .png()
+      .toBuffer();
+    await localDriver().put(key, png);
+    await db('products')
+      .where({ public_id: phone.id })
+      .update({ images: JSON.stringify([{ storageKey: key }]) });
+
+    // Generic question: no product named, the AI still gets the catalogue.
+    const wsRow = await db('workspaces').where({ public_id: ws }).first();
+    const live = await liveProductContext({ workspace: wsRow, text: 'What product do you have?' });
+    expect(live[0].key).toBe('live:catalogue');
+    expect(live[0].text).toMatch(/Pixel Phone Case: ₦9,000/);
+
+    const ch = (
+      await a.post(W('/channels/connect')).send({ provider: 'demo', type: 'whatsapp', botId })
+    ).body.channel;
+    // A provider that refuses photos (like WhatsApp with a WebP or an unreachable link).
+    const base = mockChannelDriver('whatsapp');
+    setChannelDriverFactory(() => ({
+      ...base,
+      async send(msg) {
+        if (msg.media) throw new Error('(#131053) Media upload error');
+        return base.send(msg);
+      },
+    }));
+    try {
+      const before = mockOutbox.length;
+      await a
+        .post(W(`/channels/${ch.id}/simulate`))
+        .send({ from: '08030000555', text: 'What product do you have?' });
+      await runJobs(3);
+      const sent = mockOutbox.slice(before);
+      const cards = sent.filter((m) => m.card);
+      expect(cards.length, JSON.stringify(sent)).toBeGreaterThan(0);
+      expect(cards.every((c) => !c.media)).toBe(true);
+      expect(cards.every((c) => /^\*.+\*\n₦/.test(c.text))).toBe(true);
+    } finally {
+      setChannelDriverFactory(null);
+    }
+
+    // Cards are stored, so the inbox shows them with ticks.
+    const conv = await db('conversations')
+      .where({ channel_id: (await db('channels').where({ public_id: ch.id }).first()).id })
+      .orderBy('id', 'desc')
+      .first();
+    const rows = await db('messages').where({ conversation_id: conv.id, sender: 'bot' });
+    const pl = (r) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload ?? {}));
+    const stored = rows.filter((r) => pl(r).productCard);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((r) => r.status === 'sent')).toBe(true);
+
+    // A card accepted, then reported failed by the provider, goes out again without the photo.
+    const pixelRow = stored[0];
+    const cardName = pl(pixelRow).productCard.text.split('\n')[0];
+    await db('messages')
+      .where({ id: pixelRow.id })
+      .update({
+        external_id: 'wamid.cardfail',
+        payload: JSON.stringify({
+          productCard: { ...pl(pixelRow).productCard, step: 0 },
+        }),
+      });
+    const before2 = mockOutbox.length;
+    await processEvent({
+      channel_id: conv.channel_id,
+      payload: JSON.stringify({ kind: 'status', externalId: 'wamid.cardfail', status: 'failed' }),
+    });
+    await runJobs(2);
+    const resent = mockOutbox.slice(before2).find((m) => m.text.includes(cardName));
+    expect(resent).toBeTruthy();
+    expect(resent.media).toBeFalsy();
+    expect(resent.buttons.length).toBeGreaterThan(0);
+    expect((await db('messages').where({ id: pixelRow.id }).first()).status).toBe('sent');
+
+    // The card photo: a signed JPEG, ≤ 1024 px; a forged link is a 404.
+    const { cardImagePath } = await import('../../src/modules/commerce/card-image.js');
+    const path = cardImagePath({ id: phone.id, imageRefs: [{ storageKey: key }] });
+    const img = await pub.get(path).buffer(true);
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toBe('image/jpeg');
+    const meta = await sharp(img.body).metadata();
+    expect(meta.format).toBe('jpeg');
+    expect(meta.width).toBeLessThanOrEqual(1024);
+    expect(
+      (await pub.get(path.replace(/\.([0-9a-f]{20})\.jpg$/, '.00000000000000000000.jpg'))).status,
+    ).toBe(404);
   });
 });

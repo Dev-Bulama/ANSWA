@@ -18,6 +18,7 @@ import { cancelBooking, createBooking, manageUrl } from '../bookings/service.js'
 import { formatWhen } from '../bookings/time.js';
 import { utilityChat } from './utility-chat.js';
 import { registerContextProvider } from '../ai/chat.service.js';
+import { cardImagePath } from './card-image.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -36,6 +37,9 @@ const RE = {
     /\b(check ?out|pay now|place (my |the )?order|complete (my )?order|i('?m| am) ready to pay)\b/i,
   shopping:
     /\b(price|prices|how much|cost|do you (have|sell)|you sell|buy|order|menu|catalog(ue)?|in stock|available|shop|products?|deliver)\b/i,
+  // "What products do you have?", "what do you sell", "send me your menu / price list" (D-137).
+  browse:
+    /\b(what (else )?(products?|items?|things?|goods) (do |did )?(you|u) (have|sell|offer|got)|what (do|can) (you|u) (sell|offer)|what (do|have) (you|u) (have|got) (for sale|in stock|available)|(show|send|share|see|view)( me| us)? (all )?(your |the )?(products?|items?|goods|catalog(ue)?|menu|price ?list|stock)|(your|the) (products?|catalog(ue)?|menu|price ?list)|price ?list|catalog(ue)?|menu)\b/i,
 };
 
 /**
@@ -67,7 +71,7 @@ export function cardMessage(c) {
             { id: c.buttonId, title: 'Add to cart' },
             { id: `shop:buy:${c.id}`, title: 'Buy now' },
           ];
-  return { id: c.id, text: lines.join('\n'), image: absolute(c.image), buttons };
+  return { id: c.id, text: lines.join('\n'), image: absolute(c.cardImage ?? c.image), buttons };
 }
 
 /** Cards on a messaging channel: kept out of the text, with a fallback list for the delivery job. */
@@ -136,6 +140,7 @@ function card(p) {
         ? `from ${formatMoney(Math.min(...p.variants.map((v) => v.price)), p.currency)}`
         : p.priceLabel,
       image: p.images[0] ?? null,
+      cardImage: cardImagePath(p),
       inStock: true,
       buttonId: `shop:util:${p.id}`,
       buttonTitle: 'Buy now',
@@ -150,6 +155,7 @@ function card(p) {
       ? `from ${formatMoney(Math.min(...p.variants.map((v) => v.price)), p.currency)}`
       : p.priceLabel,
     image: p.images[0] ?? null,
+    cardImage: cardImagePath(p),
     inStock: p.inStock,
     buttonId: p.inStock ? `shop:add:${p.id}` : `shop:notify:${p.id}`,
     buttonTitle: p.inStock ? (multi ? 'Choose options' : 'Add to cart') : 'Notify me',
@@ -164,12 +170,15 @@ function card(p) {
 export async function numberedChoice(conv, text) {
   const m = /^\s*(\d{1,2})\s*$/.exec(text ?? '');
   if (!m) return null;
-  const last = await db('messages')
+  const recent = await db('messages')
     .where({ conversation_id: conv.id, direction: 'out' })
     .whereIn('sender', ['bot', 'system'])
     .orderBy('id', 'desc')
-    .first('payload');
-  const opts = json(last?.payload)?.options ?? [];
+    .limit(6)
+    .select('payload');
+  // Product cards sent with buttons have none to number: the answer above them does (D-137).
+  const last = recent.map((r) => json(r.payload) ?? {}).find((p) => !p.productCard || p.options);
+  const opts = last?.options ?? [];
   return opts[Number(m[1]) - 1]?.id ?? null;
 }
 
@@ -515,9 +524,12 @@ export async function productCardsFor(ws, conv, text, channel, answer = '') {
     ? await catalog.searchProducts(ws.id, text, limit)
     : [];
   const seen = new Set();
-  const products = [...named, ...searched]
+  let products = [...named, ...searched]
     .filter((p) => !seen.has(p.id) && seen.add(p.id))
     .slice(0, limit);
+  // A general "what do you sell?" shows the best of the catalogue (D-137).
+  if (!products.length && RE.browse.test(String(text ?? '')))
+    products = await catalog.topProducts(ws.id, limit);
   if (!products.length) return null;
   const rows = await db('products')
     .where({ workspace_id: ws.id })
@@ -553,14 +565,14 @@ export async function productCardsFor(ws, conv, text, channel, answer = '') {
 export async function liveProductContext({ workspace, text }) {
   if (!commerceSettings(workspace).enabled) return [];
   const named = await catalog.productsNamedIn(workspace.id, [text], 4);
-  const searched = RE.shopping.test(String(text ?? ''))
-    ? await catalog.searchProducts(workspace.id, text, 4)
-    : [];
+  const shopping = RE.shopping.test(String(text ?? ''));
+  const searched = shopping ? await catalog.searchProducts(workspace.id, text, 4) : [];
   const seen = new Set();
   const products = [...named, ...searched]
     .filter((p) => !seen.has(p.id) && seen.add(p.id))
     .slice(0, 5);
-  if (!products.length) return [];
+  if (!products.length)
+    return shopping || RE.browse.test(String(text ?? '')) ? catalogueOverview(workspace) : [];
   const lines = products.map((p) =>
     [
       `${p.name}: ${p.priceLabel}${p.inStock ? '' : ' (out of stock right now)'}`,
@@ -586,4 +598,37 @@ export async function liveProductContext({ workspace, text }) {
     },
   ];
 }
+
+/**
+ * "What do you sell?" names no product: give the AI the catalogue itself (names and prices of
+ * up to 15 products, in-stock first), so it lists them instead of saying it doesn't know (D-137).
+ */
+async function catalogueOverview(workspace) {
+  const products = await catalog.topProducts(workspace.id, 15);
+  if (!products.length) return [];
+  const total = await db('products')
+    .where({ workspace_id: workspace.id, status: 'active' })
+    .whereNull('deleted_at')
+    .count({ n: '*' })
+    .first();
+  const more = Number(total?.n ?? 0) - products.length;
+  return [
+    {
+      key: 'live:catalogue',
+      kind: 'live',
+      id: 0,
+      title: 'What the business sells (current prices)',
+      url: null,
+      sourceType: 'catalog',
+      text: `${products
+        .map((p) => `- ${p.name}: ${p.priceLabel}${p.inStock ? '' : ' (out of stock right now)'}`)
+        .join(
+          '\n',
+        )}${more > 0 ? `\n…and ${more} more products.` : ''}\n\nThe customer can tap Add to cart or Buy now under the products shown in the chat, or ask about any product by name.`,
+      score: 1,
+      cos: null,
+    },
+  ];
+}
+
 registerContextProvider(liveProductContext);

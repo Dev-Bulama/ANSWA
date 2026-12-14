@@ -520,6 +520,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - AI visibility: `src/modules/toolkit/visibility.js` (`startCheck`, job `toolkit.visibility.check`,
   `lightCheck` for the Growth Agent, `fixesFor`), routes `/toolkit/visibility*`, settings
   `toolkit.visibility`, `growth.visibilityBait`. SPA `toolkit/Visibility.jsx`. Tests `tests/api/visibility.test.js`.
+- Card delivery (D-137): photos via `/pc/…jpg` (`commerce/card-image.js`, `cardImagePath`), fallbacks
+  `cardAttempts` + stored card rows + job `messaging.card.retry` in `messaging/outbound.js`, general
+  questions `RE.browse` + `catalog.topProducts` + catalogue overview in `commerce/chat.js`.
 - Earnings report: `src/modules/analytics/earnings.js` (`computeEarnings`, `runMonthly` job
   `analytics.earnings`, `earningsOverview`), email `monthly_earnings`, outreach reason `monthly_report`,
   settings `analytics.earnings`. SPA `analytics/EarningsCard.jsx`. Tests `tests/api/earnings-report.test.js`.
