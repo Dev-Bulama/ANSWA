@@ -40,7 +40,16 @@ function registerAlertRoutes(r) {
     '/billing/alerts',
     validate({
       params: WS,
-      body: z.object({ sms: z.boolean(), whatsapp: z.boolean(), calls: z.boolean() }).partial(),
+      body: z
+        .object({
+          sms: z.boolean(),
+          whatsapp: z.boolean(),
+          calls: z.boolean(),
+          usageCalls: z.boolean(),
+          connectionCalls: z.boolean(),
+          waitingCalls: z.boolean(),
+        })
+        .partial(),
     }),
     async (req, res) => {
       const user = await db('users').where({ id: req.ctx.user.id }).first();

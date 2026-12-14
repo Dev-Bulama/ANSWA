@@ -96,6 +96,16 @@ the **retention offer** (Gateways & settings → Retention coupon code) shown wh
   page (each call costs a voice minute). Optional WhatsApp template
   `billing_payment_received` (variables: workspace, customer, amount, what, url); without it the
   details go by SMS.
+- **Owner alerts** (same page, D-131): the owner gets a text when a monthly allowance (platform AI
+  messages, voice minutes, Nigerian line minutes, platform SMS) reaches **Warn at** (90%) and when it is
+  used up; when a connection breaks (their own AI key rejected or out of credit, a WhatsApp/SMS
+  connection rejected, their own Voicebip key rejected or balance below **Voicebip low balance**,
+  checked every 6 hours). If it's still used up or broken after **Call if still not fixed after**
+  (2 h), one short call. A customer who asked for a person and got no reply within **Customer waiting:
+  call after** (10 min, inside the assistant's business hours) gets the owner a call that reads the
+  question. Never in quiet hours, one call per problem, at most **Most calls a day per business**.
+  On the call the owner presses 1 to get the fix link by text. Templates: `owner_usage_warning`,
+  `owner_usage_exhausted`, `owner_connection_broken`, `owner_customer_waiting`, `owner_fix_link`.
 
 ## Referral payouts
 

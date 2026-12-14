@@ -310,6 +310,16 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   SPA `pages/app/channels/{PartnerConnect,TestSignup}.jsx`. Tests: `tests/api/gupshup-partner.test.js`,
   `e2e/gupshup-partner.spec.js`.
 
+## Where things live (owner alerts, D-131)
+
+- `src/modules/billing/owner-alerts.js`: `checkUsage`/`noteUsage` (job `owner.alerts.usage`),
+  `connectionBroken` + `aiKeyRejected`/`aiKeyOutOfCredit`/`channelBroken`/`checkVoicebipAccounts` (job
+  `owner.alerts.voicebip`), handoff listener → job `owner.alerts.waiting`, `placeOwnerCall`, `stillBroken`
+  (re-check before every call, job `owner.alerts.call`). Wording, call script (`ownerCallTurn`) and the
+  owner's switches (`OWNER_CALL_PREF`) live in `billing/outreach.js`. Settings `billingOutreach.ownerAlerts`.
+- New problems worth a call: add a reason (migration for the `billing_outreach.reason` enum), `TEXT`,
+  `TEMPLATE_PARAMS`, `ownerNews`, a `stillBroken` check. Tests `tests/api/owner-alerts.test.js`.
+
 ## Where things live (payment alerts, D-087)
 
 - `src/modules/payments/alerts.js`: settings (`workspaces.settings.paymentAlerts`), `paymentAlert(payment,

@@ -1484,3 +1484,30 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   line. When minutes run out without pay-as-you-go, the AI takes a spoken message.
 - The usage count for `phone_numbers` now also leaves out own-account lines (it already did for the
   limit check).
+
+## D-131: Owner alerts by text, then a call
+
+- **Context:** the problems that quietly lose a business customers (allowance used up so the AI stops,
+  an own AI key or WhatsApp token that expired, a customer waiting for a person) only showed in the
+  dashboard and email, which owners in Nigeria often don't watch. Calls cost money (~₦50 each), so they
+  must be rare and useful.
+- **Decision:** reuse the billing outreach line (D-079: platform WhatsApp/SMS sender, Telnyx/Signals/
+  Twilio calls, the owner's verified phone, quiet hours, the `billing_outreach` log) with new reasons in
+  `src/modules/billing/owner-alerts.js`:
+  - `usage_warning` (text at `warnAt`%), `usage_exhausted` (text, then a call after
+    `callAfterMinutes` if still used up). Checked by job `owner.alerts.usage`, queued by `noteUsage()`
+    (throttled to once per business per 10 minutes) after platform AI replies, calls and platform SMS.
+    Only allowances that stop something: platform AI messages (not when the business has its own key),
+    voice and Nigerian minutes (not with pay-as-you-go), platform SMS.
+  - `connection_broken` (text, then a call): `markKeyInvalid()`, own-key credit errors in `respond()`,
+    permanent auth-type send failures in `messaging.send`, and `owner.alerts.voicebip` (every 6 h: own
+    Voicebip key rejected or balance below `voicebipLowBalance`). One issue per connection per day.
+  - `customer_waiting`: listener on `conversation.handoff` (not `offline`) queues
+    `owner.alerts.waiting` after `waitingMinutes`; it calls only if no agent replied and the
+    assistant's business hours (when set) say open. Never deferred: skipped in quiet hours.
+- Every call re-checks the problem first (`stillBroken`), is placed once per problem, respects quiet
+  hours, a per-business `maxCallsPerDay` and the owner's switches (`usageCalls`, `connectionCalls`,
+  `waitingCalls` in `users.billing_alerts`). The call is short: press 1 / "text me" sends the fix link
+  (`fix_link`) and hangs up; press 2 repeats; "stop calling" turns that kind of call off. Unanswered
+  calls fall back to a text.
+- Settings `billingOutreach.ownerAlerts`; Admin → Billing → Reminders & calls → Owner alerts.

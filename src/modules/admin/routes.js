@@ -762,6 +762,11 @@ const GROUP_SCHEMAS = {
               'downgraded',
               'pay_link',
               'payment_received',
+              'usage_warning',
+              'usage_exhausted',
+              'connection_broken',
+              'customer_waiting',
+              'fix_link',
             ]),
             z
               .string()
@@ -785,6 +790,19 @@ const GROUP_SCHEMAS = {
           paymentMaxCalls: z.number().int().min(1).max(10),
           quietStart: z.number().int().min(0).max(23),
           quietEnd: z.number().int().min(0).max(23),
+        })
+        .partial(),
+      ownerAlerts: z
+        .object({
+          enabled: z.boolean(),
+          usage: z.boolean(),
+          connections: z.boolean(),
+          waiting: z.boolean(),
+          warnAt: z.number().int().min(50).max(99),
+          callAfterMinutes: z.number().int().min(15).max(1440),
+          waitingMinutes: z.number().int().min(2).max(120),
+          maxCallsPerDay: z.number().int().min(0).max(10),
+          voicebipLowBalance: z.number().min(0).max(1_000_000),
         })
         .partial(),
       costs: z

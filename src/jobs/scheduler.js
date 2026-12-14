@@ -49,6 +49,8 @@ export const TASKS = {
   'growth.tick': { every: 10, job: 'growth.tick' },
   // Phase 11: Monday-morning analytics digest (each workspace at most once a week).
   'analytics.digest': { every: 60, job: 'analytics.digest' },
+  // Owner alerts (D-131): own Voicebip accounts with a rejected key or a low balance.
+  'owner.alerts.voicebip': { every: 360, job: 'owner.alerts.voicebip' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

@@ -111,6 +111,11 @@ export async function finishCall(call, { durationS = null, providerStatus = 'com
       { callId: call.id },
       { workspaceId: ws.id, maxAttempts: 3, delayMs: outcome === 'voicemail' ? 45_000 : 0 },
     );
+  // Minutes used: tell the owner when the allowance is nearly or fully used (D-131).
+  if (Number(call.duration_s) > 0 && call.engine !== 'simulator') {
+    const { noteUsage } = await import('../billing/owner-alerts.js');
+    await noteUsage(ws.id);
+  }
   emit('call.completed', {
     workspaceId: ws.id,
     callId: call.id,

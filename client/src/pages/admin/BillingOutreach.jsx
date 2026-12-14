@@ -22,6 +22,11 @@ const REASON = {
   keys_trial_ending: 'AI trial ending',
   keys_trial_ended: 'AI trial ended',
   payment_received: 'Customer payment',
+  usage_warning: 'Allowance nearly used',
+  usage_exhausted: 'Allowance used up',
+  connection_broken: 'Connection broken',
+  customer_waiting: 'Customer waiting',
+  fix_link: 'Fix link (on a call)',
 };
 const KIND = { sms: 'SMS', whatsapp: 'WhatsApp', call: 'AI call' };
 const STATUS = {
@@ -40,8 +45,107 @@ const VAR = {
   total: 'amount',
   graceUntil: 'last day of grace period',
   url: 'link',
+  used: 'amount used',
+  limit: 'allowance',
+  what: 'what it counts',
+  stopped: 'what stopped',
+  problem: 'what broke',
+  effect: 'what that means',
+  customer: 'customer name',
+  minutes: 'minutes waiting',
+  question: 'their question',
 };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const OWNER = [
+  'usage_warning',
+  'usage_exhausted',
+  'connection_broken',
+  'customer_waiting',
+  'fix_link',
+];
+const DEFAULT_TEMPLATE = (reason) => `${OWNER.includes(reason) ? 'owner' : 'billing'}_${reason}`;
+
+/** Owner alerts (D-131): texts first, a short call only when it's still not fixed. */
+function OwnerAlerts({ g, sw }) {
+  const num = (path, label, options, hint, fmt = (n) => n) => (
+    <Field label={label} hint={hint}>
+      {(p) => (
+        <Select {...p} {...g.bind(path, { type: 'number' })}>
+          {options.map((n) => (
+            <option key={n} value={n}>
+              {fmt(n)}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  );
+  const mins = (n) => (n >= 60 ? `${n / 60} h` : `${n} min`);
+  return (
+    <Card className="min-w-0 lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Owner alerts</CardTitle>
+        <CardDescription>
+          A text first, and a short AI call only when it’s still not fixed: an allowance used up, an
+          own AI key or WhatsApp connection that stopped working, a low balance on their own
+          Voicebip account, or a customer who asked for a person and got no reply. One call per
+          problem, never in quiet hours, and owners can switch each kind of call off.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {sw('ownerAlerts.enabled', 'Owner alerts')}
+          {sw('ownerAlerts.usage', 'Allowances')}
+          {sw('ownerAlerts.connections', 'Broken connections')}
+          {sw('ownerAlerts.waiting', 'Customer waiting')}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {num(
+            'ownerAlerts.warnAt',
+            'Warn at',
+            [75, 80, 90, 95],
+            'Of a monthly allowance.',
+            (n) => `${n}%`,
+          )}
+          {num(
+            'ownerAlerts.callAfterMinutes',
+            'Call if still not fixed after',
+            [30, 60, 120, 240, 480],
+            'Used up or broken.',
+            mins,
+          )}
+          {num(
+            'ownerAlerts.waitingMinutes',
+            'Customer waiting: call after',
+            [5, 10, 15, 30],
+            'During opening hours.',
+            mins,
+          )}
+          {num(
+            'ownerAlerts.maxCallsPerDay',
+            'Most calls a day per business',
+            [0, 1, 2, 3, 5],
+            null,
+            (n) => (n === 0 ? 'Never call' : n),
+          )}
+          <Field label="Voicebip low balance" hint="Their own account, in its currency.">
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min="0"
+                {...g.bind('ownerAlerts.voicebipLowBalance', { type: 'number' })}
+              />
+            )}
+          </Field>
+        </div>
+        <Button type="submit" loading={g.saving}>
+          Save
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 function Log() {
   const [kind, setKind] = useState('');
@@ -452,6 +556,7 @@ export default function BillingOutreach({ settings, secrets }) {
             </Button>
           </CardContent>
         </Card>
+        <OwnerAlerts g={g} sw={sw} />
       </form>
       <Card className="min-w-0">
         <CardHeader>
@@ -470,7 +575,7 @@ export default function BillingOutreach({ settings, secrets }) {
               >
                 <span className="font-medium">{REASON[reason]}</span>
                 <span className="font-mono text-xs break-all sm:pt-0.5">
-                  {v.whatsapp?.templates?.[reason] ?? `billing_${reason}`}
+                  {v.whatsapp?.templates?.[reason] ?? DEFAULT_TEMPLATE(reason)}
                 </span>
                 <span className="min-w-0 text-muted-foreground">
                   {vars.map((x, k) => `{{${k + 1}}} ${VAR[x] ?? x}`).join(', ')}

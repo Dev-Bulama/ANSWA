@@ -1,0 +1,17 @@
+[
+  {
+    "file": "admin-owner-alerts-desktop.png",
+    "area": "admin",
+    "caption": "Admin: owner alerts (desktop)"
+  },
+  {
+    "file": "settings-owner-alert-switches-desktop.png",
+    "area": "settings",
+    "caption": "Owner: problem alert switches (desktop)"
+  },
+  {
+    "file": "settings-owner-alert-switches-mobile.png",
+    "area": "settings",
+    "caption": "Owner: problem alert switches (mobile)"
+  }
+]

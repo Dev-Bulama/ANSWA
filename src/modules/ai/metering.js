@@ -145,6 +145,11 @@ export async function recordUsage({
     onPlatform && keySource === 'global' && bump(0, dayKey(), 'global_cost_micros', costMicros),
   ]);
   if (onPlatform && keySource === 'global') await checkDailyCap();
+  // Allowance nearly or fully used: tell the owner (D-131).
+  if (onPlatform && kind === 'chat' && workspaceId) {
+    const { noteUsage } = await import('../billing/owner-alerts.js');
+    await noteUsage(workspaceId);
+  }
 }
 
 let lastCapCheck = 0;

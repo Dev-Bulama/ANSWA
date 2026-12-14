@@ -58,7 +58,7 @@ describe('billing reminders and AI billing calls', () => {
     expect(note.title).toMatch(/free trial ends on/);
 
     const state = await verifyPhone(a, W);
-    expect(state.prefs).toEqual({ sms: true, whatsapp: true, calls: true });
+    expect(state.prefs).toMatchObject({ sms: true, whatsapp: true, calls: true });
     // Next reminder (a different date): WhatsApp from the platform sender.
     await db('subscriptions')
       .where({ workspace_id: owner.ws.id })

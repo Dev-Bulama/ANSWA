@@ -77,7 +77,13 @@ export async function deleteKey(repo, publicId) {
 
 /** Mark a workspace key invalid after the provider rejects it at runtime. */
 export async function markKeyInvalid(workspaceId, provider, message) {
-  await db('ai_keys')
+  const n = await db('ai_keys')
     .where({ workspace_id: workspaceId, provider })
+    .whereNot({ status: 'invalid' })
     .update({ status: 'invalid', last_error: String(message).slice(0, 500) });
+  // Tell the owner (text, then a call if it's still broken later, D-131).
+  if (n) {
+    const { aiKeyRejected } = await import('../billing/owner-alerts.js');
+    await aiKeyRejected(workspaceId, provider);
+  }
 }

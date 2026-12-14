@@ -20,6 +20,25 @@ const SWITCHES = [
     'AI phone calls for urgent problems',
     'When a payment fails, the day before your plan would move to Free, and on your trial’s last day. At most 2 calls per problem, never at night. Say “stop calling” on a call to turn this off.',
   ],
+  // Owner alerts (D-131): each kind of call has its own switch. Texts come first either way.
+  [
+    'usageCalls',
+    'Call me when an allowance runs out',
+    'You get a text at 90% and when it’s used up. If it’s still used up 2 hours later, we call once.',
+    'calls',
+  ],
+  [
+    'connectionCalls',
+    'Call me when a connection breaks',
+    'Your own AI key, WhatsApp connection or Voicebip account stops working: a text first, then one call if it’s still broken 2 hours later.',
+    'calls',
+  ],
+  [
+    'waitingCalls',
+    'Call me when a customer is left waiting',
+    'A customer asked for a person and nobody replied within 10 minutes during your opening hours. The call reads you their question.',
+    'calls',
+  ],
 ];
 
 /** Billing alerts on the owner's verified phone (D-079). */
@@ -178,8 +197,8 @@ export default function BillingAlertsCard({ workspaceId }) {
               <Alert variant="info" title="Phone alerts are paused for everyone right now." />
             )}
             <ul className="divide-y divide-border rounded-lg border">
-              {SWITCHES.map(([k, label, hint]) => {
-                const off = !d.available[k];
+              {SWITCHES.map(([k, label, hint, need]) => {
+                const off = !d.available[need ?? k];
                 return (
                   <li key={k} className="flex items-start gap-4 p-3">
                     <div className="min-w-0 flex-1">
@@ -195,7 +214,7 @@ export default function BillingAlertsCard({ workspaceId }) {
                     </div>
                     <Switch
                       label={label}
-                      checked={d.prefs[k]}
+                      checked={d.prefs[k] !== false}
                       disabled={toggle.isPending}
                       onChange={(v) => toggle.mutate({ [k]: v })}
                     />

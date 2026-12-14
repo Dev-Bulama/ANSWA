@@ -187,6 +187,9 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       await db('channels')
         .where({ id: channel.id })
         .update({ last_error: String(err.message).slice(0, 500) });
+      // The connection itself is broken (expired token, rejected key): tell the owner (D-131).
+      const { isConnectionError, channelBroken } = await import('../billing/owner-alerts.js');
+      if (isConnectionError(err)) await channelBroken(channel);
       return fail(
         String(err.message)
           .replace(/^\d{3}\s/, '')

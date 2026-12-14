@@ -246,6 +246,10 @@ export async function respond({
       lastErr = err;
       if (resolved.keySource === 'own' && (err.status === 401 || err.status === 403))
         await markKeyInvalid(workspace.id, resolved.provider, err.message);
+      else if (resolved.keySource === 'own') {
+        const { isCreditError, aiKeyOutOfCredit } = await import('../billing/owner-alerts.js');
+        if (isCreditError(err)) await aiKeyOutOfCredit(workspace.id, resolved.provider);
+      }
       const canRetry =
         i < attempts.length - 1 && (isTransient(err) || err.status === 401 || err.status === 403);
       logger.warn(

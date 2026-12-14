@@ -13,7 +13,7 @@ import { logger } from '../../lib/logger.js';
 import { voiceDriver } from '../../adapters/voice/index.js';
 import { getSetting, brandName } from '../platform/settings.service.js';
 import * as T from '../receptionist/twiml.js';
-import { opening, callTurn, finishOutreachCall } from './outreach.js';
+import { opening, callTurn, finishOutreachCall, OWNER_CALL_PREF } from './outreach.js';
 
 export const billingVoiceRouter = express.Router();
 const form = express.urlencoded({
@@ -83,7 +83,9 @@ billingVoiceRouter.post(
         M.say(
           row.reason === 'payment_received'
             ? `Hello, this is your AI assistant from ${await brandName()}. A customer just made a payment. We’ve emailed and texted you the details. Thank you.`
-            : `Hello, this is the billing assistant from ${await brandName()}. We’ve sent you a text about your account. Thank you.`,
+            : OWNER_CALL_PREF[row.reason]
+              ? `Hello, this is your assistant from ${await brandName()}. We’re texting you the details. Thank you.`
+              : `Hello, this is the billing assistant from ${await brandName()}. We’ve sent you a text about your account. Thank you.`,
         ),
         M.hangup(),
       );
@@ -95,7 +97,9 @@ billingVoiceRouter.post(
         answered_at: row.answered_at ?? new Date(),
         transcript: JSON.stringify([{ role: 'ai', text: say }]),
       });
-    const keys = { keys: row.reason === 'payment_received' };
+    const keys = {
+      keys: row.reason === 'payment_received' || Boolean(OWNER_CALL_PREF[row.reason]),
+    };
     return xml(res, M.gather(say, turnUrl(row), keys), M.redirect(turnUrl(row)));
   }),
 );
@@ -111,7 +115,9 @@ billingVoiceRouter.post(
     const digits = String(req.body?.Digits ?? '').trim() || null;
     const r = await callTurn(row, text, digits);
     if (r.action === 'hangup') return xml(res, M.say(r.say), M.hangup());
-    const keys = { keys: row.reason === 'payment_received' };
+    const keys = {
+      keys: row.reason === 'payment_received' || Boolean(OWNER_CALL_PREF[row.reason]),
+    };
     return xml(res, M.gather(r.say, turnUrl(row), keys), M.redirect(turnUrl(row)));
   }),
 );

@@ -188,6 +188,8 @@ export async function assertSmsQuota(channel) {
 export async function countSmsSend(channel, text = '') {
   const pages = Math.max(1, Math.ceil(String(text).length / 160));
   await bump(channel.workspace_id, monthKey(), METRIC, pages);
+  const { noteUsage } = await import('../billing/owner-alerts.js');
+  await noteUsage(channel.workspace_id);
 }
 
 async function capNotice(channel, ws, u) {

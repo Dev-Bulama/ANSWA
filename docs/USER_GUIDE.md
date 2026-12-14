@@ -397,6 +397,12 @@ unsubscribed, bounced and no-reply addresses are still skipped.
   WhatsApp or SMS reminders, and an automated call for urgent problems (a failed payment, the day before
   your plan would move to Free, your trial's last day). The call can text you the payment link or arrange
   a call back. Never more than 2 calls per problem and never at night. Say "stop calling" to turn calls off.
+- **Problem alerts on your phone** (same card): a text when you've used 90% of a monthly allowance or
+  all of it, or when your own AI key, WhatsApp connection or Voicebip account stops working. If it's
+  still not fixed 2 hours later, one short call; press 1 and we text you the link to fix it. If a
+  customer asks for a person and nobody replies within 10 minutes during your opening hours, we call
+  and read you their question. Each kind of call has its own switch; never at night, at most 3 calls a
+  day.
 - **Cancel** from the overview; your plan runs to the end of the period and your data is kept.
 - **Refer & earn:** share your link to earn a share of what referred businesses pay.
 

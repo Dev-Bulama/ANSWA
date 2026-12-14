@@ -32,8 +32,25 @@ export const CALL_REASONS = new Set(['payment_failed', 'grace_ending', 'trial_la
 // ---------------------------------------------------------------- owner and prefs
 
 export function alertPrefs(user) {
-  return { sms: true, whatsapp: true, calls: true, ...json(user?.billing_alerts, {}) };
+  return {
+    sms: true,
+    whatsapp: true,
+    calls: true,
+    // Owner alert calls (D-131), each on its own switch.
+    usageCalls: true,
+    connectionCalls: true,
+    waitingCalls: true,
+    ...json(user?.billing_alerts, {}),
+  };
 }
+
+/** Owner alert reasons (D-131) and the switch that turns their calls off. */
+export const OWNER_CALL_PREF = {
+  usage_warning: 'usageCalls',
+  usage_exhausted: 'usageCalls',
+  connection_broken: 'connectionCalls',
+  customer_waiting: 'waitingCalls',
+};
 
 export async function ownerOf(ws) {
   return db('workspace_members')
@@ -129,6 +146,15 @@ const TEXT = {
     `${v.brand}: the free built-in AI for ${v.workspace} ended on ${v.date}, so AI replies are paused. Add your own AI key or choose a plan: ${v.url} Need help? ${v.contact}`,
   pay_link: (v) =>
     `${v.brand}: here's your payment link for ${v.workspace} (${v.total ?? v.plan}): ${v.url}`,
+  usage_warning: (v) =>
+    `${v.brand}: ${v.workspace} has used ${v.used} of its ${v.limit} ${v.what} this month. Top up or upgrade so nothing stops: ${v.url}`,
+  usage_exhausted: (v) =>
+    `${v.brand}: ${v.workspace} has used all ${v.limit} ${v.what} this month, so ${v.stopped}. Top up or upgrade to turn it back on: ${v.url}`,
+  connection_broken: (v) =>
+    `${v.brand}: ${v.problem} for ${v.workspace}, so ${v.effect}. Fix it here: ${v.url}`,
+  customer_waiting: (v) =>
+    `${v.workspace}: ${v.customer} has waited ${v.minutes} minutes for a reply${v.question ? `: "${v.question}"` : '.'} Reply here: ${v.url}`,
+  fix_link: (v) => `${v.brand}: here's the link for ${v.workspace}: ${v.url}`,
   payment_received: (v) =>
     `${v.workspace}: ${v.customer} just paid ${v.amount} for ${v.what}.${v.customerPhone ? ` Customer's number: ${v.customerPhone}.` : ''} Details: ${v.url}`,
 };
@@ -146,6 +172,11 @@ export const TEMPLATE_PARAMS = {
   payment_received: ['workspace', 'customer', 'amount', 'what', 'url'],
   keys_trial_ending: ['workspace', 'date', 'url'],
   keys_trial_ended: ['workspace', 'date', 'url'],
+  usage_warning: ['workspace', 'used', 'limit', 'what', 'url'],
+  usage_exhausted: ['workspace', 'limit', 'what', 'stopped', 'url'],
+  connection_broken: ['workspace', 'problem', 'effect', 'url'],
+  customer_waiting: ['workspace', 'customer', 'minutes', 'question', 'url'],
+  fix_link: ['workspace', 'url'],
 };
 
 export function smsText(reason, vars) {
@@ -200,8 +231,13 @@ export async function sendAlert(
   if (!owner?.phone_e164 || !owner.phone_verified_at) return { skipped: 'no_verified_phone' };
   const prefs = alertPrefs(owner);
   // Sent during a call, or about a payment that just came in: never held back for quiet hours.
-  const waitsForMorning = !['pay_link', 'payment_received'].includes(reason);
-  if (reason !== 'pay_link') {
+  const waitsForMorning = ![
+    'pay_link',
+    'fix_link',
+    'payment_received',
+    'customer_waiting',
+  ].includes(reason);
+  if (!['pay_link', 'fix_link'].includes(reason)) {
     const dup = await db('billing_outreach')
       .where({ issue_key: issueKey, reason, user_id: owner.id })
       .whereIn('kind', ['sms', 'whatsapp'])
@@ -313,8 +349,8 @@ export async function placeCall(
   return dial(ws, owner, cfg, { reason, vars, issueKey, invoiceId });
 }
 
-/** Place the call and log it (shared by billing calls and payment calls). */
-async function dial(ws, owner, cfg, { reason, vars, issueKey, invoiceId = null }) {
+/** Place the call and log it (shared by billing, payment and owner alert calls). */
+export async function dial(ws, owner, cfg, { reason, vars, issueKey, invoiceId = null }) {
   const driver = await voiceDriver(cfg.calls.provider);
   const from = cfg.calls.from || (driver?.isMock ? '+15005550006' : '');
   if (!driver || !from) return { skipped: 'no_phone_line' };
@@ -438,10 +474,26 @@ function paymentNews(v) {
   return `${who} just paid ${v.amountSpoken ?? v.amount} for ${v.whatSpoken ?? v.what}.${v.itemsSpoken ? ` ${v.itemsSpoken}.` : ''}${phone}`;
 }
 
+export const OWNER_PROMPT =
+  'Press 1, or say text me, and I’ll text you the link. Press 2 to hear it again.';
+
+/** What an owner alert call says (D-131): one short sentence about the problem. */
+function ownerNews(v, reason, brand) {
+  const hi = `Hello${v.ownerName ? ` ${String(v.ownerName).split(' ')[0]}` : ''}, this is your assistant from ${brand ?? v.brand}, calling about ${v.workspace}.`;
+  const what = {
+    usage_warning: `You’ve used ${v.used} of your ${v.limit} ${v.what} this month.`,
+    usage_exhausted: `You’ve used all ${v.limit} ${v.what} included this month, so ${v.stopped}.`,
+    connection_broken: `${v.problem}, so ${v.effect}.`,
+    customer_waiting: `${v.customer} has been waiting ${v.minutes} minutes for someone to reply.${v.question ? ` They asked: ${v.question}` : ''}`,
+  }[reason];
+  return `${hi} ${what}`;
+}
+
 export function opening(row, brand) {
   const v = json(row.context, {});
   if (row.reason === 'payment_received')
     return `Hello${v.ownerName ? ` ${String(v.ownerName).split(' ')[0]}` : ''}, this is your AI assistant from ${brand}, with a payment alert for ${v.workspace}. ${paymentNews(v)} ${ATTEND_PROMPT}`;
+  if (OWNER_CALL_PREF[row.reason]) return `${ownerNews(v, row.reason, brand)} ${OWNER_PROMPT}`;
   const hi = `Hello${v.ownerName ? ` ${String(v.ownerName).split(' ')[0]}` : ''}, this is the automated billing assistant from ${brand}, calling about ${v.workspace}.`;
   const offer =
     row.reason === 'trial_last_day'
@@ -521,6 +573,7 @@ async function sendLink(ws, row) {
 export async function callTurn(row, text, digits = null) {
   row = await db('billing_outreach').where({ id: row.id }).first();
   if (row.reason === 'payment_received') return paymentCallTurn(row, text, digits);
+  if (OWNER_CALL_PREF[row.reason]) return ownerCallTurn(row, text, digits);
   const ws = await db('workspaces').where({ id: row.workspace_id }).first();
   const v = json(row.context, {});
   const done = json(row.actions, []);
@@ -677,6 +730,69 @@ async function paymentCallTurn(row, text, digits) {
     );
   }
   return out(ATTEND_PROMPT);
+}
+
+/**
+ * One turn of an owner alert call (D-131). Kept short on purpose (calls cost money): press 1 or
+ * "text me" sends the fix link and ends the call; press 2 repeats; "stop calling" turns off this
+ * kind of call; silence twice texts the link anyway.
+ */
+async function ownerCallTurn(row, text, digits) {
+  const ws = await db('workspaces').where({ id: row.workspace_id }).first();
+  const v = json(row.context, {});
+  const done = json(row.actions, []);
+  const said = text || (digits ? `[pressed ${digits}]` : null);
+  if (said) await addTo(row, 'transcript', { role: 'owner', text: String(said).slice(0, 500) });
+  const out = async (say, action = 'gather') => {
+    await addTo(row, 'transcript', { role: 'ai', text: say });
+    return { say, action };
+  };
+  const sendFix = async () => {
+    const r = await sendAlert(ws, 'fix_link', v, { issueKey: row.issue_key });
+    if (r?.status !== 'sent') return null;
+    await addTo(row, 'actions', 'link_sent');
+    return r.kind;
+  };
+  const d = String(digits ?? '').trim();
+  if (!text && !d) {
+    if (done.includes('silence')) {
+      await sendFix();
+      return out('I’ll text you the details instead. Goodbye!', 'hangup');
+    }
+    await addTo(row, 'actions', 'silence');
+    return out(`Sorry, I didn’t catch that. ${OWNER_PROMPT}`);
+  }
+  if (text && STOP.test(text)) {
+    const user = await db('users').where({ id: row.user_id }).first();
+    const key = OWNER_CALL_PREF[row.reason];
+    if (user)
+      await db('users')
+        .where({ id: user.id })
+        .update({ billing_alerts: JSON.stringify({ ...alertPrefs(user), [key]: false }) });
+    await addTo(row, 'actions', 'calls_stopped');
+    return out(
+      'Okay, I won’t call you about this again. You’ll still get texts. Goodbye!',
+      'hangup',
+    );
+  }
+  if (d === '2' || (text && REPEAT.test(text) && !YES.test(text))) {
+    await addTo(row, 'actions', 'repeated');
+    return out(`${ownerNews(v, row.reason, await brandName())} ${OWNER_PROMPT}`);
+  }
+  if (d === '1' || (text && (YES.test(text) || TEXT_ME.test(text)) && !NO.test(text))) {
+    const kind = await sendFix();
+    return out(
+      kind
+        ? `Done. I’ve sent the link by ${kind === 'whatsapp' ? 'WhatsApp' : 'text message'}. Goodbye!`
+        : 'Sorry, I couldn’t send a text just now. You’ll find it in your dashboard. Goodbye!',
+      'hangup',
+    );
+  }
+  if (text && (NO.test(text) || BYE.test(text) || CANT.test(text))) {
+    await addTo(row, 'actions', 'declined');
+    return out('Okay. You’ll find it in your dashboard. Goodbye!', 'hangup');
+  }
+  return out(OWNER_PROMPT);
 }
 
 const SUMMARY = {

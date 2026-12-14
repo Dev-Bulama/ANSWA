@@ -534,6 +534,11 @@ export const SETTING_DEFAULTS = {
         downgraded: 'billing_downgraded',
         pay_link: 'billing_pay_link',
         payment_received: 'billing_payment_received',
+        usage_warning: 'owner_usage_warning',
+        usage_exhausted: 'owner_usage_exhausted',
+        connection_broken: 'owner_connection_broken',
+        customer_waiting: 'owner_customer_waiting',
+        fix_link: 'owner_fix_link',
       },
     },
     calls: {
@@ -553,6 +558,19 @@ export const SETTING_DEFAULTS = {
       // Owner's local time (workspace time zone): no calls or texts outside these hours.
       quietStart: 20,
       quietEnd: 8,
+    },
+    // Owner alerts (D-131): a text first, a call only when it's still not fixed. Calls use `calls`
+    // above (provider, number, quiet hours) and the owner's own switches.
+    ownerAlerts: {
+      enabled: true,
+      usage: true, // allowance at `warnAt` (text) and used up (text, then a call)
+      connections: true, // own AI key / WhatsApp / own Voicebip broken (text, then a call)
+      waiting: true, // a customer asked for a person and nobody replied (call)
+      warnAt: 90, // percent of a monthly allowance
+      callAfterMinutes: 120, // used up or broken: ring if still not fixed after this long
+      waitingMinutes: 10, // customer waiting: ring if nobody replied after this long
+      maxCallsPerDay: 3, // per business, all owner alert calls together
+      voicebipLowBalance: 1000, // own Voicebip account: warn below this balance (account currency)
     },
     // Rough costs for Admin's spend view (minor units).
     costs: {
