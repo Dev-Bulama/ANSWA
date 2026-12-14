@@ -22,6 +22,7 @@ const SETTINGS = z.object({
   discoveryBatch: z.coerce.number().int().min(1).max(200).optional(),
   discoveryEveryHours: z.coerce.number().int().min(1).max(720).optional(),
   minFitScore: z.coerce.number().int().min(0).max(100).optional(),
+  visibilityBait: z.boolean().optional(),
   maxSteps: z.coerce.number().int().min(1).max(4).optional(),
   stepDays: z.array(z.coerce.number().int().min(0).max(60)).length(4).optional(),
   blockedCountries: z.array(COUNTRY).max(100).optional(),

@@ -7,6 +7,7 @@ import { audit } from '../../lib/audit.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
 import * as svc from './service.js';
+import * as google from './google.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -18,7 +19,97 @@ async function reviewBy(repo, id) {
   return r;
 }
 
+const PERIOD = z.object({
+  day: z.enum(google.DAYS),
+  open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  close: z.string().regex(/^([01]\d|2[0-4]):[0-5]\d$/),
+});
+
 export function registerReviewRoutes(r) {
+  // ---- Google Business Profile (D-134); registered before /reviews/:reviewId ----
+  r.get(
+    '/reviews/google',
+    requirePermission('workspace.read'),
+    validate({ params: WS }),
+    async (req, res) => res.json(await google.googleOverview(req.ctx.workspace)),
+  );
+  r.post(
+    '/reviews/google/connect',
+    requirePermission('settings.manage'),
+    validate({ params: WS }),
+    async (req, res) => res.json({ url: await google.connectUrl(req.ctx.workspace, req.ctx.user) }),
+  );
+  r.post(
+    '/reviews/google/demo',
+    requirePermission('settings.manage'),
+    validate({ params: WS }),
+    async (req, res) => res.json({ integration: await google.connectDemo(req.ctx.workspace) }),
+  );
+  r.patch(
+    '/reviews/google',
+    requirePermission('settings.manage'),
+    validate({
+      params: WS,
+      body: z
+        .object({
+          location: z.string().max(200),
+          autoReply: z.boolean(),
+          autoReplyMin: z.number().int().min(1).max(5),
+        })
+        .partial(),
+    }),
+    async (req, res) =>
+      res.json({ integration: await google.updateGoogle(req.ctx.workspace, req.valid.body) }),
+  );
+  r.post(
+    '/reviews/google/sync',
+    requirePermission('settings.manage'),
+    validate({ params: WS }),
+    async (req, res) => res.json({ integration: await google.syncNow(req.ctx.workspace) }),
+  );
+  r.delete(
+    '/reviews/google',
+    requirePermission('settings.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      await google.disconnectGoogle(req.ctx.workspace);
+      res.status(204).end();
+    },
+  );
+  r.post(
+    '/reviews/google/posts',
+    requirePermission('settings.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        summary: z.string().trim().min(3).max(1500),
+        url: z.url().max(1000).nullish(),
+        imageUrl: z.url().max(1000).nullish(),
+      }),
+    }),
+    async (req, res) =>
+      res.status(201).json({ post: await google.postToGoogle(req.ctx.workspace, req.valid.body) }),
+  );
+  r.put(
+    '/reviews/google/hours',
+    requirePermission('settings.manage'),
+    validate({ params: WS, body: z.object({ periods: z.array(PERIOD).max(28) }) }),
+    async (req, res) =>
+      res.json({
+        integration: await google.setGoogleHours(req.ctx.workspace, req.valid.body.periods),
+      }),
+  );
+  r.post(
+    '/reviews/:reviewId/google-reply',
+    requirePermission('inbox.reply'),
+    validate({ params: RP, body: z.object({ text: z.string().trim().min(2).max(3000) }) }),
+    async (req, res) => {
+      const x = await reviewBy(req.ctx.repo, req.valid.params.reviewId);
+      await google.replyOnGoogle(req.ctx.workspace, x, req.valid.body.text);
+      res.json({ review: svc.serializeReview(await reviewBy(req.ctx.repo, x.public_id)) });
+    },
+  );
+
   r.get(
     '/reviews',
     requirePermission('workspace.read'),

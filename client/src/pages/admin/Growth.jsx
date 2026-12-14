@@ -46,6 +46,7 @@ export default function AdminGrowth() {
       discoveryBatch: s.discoveryBatch,
       discoveryEveryHours: s.discoveryEveryHours,
       minFitScore: s.minFitScore,
+      visibilityBait: s.visibilityBait !== false,
       blockedCountries: s.blocked
         .split(/[\s,]+/)
         .map((c) => c.trim().toUpperCase())
@@ -141,6 +142,13 @@ export default function AdminGrowth() {
                   />
                 )}
               </Field>
+              <div className="sm:col-span-2">
+                <Switch
+                  label="Ask an AI assistant about each prospect and mention the answer in the first email (one short AI call per prospect)"
+                  checked={s.visibilityBait !== false}
+                  onChange={(v) => set({ visibilityBait: v })}
+                />
+              </div>
               <Field label="Businesses per search">
                 {(p) => (
                   <Input

@@ -577,9 +577,16 @@ export async function visitorMessage({
   const suggestions = channel !== 'widget' && firstReply ? quickReplyButtons(w.quickReplies) : null;
   const buttons = suggestions?.buttons ?? null;
   // Shopping questions get matching product cards (widget) or a numbered list with buttons.
-  const products = await productCardsFor(workspace, conv, ask, channel);
+  const products = await productCardsFor(workspace, conv, ask, channel, result.answer);
   const payload = products
-    ? { cards: products.cards ?? null, buttons: products.buttons, options: products.options }
+    ? {
+        cards: products.cards ?? null,
+        buttons: products.buttons,
+        options: products.options,
+        ...(products.cardsText
+          ? { cardsText: products.cardsText, cardButtons: products.cardButtons }
+          : {}),
+      }
     : buttons
       ? { buttons, options: buttons }
       : null;

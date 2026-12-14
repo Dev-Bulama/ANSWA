@@ -199,6 +199,29 @@ it here; no redeploy needed.
 Plan limits: `monitors` (widget health monitors don't count) and `scan_interval_min`, the shortest
 check interval.
 
+**AI visibility** (D-135): questions per check (each is one short AI answer, metered to the business)
+and checks per business every 30 days (0 turns it off).
+
+## Google Business Profile (D-134)
+
+**Settings → Integrations → Google (Calendar and Business Profile):** one Google OAuth client serves both.
+
+1. Google Cloud console → create an OAuth client (Web application). Add both redirect URIs shown on the
+   card (`/oauth/google/calendar` and `/oauth/google/business`).
+2. Enable "My Business Account Management API", "My Business Business Information API" and
+   "Google My Business API" (reviews, replies and posts).
+3. Request Business Profile API access with Google's access form (the project starts with zero quota).
+4. Paste the client ID and secret, keep **Business Profile** on, and set how often reviews are checked.
+
+Without a client, Demo Mode lets businesses try it with a sample location and reviews.
+
+## Monthly earnings report (D-136)
+
+Sent on the 1st (09:00 business time) by email and a short text to owners with a verified phone. The text
+uses the billing reminder senders; for WhatsApp, approve a template `billing_monthly_report` (variables:
+workspace, month, summary, url) or map it under Reminders & calls. The platform setting `analytics.earnings` sets the
+minutes counted per AI reply and per answered call for "hours saved".
+
 ## Business Email
 
 **Admin → Business Email.**
@@ -239,6 +262,8 @@ Switched off by default (Settings → Business Email):
 - **House workspace**: the workspace that markets this platform. Set up Business Email there (ideally on a
   separate outreach domain), then open its Growth Agent page from the admin card.
 - Limits: emails a day per agent, minimum fit score, businesses per search and how often to search.
+- **AI opener** (D-135): when on, each qualified prospect costs one short AI question ("best salon in
+  Ikeja?"); if they're not named, the first email says so and who is.
   Workspace limits come from the plan: **Admin → Plans → Edit → Growth Agent** sets new prospects a
   month and agent emails a day, with separate numbers for yearly subscribers (empty = same as monthly;
   0 = not included). Every paid plan includes it by default (D-123).

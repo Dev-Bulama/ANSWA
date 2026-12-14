@@ -76,6 +76,9 @@ open each page** to stop tours opening by themselves. These choices are remember
 
 - **Orders & Products:** add products (or import from CSV / your website), variants, stock, delivery
   zones and coupons. Customers can browse and order in chat or on your hosted shop page.
+- **Product cards in chat:** when a customer asks about something you sell, your assistant sends each
+  product as a card with its photo, price and **Add to cart** / **Buy now** buttons (WhatsApp,
+  Messenger, Instagram, Telegram and the website chat). New products and price changes are known at once.
 - **Payments:** Settings → Payments → connect _your own_ Paystack, Flutterwave or Stripe account.
   Customers pay you directly; we confirm payments with the gateway before marking them paid.
 - Orders move through paid → preparing → delivered; customers get updates automatically.
@@ -205,6 +208,12 @@ The report shows delivered, read, clicked, replied, and the orders and bookings 
 automatically after delivered orders and completed appointments. Every customer sees the same public
 links. Replies to reviews can be drafted by AI.
 
+**Google Business Profile:** Reviews → **Connect Google** and sign in with the Google account that
+manages your business. New Google reviews show up here by themselves. Your assistant replies to good
+reviews (4★ and up, you choose) on Google automatically; lower ratings get a draft you check and post
+with **Post reply to Google**. You can also **Post an update** (an offer or news on your Google listing)
+and change your **opening hours** from the same card.
+
 ## 11. Content Studio
 
 Create social images with your brand colours, logo and headline, write captions in 7 languages, plan a
@@ -251,6 +260,9 @@ step by step. Then tap **Verify now**.
   down after 15 minutes, we alert them again on every channel.
 - **Status pages:** a public page (`/status/your-name`) your customers can check, with live status
   and 90 days of history. It never shows technical details.
+- **AI visibility:** asks an AI assistant what your customers ask ("best salon in Ikeja?") and shows
+  whether you're named, who is named instead, and what to do about it, in order. A few checks a month
+  are included.
 
 ## 11c. Business Email
 
@@ -426,6 +438,9 @@ bookings and conversations, compared with the previous period. Below that:
 - **Channels:** where conversations come from.
 - **Download** a CSV (for Excel) or a PDF report, and switch the **weekly email** on or off (sent Monday
   morning to owners and admins).
+- **What your AI front desk earned you:** money from orders and bookings that started in a chat, customers
+  served (also after hours), leads, calls answered and hours saved, this month so far and month by month.
+  On the 1st of each month the owner gets this report by email and a short text (switch it off on the card).
 
 ## 15. Developer API (for your web person)
 

@@ -694,6 +694,19 @@ export const TOURS = {
       },
     ],
   },
+  'toolkit/visibility': {
+    title: 'AI search visibility',
+    steps: [
+      {
+        title: 'Does AI recommend you?',
+        text: 'We ask an AI assistant the questions your customers ask, like “best salon in Ikeja”, and show who it names.',
+      },
+      {
+        title: 'Get named',
+        text: 'Follow the fixes in order: complete your Google profile, collect reviews and say clearly what you do and where.',
+      },
+    ],
+  },
   'toolkit/status-pages': {
     title: 'Status pages',
     steps: [

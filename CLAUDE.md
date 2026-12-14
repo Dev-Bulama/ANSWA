@@ -505,3 +505,21 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   provider work (image generation, long AI calls) as a job and poll (D-122).
 - Private file links are `/files/s/<e>-<sig>/<key>` (D-119): never put signatures in query strings on image
   URLs (CDNs drop them). Build links with `signedUrl()` only.
+
+## Where things live (product cards, Google Business, visibility, earnings: D-133..D-136)
+
+- Product cards: `productCardsFor`, `cardMessage`, `liveProductContext` in `commerce/chat.js`,
+  `catalog.productsNamedIn`; delivery `cardCapable`/`sendCards` in `messaging/outbound.js`; WhatsApp image
+  header in `meta.js` `waPayload`, `messengerCard`. Live prompt facts: `registerContextProvider()` in
+  `ai/chat.service.js`.
+- Google Business Profile: adapter `src/adapters/gbp/` (`gbpDriver`, `setGbpDriverFactory`, demo driver),
+  `src/modules/reviews/google.js` (connect, `syncGoogle`, `replyOnGoogle`, `postToGoogle`, `setGoogleHours`,
+  jobs `reviews.google.*`), routes `/reviews/google*` in `reviews/routes.js`, callback `/oauth/google/business`.
+  Settings `integrations.googleBusiness`, secret `integrations.google.clientSecret`. SPA
+  `reviews/GoogleBusinessCard.jsx`. Tests `tests/api/google-business.test.js`.
+- AI visibility: `src/modules/toolkit/visibility.js` (`startCheck`, job `toolkit.visibility.check`,
+  `lightCheck` for the Growth Agent, `fixesFor`), routes `/toolkit/visibility*`, settings
+  `toolkit.visibility`, `growth.visibilityBait`. SPA `toolkit/Visibility.jsx`. Tests `tests/api/visibility.test.js`.
+- Earnings report: `src/modules/analytics/earnings.js` (`computeEarnings`, `runMonthly` job
+  `analytics.earnings`, `earningsOverview`), email `monthly_earnings`, outreach reason `monthly_report`,
+  settings `analytics.earnings`. SPA `analytics/EarningsCard.jsx`. Tests `tests/api/earnings-report.test.js`.

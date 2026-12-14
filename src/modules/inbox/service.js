@@ -248,10 +248,18 @@ export async function conversationMessages(repo, conv, { limit = 200 } = {}) {
       transcribed,
       mediaUnavailable,
       buttons,
+      cards,
       optOutConfirmation,
       email,
       subject,
     }) => ({
+      // Product cards the customer saw (D-133): widget cards or messaging-channel cards.
+      cards: (cards ?? []).slice(0, 6).map((c) => {
+        const [name, price] = String(c.text ?? '')
+          .replace(/\*/g, '')
+          .split('\n');
+        return { id: c.id, name: c.name ?? name, price: c.price ?? price ?? '', image: c.image };
+      }),
       email: email ? { subject: subject ?? '' } : null,
       template: template ? template.name : null,
       transcribed: Boolean(transcribed),

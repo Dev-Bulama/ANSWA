@@ -115,6 +115,31 @@ export async function updateStatus(message, status, error = null) {
   await emit('message.status', { messageId: message.id, status });
 }
 
+/** Providers that can send a photo with buttons (WhatsApp Cloud API shape, Messenger, Telegram). */
+export function cardCapable(channel) {
+  if (!channel) return false;
+  if (channel.type === 'whatsapp')
+    return ['meta', 'dialog360', 'gupshup', 'gupshup_partner', 'demo'].includes(channel.provider);
+  return ['messenger', 'instagram', 'telegram'].includes(channel.type);
+}
+
+/** Each product as its own message after the answer. A failed card never re-sends the answer. */
+async function sendCards(driver, to, cards, channel) {
+  for (const c of cards.slice(0, 4)) {
+    try {
+      await driver.send({
+        to,
+        text: channel.type === 'whatsapp' ? c.text : c.text.replace(/\*/g, ''),
+        media: c.image ? { url: c.image, mime: 'image/jpeg', filename: 'product.jpg' } : null,
+        buttons: c.buttons,
+        card: true,
+      });
+    } catch (err) {
+      logger.warn({ err: err.message, channel: channel.public_id }, 'product card not sent');
+    }
+  }
+}
+
 registerJob('messaging.send', async ({ messageId }, job) => {
   const m = await db('messages').where({ id: messageId }).first();
   if (!m || m.status === 'sent' || m.status === 'delivered' || m.status === 'read') return;
@@ -163,6 +188,13 @@ registerJob('messaging.send', async ({ messageId }, job) => {
     // Platform-paid SMS: the plan's monthly SMS allowance (D-127).
     if (platformSms) await (await import('./platform-sms.js')).assertSmsQuota(channel);
     const driver = await channelDriver(channel);
+    // Product cards (D-133): their own messages where the channel can show them, else a list.
+    const cards = payload.cards?.length && channel.type !== 'web' ? payload.cards : null;
+    const asCards = cards && cardCapable(channel);
+    if (cards && !asCards) {
+      msg.text = `${msg.text}${payload.cardsText ?? ''}`;
+      msg.buttons = msg.buttons ?? payload.cardButtons ?? null;
+    }
     const r = await driver.send(msg);
     if (partner) await (await import('./gupshup-partner.js')).countPartnerSend(channel);
     if (platformSms) await (await import('./platform-sms.js')).countSmsSend(channel, msg.text);
@@ -173,6 +205,7 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       .where({ id: channel.id })
       .update({ last_seen_at: new Date(), last_error: null });
     emitStatus(m, conv);
+    if (asCards) await sendCards(driver, to.address, cards, channel);
     if (r.simulateStatuses)
       await enqueue(
         'messaging.simulate',

@@ -27,6 +27,7 @@ import {
   startAudit,
   startScan,
 } from './service.js';
+import { serializeCheck, startCheck, visibilityDefaults, visibilityStatus } from './visibility.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -75,6 +76,50 @@ const countMonitors = async (repo) =>
   Number((await repo.table('monitors').whereNot('type', 'widget').count({ n: '*' }).first()).n);
 
 export function registerToolkitRoutes(r) {
+  // ---------------------------------------------------------------- AI search visibility (D-135)
+  r.get('/toolkit/visibility', READ, validate({ params: WS }), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const rows = await req.ctx.repo.table('visibility_checks').orderBy('id', 'desc').limit(10);
+    res.json({
+      checks: rows.map(serializeCheck),
+      status: await visibilityStatus(ws),
+      defaults: await visibilityDefaults(ws),
+    });
+  });
+
+  r.post(
+    '/toolkit/visibility',
+    MANAGE,
+    validate({
+      params: WS,
+      body: z.object({
+        business: z.string().trim().min(2).max(160),
+        category: z.string().trim().min(2).max(80),
+        city: z.string().trim().min(2).max(120),
+        website: z.string().trim().max(300).optional().default(''),
+        siteId: ULID.optional(),
+      }),
+    }),
+    async (req, res) => {
+      const row = await startCheck(req.ctx.workspace, req.valid.body);
+      await auditLog(req, 'toolkit.visibility.check', {
+        targetType: 'visibility_check',
+        targetId: row.public_id,
+      });
+      res.status(202).json({ check: serializeCheck(row) });
+    },
+  );
+
+  r.get(
+    '/toolkit/visibility/:checkId',
+    READ,
+    validate({ params: z.object({ ws: ULID, checkId: ULID }) }),
+    async (req, res) => {
+      const row = await by(req.ctx.repo, 'visibility_checks', req.valid.params.checkId, 'Check');
+      res.json({ check: serializeCheck(row) });
+    },
+  );
+
   // ---------------------------------------------------------------- overview + sites
   r.get('/toolkit', READ, validate({ params: WS }), async (req, res) => {
     const repo = req.ctx.repo;

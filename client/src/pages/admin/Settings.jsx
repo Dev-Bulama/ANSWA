@@ -1278,6 +1278,11 @@ function ToolkitTab({ settings, secrets }) {
             rdapBase: v.rdapBase,
             latestWordPress: v.latestWordPress ?? '',
             retrySeconds: num(v.retrySeconds),
+            visibility: {
+              enabled: v.visibility?.enabled !== false,
+              questions: num(v.visibility?.questions ?? 3),
+              monthlyChecks: num(v.visibility?.monthlyChecks ?? 4),
+            },
           }))
         }
       >
@@ -1343,6 +1348,35 @@ function ToolkitTab({ settings, secrets }) {
                 <Input
                   {...a}
                   {...g.bind('manualGapMinutes.security', { type: 'number' })}
+                  type="number"
+                  min={0}
+                />
+              )}
+            </Field>
+            <Field
+              label="AI visibility: questions per check"
+              hint="Each question is one short AI answer, metered to the business"
+              error={g.errors['visibility.questions']}
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('visibility.questions', { type: 'number' })}
+                  type="number"
+                  min={1}
+                  max={5}
+                />
+              )}
+            </Field>
+            <Field
+              label="AI visibility: checks per business every 30 days"
+              hint="0 turns the check off"
+              error={g.errors['visibility.monthlyChecks']}
+            >
+              {(a) => (
+                <Input
+                  {...a}
+                  {...g.bind('visibility.monthlyChecks', { type: 'number' })}
                   type="number"
                   min={0}
                 />
@@ -1545,6 +1579,95 @@ function IntegrationsTab({ settings, secrets }) {
           </CardContent>
         </Card>
       </div>
+      <Card className="min-w-0 lg:col-span-2">
+        <form
+          onSubmit={(e) =>
+            g.save(e, (v) => ({
+              ...v,
+              google: { ...v.google, clientId: String(v.google?.clientId ?? '').trim() },
+              googleBusiness: {
+                ...v.googleBusiness,
+                syncEvery: Number(v.googleBusiness?.syncEvery),
+              },
+            }))
+          }
+        >
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              Google (Calendar and Business Profile){' '}
+              {g.values.google?.clientId && secrets['integrations.google.clientSecret']?.set ? (
+                <Badge variant="success">Ready</Badge>
+              ) : (
+                <Badge>Not set up</Badge>
+              )}
+            </CardTitle>
+            <CardDescription>
+              One Google web client lets staff sync their calendars and lets businesses connect
+              their Google listing: reviews with AI replies, posts and opening hours.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 lg:grid-cols-2">
+            <div className="min-w-0 space-y-4">
+              <Field label="OAuth client ID" error={g.errors['google.clientId']}>
+                {(a) => <Input {...a} {...g.bind('google.clientId')} autoComplete="off" />}
+              </Field>
+              <SecretField
+                secretKey="integrations.google.clientSecret"
+                label="OAuth client secret"
+                status={secrets['integrations.google.clientSecret']}
+              />
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Google Business Profile</p>
+                  <p className="text-sm text-muted-foreground">
+                    Let businesses connect their Google listing.
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(g.values.googleBusiness?.enabled)}
+                  onChange={(v) => g.setPath('googleBusiness.enabled', v)}
+                  label="Google Business Profile"
+                />
+              </div>
+              <Field
+                label="Check for new reviews every (minutes)"
+                error={g.errors['googleBusiness.syncEvery']}
+                hint="30 to 1440."
+              >
+                {(a) => (
+                  <Input
+                    {...a}
+                    type="number"
+                    min={30}
+                    max={1440}
+                    {...g.bind('googleBusiness.syncEvery', { type: 'number' })}
+                  />
+                )}
+              </Field>
+            </div>
+            <ol className="min-w-0 list-decimal space-y-2 pl-5 text-sm">
+              <li>In Google Cloud console, create an OAuth client of type “Web application”.</li>
+              <li>
+                Add these redirect URIs:{' '}
+                <code className="break-all">{`${location.origin}/oauth/google/calendar`}</code> and{' '}
+                <code className="break-all">{`${location.origin}/oauth/google/business`}</code>
+              </li>
+              <li>
+                Enable the Google Calendar API. For Business Profile, enable “My Business Account
+                Management API”, “My Business Business Information API” and “Google My Business
+                API”, then request access with Google’s Business Profile API access form (Google
+                approves the project; it can take a few days).
+              </li>
+              <li>Paste the client ID and secret here, then save.</li>
+            </ol>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" loading={g.saving}>
+              Save
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
     </div>
   );
 }

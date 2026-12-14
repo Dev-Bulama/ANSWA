@@ -17,6 +17,7 @@ import { nextSlots } from '../bookings/availability.js';
 import { cancelBooking, createBooking, manageUrl } from '../bookings/service.js';
 import { formatWhen } from '../bookings/time.js';
 import { utilityChat } from './utility-chat.js';
+import { registerContextProvider } from '../ai/chat.service.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -37,13 +38,73 @@ const RE = {
     /\b(price|prices|how much|cost|do you (have|sell)|you sell|buy|order|menu|catalog(ue)?|in stock|available|shop|products?|deliver)\b/i,
 };
 
+/**
+ * Messaging channels that show a product as its own message: photo, name, price and buttons
+ * (WhatsApp interactive message with an image header, Messenger/Instagram generic template,
+ * Telegram photo with inline buttons). The delivery job falls back to a numbered list when the
+ * provider can't (D-133).
+ */
+export const CARD_CHANNELS = new Set(['whatsapp', 'messenger', 'instagram', 'telegram']);
+
+const listText = (cards) =>
+  cards
+    .map((c, i) => `${i + 1}. ${c.name}: ${c.price}${c.inStock ? '' : ' (sold out)'}`)
+    .join('\n');
+
+const absolute = (u) => (!u ? null : /^https?:\/\//.test(u) ? u : `${base()}${u}`);
+
+/** One product as a message for a messaging channel (D-133). */
+export function cardMessage(c) {
+  const lines = [`*${c.name}*`, `${c.price}${c.inStock ? '' : ' (sold out)'}`];
+  if (c.blurb) lines.push(c.blurb);
+  const buttons = c.utility
+    ? [{ id: c.buttonId, title: 'Buy now' }]
+    : !c.inStock
+      ? [{ id: c.buttonId, title: 'Notify me' }]
+      : c.multi
+        ? [{ id: c.buttonId, title: 'Choose options' }]
+        : [
+            { id: c.buttonId, title: 'Add to cart' },
+            { id: `shop:buy:${c.id}`, title: 'Buy now' },
+          ];
+  return { id: c.id, text: lines.join('\n'), image: absolute(c.image), buttons };
+}
+
+/** Cards on a messaging channel: kept out of the text, with a fallback list for the delivery job. */
+function richCards(cards) {
+  const buttons = cards.slice(0, 3).map((c) => ({
+    id: c.buttonId,
+    title: short(`${c.verb} ${c.name}`, 20),
+  }));
+  return {
+    cards: cards.map(cardMessage),
+    cardsText: `\n\n${listText(cards)}`,
+    cardButtons: buttons,
+    options: buttons,
+  };
+}
+
 /** Build a reply. Channels without buttons get numbered options instead. */
 function reply(channel, body, { buttons = [], cards = [], link = null } = {}) {
   const noButtons = channel === 'sms';
   let text = body;
   const btns = buttons.slice(0, 10);
-  if (cards.length && channel !== 'widget')
-    text += `\n\n${cards.map((c, i) => `${i + 1}. ${c.name}: ${c.price}${c.inStock ? '' : ' (sold out)'}`).join('\n')}`;
+  if (cards.length && CARD_CHANNELS.has(channel)) {
+    const rich = richCards(cards);
+    if (link) text += `\n${link.url}`;
+    return {
+      body: text,
+      payload: {
+        buttons: btns.length && btns.length <= 3 ? btns : null,
+        cards: rich.cards,
+        cardsText: rich.cardsText,
+        cardButtons: btns.length ? null : rich.cardButtons,
+        link,
+        options: btns.length ? btns : rich.options,
+      },
+    };
+  }
+  if (cards.length && channel !== 'widget') text += `\n\n${listText(cards)}`;
   if (btns.length && (noButtons || btns.length > 3))
     text += `\n\n${btns.map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}`;
   if (link && channel !== 'widget') text += `\n${link.url}`;
@@ -57,6 +118,13 @@ function reply(channel, body, { buttons = [], cards = [], link = null } = {}) {
     },
   };
 }
+
+const blurb = (d) => {
+  const t = String(d ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t ? short(t, 120) : null;
+};
 
 function card(p) {
   const multi = p.variants.length > 0;
@@ -72,6 +140,8 @@ function card(p) {
       buttonId: `shop:util:${p.id}`,
       buttonTitle: 'Buy now',
       verb: 'Buy',
+      utility: true,
+      blurb: blurb(p.description),
     };
   return {
     id: p.id,
@@ -84,6 +154,8 @@ function card(p) {
     buttonId: p.inStock ? `shop:add:${p.id}` : `shop:notify:${p.id}`,
     buttonTitle: p.inStock ? (multi ? 'Choose options' : 'Add to cart') : 'Notify me',
     verb: p.inStock ? 'Add' : 'Notify',
+    multi,
+    blurb: blurb(p.description),
   };
 }
 
@@ -182,7 +254,7 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
 
   if (id?.startsWith('shop:') && commerceOn) {
     const [, action, productId, variantId] = id.split(':');
-    if (action === 'add' || action === 'notify') {
+    if (action === 'add' || action === 'notify' || action === 'buy') {
       const p = await db('products')
         .where({ workspace_id: ws.id, public_id: productId })
         .whereNull('deleted_at')
@@ -219,7 +291,7 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
           `Which ${full.options[0]?.name?.toLowerCase() ?? 'option'} would you like for ${p.name}?`,
           {
             buttons: avail.map((v) => ({
-              id: `shop:add:${p.public_id}:${v.id}`,
+              id: `shop:${action === 'buy' ? 'buy' : 'add'}:${p.public_id}:${v.id}`,
               title: short(`${v.name} · ${v.priceLabel}`, channel === 'widget' ? 40 : 20),
             })),
           },
@@ -232,6 +304,9 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
           qty: 1,
           add: true,
         });
+        // "Buy now": straight to checkout.
+        if (action === 'buy')
+          return chatAction({ workspace: ws, conv, text: '', buttonId: 'shop:checkout', channel });
         const t = await cartSvc.totals(ws, cart);
         const v = variantId ? full.variants.find((x) => x.id === variantId) : null;
         return reply(
@@ -427,27 +502,88 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
   return null;
 }
 
-/** Product cards to attach to an AI answer for shopping questions (and remember the interest). */
-export async function productCardsFor(ws, conv, text, channel) {
-  if (!commerceSettings(ws).enabled || !RE.shopping.test(String(text ?? ''))) return null;
-  const products = await catalog.searchProducts(ws.id, text, channel === 'widget' ? 4 : 3);
+/**
+ * Product cards to attach to an AI answer (and remember the interest): products matching a
+ * shopping question, plus any product the customer or the AI named ("jollof?", "Our Jollof Rice
+ * is ₦3,500"), so the customer can add it to the cart straight away (D-133).
+ */
+export async function productCardsFor(ws, conv, text, channel, answer = '') {
+  if (!commerceSettings(ws).enabled || channel === 'voice') return null;
+  const limit = channel === 'widget' ? 4 : 3;
+  const named = await catalog.productsNamedIn(ws.id, [text, answer], limit);
+  const searched = RE.shopping.test(String(text ?? ''))
+    ? await catalog.searchProducts(ws.id, text, limit)
+    : [];
+  const seen = new Set();
+  const products = [...named, ...searched]
+    .filter((p) => !seen.has(p.id) && seen.add(p.id))
+    .slice(0, limit);
   if (!products.length) return null;
-  for (const p of products) {
-    const row = await db('products').where({ public_id: p.id }).first('id');
+  const rows = await db('products')
+    .where({ workspace_id: ws.id })
+    .whereIn(
+      'public_id',
+      products.map((p) => p.id),
+    )
+    .select('id');
+  for (const row of rows)
     await db.raw(
       'INSERT IGNORE INTO product_inquiries (workspace_id, conversation_id, product_id) VALUES (?,?,?)',
       [ws.id, conv.id, row.id],
     );
-  }
   const cards = products.map(card);
   if (channel === 'widget') return { cards, buttons: null, options: null };
+  if (CARD_CHANNELS.has(channel)) return { text: '', ...richCards(cards), buttons: null };
   const buttons = cards.slice(0, 3).map((c) => ({
     id: c.buttonId,
     title: short(`${c.verb} ${c.name}`, 20),
   }));
   return {
-    text: `\n\n${cards.map((c, i) => `${i + 1}. ${c.name}: ${c.price}${c.inStock ? '' : ' (sold out)'}`).join('\n')}${channel === 'sms' ? `\n\n${buttons.map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}` : ''}`,
+    text: `\n\n${listText(cards)}${channel === 'sms' ? `\n\n${buttons.map((b, i) => `Reply ${i + 1} for ${b.title}`).join('\n')}` : ''}`,
     buttons: channel === 'sms' ? null : buttons,
     options: buttons,
   };
 }
+
+/**
+ * The AI knows a product the moment it is saved (D-133): products the question names or is
+ * about go into the prompt with today's price, options and stock, ahead of the knowledge base
+ * (which re-indexes the catalogue in the background).
+ */
+export async function liveProductContext({ workspace, text }) {
+  if (!commerceSettings(workspace).enabled) return [];
+  const named = await catalog.productsNamedIn(workspace.id, [text], 4);
+  const searched = RE.shopping.test(String(text ?? ''))
+    ? await catalog.searchProducts(workspace.id, text, 4)
+    : [];
+  const seen = new Set();
+  const products = [...named, ...searched]
+    .filter((p) => !seen.has(p.id) && seen.add(p.id))
+    .slice(0, 5);
+  if (!products.length) return [];
+  const lines = products.map((p) =>
+    [
+      `${p.name}: ${p.priceLabel}${p.inStock ? '' : ' (out of stock right now)'}`,
+      p.variants.length
+        ? `Options: ${p.variants.map((v) => `${v.name} ${v.priceLabel}${v.inStock ? '' : ' (sold out)'}`).join(', ')}`
+        : null,
+      p.description ? String(p.description).replace(/\s+/g, ' ').slice(0, 400) : null,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  );
+  return [
+    {
+      key: 'live:products',
+      kind: 'live',
+      id: 0,
+      title: 'Products (current prices and stock)',
+      url: null,
+      sourceType: 'catalog',
+      text: `${lines.join('\n\n')}\n\nThe customer can tap Add to cart or Buy now under the product to order here in the chat.`,
+      score: 1,
+      cos: null,
+    },
+  ];
+}
+registerContextProvider(liveProductContext);

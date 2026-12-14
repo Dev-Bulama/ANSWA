@@ -17,11 +17,17 @@ const who = (p) => (manual(p) && !json(p.signals).named ? 'you' : p.name);
 const greet = (p) =>
   manual(p) ? (json(p.signals).named ? `Hi ${p.name},` : 'Hi there,') : `Hi ${p.name} team,`;
 
+const listNames = (names) =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+
 function observation(p) {
   const s = json(p.signals);
   if (manual(p) && !p.website)
     return `I wanted to reach out personally and ask how you currently handle customer enquiries`;
   const cat = categoryBy(p.category);
+  const ai = s.aiVisibility;
+  if (ai && !ai.mentioned && ai.names?.length)
+    return `I asked an AI assistant "${ai.question}" and it suggested ${listNames(ai.names)}, but not ${p.name}. More customers search like this every month, and the businesses it names get the call`;
   if (s.hasChat === false)
     return `I had a look at your website and noticed there's no quick way for customers to chat with you or get an answer outside opening hours`;
   if (s.hasBooking === false && ['clinic', 'salon', 'gym', 'hotel'].includes(p.category))
@@ -103,6 +109,11 @@ function prompt(p, settings, step, previous) {
     s.title ? `Their website title: ${s.title}` : '',
     s.description ? `Their website says: ${s.description}` : '',
     `Their site has a chat widget: ${s.hasChat ? 'yes' : 'no'}. Online booking: ${s.hasBooking ? 'yes' : 'no'}.`,
+    s.aiVisibility && step === 1
+      ? s.aiVisibility.mentioned
+        ? `We asked an AI assistant "${s.aiVisibility.question}" and it did name them. You may mention that, briefly.`
+        : `We asked an AI assistant "${s.aiVisibility.question}" and it suggested ${listNames(s.aiVisibility.names)}, not them. Open with this real finding (quote the question), then show how answering every enquiry fast helps them win the customers who do find them.`
+      : '',
     p.fit_reason ? `Why they might need us: ${p.fit_reason}` : '',
     previous ? `Previous email subject: ${previous.subject}` : '',
     `Sign off as: ${settings.senderName || 'the team'} (just the first name line, no signature block).`,

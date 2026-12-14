@@ -65,6 +65,7 @@ const FILLERS = {
   auditId: (b) => b.auditId,
   scanId: (b) => b.scanId,
   monitorId: (b) => b.monitorId,
+  checkId: (b) => b.visibilityCheckId,
   pageId: (b) => b.pageId,
   domainId: (b) => b.domainId,
   addressId: (b) => b.addressId,
@@ -97,6 +98,7 @@ const BODIES = {
     url: 'https://pwned-site.example.org/',
   },
   'PATCH /toolkit/monitors/:monitorId': { paused: true, name: 'Pwned' },
+  'POST /toolkit/visibility': { business: 'Pwned', category: 'salon', city: 'Lagos' },
   'POST /toolkit/status-pages': { title: 'Pwned', slug: 'pwned-status' },
   'PATCH /toolkit/status-pages/:pageId': { title: 'Pwned', enabled: false },
   'PATCH /': { name: 'Pwned' },
@@ -893,6 +895,12 @@ describe('tenant isolation', () => {
       type: 'http',
       url: 'https://b-site.example.org/',
       state: 'paused',
+    });
+    await db('visibility_checks').insert({
+      public_id: (b.visibilityCheckId = newPublicId()),
+      workspace_id: b.ws.id,
+      business: 'B business',
+      status: 'done',
     });
     await db('status_pages').insert({
       public_id: (b.pageId = newPublicId()),

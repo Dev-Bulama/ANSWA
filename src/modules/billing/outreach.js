@@ -155,6 +155,8 @@ const TEXT = {
   customer_waiting: (v) =>
     `${v.workspace}: ${v.customer} has waited ${v.minutes} minutes for a reply${v.question ? `: "${v.question}"` : '.'} Reply here: ${v.url}`,
   fix_link: (v) => `${v.brand}: here's the link for ${v.workspace}: ${v.url}`,
+  monthly_report: (v) =>
+    `${v.brand}: ${v.workspace} in ${v.month}: ${v.summary}. Full report: ${v.url}`,
   payment_received: (v) =>
     `${v.workspace}: ${v.customer} just paid ${v.amount} for ${v.what}.${v.customerPhone ? ` Customer's number: ${v.customerPhone}.` : ''} Details: ${v.url}`,
 };
@@ -177,6 +179,7 @@ export const TEMPLATE_PARAMS = {
   connection_broken: ['workspace', 'problem', 'effect', 'url'],
   customer_waiting: ['workspace', 'customer', 'minutes', 'question', 'url'],
   fix_link: ['workspace', 'url'],
+  monthly_report: ['workspace', 'month', 'summary', 'url'],
 };
 
 export function smsText(reason, vars) {

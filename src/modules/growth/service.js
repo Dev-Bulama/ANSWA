@@ -19,6 +19,7 @@ import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { on } from '../../lib/events.js';
 import { getSetting } from '../platform/settings.service.js';
+import { lightCheck } from '../toolkit/visibility.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { effectiveLimits } from '../billing/limits.js';
 import { limitError } from '../../lib/planLimits.js';
@@ -537,6 +538,25 @@ async function skip(p, reason) {
   return { status: 'skipped', reason };
 }
 
+/**
+ * D-135: one real AI question ("best salon in Ikeja?") for the first email: "it suggested X and Y, not
+ * you". Only with a working AI key (never simulated) and only for prospects worth writing to.
+ */
+async function visibilityHook(p, cfg) {
+  if (cfg.visibilityBait === false || !p.city || p.source === 'manual') return null;
+  try {
+    const ws = await db('workspaces').where({ id: p.workspace_id }).first();
+    return await lightCheck(ws, {
+      business: p.name,
+      category: p.category,
+      city: p.city,
+      website: p.website,
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function qualify(prospectId) {
   let p = await db('growth_prospects').where({ id: prospectId }).first();
   if (!p || p.status !== 'found') return null;
@@ -593,9 +613,13 @@ export async function qualify(prospectId) {
     return db('growth_prospects')
       .where({ id: p.id })
       .update({ status: 'skipped', fit_score: score, fit_reason: reason, skip_reason: 'Low fit' });
+  const aiVisibility = await visibilityHook(p, cfg);
   await db('growth_prospects')
     .where({ id: p.id })
     .update({
+      ...(aiVisibility
+        ? { signals: JSON.stringify({ ...(json(p.signals) ?? {}), aiVisibility }) }
+        : {}),
       status: 'qualified',
       fit_score: score,
       fit_reason: reason.slice(0, 500),

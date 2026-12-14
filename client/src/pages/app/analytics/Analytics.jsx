@@ -31,6 +31,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Switch } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import HelpTip from '@/components/HelpTip';
+import EarningsCard from './EarningsCard';
 
 const RANGES = [
   ['7d', '7 days'],
@@ -184,6 +185,8 @@ export default function Analytics() {
   return (
     <div className="space-y-6">
       {header}
+
+      <EarningsCard />
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-start justify-between gap-4">

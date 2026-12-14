@@ -242,6 +242,10 @@ export function serializeReview(x) {
     postedAt: x.posted_at,
     replyDraft: x.reply_draft,
     repliedAt: x.replied_at,
+    // Google reviews pulled from Business Profile can be answered from here (D-134).
+    onGoogle: x.source === 'google' && Boolean(x.external_id),
+    replyText: x.reply_text ?? null,
+    replyError: x.reply_error ?? null,
   };
 }
 

@@ -12,6 +12,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton, Stat } from '@/components/ui/misc';
 import { CopyButton } from '@/pages/app/channels/common';
 import { ReviewTabs, SOURCES, Stars } from './common';
+import GoogleBusinessCard from './GoogleBusinessCard';
 
 function AddReview({ onClose, workspace }) {
   const qc = useQueryClient();
@@ -131,6 +132,14 @@ function ReviewCard({ r, workspace }) {
     onSuccess: update,
     onError: (e) => toast.error(e.message),
   });
+  const toGoogle = useMutation({
+    mutationFn: () => api.post(`/w/${workspace.id}/reviews/${r.id}/google-reply`, { text: draft }),
+    onSuccess: (res) => {
+      update(res);
+      toast.success('Reply posted on Google.');
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const priv = r.source === 'private';
   return (
     <Card className="min-w-0">
@@ -144,6 +153,9 @@ function ReviewCard({ r, workspace }) {
           <span className="ml-auto text-xs text-muted-foreground">{formatDate(r.postedAt)}</span>
         </div>
         {r.body && <p className="text-sm whitespace-pre-wrap break-words">{r.body}</p>}
+        {r.replyError ? (
+          <p className="text-xs text-destructive">Google didn’t take the reply: {r.replyError}</p>
+        ) : null}
         {priv ? (
           <p className="text-xs text-muted-foreground">
             Only you can see this. Reply to the customer from the inbox or by phone.
@@ -154,7 +166,7 @@ function ReviewCard({ r, workspace }) {
               <p className="text-sm font-medium">Your reply</p>
               {r.repliedAt ? (
                 <Badge variant="success">
-                  <Check className="size-3" /> Replied
+                  <Check className="size-3" /> {r.onGoogle ? 'Replied on Google' : 'Replied'}
                 </Badge>
               ) : null}
             </div>
@@ -177,7 +189,12 @@ function ReviewCard({ r, workspace }) {
               >
                 <Sparkles className="size-4" /> {draft ? 'Redraft with AI' : 'Draft with AI'}
               </Button>
-              {draft && <CopyButton text={draft} label="Copy reply" />}
+              {r.onGoogle && draft ? (
+                <Button size="sm" onClick={() => toGoogle.mutate()} loading={toGoogle.isPending}>
+                  {r.repliedAt ? 'Update reply on Google' : 'Post reply to Google'}
+                </Button>
+              ) : null}
+              {draft && !r.onGoogle && <CopyButton text={draft} label="Copy reply" />}
               {r.url && (
                 <a
                   href={r.url}
@@ -272,6 +289,9 @@ export default function Reviews() {
                 ))}
               </CardContent>
             </Card>
+          </div>
+          <div className="mt-4">
+            <GoogleBusinessCard workspace={workspace} />
           </div>
           <div className="mt-5 mb-3 flex flex-wrap items-center gap-2">
             <Select

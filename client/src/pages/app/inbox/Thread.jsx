@@ -115,6 +115,22 @@ function Message({ m, seen, ticks }) {
         {m.meta?.mediaUnavailable && (
           <p className="text-xs italic opacity-75">A file was sent but couldn’t be downloaded.</p>
         )}
+        {m.meta?.cards?.length > 0 && (
+          <div className="mt-1.5 grid gap-1.5">
+            {m.meta.cards.map((c) => (
+              <div
+                key={c.id}
+                className="flex min-w-0 items-center gap-2 rounded-lg border border-current/15 p-1.5 text-xs"
+              >
+                {c.image ? (
+                  <img src={c.image} alt="" className="size-9 shrink-0 rounded object-cover" />
+                ) : null}
+                <span className="min-w-0 truncate font-medium">{c.name}</span>
+                <span className="ml-auto shrink-0 opacity-80">{c.price}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {m.meta?.buttons?.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {m.meta.buttons.map((b) => (

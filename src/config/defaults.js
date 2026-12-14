@@ -269,6 +269,20 @@ export const SETTING_DEFAULTS = {
       calendarScope:
         'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
     },
+    /**
+     * Google Business Profile (D-134): reviews in, AI replies out, posts, opening hours. Uses the
+     * Google web client above (add the /oauth/google/business redirect URI to it). Google must
+     * approve the Cloud project for the Business Profile APIs first.
+     */
+    googleBusiness: {
+      enabled: true,
+      scope: 'https://www.googleapis.com/auth/business.manage',
+      accountsBase: 'https://mybusinessaccountmanagement.googleapis.com/v1',
+      infoBase: 'https://mybusinessbusinessinformation.googleapis.com/v1',
+      v4Base: 'https://mybusiness.googleapis.com/v4',
+      // Minutes between automatic review checks.
+      syncEvery: 180,
+    },
     /** HubSpot two-way contact sync through the platform's HubSpot app (OAuth, D-125). */
     hubspot: {
       clientId: '',
@@ -625,6 +639,8 @@ export const SETTING_DEFAULTS = {
     discoveryEveryHours: 24,
     retryAfterErrorMinutes: 60, // a place that failed is tried again this soon
     minFitScore: 50,
+    // D-135: ask the AI one local question per qualified prospect and mention the answer in the email.
+    visibilityBait: true,
     // Unsolicited marketing email needs prior consent there (GDPR/PECR, CASL, Spam Act, POPIA).
     blockedCountries: [
       'GB',
@@ -712,6 +728,12 @@ export const SETTING_DEFAULTS = {
     expiryWarnDays: [30, 14, 7, 1],
     checkRetentionDays: 7,
     rollupRetentionDays: 90,
+    // D-135: "Does AI search recommend you?" Each check asks the chat model a few local questions.
+    visibility: { enabled: true, questions: 3, monthlyChecks: 4, maxTokens: 300 },
+  },
+  // D-136: monthly "what we earned you" report. Hours saved = AI replies and answered calls × these minutes.
+  analytics: {
+    earnings: { enabled: true, minutesPerReply: 2, minutesPerCall: 4 },
   },
   // Phase 9B: Professional Business Email (D-092…D-097).
   businessEmail: {

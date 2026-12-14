@@ -108,6 +108,14 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'business', 'details', 'buttonUrl'],
   },
   {
+    key: 'monthly_earnings',
+    name: 'Monthly "what we earned you" report (to the business)',
+    subject: '{{business}}: what your AI front desk did in {{month}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">Your {{month}} report</h1><p>Hi {{name}}, here is what {{brand}} did for <strong>{{business}}</strong> last month.</p>{{{details}}}{{{button}}}<p style="color:#6b7280;font-size:13px">Turn this report off in Analytics.</p>',
+    variables: ['name', 'business', 'month', 'details', 'buttonUrl'],
+  },
+  {
     key: 'support_ticket',
     name: 'Support ticket update',
     subject: '[#{{number}}] {{subject}}',

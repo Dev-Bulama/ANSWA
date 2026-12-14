@@ -11,6 +11,7 @@ export function ToolkitTabs() {
         ['toolkit/monitors', 'Monitors'],
         ['toolkit/incidents', 'Incidents'],
         ['toolkit/status-pages', 'Status pages'],
+        ['toolkit/visibility', 'AI visibility'],
       ]}
     />
   );

@@ -211,6 +211,10 @@ export function waPayload(msg) {
       type: 'interactive',
       interactive: {
         type: 'button',
+        // A product card (D-133): the photo sits above the text and buttons.
+        ...(msg.media?.mime?.startsWith('image/')
+          ? { header: { type: 'image', image: { link: msg.media.url } } }
+          : {}),
         body: { text: msg.text.slice(0, 1024) },
         action: {
           buttons: msg.buttons.slice(0, 3).map((b) => ({
@@ -240,6 +244,33 @@ export function waPayload(msg) {
   };
 }
 
+/** Messenger/Instagram generic template: photo, title, subtitle and up to 3 postback buttons. */
+export function messengerCard(msg) {
+  const [title, ...rest] = String(msg.text ?? '')
+    .replace(/\*/g, '')
+    .split('\n');
+  return {
+    attachment: {
+      type: 'template',
+      payload: {
+        template_type: 'generic',
+        elements: [
+          {
+            title: title.slice(0, 80) || 'Product',
+            subtitle: rest.join(' · ').slice(0, 80) || undefined,
+            ...(msg.media?.url ? { image_url: msg.media.url } : {}),
+            buttons: (msg.buttons ?? []).slice(0, 3).map((b) => ({
+              type: 'postback',
+              title: b.title.slice(0, 20),
+              payload: b.id,
+            })),
+          },
+        ],
+      },
+    },
+  };
+}
+
 export function metaMessengerDriver(creds, cfg, kind) {
   const base = `${cfg.graphBase.replace(/\/+$/, '')}/${cfg.graphVersion}`;
   const headers = {
@@ -253,15 +284,17 @@ export function metaMessengerDriver(creds, cfg, kind) {
       return { ok: true, name: json?.name ?? null };
     },
     async send(msg) {
-      const message = msg.media
-        ? {
-            attachment: {
-              type: msg.media.mime?.startsWith('image/') ? 'image' : 'file',
-              payload: { url: msg.media.url },
-            },
-          }
-        : { text: String(msg.text).slice(0, 2000) };
-      if (msg.buttons?.length && !msg.media)
+      const message = msg.card
+        ? messengerCard(msg)
+        : msg.media
+          ? {
+              attachment: {
+                type: msg.media.mime?.startsWith('image/') ? 'image' : 'file',
+                payload: { url: msg.media.url },
+              },
+            }
+          : { text: String(msg.text).slice(0, 2000) };
+      if (msg.buttons?.length && !msg.media && !msg.card)
         message.quick_replies = msg.buttons
           .slice(0, 13)
           .map((b) => ({ content_type: 'text', title: b.title.slice(0, 20), payload: b.id }));

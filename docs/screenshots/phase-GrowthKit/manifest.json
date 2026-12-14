@@ -1,0 +1,32 @@
+[
+  {
+    "file": "growthkit-reviews-google-desktop.png",
+    "area": "growthkit",
+    "caption": "Google reviews with AI replies posted (desktop)"
+  },
+  {
+    "file": "growthkit-visibility-desktop.png",
+    "area": "growthkit",
+    "caption": "Does AI recommend you? Score, answers, fixes (desktop)"
+  },
+  {
+    "file": "growthkit-earnings-desktop.png",
+    "area": "growthkit",
+    "caption": "What your AI front desk earned you (desktop)"
+  },
+  {
+    "file": "growthkit-reviews-google-mobile.png",
+    "area": "growthkit",
+    "caption": "Google reviews with AI replies posted (mobile)"
+  },
+  {
+    "file": "growthkit-visibility-mobile.png",
+    "area": "growthkit",
+    "caption": "Does AI recommend you? Score, answers, fixes (mobile)"
+  },
+  {
+    "file": "growthkit-earnings-mobile.png",
+    "area": "growthkit",
+    "caption": "What your AI front desk earned you (mobile)"
+  }
+]

@@ -363,6 +363,45 @@ export async function searchProducts(workspaceId, text, limit = 4) {
   return hydrate(rows);
 }
 
+/**
+ * Products whose name appears in any of the texts ("Jollof Rice", "jollof rice (large)" → its
+ * base name), longest names first. Cheap: names only, no AI (D-133).
+ */
+export async function productsNamedIn(workspaceId, texts, limit = 3) {
+  const hay = texts
+    .filter(Boolean)
+    .join('\n')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ');
+  if (hay.trim().length < 3) return [];
+  const rows = await db('products')
+    .where({ workspace_id: workspaceId, status: 'active' })
+    .whereNull('deleted_at')
+    .orderBy('id', 'desc')
+    .limit(2000)
+    .select('id', 'name');
+  const norm = (n) =>
+    String(n)
+      .toLowerCase()
+      .replace(/\(.*?\)/g, ' ')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const hits = rows
+    .map((r) => ({ id: r.id, n: norm(r.name) }))
+    .filter((r) => r.n.length >= 4 && ` ${hay} `.includes(` ${r.n} `))
+    .sort((a, b) => b.n.length - a.n.length)
+    .slice(0, limit);
+  if (!hits.length) return [];
+  const full = await db('products').whereIn(
+    'id',
+    hits.map((h) => h.id),
+  );
+  const order = new Map(hits.map((h, i) => [h.id, i]));
+  return hydrate(full.sort((a, b) => order.get(a.id) - order.get(b.id)));
+}
+
 const STOP = new Set(
   'the and for you have does what how much price prices cost costs your with any can want need buy order get there this that are sell selling available stock some please show see like would about menu'.split(
     ' ',

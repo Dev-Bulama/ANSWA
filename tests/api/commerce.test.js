@@ -14,6 +14,7 @@ import { setProviderFetch } from '../../src/adapters/http.js';
 import { setFetcher, getFetcher } from '../../src/modules/kb/crawler.js';
 import { stripeSignature } from '../../src/adapters/payments/stripe.js';
 import { runFollowups } from '../../src/modules/commerce/jobs.js';
+import { mockOutbox } from '../../src/adapters/channels/mock.js';
 
 async function runJobs(rounds = 2) {
   for (let i = 0; i < rounds; i++) {
@@ -709,5 +710,67 @@ describe('commerce', () => {
       .first();
     expect(last.body).toMatch(/Still thinking about Smoky Jollof Rice/);
     expect(await runFollowups()).toBe(0); // only once
+  });
+
+  it('shows products as cards with Add to cart / Buy now on WhatsApp and knows new products at once (D-133)', async () => {
+    const suya = await product({
+      name: 'Beef Suya Platter',
+      description: 'Spicy grilled beef with onions',
+      price: 400000,
+      images: [{ url: 'https://cdn.example/suya.jpg' }],
+    });
+    // Live facts: the AI sees the price the moment the product exists, before any re-index.
+    const { liveProductContext } = await import('../../src/modules/commerce/chat.js');
+    const wsRow = await db('workspaces').where({ public_id: ws }).first();
+    const live = await liveProductContext({ workspace: wsRow, text: 'beef suya platter?' });
+    expect(live[0].text).toMatch(/Beef Suya Platter: ₦4,000/);
+
+    // WhatsApp (demo): the answer, then one card per product with a photo and two buttons.
+    const ch = (
+      await a.post(W('/channels/connect')).send({ provider: 'demo', type: 'whatsapp', botId })
+    ).body.channel;
+    const before = mockOutbox.length;
+    await a
+      .post(W(`/channels/${ch.id}/simulate`))
+      .send({ from: '08030000444', text: 'Beef suya platter?' });
+    await runJobs(3);
+    const sent = mockOutbox.slice(before);
+    const card = sent.find((m) => m.card);
+    expect(card, JSON.stringify(sent)).toBeTruthy();
+    expect(card.text).toMatch(/\*Beef Suya Platter\*\n₦4,000/);
+    expect(card.media.url).toBe('https://cdn.example/suya.jpg');
+    expect(card.buttons.map((b) => b.title)).toEqual(['Add to cart', 'Buy now']);
+    // The answer itself carries no numbered list on a card channel.
+    expect(sent.find((m) => !m.card).text).not.toMatch(/1\. Beef Suya Platter/);
+
+    // Buy now: added and straight to checkout.
+    const { send } = await widget();
+    const bought = await send('Buy now', `shop:buy:${suya.id}`);
+    expect(bought.link.url).toMatch(new RegExp(`/s/${slug}/checkout/`));
+    expect(bought.text).toContain('1 × Beef Suya Platter');
+
+    // Delivery shapes per provider.
+    const { waPayload, messengerCard } = await import('../../src/adapters/channels/meta.js');
+    const wa = waPayload({
+      to: '+234803',
+      text: '*Suya*\n₦4,000',
+      media: { url: 'https://x/s.jpg', mime: 'image/jpeg' },
+      buttons: [{ id: 'shop:add:1', title: 'Add to cart' }],
+    });
+    expect(wa.interactive.header).toEqual({ type: 'image', image: { link: 'https://x/s.jpg' } });
+    const fb = messengerCard({
+      text: '*Suya*\n₦4,000',
+      media: { url: 'https://x/s.jpg' },
+      buttons: [{ id: 'shop:add:1', title: 'Add to cart' }],
+    });
+    expect(fb.attachment.payload.elements[0]).toMatchObject({
+      title: 'Suya',
+      subtitle: '₦4,000',
+      image_url: 'https://x/s.jpg',
+      buttons: [{ type: 'postback', title: 'Add to cart', payload: 'shop:add:1' }],
+    });
+    const { cardCapable } = await import('../../src/modules/messaging/outbound.js');
+    expect(cardCapable({ type: 'whatsapp', provider: 'twilio' })).toBe(false);
+    expect(cardCapable({ type: 'telegram', provider: 'telegram' })).toBe(true);
   });
 });

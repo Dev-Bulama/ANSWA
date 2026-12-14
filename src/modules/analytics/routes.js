@@ -10,6 +10,7 @@ import { audit } from '../../lib/audit.js';
 import { brandName, getSetting } from '../platform/settings.service.js';
 import * as analytics from './service.js';
 import { analyticsPdf } from './pdf.js';
+import { earningsOverview } from './earnings.js';
 import { SCOPES, createKey, listKeys, revokeKey } from '../developer/keys.js';
 import { ARTICLES, CATEGORIES as HELP_CATEGORIES, brandArticle } from '../help/articles.js';
 import * as help from '../help/service.js';
@@ -32,6 +33,9 @@ export function registerAnalyticsRoutes(r) {
       analytics.questions(req.ctx.workspace, req.valid.query),
     ]);
     res.json({ overview, questions, digest: analytics.digestSettings(req.ctx.workspace) });
+  });
+  r.get('/analytics/earnings', READ, validate({ params: WS }), async (req, res) => {
+    res.json(await earningsOverview(req.ctx.workspace));
   });
   r.get('/analytics/export.csv', READ, validate({ params: WS, query: RANGE }), async (req, res) => {
     const { rows } = await analytics.dailyRows(req.ctx.workspace, req.valid.query);
@@ -65,7 +69,10 @@ export function registerAnalyticsRoutes(r) {
   r.put(
     '/analytics/digest',
     requirePermission('settings.manage'),
-    validate({ params: WS, body: z.object({ weeklyDigest: z.boolean() }) }),
+    validate({
+      params: WS,
+      body: z.object({ weeklyDigest: z.boolean(), monthlyReport: z.boolean() }).partial(),
+    }),
     async (req, res) => {
       res.json({ digest: await analytics.setDigestSettings(req.ctx.workspace, req.valid.body) });
     },

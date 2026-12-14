@@ -678,6 +678,24 @@ calendarOAuthRouter.get('/hubspot', async (req, res) => {
     back(state.ws, `error:${String(err.message).slice(0, 120)}`);
   }
 });
+/** GET /oauth/google/business?code&state: finish connecting Google Business Profile (D-134). */
+calendarOAuthRouter.get('/google/business', async (req, res) => {
+  const g = await import('../reviews/google.js');
+  const state = g.readState(req.query.state);
+  const back = (ws, msg) =>
+    res.redirect(`/app/w/${ws ?? ''}/reviews?google=${encodeURIComponent(msg)}`);
+  if (!state || state.kind !== g.PROVIDER)
+    return res
+      .status(400)
+      .send('This link expired. Go back to the dashboard and try connecting again.');
+  if (req.query.error) return back(state.ws, 'cancelled');
+  try {
+    await g.finishConnect(state, req.query.code);
+    back(state.ws, 'connected');
+  } catch (err) {
+    back(state.ws, `error:${String(err.message).slice(0, 120)}`);
+  }
+});
 calendarOAuthRouter.get('/google/calendar', async (req, res) => {
   const state = readState(req.query.state);
   const back = (ws, msg) =>

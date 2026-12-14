@@ -70,6 +70,7 @@ const ToolkitMonitors = lazy(() => import('@/pages/app/toolkit/Monitors'));
 const ToolkitMonitor = lazy(() => import('@/pages/app/toolkit/MonitorDetail'));
 const ToolkitIncidents = lazy(() => import('@/pages/app/toolkit/Incidents'));
 const ToolkitStatusPages = lazy(() => import('@/pages/app/toolkit/StatusPages'));
+const ToolkitVisibility = lazy(() => import('@/pages/app/toolkit/Visibility'));
 const Studio = lazy(() => import('@/pages/app/content/Studio'));
 const CopyStudio = lazy(() => import('@/pages/app/content/Copy'));
 const ContentCalendar = lazy(() => import('@/pages/app/content/Calendar'));
@@ -343,6 +344,7 @@ export default function App() {
           <Route path="email/domains/:domainId" element={lazyPage(<EmailSetup />)} />
           <Route path="email/settings" element={lazyPage(<EmailSettings />)} />
           <Route path="toolkit" element={lazyPage(<Toolkit />)} />
+          <Route path="toolkit/visibility" element={lazyPage(<ToolkitVisibility />)} />
           <Route path="toolkit/sites/:siteId/:tab?" element={lazyPage(<ToolkitSite />)} />
           <Route path="toolkit/monitors" element={lazyPage(<ToolkitMonitors />)} />
           <Route path="toolkit/monitors/:monitorId" element={lazyPage(<ToolkitMonitor />)} />

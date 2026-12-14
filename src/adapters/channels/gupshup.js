@@ -30,7 +30,10 @@ export function gupshupMessage(msg) {
     return {
       type: 'quick_reply',
       msgid: msg.buttons[0].id,
-      content: { type: 'text', text: String(msg.text).slice(0, 1024) },
+      // A product card (D-133): the photo with the text as its caption.
+      content: msg.media?.mime?.startsWith('image/')
+        ? { type: 'image', url: msg.media.url, caption: String(msg.text).slice(0, 1024) }
+        : { type: 'text', text: String(msg.text).slice(0, 1024) },
       options: msg.buttons
         .slice(0, 3)
         .map((b) => ({ type: 'text', title: b.title.slice(0, 20), postbackText: b.id })),

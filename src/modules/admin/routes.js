@@ -639,6 +639,16 @@ const GROUP_SCHEMAS = {
           calendarScope: z.string().trim().max(400),
         })
         .partial(),
+      googleBusiness: z
+        .object({
+          enabled: z.boolean(),
+          scope: z.string().trim().max(200),
+          accountsBase: httpsBase,
+          infoBase: httpsBase,
+          v4Base: httpsBase,
+          syncEvery: z.number().int().min(30).max(1440),
+        })
+        .partial(),
       hubspot: z
         .object({
           clientId: z.string().trim().max(100),
@@ -851,6 +861,25 @@ const GROUP_SCHEMAS = {
         .max(30),
       retrySeconds: z.number().int().min(10).max(600),
       expiryWarnDays: z.array(z.number().int().min(1).max(120)).min(1).max(6),
+      visibility: z
+        .object({
+          enabled: z.boolean(),
+          questions: z.number().int().min(1).max(5),
+          monthlyChecks: z.number().int().min(0).max(100),
+          maxTokens: z.number().int().min(100).max(1000),
+        })
+        .partial(),
+    })
+    .partial(),
+  analytics: z
+    .object({
+      earnings: z
+        .object({
+          enabled: z.boolean(),
+          minutesPerReply: z.number().min(0).max(30),
+          minutesPerCall: z.number().min(0).max(60),
+        })
+        .partial(),
     })
     .partial(),
   content: z

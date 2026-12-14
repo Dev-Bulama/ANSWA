@@ -344,7 +344,11 @@ export function toCsv(rows) {
 
 export function digestSettings(ws) {
   const s = json(ws.settings)?.analytics ?? {};
-  return { weeklyDigest: s.weeklyDigest !== false, digestSentAt: s.digestSentAt ?? null };
+  return {
+    weeklyDigest: s.weeklyDigest !== false,
+    monthlyReport: s.monthlyReport !== false,
+    digestSentAt: s.digestSentAt ?? null,
+  };
 }
 
 export async function setDigestSettings(ws, patch) {

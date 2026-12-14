@@ -1535,3 +1535,68 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   ("it's 9pm and someone messages … about a table for Saturday"), frame it as an opportunity they'd hate
   to miss, end with a low-effort "see it working in a few minutes" link, and never invent numbers.
   Subject "An idea for {business}".
+
+## D-133: Products appear as cards with Add to cart / Buy now; new products are known at once
+
+- **Context:** the assistant described products in text and only knew a new product after the knowledge
+  base re-indexed, so customers on WhatsApp could not buy straight from the chat.
+- **Decision:** `productCardsFor()` (commerce `chat.js`) matches products named in the question or in the
+  AI's answer (`catalog.productsNamedIn`, whole names of 4+ characters) plus a search when the message
+  sounds like shopping. On WhatsApp (Meta, 360dialog, Gupshup, demo), Messenger, Instagram and Telegram
+  each product is sent as its own card after the answer (image header + `[Add to cart] [Buy now]`, or
+  "Choose options" / "Notify me"); at most 4 per reply. Other providers (Twilio, SMS) get the numbered
+  list and buttons as before (`cardCapable()` in `messaging/outbound.js`). `shop:buy` adds to cart and
+  opens checkout in one tap.
+- Live product facts: `registerContextProvider(liveProductContext)` puts current price, stock and options
+  of matching products into every prompt (`live:products`), so a product added a minute ago is answered
+  correctly without waiting for re-embedding. No extra AI call; one indexed query.
+
+## D-134: Google Business Profile: reviews in, AI replies out, posts and hours
+
+- **Context:** competitors (Birdeye, Thryv) manage Google reviews from their dashboard; we only linked
+  customers to the Google review page.
+- **Decision:** adapter `src/adapters/gbp/` (OAuth with scope `business.manage`, Account Management +
+  Business Information v1 for locations and hours, the v4 API for reviews, replies and local posts; a demo
+  driver in Demo Mode). `src/modules/reviews/google.js` connects one location per workspace
+  (`integrations` provider `google_business`), imports reviews every `syncEvery` minutes (job
+  `reviews.google.tick` → `reviews.google.sync`), drafts a reply with `draftReply()` and posts it
+  automatically for ratings ≥ `autoReplyMin` (default 4); lower ratings wait for the owner (notification
+  `review_new`) who posts the edited draft with one tap. Owners can publish an update (local post) and
+  change opening hours (overnight periods close the next day).
+- Reviews keep Google's id (`reviews.external_id`, unique per workspace+source) and the posted reply.
+- The platform needs Google's Business Profile API access approval and the redirect URI
+  `/oauth/google/business`; the admin enters the Google client once (Admin → Settings → Integrations,
+  shared with Calendar).
+
+## D-135: AI search visibility check (and the Growth Agent's opener)
+
+- **Context:** more customers ask AI assistants "best salon in Ikeja?"; businesses can't see whether
+  they're named. It's also a strong, honest hook for outreach.
+- **Decision:** `src/modules/toolkit/visibility.js`: a check asks the workspace's chat model
+  `toolkit.visibility.questions` (default 3) local questions with a short numbered-list prompt
+  (`maxTokens` 300, metered through `aiText`), reads the business names from each answer, finds the
+  business (name or website), tallies the competitors named instead, scores 0–100 (named = 1, lower in
+  the list a little less) and lists fixes (Google profile, reviews, website wording/FAQ/structured data,
+  consistent listings, learn from the top competitor). Runs as job `toolkit.visibility.check`; the page
+  polls. Capped at `monthlyChecks` (default 4) per workspace per 30 days. This measures what the model
+  knows (like ChatGPT without browsing), which is what the page says.
+- Without AI (Demo Mode) answers are simulated and the check is marked `demo`.
+- Growth Agent: when a prospect qualifies (city known, not manual, `growth.visibilityBait`), `lightCheck`
+  asks one real question and stores `signals.aiVisibility`. The first email opens with it ("I asked an AI
+  assistant … it suggested X and Y, but not you"). Never simulated: no AI, no hook. One short AI call per
+  qualified prospect.
+
+## D-136: Monthly "what we earned you" report
+
+- **Decision:** `src/modules/analytics/earnings.js` computes last month (UTC month bounds): money in
+  through the AI (paid orders with a conversation + booking deposits), all revenue, customers served,
+  AI-handled rate, after-hours conversations (20:00–07:59 workspace time), leads, bookings from chats,
+  calls answered by the AI, reviews answered, hours saved (AI replies × `minutesPerReply` + calls ×
+  `minutesPerCall`) and what the plan cost (paid invoices), with the multiple. Stored in
+  `earnings_reports` (one row per workspace per month).
+- Job `analytics.earnings` (hourly) sends it from the 1st at 09:00 workspace time (until the 3rd): email
+  `monthly_earnings` to owners/admins and one short text to the owner through billing outreach (reason
+  `monthly_report`, WhatsApp template params `workspace, month, summary, url`, quiet hours respected,
+  sent once). Months with no activity are stored but not sent. Owners turn it off in Analytics
+  (`settings.analytics.monthlyReport`). Dashboard: "What your AI front desk earned you" card on
+  Analytics (this month so far + past months).

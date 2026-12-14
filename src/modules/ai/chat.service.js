@@ -36,6 +36,27 @@ const GREETING =
   /^\s*(hi|hello|hey|good (morning|afternoon|evening)|howdy|hiya|bawo|sannu|ndewo|how far)\b[\s!.?]*$/i;
 const MAX_HISTORY = 10;
 
+/**
+ * Live context providers (D-133): modules add up-to-the-second facts to the prompt without waiting
+ * for the knowledge base to re-index (e.g. commerce adds the products a question is about).
+ * Each returns retrieval-shaped items; a failing provider is skipped.
+ */
+const CONTEXT_PROVIDERS = [];
+export function registerContextProvider(fn) {
+  CONTEXT_PROVIDERS.push(fn);
+}
+async function liveContext(workspace, text, channel) {
+  const out = [];
+  for (const fn of CONTEXT_PROVIDERS) {
+    try {
+      out.push(...((await fn({ workspace, text, channel })) ?? []));
+    } catch (err) {
+      logger.warn({ err: err.message }, 'live context provider failed');
+    }
+  }
+  return out;
+}
+
 async function moderate(workspace, text, ai) {
   const extra = ai.moderation?.extraBlockedWords ?? [];
   const local = abuseCheck(text, extra);
@@ -143,8 +164,13 @@ export async function respond({
   const flags = [];
   if (looksLikeInjection(text)) flags.push('injection_attempt');
 
-  // 4. Retrieve.
+  // 4. Retrieve, plus live facts from other modules (products, prices, stock: D-133).
   const retrieval = await retrieve(workspace, bot, text);
+  const live = await liveContext(workspace, text, channel);
+  if (live.length) {
+    retrieval.items = [...live, ...retrieval.items];
+    retrieval.confidence = Math.max(retrieval.confidence ?? 0, 0.6);
+  }
   const sources = retrieval.items.map((it, i) => ({
     n: i + 1,
     title: it.title,
