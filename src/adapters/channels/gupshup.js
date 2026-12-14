@@ -30,9 +30,10 @@ export function gupshupMessage(msg) {
     return {
       type: 'quick_reply',
       msgid: msg.buttons[0].id,
-      // A product card (D-133): the photo with the text as its caption.
+      // A product card (D-133): the photo as the header. Gupshup's body is `text` for every content
+      // type (`caption` is the footer); a card without `text` is accepted, then never delivered (D-137).
       content: msg.media?.mime?.startsWith('image/')
-        ? { type: 'image', url: msg.media.url, caption: String(msg.text).slice(0, 1024) }
+        ? { type: 'image', url: msg.media.url, text: String(msg.text).slice(0, 1024) }
         : { type: 'text', text: String(msg.text).slice(0, 1024) },
       options: msg.buttons
         .slice(0, 3)

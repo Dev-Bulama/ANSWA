@@ -403,6 +403,14 @@ describe('Gupshup', async () => {
       title: 'Option number 1 long',
       postbackText: 'qr_1',
     });
+    // Product card: the body is `text` (Gupshup's `caption` is the footer), the photo the header.
+    expect(
+      gupshupMessage({
+        text: '*Suya*\n₦4,000',
+        media: { url: 'https://x/pc/s.jpg', mime: 'image/jpeg' },
+        buttons: [{ id: 'shop:add:1', title: 'Add to cart' }],
+      }).content,
+    ).toEqual({ type: 'image', url: 'https://x/pc/s.jpg', text: '*Suya*\n₦4,000' });
     expect(
       gupshupMessage({
         text: 'Menu',

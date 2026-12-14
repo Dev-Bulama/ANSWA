@@ -1618,3 +1618,7 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   price list / catalogue") shows `catalog.topProducts()` as cards (most asked about, in stock first), and
   `liveProductContext` gives the AI a catalogue overview (up to 15 names and prices + "and N more") when
   a shopping or browsing question names no product. One small query; no extra AI calls.
+- **Gupshup (the live failure):** Gupshup's quick reply takes the body in `content.text` for every
+  content type; `caption` is the footer. Image cards were sent with the body in `caption` and no `text`:
+  Gupshup answered "submitted" and WhatsApp never delivered them. `gupshupMessage` now puts the body in
+  `text` (docs: Gupshup API reference, "Quick Replies").
