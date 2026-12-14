@@ -1511,3 +1511,27 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   (`fix_link`) and hangs up; press 2 repeats; "stop calling" turns that kind of call off. Unanswered
   calls fall back to a text.
 - Settings `billingOutreach.ownerAlerts`; Admin → Billing → Reminders & calls → Owner alerts.
+
+## D-132: Bounces and automatic replies are recognised; the Growth Agent follows suggested addresses
+
+- **Context:** bounce messages ("Mail Delivery Subsystem", "Undelivered Mail Returned to Sender") and
+  automatic replies ("Thank you for your interest … please email reservations@…") landed in the inbox as
+  customers waiting for the team, paused the AI, and the Growth Agent either stopped or treated them as a
+  reply. The address the auto-reply suggested was lost.
+- **Decision:** `src/modules/email/classify.js` (`classifyInbound`, pure, no AI cost) labels every received
+  email `bounce`, `auto_reply` or `human` from headers (multipart/report, Auto-Submitted, X-Autoreply,
+  mailer-daemon/postmaster senders) and wording (only for short texts, so a real reply that says "thanks"
+  is not mistaken). Bounces yield the failed addresses (delivery-status report, Postfix `<x>:` lines,
+  Gmail "wasn't delivered to"); auto-replies yield up to 3 suggested addresses.
+- `receiveEmail()`: machines' emails stay in the mailbox thread but are not mirrored to the unified inbox,
+  create no contact, get no AI reply or notification. A bounce suppresses the failed addresses, marks our
+  recent outgoing emails to them `bounced` and emits `email.bounced`.
+- Growth Agent: `tryAlternate()` switches a prospect (qualified/contacting only) to another address and
+  sends the first email again: after an auto-reply, only an address on the same company's domain; after a
+  bounce, the next address found on their website (`signals.emails`, saved at qualify). Never a suppressed,
+  role-blocked or already tried address, at most 3 tries; else the prospect becomes `bounced`. The
+  prospect row shows what happened (`signals.redirect`).
+- Outreach copy: the template and AI brief now open with a concrete moment for that kind of business
+  ("it's 9pm and someone messages … about a table for Saturday"), frame it as an opportunity they'd hate
+  to miss, end with a low-effort "see it working in a few minutes" link, and never invent numbers.
+  Subject "An idea for {business}".

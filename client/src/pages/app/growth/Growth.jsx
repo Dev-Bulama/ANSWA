@@ -652,6 +652,13 @@ function Prospects({ base }) {
                         {p.skipReason && (
                           <p className="mt-1 text-xs text-muted-foreground">{p.skipReason}</p>
                         )}
+                        {p.signals?.redirect && (
+                          <p className="mt-1 text-xs break-all text-muted-foreground">
+                            {p.signals.redirect.why === 'bounce'
+                              ? `${p.signals.redirect.from} bounced: now writing to ${p.email}`
+                              : `Their auto-reply pointed to ${p.email}: writing there instead`}
+                          </p>
+                        )}
                         {p.nurtureNextAt && (
                           <p className="mt-1 text-xs text-muted-foreground">
                             Next follow-up {when(p.nurtureNextAt)}

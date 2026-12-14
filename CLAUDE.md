@@ -362,6 +362,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Plan limits (D-123): `growth_prospects` / `growth_daily_emails` (+ `_yearly` variants folded in by
   `limitsForInterval` in `billing/limits.js` for yearly subscribers); `planAllowance`, `dailyCapFor` in
   `service.js`. Admin edits them in the plan editor (`pages/admin/Misc.jsx`).
+- Bounces/auto-replies (D-132): `classifyInbound()` in `src/modules/email/classify.js` (used by `receiveEmail`;
+  machines skip inbox/contacts/AI, bounces suppress + emit `email.bounced`); `tryAlternate()` /
+  `prospectBounced()` in `growth/service.js` (`signals.emails`, `triedEmails`, `redirect`).
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

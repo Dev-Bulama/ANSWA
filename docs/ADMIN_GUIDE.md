@@ -248,6 +248,8 @@ Switched off by default (Settings → Business Email):
   often busy or limit shared-hosting IPs. A Brave Search API key adds more results.
 - Countries we never cold-email: two-letter codes, prefilled with places that require prior consent.
 - The agents table shows each workspace's numbers. **Pause** stops one agent until staff lift it.
+- Bounce messages and automatic replies are recognised without AI (D-132): they never reach the inbox,
+  bounced addresses are suppressed, and the agent retries a same-business address (website or auto-reply).
 - In the house workspace the agent sells the platform itself (D-108): with "Plans and prices" left empty it
   quotes your public plans; a prospect who clicks and then signs up (even with another email) shows as
   **Signed up** and gets "go live / choose a plan" follow-ups; their first paid invoice makes them a **Customer**.

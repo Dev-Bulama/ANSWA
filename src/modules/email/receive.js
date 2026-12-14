@@ -33,6 +33,8 @@ import {
 } from './threads.js';
 import { systemSend } from './send.js';
 import { emailLink } from './links.js';
+import { classifyInbound } from './classify.js';
+import { suppress } from './deliverability.js';
 
 const lc = (s) => String(s ?? '').toLowerCase();
 
@@ -159,6 +161,23 @@ async function forwardCopy(d, addr, email, to, { subjectPrefix = 'Fwd: ' } = {})
 }
 
 /**
+ * A bounce came back by email (not through the provider's webhook): stop writing to those addresses,
+ * mark what we sent them as bounced, and tell listeners (the Growth Agent tries another address).
+ */
+async function recordBounce(ws, failed) {
+  for (const address of failed) {
+    await suppress(ws.id, address, 'bounce', 'bounce message received');
+    await db('email_messages')
+      .where({ workspace_id: ws.id, direction: 'out' })
+      .whereIn('status', ['sent', 'delivered', 'queued'])
+      .where('created_at', '>', new Date(Date.now() - 30 * 86_400_000))
+      .whereRaw('LOWER(`to`) LIKE ?', [`%"${address.replace(/[%_"\\]/g, '')}"%`])
+      .update({ status: 'bounced' });
+  }
+  if (failed.length) emit('email.bounced', { workspaceId: ws.id, addresses: failed });
+}
+
+/**
  * Store one received email. Returns { status, threadId } or { dropped: reason }.
  * @param {import('../../adapters/mail/inbound.js').InboundEmail} email
  */
@@ -207,6 +226,10 @@ export async function receiveEmail(email) {
       spamReason = 'The sender’s domain says this message isn’t from them (DMARC failed).';
   }
   const spam = Boolean(spamReason);
+  // Bounces and automatic replies (D-132): kept in the mailbox, but no contact, no inbox
+  // conversation, no AI answer and no notification.
+  const cls = classifyInbound(email, [addressOf(addr, d), ...email.to.map((t) => t.address)]);
+  const machine = cls.kind !== 'human';
 
   // 5. content
   const { html, remoteImages } = email.html
@@ -218,7 +241,7 @@ export async function receiveEmail(email) {
   // 6. thread
   let thread = await findThread(ws, d, email);
   const shared = addr.kind !== 'personal';
-  const contact = shared && !spam ? await contactForEmail(ws.id, email.from) : null;
+  const contact = shared && !spam && !machine ? await contactForEmail(ws.id, email.from) : null;
   if (!thread) {
     const public_id = newPublicId();
     const [id] = await repo.insert('email_threads', {
@@ -278,7 +301,10 @@ export async function receiveEmail(email) {
   await repo
     .table('email_threads')
     .where({ id: thread.id })
-    .update({ unread: db.raw('unread + 1'), last_inbound_at: email.date });
+    .update({
+      ...(cls.kind === 'bounce' ? {} : { unread: db.raw('unread + 1') }),
+      last_inbound_at: email.date,
+    });
   await touchThread(thread.id);
   const em = await repo.table('email_messages').where({ id: emId }).first();
   if (d.test_sent_at && !d.test_received_at)
@@ -289,8 +315,10 @@ export async function receiveEmail(email) {
     return { status: 'spam', threadId: thread.public_id };
   }
 
+  if (cls.kind === 'bounce') await recordBounce(ws, cls.failed);
+
   // 7. unified inbox (shared addresses only)
-  if (shared) {
+  if (shared && !machine) {
     // Mailbox-provider domains with a connected mailbox (D-104) get their Email channel lazily.
     if (!d.channel_id && d.option === 'mailbox') {
       const { ensureChannel } = await import('./domains.js');
@@ -308,8 +336,15 @@ export async function receiveEmail(email) {
   }
   emitToWorkspace(ws.id, 'email.updated', { threadId: thread.public_id });
   // 8. automation
-  const automated = isAutomated(email);
-  emit('email.received', { workspaceId: ws.id, threadId: thread.id, emailId: emId, automated });
+  const automated = machine || isAutomated(email);
+  emit('email.received', {
+    workspaceId: ws.id,
+    threadId: thread.id,
+    emailId: emId,
+    automated,
+    kind: cls.kind,
+    alternates: cls.alternates,
+  });
   const auto = json(addr.auto_reply);
   const every = cfg.autoReplyEveryDays * 86_400_000;
   if (
@@ -348,6 +383,7 @@ export async function receiveEmail(email) {
     body: email.subject || '(no subject)',
     link: await emailLink(ws.id, `t/${thread.public_id}`),
   };
+  if (machine) return { status: cls.kind, threadId: thread.public_id };
   if (!shared && addr.user_id)
     await notify({ ...payload, userId: addr.user_id, workspaceId: ws.id });
   else if (!thread.conversation_id)

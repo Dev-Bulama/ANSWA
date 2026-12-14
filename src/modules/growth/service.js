@@ -552,6 +552,8 @@ export async function qualify(prospectId) {
         ...(site.signals ?? {}),
         reachable: site.reachable,
         enriched: true,
+        // Other addresses on the site: tried next if the first one bounces (D-132).
+        emails: (site.emails ?? []).slice(0, 5),
       }),
       socials: JSON.stringify({ ...(json(p.socials) ?? {}), ...(site.socials ?? {}) }),
       email: email ? email.toLowerCase().slice(0, 254) : null,
@@ -779,14 +781,87 @@ async function checkBounces(agent) {
     .whereIn('p.status', ['contacting', ...INTERESTED])
     .whereIn('e.status', ['bounced', 'complained'])
     .distinct('p.id', 'p.workspace_id', 'p.email');
-  for (const r of rows) {
-    await db('growth_prospects')
-      .where({ id: r.id })
-      .update({ status: 'bounced', next_send_at: null, nurture_next_at: null });
-    await suppress(r.workspace_id, r.email, 'bounce', 'growth agent');
-  }
+  for (const r of rows) await prospectBounced(r.id, r.email);
   return rows.length;
 }
+
+const sameCompany = (a, b) => {
+  const da = String(a ?? '').split('@')[1];
+  const db2 = String(b ?? '').replace(/^.*@/, '');
+  return Boolean(da && db2 && (da === db2 || da.endsWith(`.${db2}`) || db2.endsWith(`.${da}`)));
+};
+
+/**
+ * Write to another address of the same business instead (D-132): the one an automatic reply
+ * suggested ("please email reservations@…") or the next address found on their website after a
+ * bounce. Only the same company's domain (or, for website addresses, what the site itself lists),
+ * never a suppressed or already tried address, and at most `maxRedirects` times per prospect.
+ * The first email is written again for the new address. Returns the new address or null.
+ */
+export async function tryAlternate(p, candidates, why) {
+  if (!['qualified', 'contacting'].includes(p.status)) return null;
+  const signals = json(p.signals) ?? {};
+  const tried = new Set([...(signals.triedEmails ?? []), p.email].filter(Boolean));
+  if (tried.size > 3) return null;
+  const cfg = await getSetting('growth');
+  const blocked = await suppressed(p.workspace_id, candidates);
+  const alt = candidates
+    .map((e) => String(e).toLowerCase())
+    .find(
+      (e) =>
+        !tried.has(e) &&
+        !blocked.has(e) &&
+        !cfg.skipLocalParts.includes(e.split('@')[0]) &&
+        !notBusinessEmail(e, p.domain) &&
+        (why === 'bounce' || sameCompany(e, p.email) || sameCompany(e, p.domain)),
+    );
+  if (!alt) return null;
+  try {
+    await db('growth_prospects')
+      .where({ id: p.id })
+      .update({
+        email: alt,
+        status: 'qualified',
+        step: 0,
+        thread_id: null,
+        next_send_at: new Date(),
+        signals: JSON.stringify({
+          ...signals,
+          triedEmails: [...tried, alt],
+          redirect: { from: p.email, why, at: new Date().toISOString() },
+        }),
+      });
+  } catch (err) {
+    if (err.code !== 'ER_DUP_ENTRY') throw err;
+    return null; // already a prospect of this agent
+  }
+  await discardPending(p);
+  logger.info({ prospect: p.public_id, why }, 'growth agent: writing to another address');
+  return alt;
+}
+
+/** An address bounced: try another one of theirs, else stop the prospect. */
+async function prospectBounced(prospectId, address) {
+  const p = await db('growth_prospects').where({ id: prospectId }).first();
+  if (!p) return;
+  await suppress(p.workspace_id, address, 'bounce', 'growth agent');
+  if (p.email !== address) return;
+  const site = (json(p.signals) ?? {}).emails ?? [];
+  if (await tryAlternate(p, site, 'bounce')) return;
+  await db('growth_prospects')
+    .where({ id: p.id })
+    .update({ status: 'bounced', next_send_at: null, nurture_next_at: null });
+}
+
+// A bounce that came back as an email (D-132).
+on('email.bounced', async ({ workspaceId, addresses }) => {
+  const rows = await db('growth_prospects')
+    .where({ workspace_id: workspaceId })
+    .whereIn('email', addresses)
+    .whereIn('status', ['qualified', 'contacting', ...INTERESTED])
+    .select('id', 'email');
+  for (const r of rows) await prospectBounced(r.id, r.email);
+});
 
 /**
  * Sending windows in the workspace's time zone. First emails: `business` weekdays 08–18 (default),
@@ -1296,13 +1371,18 @@ export async function unsubscribeProspect(p) {
   await suppress(p.workspace_id, p.email, 'manual', 'unsubscribed (growth agent)');
 }
 
-on('email.received', async ({ workspaceId, threadId, emailId, automated }) => {
-  // Out-of-office and other automatic replies are not a response.
-  if (automated) return;
+on('email.received', async ({ workspaceId, threadId, emailId, automated, kind, alternates }) => {
   const p = await db('growth_prospects')
     .where({ workspace_id: workspaceId, thread_id: threadId })
     .first();
   if (!p || STOPPED.includes(p.status)) return;
+  // "Thanks for your email, please write to reservations@…": write there instead (D-132).
+  if (kind === 'auto_reply' && alternates?.length) {
+    await tryAlternate(p, alternates, 'auto_reply');
+    return;
+  }
+  // Out-of-office and other automatic replies are not a response.
+  if (automated) return;
   const em = emailId ? await db('email_messages').where({ id: emailId }).first('text') : null;
   const said = stripQuoted(em?.text ?? '').slice(0, 2000);
   if (UNSUBSCRIBE.test(said)) return unsubscribeProspect(p);

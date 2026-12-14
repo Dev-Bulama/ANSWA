@@ -611,9 +611,121 @@ describe('growth agent', () => {
     const t = templateEmail(bisi, { offer: 'We help.', senderName: 'Ada' }, 1);
     expect(t.body).toMatch(/^Hi Bisi,/);
     expect(templateEmail(cousin, { offer: 'We help.' }, 1).body).toMatch(/^Hi there,/);
-    expect(templateEmail(cousin, { offer: 'We help.' }, 1).subject).toBe('Quick question for you');
+    expect(templateEmail(cousin, { offer: 'We help.' }, 1).subject).toBe('An idea for you');
     const bad = await a.post(W('/growth/prospects')).send({ text: 'nothing here' });
     expect(bad.status).toBe(422);
+  });
+
+  it('writes to the address an auto-reply suggests, and tries the next site address after a bounce', async () => {
+    const r = await a.post(W('/growth/prospects')).send({
+      text: 'El Alma <info@elalma.example>\nClosed Shop <info@closedshop.example>',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await runJobs();
+    const byEmail = (email) =>
+      db('growth_prospects').where({ workspace_id: owner.ws.id, email }).first();
+    const sig = (p) => (typeof p.signals === 'string' ? JSON.parse(p.signals) : p.signals) ?? {};
+    const jollof = await prospect('Jollof House');
+    const {
+      id: _id,
+      public_id: _pid,
+      ...base
+    } = await db('email_threads').where({ id: jollof.thread_id }).first();
+    const [threadId] = await db('email_threads').insert({
+      ...base,
+      public_id: newPublicId(),
+      conversation_id: null,
+    });
+
+    // Auto-reply: another company's address is ignored, the same company's is used.
+    let alma = await byEmail('info@elalma.example');
+    await db('growth_prospects')
+      .where({ id: alma.id })
+      .update({ status: 'contacting', step: 1, thread_id: threadId });
+    const ev = { workspaceId: owner.ws.id, threadId, emailId: 0, automated: true };
+    await emit('email.received', { ...ev, kind: 'auto_reply', alternates: ['book@other.example'] });
+    expect(await byEmail('info@elalma.example')).toMatchObject({ status: 'contacting', step: 1 });
+    await emit('email.received', {
+      ...ev,
+      kind: 'auto_reply',
+      alternates: ['reservations@elalma.example'],
+    });
+    alma = await prospect('El Alma');
+    expect(alma).toMatchObject({
+      email: 'reservations@elalma.example',
+      status: 'qualified',
+      step: 0,
+      thread_id: null,
+    });
+    expect(sig(alma).redirect).toMatchObject({ from: 'info@elalma.example', why: 'auto_reply' });
+
+    // Bounce: the next address from their website, then stop when none is left.
+    const shop = await byEmail('info@closedshop.example');
+    await db('growth_prospects')
+      .where({ id: shop.id })
+      .update({
+        status: 'contacting',
+        step: 1,
+        signals: JSON.stringify({
+          ...sig(shop),
+          emails: ['info@closedshop.example', 'sales@closedshop.example'],
+        }),
+      });
+    await emit('email.bounced', {
+      workspaceId: owner.ws.id,
+      addresses: ['info@closedshop.example'],
+    });
+    let after = await prospect('Closed Shop');
+    expect(after).toMatchObject({
+      email: 'sales@closedshop.example',
+      status: 'qualified',
+      step: 0,
+    });
+    expect(sig(after).redirect).toMatchObject({ why: 'bounce' });
+    expect(
+      await db('email_suppressions')
+        .where({ workspace_id: owner.ws.id, address: 'info@closedshop.example' })
+        .first(),
+    ).toBeTruthy();
+    await emit('email.bounced', {
+      workspaceId: owner.ws.id,
+      addresses: ['sales@closedshop.example'],
+    });
+    after = await prospect('Closed Shop');
+    expect(after).toMatchObject({ email: 'sales@closedshop.example', status: 'bounced' });
+  });
+
+  it('keeps bounce emails out of the inbox and stops writing to that address', async () => {
+    const { receiveEmail } = await import('../../src/modules/email/receive.js');
+    const convs = await db('conversations').where({ workspace_id: owner.ws.id }).count({ n: '*' });
+    const res = await receiveEmail({
+      provider: 'mock',
+      providerId: null,
+      envelopeTo: ['hello@growth-owner.example.org'],
+      from: { address: 'mailer-daemon@googlemail.com', name: 'Mail Delivery Subsystem' },
+      to: [{ address: 'hello@growth-owner.example.org', name: '' }],
+      cc: [],
+      replyTo: null,
+      subject: 'Delivery Status Notification (Failure)',
+      messageId: 'dsn-1@mail.gmail.com',
+      inReplyTo: null,
+      references: [],
+      date: new Date(),
+      text: "Address not found\n\nYour message wasn't delivered to anthony@stridefit.example because the address couldn't be found.",
+      html: null,
+      headers: {},
+      attachments: [],
+      spamScore: 0,
+      auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    });
+    expect(res.status).toBe('bounce');
+    const after = await db('conversations').where({ workspace_id: owner.ws.id }).count({ n: '*' });
+    expect(Number(after[0].n)).toBe(Number(convs[0].n));
+    expect(
+      await db('email_suppressions')
+        .where({ workspace_id: owner.ws.id, address: 'anthony@stridefit.example' })
+        .first(),
+    ).toBeTruthy();
   });
 
   it('keeps workspaces apart', async () => {

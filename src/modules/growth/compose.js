@@ -29,6 +29,23 @@ function observation(p) {
   return `I came across ${p.name}${p.city ? ` in ${p.city}` : ''} and wanted to ask how you currently handle ${cat?.pitch ?? 'customer enquiries'}`;
 }
 
+// What a missed enquiry looks like for this kind of business: a concrete, honest picture (no numbers).
+const MOMENT = {
+  restaurant: 'a table for six on Friday night',
+  hotel: 'a room for the weekend',
+  salon: 'an appointment for Saturday morning',
+  clinic: 'an appointment this week',
+  gym: 'a membership',
+  school: 'admission for their child',
+  realestate: 'viewing an apartment',
+  shop: 'an order they want delivered today',
+  auto: 'getting their car serviced this week',
+  pharmacy: 'whether a medicine is in stock',
+  professional: 'a consultation',
+  events: 'a date for their event',
+};
+const moment = (p) => MOMENT[p.category] ?? 'what you offer';
+
 /** Template emails, used without AI and as the fallback when AI output is unusable. */
 export function templateEmail(p, settings, step) {
   const offer =
@@ -37,31 +54,38 @@ export function templateEmail(p, settings, step) {
   const cat = categoryBy(p.category);
   const bodies = {
     1: {
-      subject: `Quick question for ${who(p)}`,
-      body: `${greet(p)}\n\n${observation(p)}.\n\n${offer}\n\nWould it be useful for ${who(p)}? You can see how it works here: ${LINK}\n\nBest regards,\n${from}`,
+      subject: `An idea for ${who(p)}`,
+      body: `${greet(p)}\n\n${observation(p)}.\n\nPicture this: it's 9pm and someone messages ${who(p)} about ${moment(p)}. Instead of waiting until morning (and going somewhere else), they get a helpful answer straight away, and you wake up to a new customer.\n\n${offer}\n\nIt only takes a few minutes to see it working for ${who(p)}: ${LINK}\n\nWorth a look?\n${from}`,
     },
     2: {
-      subject: `Re: Quick question for ${who(p)}`,
-      body: `${greet(p)}\n\nJust following up on my note from a few days ago. Most ${cat?.label.toLowerCase() ?? 'businesses'} we speak to lose enquiries about ${cat?.pitch ?? 'their services'} simply because nobody is free to reply in time.\n\nHappy to show you in five minutes how we fix that: ${LINK}\n\n${from}`,
+      subject: `Re: An idea for ${who(p)}`,
+      body: `${greet(p)}\n\nA quick follow-up. The ${cat?.label.toLowerCase() ?? 'businesses'} that answer first usually win the customer, and most enquiries about ${cat?.pitch ?? 'their services'} arrive when nobody is free to reply.\n\nThat's the gap we close for you, so those customers stay with ${who(p)}. You can try it on your own business in a few minutes: ${LINK}\n\n${from}`,
     },
     3: {
-      subject: `Re: Quick question for ${who(p)}`,
-      body: `${greet(p)}\n\nOne idea you could use either way: reply to every new enquiry within five minutes, even with a short "we'll get back to you today". Customers who get a fast answer are far more likely to buy.\n\nIf you'd like that to happen automatically, here's how: ${LINK}\n\n${from}`,
+      subject: `Re: An idea for ${who(p)}`,
+      body: `${greet(p)}\n\nOne idea you can use either way: answer every new enquiry within five minutes, even with a short "we'll get back to you today". People who get a fast answer are far more likely to buy.\n\nIf you'd like that done for you, day and night, it's here: ${LINK}\n\n${from}`,
     },
     4: {
-      subject: `Re: Quick question for ${who(p)}`,
-      body: `${greet(p)}\n\nI haven't heard back, so I'll assume the timing isn't right and won't write again.\n\nIf things change, everything is here: ${LINK}\n\nAll the best,\n${from}`,
+      subject: `Re: An idea for ${who(p)}`,
+      body: `${greet(p)}\n\nI haven't heard back, so I'll assume the timing isn't right and won't write again.\n\nIf you'd like to try it later, everything is here: ${LINK}\n\nAll the best,\n${from}`,
     },
   };
   return bodies[step] ?? bodies[4];
 }
 
 const SYSTEM = `You write short, honest B2B emails for a small business owner reaching out to another business.
-Rules: plain text, no markdown, 60-120 words, warm and specific, one clear question, no hype, no exclamation marks,
-never use the phrases "click here", "act now", "100% free", "guaranteed". Mention one real detail about the
-recipient's business. Include the placeholder {{link}} exactly once where the reader can learn more.
+Goal: the reader should feel "this is an opportunity I can't afford to miss, let me try it".
+How: open with one real detail about their business, then paint one concrete moment where they win a
+customer they would otherwise lose (a late-night enquiry, a busy weekend, a question nobody answered),
+show what changes for them, and end with a low-effort next step ("see it working for you in a few
+minutes"). Speak about their customers and their revenue, not about our features.
+Rules: plain text, no markdown, 60-120 words, warm, confident and specific, one clear question, no
+invented numbers, statistics, customers or deadlines, no exclamation marks, never use the phrases
+"click here", "act now", "100% free", "guaranteed". Mention a free trial only if "What we offer" says so.
+Include the placeholder {{link}} exactly once where the reader can try it or learn more.
 Do not add a signature, an unsubscribe line or a postal address (they are added after you).
-Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, lower-key, no emojis.`;
+Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, curious and
+specific to them (e.g. their name and the opportunity), no emojis, not salesy.`;
 
 function prompt(p, settings, step, previous) {
   const s = json(p.signals);
