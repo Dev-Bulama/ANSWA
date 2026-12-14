@@ -11,6 +11,7 @@ import {
   db,
 } from '../helpers/index.js';
 import { setProviderFetch } from '../../src/adapters/http.js';
+import { mockOutbox } from '../../src/adapters/channels/mock.js';
 import { newRequestId } from '../../src/adapters/utilities/index.js';
 import { extractAccount, parseAmount, utilityOf } from '../../src/modules/commerce/utility.js';
 
@@ -92,6 +93,32 @@ describe('utility products (tokens, airtime, data)', () => {
     setProviderFetch(null);
     await db('integrations').where({ workspace_id: owner.ws.id, provider: 'vtpass' }).delete();
     await db('products').where({ workspace_id: owner.ws.id }).update({ status: 'archived' });
+  });
+
+  it('shows tokens and airtime as cards on WhatsApp; Buy now starts the purchase (D-133)', async () => {
+    const airtime = await product({
+      name: 'MTN Airtime',
+      description: 'Instant MTN recharge',
+      utility: { service: 'airtime', amountMode: 'custom', min: 10000, max: 5000000 },
+    });
+    const ch = (
+      await a.post(W('/channels/connect')).send({ provider: 'demo', type: 'whatsapp', botId })
+    ).body.channel;
+    const before = mockOutbox.length;
+    await a
+      .post(W(`/channels/${ch.id}/simulate`))
+      .send({ from: '08030000555', text: 'How much is MTN airtime?' });
+    await runJobs(3);
+    const sent = mockOutbox.slice(before);
+    const card = sent.find((m) => m.card);
+    expect(card, JSON.stringify(sent)).toBeTruthy();
+    expect(card.text).toMatch(/\*MTN Airtime\*/);
+    expect(card.buttons).toEqual([{ id: `shop:util:${airtime.id}`, title: 'Buy now' }]);
+
+    // Tapping Buy now (or the cart's Buy now) asks for the number to recharge.
+    const { send } = await widget();
+    const step = await send('Buy now', `shop:buy:${airtime.id}`);
+    expect(step.text).toMatch(/phone number/i);
   });
 
   it('parses what customers type and builds provider request ids', () => {
