@@ -375,6 +375,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Phones + Contacts (D-151): `pickPhones()` in `enrich.js` (tel:, wa.me, visible text), `upsertGrowthContact` /
   `saveProspectContact` (`PROSPECT_TAG`, setting `addToContacts`) in `service.js`; `parseContacts` reads
   header-row CSV/TSV and phone-only lines (saved to Contacts, never cold-texted), `MAX_ADD` per request.
+- What the emails pitch (D-152): `growth/business.js` (`pitchOf` engagement|offer, `isHouse`, `businessContext`:
+  products, services, knowledge-base passages). Only `engagement` agents talk about chat/enquiries.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

@@ -31,6 +31,7 @@ import { zonedParts } from '../bookings/time.js';
 import { enrichSite, hostOf, notBusinessEmail } from './enrich.js';
 import { CATEGORY_KEYS, categoryBy } from './catalog.js';
 import { writeEmail, writeNurtureEmail, writeReply, render, nurtureTheme } from './compose.js';
+import { isHouse, pitchOf } from './business.js';
 import { formatMoney } from '../../lib/money.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { stripQuoted } from '../email/sanitize.js';
@@ -603,16 +604,22 @@ async function insertProspect(agent, l) {
 
 const FREE_MAIL = /@(gmail|yahoo|hotmail|outlook|live|icloud|aol|ymail|proton(mail)?)\./i;
 
-export function scoreProspect(p, agent) {
+/**
+ * Fit score. Missing live chat / online booking only count when the business sells customer messaging
+ * (`pitch` 'engagement', D-152); for everyone else they say nothing about the fit.
+ */
+export function scoreProspect(p, agent, pitch = 'engagement') {
   const s = json(p.signals) ?? {};
   const settings = settingsOf(agent);
   let score = 40;
   const why = [];
-  if (s.hasChat === false) {
+  const engagement = pitch === 'engagement';
+  if (engagement && s.hasChat === false) {
     score += 25;
     why.push('no live chat on their website');
   }
   if (
+    engagement &&
     s.hasBooking === false &&
     ['clinic', 'salon', 'gym', 'hotel', 'restaurant'].includes(p.category)
   ) {
@@ -720,12 +727,15 @@ export async function qualify(prospectId) {
     .whereNull('deleted_at')
     .first('id');
   if (known) return skip(p, 'Already in your CRM');
-  const { score, reason } = scoreProspect(p, agent);
+  const ws = await db('workspaces').where({ id: p.workspace_id }).first();
+  const pitch = pitchOf(settingsOf(agent), await isHouse(ws));
+  const { score, reason } = scoreProspect(p, agent, pitch);
   if (score < cfg.minFitScore)
     return db('growth_prospects')
       .where({ id: p.id })
       .update({ status: 'skipped', fit_score: score, fit_reason: reason, skip_reason: 'Low fit' });
-  const aiVisibility = await visibilityHook(p, cfg);
+  // "An AI assistant didn't name you" only fits a pitch about being found and answering customers.
+  const aiVisibility = pitch === 'engagement' ? await visibilityHook(p, cfg) : null;
   await db('growth_prospects')
     .where({ id: p.id })
     .update({

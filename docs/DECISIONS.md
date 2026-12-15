@@ -1852,3 +1852,17 @@ name from cPanel → Connect Devices). We never relax certificate checks.
 - We do not scrape private individuals (NDPR, spam-trap and blacklist risk). "Individuals" is covered by
   self-employed professional categories found in public business listings (OSM tags): `health_pro`,
   `creative`, `tailor`, `tutor`, `trades`, `it`, and the wider salon/professional labels.
+
+## D-152: Growth Agent writes about what the business sells
+
+- The agent was built around the platform's own pitch (missed enquiries, live chat, "it's 9pm and someone
+  messages you"), so a business selling utilities got emails about chat. Emails now take one of two angles
+  (`pitchOf()` in `growth/business.js`): `engagement` for the platform's house workspace or an offer about
+  chat/AI assistants/answering customers, `offer` for everyone else.
+- `offer` emails (AI and templates, first emails and follow-ups after interest) talk only about the business's own
+  offer. The AI gets `businessContext()`: profile, products and services with prices, and up to three
+  knowledge-base passages matched to the offer and the recipient's kind of business (to their question, for
+  replies). Facts are cached for 10 minutes per workspace. Without AI, the templates use the offer text and
+  product names.
+- Missing live chat or online booking only raise the fit score, and the "an AI assistant didn't name you" check
+  only runs, for `engagement` agents.

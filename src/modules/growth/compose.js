@@ -7,6 +7,7 @@ import { env } from '../../config/env.js';
 import { aiText } from '../toolkit/ai.js';
 import { contentSpamScore } from '../email/sanitize.js';
 import { categoryBy } from './catalog.js';
+import { businessContext, pitchOf } from './business.js';
 
 export const LINK = '{{link}}';
 
@@ -20,8 +21,13 @@ const greet = (p) =>
 const listNames = (names) =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
-function observation(p) {
+function observation(p, pitch = 'engagement') {
   const s = json(p.signals);
+  if (pitch !== 'engagement') {
+    if (manual(p) && !p.website)
+      return `I wanted to reach out personally about something that could be useful for you`;
+    return `I came across ${p.name}${p.city ? ` in ${p.city}` : ''} and thought what we do could be useful for a business like yours`;
+  }
   if (manual(p) && !p.website)
     return `I wanted to reach out personally and ask how you currently handle customer enquiries`;
   const cat = categoryBy(p.category);
@@ -52,8 +58,47 @@ const MOMENT = {
 };
 const moment = (p) => MOMENT[p.category] ?? 'what you offer';
 
-/** Template emails, used without AI and as the fallback when AI output is unusable. */
-export function templateEmail(p, settings, step) {
+const firstSentence = (t) => (String(t).match(/^[\s\S]*?[.!?](\s|$)/)?.[0] ?? String(t)).trim();
+const names = (facts) =>
+  (facts?.productNames?.length ? facts.productNames : [])
+    .concat((facts?.services ?? []).map((x) => x.replace(/\s*\([^)]*\)$/, '')))
+    .slice(0, 3);
+const highlights = (facts) => {
+  const n = names(facts);
+  return n.length ? `\n\nAvailable now: ${listNames(n)}.` : '';
+};
+
+/** Outreach about the business's own products and services (anything but customer messaging). */
+function offerEmail(p, settings, step, facts) {
+  const offer = settings.offer?.trim() || 'We would love to work with you.';
+  const from = settings.senderName?.trim() || 'Our team';
+  const bodies = {
+    1: {
+      subject: `An idea for ${who(p)}`,
+      body: `${greet(p)}\n\n${observation(p, 'offer')}.\n\n${offer}${highlights(facts)}\n\nYou can see everything here: ${LINK}\n\nWould this be useful for ${who(p)}?\n${from}`,
+    },
+    2: {
+      subject: `Re: An idea for ${who(p)}`,
+      body: `${greet(p)}\n\nA quick follow-up in case my last note got buried. In short: ${firstSentence(offer)}\n\nIf it could save ${who(p)} time or money, the details are here: ${LINK}\n\nHappy to answer any question, just reply.\n${from}`,
+    },
+    3: {
+      subject: `Re: An idea for ${who(p)}`,
+      body: `${greet(p)}\n\nIf now isn't the right time, no problem. If you'd like a price for exactly what you need, or have a question, just reply and I'll get back to you.\n\nDetails: ${LINK}\n\n${from}`,
+    },
+    4: {
+      subject: `Re: An idea for ${who(p)}`,
+      body: `${greet(p)}\n\nI haven't heard back, so I'll assume the timing isn't right and won't write again.\n\nIf you need us later, everything is here: ${LINK}\n\nAll the best,\n${from}`,
+    },
+  };
+  return bodies[step] ?? bodies[4];
+}
+
+/**
+ * Template emails, used without AI and as the fallback when AI output is unusable. `pitch` is
+ * 'engagement' (we sell customer messaging) or 'offer' (anything else, D-152); `facts` from businessContext.
+ */
+export function templateEmail(p, settings, step, { pitch, facts } = {}) {
+  if ((pitch ?? pitchOf(settings)) !== 'engagement') return offerEmail(p, settings, step, facts);
   const offer =
     settings.offer?.trim() || 'We help businesses answer every customer enquiry quickly.';
   const from = settings.senderName?.trim() || 'Our team';
@@ -79,7 +124,7 @@ export function templateEmail(p, settings, step) {
   return bodies[step] ?? bodies[4];
 }
 
-const SYSTEM = `You write short, honest B2B emails for a small business owner reaching out to another business.
+const SYSTEM_ENGAGEMENT = `You write short, honest B2B emails for a small business owner reaching out to another business.
 Goal: the reader should feel "this is an opportunity I can't afford to miss, let me try it".
 How: open with one real detail about their business, then paint one concrete moment where they win a
 customer they would otherwise lose (a late-night enquiry, a busy weekend, a question nobody answered),
@@ -93,8 +138,26 @@ Do not add a signature, an unsubscribe line or a postal address (they are added 
 Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, curious and
 specific to them (e.g. their name and the opportunity), no emojis, not salesy.`;
 
-function prompt(p, settings, step, previous) {
+// D-152: for every business that sells something other than customer messaging.
+const SYSTEM_OFFER = `You write short, honest B2B emails for a small business owner reaching out to another business
+that could buy from them.
+Goal: the reader should see a real, specific reason this helps their business and want to take a look.
+How: open with one real detail about their business, connect it to what we sell using only the facts given
+(what we offer, our products and services, knowledge base excerpts), show one concrete way it helps a business
+like theirs (saves money, time or hassle, or helps them serve their own customers), and end with a low-effort
+next step. Write only about what we actually sell: never mention chatbots, live chat, AI assistants, websites,
+missed enquiries or answering customers unless that is what we sell.
+Rules: plain text, no markdown, 60-120 words, warm, confident and specific, one clear question, no
+invented numbers, prices, statistics, customers or deadlines (quote prices only from the facts given), no
+exclamation marks, never use the phrases "click here", "act now", "100% free", "guaranteed".
+Include the placeholder {{link}} exactly once where the reader can see the offer or order.
+Do not add a signature, an unsubscribe line or a postal address (they are added after you).
+Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, curious and
+specific to them, no emojis, not salesy.`;
+
+function prompt(p, settings, step, previous, biz = {}) {
   const s = json(p.signals);
+  const engagement = biz.pitch === 'engagement';
   return [
     `Email ${step} of ${settings.steps}${step > 1 ? ' (a follow-up in the same thread; keep it shorter and do not repeat the first email)' : ''}.`,
     step === settings.steps
@@ -108,13 +171,16 @@ function prompt(p, settings, step, previous) {
       : '',
     s.title ? `Their website title: ${s.title}` : '',
     s.description ? `Their website says: ${s.description}` : '',
-    `Their site has a chat widget: ${s.hasChat ? 'yes' : 'no'}. Online booking: ${s.hasBooking ? 'yes' : 'no'}.`,
-    s.aiVisibility && step === 1
+    biz.text ?? '',
+    engagement
+      ? `Their site has a chat widget: ${s.hasChat ? 'yes' : 'no'}. Online booking: ${s.hasBooking ? 'yes' : 'no'}.`
+      : '',
+    engagement && s.aiVisibility && step === 1
       ? s.aiVisibility.mentioned
         ? `We asked an AI assistant "${s.aiVisibility.question}" and it did name them. You may mention that, briefly.`
         : `We asked an AI assistant "${s.aiVisibility.question}" and it suggested ${listNames(s.aiVisibility.names)}, not them. Open with this real finding (quote the question), then show how answering every enquiry fast helps them win the customers who do find them.`
       : '',
-    p.fit_reason ? `Why they might need us: ${p.fit_reason}` : '',
+    p.fit_reason && engagement ? `Why they might need us: ${p.fit_reason}` : '',
     previous ? `Previous email subject: ${previous.subject}` : '',
     `Sign off as: ${settings.senderName || 'the team'} (just the first name line, no signature block).`,
   ]
@@ -134,12 +200,22 @@ function parse(text) {
 }
 
 /** { subject, body, aiWritten } for this step. The body still contains {{link}}; see render(). */
+/** What the business sells (facts + knowledge) for this prospect; never fails the send. */
+async function bizFor(ws, settings, query) {
+  try {
+    return await businessContext(ws, settings, query);
+  } catch {
+    return { pitch: pitchOf(settings), text: '', facts: {} };
+  }
+}
+
 export async function writeEmail(ws, p, settings, step, previous = null) {
   let out = null;
+  const biz = await bizFor(ws, settings, categoryBy(p.category)?.label ?? p.category ?? '');
   if (env.DEMO_MODE !== 'on') {
     const text = await aiText(ws, {
-      system: SYSTEM,
-      prompt: prompt(p, settings, step, previous),
+      system: biz.pitch === 'engagement' ? SYSTEM_ENGAGEMENT : SYSTEM_OFFER,
+      prompt: prompt(p, settings, step, previous, biz),
       maxTokens: 500,
     }).catch(() => null);
     out = text ? parse(text) : null;
@@ -150,7 +226,7 @@ export async function writeEmail(ws, p, settings, step, previous = null) {
     if (contentSpamScore({ subject: out.subject, text: out.body }) < 3)
       return { ...out, aiWritten: true };
   }
-  return { ...templateEmail(p, settings, step), aiWritten: false };
+  return { ...templateEmail(p, settings, step, biz), aiWritten: false };
 }
 
 // ---------------------------------------------------------------- after a click or reply (D-108)
@@ -240,6 +316,28 @@ const SIGNED_UP = [
   },
 ];
 
+/** D-152: the same themes for a business selling its own products or services (not customer messaging). */
+const OFFER_BRIEFS = {
+  welcome:
+    'Thank them for taking a look. Explain in plain words what they get from us (only the facts given) and the simple steps to order or start today.',
+  how: 'Show how buying from us or using our service works for a business like theirs, step by step, using only the facts given.',
+  value:
+    'Show what changes for them once they use what we sell (time, money or hassle saved, or a better service for their own customers), tied to their kind of business. Only real facts.',
+  price:
+    'Talk about price and value using only the prices given (if none, offer to send a quote for exactly what they need). Mention the special offer if there is one.',
+  time: 'Answer the "I am busy" objection: getting started is quick, and we can help them with the first order or setup.',
+  proof:
+    'Say briefly what makes us a good choice, only from the facts given (products, service, support). No invented testimonials or statistics.',
+  objections:
+    'Answer two common worries a business buying this kind of product or service would have, honestly and briefly, using only the facts given.',
+  case: 'Walk through one realistic example of how a business like theirs would use what we sell. Make clear it is an example.',
+  last: 'The last note of the series: summarise in two lines why what we sell is worth it for them and say you will only check in occasionally from now on.',
+  monthly:
+    'A short monthly check-in: one useful idea related to what we sell, or something new from the facts given, and the link. No pressure.',
+};
+const briefFor = (theme, pitch) =>
+  pitch === 'engagement' ? theme.brief : (OFFER_BRIEFS[theme.key] ?? theme.brief);
+
 export function nurtureTheme(p, n, total, sent = []) {
   if (p.status === 'signed_up') {
     const next = SIGNED_UP.find((t) => !sent.includes(t.key));
@@ -250,7 +348,7 @@ export function nurtureTheme(p, n, total, sent = []) {
   return NURTURE_THEMES[(n - 1) % (NURTURE_THEMES.length - 1)];
 }
 
-const NURTURE_SYSTEM = `You write short, persuasive but honest sales follow-up emails for a small business owner.
+const NURTURE_SYSTEM_ENGAGEMENT = `You write short, persuasive but honest sales follow-up emails for a small business owner.
 The reader already showed interest (they clicked the link or replied). Goal: help them decide to buy/start today.
 Rules: plain text, no markdown, 70-150 words, warm, confident and specific to their kind of business, one clear next
 step. Never invent numbers, statistics, customer names, testimonials, awards or deadlines. Do not promise results
@@ -259,11 +357,22 @@ you cannot know (no "guaranteed sales"); you may say they can be set up and live
 Do not add a signature block, an unsubscribe line or a postal address (they are added after you).
 Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, specific, no emojis.`;
 
-function nurturePrompt(p, settings, n, total, ctx) {
+const NURTURE_SYSTEM_OFFER = `You write short, persuasive but honest sales follow-up emails for a small business owner.
+The reader already showed interest (they clicked the link or replied). Goal: help them decide to buy or order today.
+Write only about what we actually sell, from the facts given (what we offer, products, services, prices, knowledge
+base excerpts): never mention chatbots, live chat, AI assistants or answering enquiries unless that is what we sell.
+Rules: plain text, no markdown, 70-150 words, warm, confident and specific to their kind of business, one clear next
+step. Never invent numbers, prices, statistics, customer names, testimonials, awards or deadlines. Do not promise
+results you cannot know. No "click here", "act now", "100% free", "guaranteed", no exclamation marks, no emojis.
+Include the placeholder {{link}} exactly once.
+Do not add a signature block, an unsubscribe line or a postal address (they are added after you).
+Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, specific, no emojis.`;
+
+function nurturePrompt(p, settings, n, total, ctx, biz = {}) {
   const s = json(p.signals);
   const theme = nurtureTheme(p, n, total, ctx.sentThemes);
   return [
-    `Follow-up ${n > total ? '(monthly check-in)' : `${n} of ${total}`}. Theme: ${theme.brief}`,
+    `Follow-up ${n > total ? '(monthly check-in)' : `${n} of ${total}`}. Theme: ${briefFor(theme, biz.pitch)}`,
     p.status === 'signed_up' ? 'They created an account but have not paid for a plan yet.' : '',
     p.status === 'clicked'
       ? 'They clicked the link in an earlier email but have not bought yet.'
@@ -279,6 +388,7 @@ function nurturePrompt(p, settings, n, total, ctx) {
       : 'There is no special discount: do not invent one.',
     `Recipient: ${p.name} (${categoryBy(p.category)?.label ?? p.category ?? 'business'})${p.city ? `, ${p.city}` : ''}.`,
     s.description ? `Their website says: ${s.description}` : '',
+    biz.text ?? '',
     ctx.previousSubjects?.length
       ? `Subjects already sent (do not repeat them or their ideas): ${ctx.previousSubjects.join(' | ')}`
       : '',
@@ -288,10 +398,77 @@ function nurturePrompt(p, settings, n, total, ctx) {
     .join('\n');
 }
 
+/** Follow-up templates for a business selling its own products or services (D-152). */
+function offerNurture(p, settings, theme, ctx, facts) {
+  const from = settings.senderName?.trim() || 'Our team';
+  const offer = settings.offer?.trim() || 'what we do';
+  const short = firstSentence(offer);
+  const price = ctx.pricing ? `\n\nPrices: ${ctx.pricing}` : '';
+  const deal = settings.incentive ? `\n\n${settings.incentive}` : '';
+  const T = {
+    welcome: [
+      `Getting started`,
+      `Thanks for taking a look. In short: ${offer}${highlights(facts)}\n\nGetting started is simple: open the link, choose what you need, and we'll take it from there.\n\n${LINK}`,
+    ],
+    how: [
+      `How it works for ${who(p)}`,
+      `Here's how it works: open the link, choose what you need, and we'll confirm everything with you. If anything is unclear, just reply and I'll answer.\n\n${LINK}`,
+    ],
+    value: [
+      `What you get`,
+      `A quick reminder of what you get: ${offer}${highlights(facts)}\n\nIf that would make things easier for ${who(p)}, it's here: ${LINK}`,
+    ],
+    price: [
+      `About price`,
+      `A quick word on price.${price || ` Reply with what you need and I'll send you a price for exactly that.`}${deal}\n\n${LINK}`,
+    ],
+    time: [
+      `Busy this week?`,
+      `If time is the worry: it only takes a few minutes to get started, and if you'd prefer, reply and we'll sort out the first order with you.\n\n${LINK}`,
+    ],
+    question: [
+      `Quick question`,
+      `Can I ask what's holding you back? Is it price, timing, or something you're not sure we can do?\n\nReply with one word and I'll answer honestly. Everything is here too: ${LINK}`,
+    ],
+    proof: [
+      `Why us`,
+      `Briefly, here's what we do: ${offer}\n\nHave a look and judge for yourself: ${LINK}`,
+    ],
+    offer: [
+      `Ready when you are`,
+      `If you'd like to start this week, it's simple: open the link and choose what you need.${deal}\n\n${LINK}`,
+    ],
+    objections: [
+      `Not sure yet?`,
+      `If you're not sure yet, you can start small and see how it goes. Any question at all, just reply to this email and you'll get a straight answer.\n\n${LINK}`,
+    ],
+    case: [
+      `Try us with one small order`,
+      `If you'd like to try us with one small order first, that's a good way to see how we work.${highlights(facts)}\n\n${LINK}`,
+    ],
+    reminder: [
+      `Still here if you need us`,
+      `Just a short reminder that everything is ready whenever you'd like to start.${price}\n\n${LINK}`,
+    ],
+    last: [
+      `Last note from me`,
+      `I won't keep filling your inbox. If ${short.replace(/[.!?]$/, '').toLowerCase()} is ever useful for ${who(p)}, everything is here: ${LINK}\n\nI'll check in now and then.`,
+    ],
+    monthly: [
+      `A quick note for ${who(p)}`,
+      `A quick note in case it's useful now: ${short}${highlights(facts)}\n\n${LINK}`,
+    ],
+  };
+  const [subject, body] = T[theme.key] ?? T.reminder;
+  return { subject, body: `${greet(p)}\n\n${body}\n\n${from}` };
+}
+
 /** Template follow-ups (no AI, Demo Mode, or unusable AI output). */
-export function templateNurture(p, settings, n, total, ctx = {}) {
+export function templateNurture(p, settings, n, total, ctx = {}, { pitch, facts } = {}) {
   const from = settings.senderName?.trim() || 'Our team';
   const theme = nurtureTheme(p, n, total, ctx.sentThemes);
+  if ((pitch ?? pitchOf(settings)) !== 'engagement' && !['setup', 'plan'].includes(theme.key))
+    return offerNurture(p, settings, theme, ctx, facts);
   const offer = settings.offer?.trim() || 'what we do';
   const cat = categoryBy(p.category);
   const kind = cat?.label.toLowerCase() ?? 'businesses';
@@ -366,10 +543,15 @@ export function templateNurture(p, settings, n, total, ctx = {}) {
 /** A follow-up after interest: { subject, body, aiWritten }. */
 export async function writeNurtureEmail(ws, p, settings, n, total, ctx = {}) {
   let out = null;
+  const biz = await bizFor(
+    ws,
+    settings,
+    ctx.lastReply ? String(ctx.lastReply).slice(0, 200) : (categoryBy(p.category)?.label ?? ''),
+  );
   if (env.DEMO_MODE !== 'on') {
     const text = await aiText(ws, {
-      system: NURTURE_SYSTEM,
-      prompt: nurturePrompt(p, settings, n, total, ctx),
+      system: biz.pitch === 'engagement' ? NURTURE_SYSTEM_ENGAGEMENT : NURTURE_SYSTEM_OFFER,
+      prompt: nurturePrompt(p, settings, n, total, ctx, biz),
       maxTokens: 600,
     }).catch(() => null);
     out = text ? parse(text) : null;
@@ -379,13 +561,14 @@ export async function writeNurtureEmail(ws, p, settings, n, total, ctx = {}) {
     if (contentSpamScore({ subject: out.subject, text: out.body }) < 3)
       return { ...out, aiWritten: true };
   }
-  return { ...templateNurture(p, settings, n, total, ctx), aiWritten: false };
+  return { ...templateNurture(p, settings, n, total, ctx, biz), aiWritten: false };
 }
 
 const REPLY_SYSTEM = `You answer a business owner's prospect who replied to a sales email. Write the reply email.
 Be helpful, honest and brief (40-130 words), answer their actual question or concern first, then suggest the next
 step towards starting/buying with the placeholder {{link}} once. If they asked something you cannot know from the
 information given, say you'll check and get back to them. Never invent prices, features, numbers or testimonials.
+Use the business facts and knowledge base excerpts given to answer; talk only about what this business sells.
 Plain text, no markdown, no exclamation marks, no signature block or unsubscribe line.
 Answer only with JSON: {"body": "...", "handoff": true|false} where handoff is true when a person should answer
 (they want a call, a custom quote, a complaint, or a question you could not answer).`;
@@ -393,10 +576,13 @@ Answer only with JSON: {"body": "...", "handoff": true|false} where handoff is t
 /** An AI answer to a prospect's reply, or null (no AI): { body, handoff }. */
 export async function writeReply(ws, p, settings, { transcript, pricing }) {
   if (env.DEMO_MODE === 'on') return null;
+  // The knowledge passages that match what they just asked (the end of the thread).
+  const biz = await bizFor(ws, settings, String(transcript ?? '').slice(-300));
   const text = await aiText(ws, {
     system: REPLY_SYSTEM,
     prompt: [
       `What we offer: ${settings.offer}`,
+      biz.text,
       pricing ? `Plans and prices: ${pricing}` : '',
       settings.incentive ? `Special offer: ${settings.incentive}` : '',
       `Prospect: ${p.name}${p.city ? ` (${p.city})` : ''}.`,

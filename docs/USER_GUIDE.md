@@ -420,6 +420,10 @@ order, when you press **Mark customer**, when they unsubscribe or say "not inter
 **Stop follow-ups**. Add your **Plans and prices** and an optional **Special offer** in Setup so it quotes
 the right numbers (it never invents them).
 
+**What the emails say.** The agent writes about what you sell: your **What we offer** text, your products and
+services (with prices), and what your assistant's knowledge base says, so keep those up to date. It only talks
+about chat or answering customers if that's what you sell.
+
 **Autopilot.** With Autopilot on, the agent sends, follows up and answers replies by itself while it's
 running. Turn it off to approve every email in **To approve** first.
 
