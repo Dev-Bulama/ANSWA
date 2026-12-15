@@ -41,6 +41,12 @@ function fakeConnector(cfg) {
       return true;
     },
     async fetchNew({ uidValidity, lastUid }) {
+      if (server.reset) {
+        const e = new Error('read ECONNRESET');
+        e.kind = 'unreachable';
+        e.server = 'imap';
+        throw e;
+      }
       login();
       if (uidValidity !== server.uidValidity)
         return { uidValidity: server.uidValidity, lastUid: server.inbox.length, messages: [] };
@@ -183,6 +189,40 @@ describe('connected mailboxes (D-104)', () => {
     const fixed = await db('email_mailbox_connections').where({ id: conn.id }).first();
     expect(fixed.status).toBe('active');
     expect(Number(fixed.last_uid)).toBe(3); // kept its place
+  });
+
+  it('rides out a dropped connection and only reports a lasting one (D-153)', async () => {
+    const notes = () =>
+      db('notifications')
+        .where({ workspace_id: owner.ws.id })
+        .where('title', 'like', 'We can’t read%')
+        .count({ n: '*' })
+        .first()
+        .then((r) => Number(r.n));
+    const before = await notes();
+    const row = () =>
+      db('email_mailbox_connections')
+        .where({ email: `info@${DOMAIN}` })
+        .first();
+    server.reset = true;
+    const r = await pollConnection(await row());
+    expect(r).toMatchObject({ temporary: true, error: expect.stringMatching(/ECONNRESET/) });
+    let conn = await row();
+    expect(conn.status).toBe('active');
+    expect(conn.failing_since).toBeTruthy();
+    expect(await notes()).toBe(before);
+    // Still failing half an hour later: now it's real.
+    await db('email_mailbox_connections')
+      .where({ id: conn.id })
+      .update({ failing_since: new Date(Date.now() - 31 * 60_000) });
+    await pollConnection(await row());
+    conn = await row();
+    expect(conn.status).toBe('error');
+    expect(await notes()).toBe(before + 1);
+    server.reset = false;
+    expect(await pollConnection(await row())).toEqual({ received: 0 });
+    conn = await row();
+    expect(conn).toMatchObject({ status: 'active', failing_since: null, last_error: null });
   });
 
   it('checks for new mail while the inbox is open, and can turn on AI replies', async () => {

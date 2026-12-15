@@ -240,6 +240,7 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `mailboxes.js`) need no DNS records; a successful connect makes the domain active. `serversFor`, `detectMailbox`
   (MX → provider; route `/email/domains/:domainId/mailbox-detect`) in `connected.js`; `cert` errors in `explain()`.
   Check one mailbox now: `POST /email/addresses/:addressId/mailbox/check` (D-150).
+  Network blips are retried quietly; only failures lasting `MAILBOX_GRACE_MS` alert (`failing_since`, D-153).
 - SPA: `pages/app/email/*` (webmail `Email.jsx`, wizard `Setup.jsx`, `Settings.jsx`, sandboxed
   `MessageBody.jsx`), admin `pages/admin/BusinessEmail.jsx`. Seeds: `src/db/seeds/email.js`.
 

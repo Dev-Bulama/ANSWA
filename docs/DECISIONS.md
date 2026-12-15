@@ -1866,3 +1866,15 @@ name from cPanel → Connect Devices). We never relax certificate checks.
   product names.
 - Missing live chat or online booking only raise the fit score, and the "an AI assistant didn't name you" check
   only runs, for `engagement` agents.
+
+## D-153: Connected mailboxes ride out network blips
+
+- A single dropped connection (`read ECONNRESET` from imap.hostinger.com) marked the mailbox broken and emailed
+  the owner "We can't read …", although the next check a minute later worked. Resets, timeouts and refused
+  connections are normal on shared hosting (restarts, the mail host's connection limits).
+- The IMAP connector now tries a failed connection once more after 2 s, and resolves the mail server IPv4
+  first (D-147: shared hosts often have no working IPv6 route out).
+- `pollConnection` records `email_mailbox_connections.failing_since`. Network-type failures (`kind`
+  `unreachable`) are logged and retried quietly; the mailbox only turns `error` and the owner is told once
+  they have lasted `MAILBOX_GRACE_MS` (30 minutes). A rejected password, bad certificate or unknown server is
+  still reported at once. A successful check clears `failing_since`.

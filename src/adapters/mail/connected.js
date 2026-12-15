@@ -16,6 +16,7 @@
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { ImapFlow } from 'imapflow';
+import dns from 'node:dns/promises';
 import { resolvePublic } from '../../lib/ssrf.js';
 import { fmtAddress } from './providers.js';
 
@@ -27,6 +28,11 @@ export function setMailboxConnector(fn) {
 const SMTP_PORTS = new Set([465, 587, 25, 2525]);
 const IMAP_PORTS = new Set([993, 143]);
 const TIMEOUT = 20_000;
+let RETRY_MS = 2000;
+/** Tests: no wait before the second connection attempt. */
+export const setMailboxRetryDelay = (ms) => {
+  RETRY_MS = ms;
+};
 
 /** An error with a `kind` the service turns into plain words. */
 function connError(kind, err, server) {
@@ -67,7 +73,10 @@ function classify(err, server) {
 async function vetted(host, port, allowed, server) {
   if (!allowed.has(Number(port))) throw connError('port', null, server);
   try {
-    const r = await resolvePublic(String(host));
+    // IPv4 first: shared hosting often has no working IPv6 route out (D-147), which shows up as resets.
+    const r = await resolvePublic(String(host), (h, o) =>
+      dns.lookup(h, o).then((rs) => [...rs].sort((a, b) => a.family - b.family)),
+    );
     return r.address;
   } catch (err) {
     throw classify(err, server);
@@ -94,7 +103,7 @@ function realConnector(cfg) {
     });
   }
 
-  async function imap(fn) {
+  async function imap(fn, retried = false) {
     const ip = await vetted(cfg.imapHost, imapPort, IMAP_PORTS, 'imap');
     const client = new ImapFlow({
       host: ip,
@@ -112,7 +121,12 @@ function realConnector(cfg) {
     try {
       await client.connect();
     } catch (err) {
-      throw classify(err, 'imap');
+      const e = classify(err, 'imap');
+      // A reset or timeout is usually a passing blip: try once more before giving up.
+      if (e.kind !== 'unreachable' || retried) throw e;
+      client.close();
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      return imap(fn, true);
     }
     try {
       return await fn(client);

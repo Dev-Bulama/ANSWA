@@ -373,6 +373,9 @@ export async function connectMailbox(ctx, d, body) {
   return ctx.repo.table('email_addresses').where({ id: addressId }).first();
 }
 
+/** How long a connection problem must last before the mailbox shows as broken and the owner is told. */
+export const MAILBOX_GRACE_MS = 30 * 60 * 1000;
+
 /** Fetch new mail for one connection and file it like any received email. */
 export async function pollConnection(conn) {
   const { receiveEmail } = await import('./receive.js');
@@ -387,9 +390,21 @@ export async function pollConnection(conn) {
     });
   } catch (err) {
     const message = explain(err, cfg);
+    // Network blips (reset, timeout, refused) only count once they've lasted a while (D-153); a wrong
+    // password, a bad certificate or an unknown server is reported straight away.
+    const now = new Date();
+    const since = conn.failing_since ? new Date(conn.failing_since) : now;
+    const blip = !err.kind || err.kind === 'unreachable';
+    if (blip && now - since < MAILBOX_GRACE_MS) {
+      await db('email_mailbox_connections')
+        .where({ id: conn.id })
+        .update({ failing_since: since, last_polled_at: now });
+      logger.info({ mailbox: conn.email, err: message }, 'mailbox check failed, will retry');
+      return { error: message, temporary: true };
+    }
     await db('email_mailbox_connections')
       .where({ id: conn.id })
-      .update({ status: 'error', last_error: message, last_polled_at: new Date() });
+      .update({ status: 'error', last_error: message, last_polled_at: now, failing_since: since });
     if (conn.status !== 'error') {
       await logInbound('imap', 'error', { recipient: conn.email, detail: message });
       const a = await db('email_addresses').where({ id: conn.address_id }).first('domain_id');
@@ -434,6 +449,7 @@ export async function pollConnection(conn) {
       uid_validity: got.uidValidity ?? conn.uid_validity,
       status: 'active',
       last_error: null,
+      failing_since: null,
       last_polled_at: new Date(),
     });
   return { received };
