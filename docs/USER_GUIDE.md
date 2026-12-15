@@ -162,6 +162,10 @@ pay with your payment gateway and the token or confirmation arrives in the same 
 their address, and on their order page. "Cancel" stops at any step. In the shop, utility products have a small
 form (number, meter type, amount) instead of **Add**. Tokens and airtime are never pay-on-delivery.
 
+With the token or confirmation, the chat (web chat, WhatsApp, Telegram, Messenger, Instagram) also sends an
+**image receipt** with your logo and brand colour (from **Content → Brand Kit**), the amount, the number, the
+token, the reference and the date, which customers can save or forward. SMS gets the text only.
+
 **Delivering**
 
 - **By your team**: after payment you get an alert "Send the token for order #…". Open the order, type the

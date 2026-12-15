@@ -28,6 +28,7 @@ import { notifyWorkspace } from '../notifications/service.js';
 import { messageCustomer } from './customers.js';
 import { orderUrl, setOrderStatus } from './orders.js';
 import { deliveryText, utilityOf } from './utility.js';
+import { receiptFileFor } from './utility-receipt.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const demoAllowed = () => env.DEMO_MODE !== 'off';
@@ -377,10 +378,13 @@ export async function deliverItem(
     userId,
   );
   const text = deliveryText(fresh, d, delivery, order.currency);
+  // A branded image receipt goes with the message where the chat can show images (D-148).
+  const receipt = await receiptFileFor(ws, order, fresh, delivery);
   const sent = await messageCustomer({
     workspace: ws,
     conversationId: order.conversation_id,
     text: `${text}\n\nOrder #${order.number} · ${orderUrl(order)}`,
+    fileIds: receipt ? [receipt] : [],
     email: order.customer_email,
     template: 'order_update',
     vars: {

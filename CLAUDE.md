@@ -338,7 +338,8 @@ kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.ca
 - `src/modules/commerce/utility.js` (SERVICES, `utilitySchema`, `utilityOf`, `validateInputs`, `lineName`,
   `deliveryText`), `utility-chat.js` (`utilityChat`, called first in `chatAction`; buttons `shop:util|uacct|umeter|
 uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `fulfilOrder`, `deliverItem`,
-  `retryItem`, jobs `commerce.utility.fulfil|requery`, listener `order.paid`).
+  `retryItem`, jobs `commerce.utility.fulfil|requery`, listener `order.paid`), `utility-receipt.js` (JPEG
+  receipt attached to the delivery message: `receiptImage`, `receiptFileFor`, D-148).
 - Adapter `src/adapters/utilities/{index,vtpass,mock}.js` (`utilityDriver`, `setUtilityDriverFactory`,
   `newRequestId`). Settings group `utilities`.
 - API: `/commerce/utility` (+ `/provider`, `/plans`), `/orders/:orderId/lines/:lineId/{deliver,retry}`.

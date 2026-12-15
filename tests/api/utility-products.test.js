@@ -257,6 +257,16 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(msgs.at(-1).body).toContain('1234-5678-9012-3456-7890');
     expect(msgs.at(-1).body).toContain('Units: 22.2 kWh');
     expect(msgs.at(-1).body).toContain('meter keypad');
+    // The delivery carries a branded JPEG receipt (D-148).
+    const att = await db('message_attachments as a')
+      .join('files as f', 'f.id', 'a.file_id')
+      .where('a.message_id', msgs.at(-1).id)
+      .select('f.mime', 'f.filename', 'f.size', 'f.workspace_id');
+    expect(att).toEqual([
+      expect.objectContaining({ mime: 'image/jpeg', filename: `receipt-${order.number}.jpg` }),
+    ]);
+    expect(att[0].size).toBeGreaterThan(10_000);
+    expect(att[0].workspace_id).toBe(conv.workspace_id);
     expect(
       (await a.post(W(`/orders/${order.public_id}/lines/${detail.items[0].id}/deliver`)).send({}))
         .body.error.code,

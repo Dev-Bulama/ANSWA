@@ -43,6 +43,7 @@ export async function messageCustomer({
   conversationId,
   text,
   buttons = null,
+  fileIds = [],
   email = null,
   template = null,
   vars = {},
@@ -59,6 +60,7 @@ export async function messageCustomer({
         sender: 'system',
         body: text,
         payload: buttons ? { buttons } : null,
+        fileIds,
       });
       sent.chat = true;
     } catch (err) {

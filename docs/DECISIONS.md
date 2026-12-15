@@ -1791,3 +1791,15 @@ Node's `fetch` uses IPv6 when the provider has an AAAA record. VTpass whitelists
 the IPv6 address and answered 027 even after approving the IPv4. `providerFetch(url, { ipv4: true })` now
 sends through `ipv4Fetch()` (node:https with `family: 4`; tests that swap the transport are unaffected), and
 the VTpass driver uses it for every call. The 027 message names only the IPv4 address.
+
+## D-148: Image receipt for utility deliveries
+
+When a utility line (airtime, data, electricity, TV) is delivered, `deliverItem()` attaches a branded JPEG
+receipt to the chat message (`commerce/utility-receipt.js`: `receiptImage`, `receiptFileFor`). It uses the
+Brand Kit's first colour, logo, phone and location; shows the amount, the token or PIN (grouped in fours),
+the account number, plan, units, order number, provider reference and date in the workspace time zone.
+Rendered with sharp and the bundled Inter fonts (no external service, no cost), stored as a workspace file
+(`purpose = 'receipt'`) and sent as an image with the delivery text as its caption on web chat, WhatsApp,
+Telegram, Messenger and Instagram. SMS and email get the text only (email keeps the order link and PDF).
+The order page and the PDF receipt stay for anyone who wants them. A rendering failure is logged and the
+text message still goes.
