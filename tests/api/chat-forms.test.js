@@ -15,6 +15,11 @@ async function runJobs(rounds = 3) {
     await drainJobs();
   }
 }
+/** Outgoing messages stored after message id `after` (delivery itself goes through the demo driver). */
+async function outSince(after) {
+  return db('messages').where('id', '>', after).where({ direction: 'out' }).orderBy('id');
+}
+const lastId = async () => (await db('messages').max({ id: 'id' }).first()).id ?? 0;
 const pl = (r) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload ?? {}));
 
 describe('chat forms + WhatsApp catalogue (D-143)', () => {
@@ -30,7 +35,8 @@ describe('chat forms + WhatsApp catalogue (D-143)', () => {
 
   async function inbound(ev) {
     const before = await db('inbound_events').max({ id: 'id' }).first();
-    await recordInbound('demo', ch.id, {
+    const row = await db('channels').where({ public_id: ch.id }).first('id');
+    await recordInbound('demo', row.id, {
       kind: 'message',
       externalId: `t_${Math.random().toString(36).slice(2)}`,
       address: ch.address,
@@ -49,17 +55,26 @@ describe('chat forms + WhatsApp catalogue (D-143)', () => {
       .first();
 
   beforeAll(async () => {
+    // Jobs earlier files left pending (e.g. campaign batches deferred by quiet hours) would
+    // crowd out ours: drainJobs() runs at most 200 per call.
+    await db('jobs').where({ status: 'pending' }).delete();
     owner = await makeUser({ name: 'Funke Forms', plan: 'pro' });
     a = await loginAs(owner);
     ws = owner.ws.public_id;
     wsRow = await db('workspaces').where({ public_id: ws }).first();
     pub = request(await getApp());
     botId = (await a.post(W('/bots')).send({ name: 'Forms Bot' })).body.bot.id;
-    ch = (await a.post(W('/channels/connect')).send({ provider: 'demo', type: 'whatsapp', botId }))
-      .body.channel;
+    const r = await a
+      .post(W('/channels/connect'))
+      .send({ provider: 'demo', type: 'whatsapp', botId });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    ch = r.body.channel;
     await drainJobs();
   });
-  beforeEach(resetState);
+  beforeEach(async () => {
+    await resetState();
+    mockOutbox.length = 0; // the outbox keeps the last 500; earlier files can fill it
+  });
   afterEach(() => setProviderFetch(null));
 
   it('builds a form, sends it as a WhatsApp Flow on keywords and stores the answers', async () => {
@@ -101,16 +116,18 @@ describe('chat forms + WhatsApp catalogue (D-143)', () => {
     expect(p.body.form.enabled).toBe(true);
 
     // A customer asks for a quote: the form goes out as a Flow, before any AI answer.
-    const before = mockOutbox.length;
+    const before = await lastId();
     await inbound({ text: 'Hi, can I get a quote for my wedding?' });
-    const flowMsg = mockOutbox.slice(before).find((m) => m.flow);
-    expect(flowMsg, JSON.stringify(mockOutbox.slice(before))).toBeTruthy();
-    expect(flowMsg.flow).toMatchObject({ token: `form:${form.id}`, cta: 'Send details' });
-    expect(flowMsg.flow.id).toMatch(/^demo_flow_/);
+    const out1 = await outSince(before);
+    const flowMsg = out1.find((m) => pl(m).flow);
+    expect(flowMsg, JSON.stringify(out1)).toBeTruthy();
+    expect(pl(flowMsg).flow).toMatchObject({ token: `form:${form.id}`, cta: 'Send details' });
+    expect(pl(flowMsg).flow.id).toMatch(/^demo_flow_/);
+    expect(flowMsg.status).not.toBe('failed');
     // Same keyword again today: no second form.
-    const before2 = mockOutbox.length;
+    const before2 = await lastId();
     await inbound({ text: 'quote please' });
-    expect(mockOutbox.slice(before2).some((m) => m.flow)).toBe(false);
+    expect((await outSince(before2)).some((m) => pl(m).flow)).toBe(false);
 
     // The customer completes the Flow.
     await inbound({
@@ -295,7 +312,7 @@ describe('chat forms + WhatsApp catalogue (D-143)', () => {
     }
 
     // A cart sent from WhatsApp fills our cart and the customer gets the checkout link.
-    const before = mockOutbox.length;
+    const before = await lastId();
     await inbound({
       type: 'order',
       text: '',
@@ -308,9 +325,9 @@ describe('chat forms + WhatsApp catalogue (D-143)', () => {
         ],
       },
     });
-    const out = mockOutbox.slice(before);
+    const out = await outSince(before);
     expect(
-      out.some((m) => /\/s\/[^/]+\/checkout\//.test(m.text ?? '')),
+      out.some((m) => /\/s\/[^/]+\/checkout\//.test(m.body ?? '')),
       JSON.stringify(out),
     ).toBe(true);
     const c = await conv();
