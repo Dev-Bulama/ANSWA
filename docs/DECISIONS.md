@@ -1709,8 +1709,8 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   `POST|DELETE /api/w/:ws/members/:userId/avatar` (owners/admins set a teammate's photo; admins can't
   change an owner's or admin's) and `POST|DELETE /api/w/:ws/bots/:botId/widget/avatar` (assistant photo,
   saved straight away, separately from other unsaved editor changes).
-- `widget.avatarUrl` also accepts our own `/files/public/...` paths; the public widget config sends it as
-  an absolute URL (`APP_URL`), because the widget runs on the customer's site.
+- `widget.avatarUrl` also accepts our own `/files/public/...` paths; the widget prefixes the origin it was
+  loaded from (`abs()`), so they work on www/agency domains too.
 - Agent replies carry `agentAvatar`: the teammate's current photo, looked up when messages are listed, so
   a new photo also shows on earlier replies. The widget shows it next to the teammate's name, and once a
   teammate has taken over (bot paused) the header shows their name and photo instead of the assistant's.

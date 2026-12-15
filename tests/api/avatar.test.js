@@ -98,7 +98,7 @@ describe('profile picture', () => {
     expect(bp.body.config.avatarUrl).toMatch(/^\/files\/public\/.+\.webp$/);
     const pub = request(await getApp());
     const cfg = (await pub.get(`/api/widget/${bot.id}/config`)).body.config;
-    expect(cfg.avatarUrl).toMatch(/^https?:\/\/.+\/files\/public\/.+\.webp$/);
+    expect(cfg.avatarUrl).toMatch(/^\/files\/public\/.+\.webp$/);
     // Saving the editor keeps the uploaded photo (a /files/public/ path is allowed).
     expect(
       (await a.patch(W(`/bots/${bot.id}/widget`)).send({ avatarUrl: bp.body.config.avatarUrl }))
@@ -123,7 +123,7 @@ describe('profile picture', () => {
     ).body.messages;
     const reply = msgs.find((m) => m.from === 'agent');
     expect(reply.agentName).toBe('Bisi');
-    expect(reply.agentAvatar).toMatch(/^https?:\/\/.+\/files\/public\/.+\.webp$/);
+    expect(reply.agentAvatar).toMatch(/^\/files\/public\/.+\.webp$/);
 
     // Removing the assistant photo.
     const rm = await a.delete(W(`/bots/${bot.id}/widget/avatar`));

@@ -21,11 +21,12 @@ import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
 import { widgetConfig, isOpen } from './config.js';
-import { env } from '../../config/env.js';
 
-/** Our own uploaded photos are stored as /files/public/...: the widget runs on the customer's site. */
-const absUrl = (u) =>
-  u && u.startsWith('/') && !u.startsWith('//') ? `${env.APP_URL}${u}` : u || '';
+/**
+ * Our own uploaded photos are /files/public/... paths. They stay relative: the widget prefixes the
+ * origin it was loaded from (`abs()`), which is right even when APP_URL differs (www, agency domains).
+ */
+const absUrl = (u) => u || '';
 import { publicPopups, findPopup, countPopup } from './popups.js';
 import { signVisitorToken, verifyVisitorToken } from './token.js';
 
