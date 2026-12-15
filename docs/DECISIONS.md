@@ -1828,3 +1828,8 @@ name from cPanel → Connect Devices). We never relax certificate checks.
   and the setup page), so a login/server problem is visible instead of silent.
 - Opening the unified Inbox (`/inbox/conversations`) also calls `checkMailboxesSoon()`, like the webmail,
   because shared hosting can sleep the process and delay the one-minute poll.
+- Spam on connected mailboxes: mail read over IMAP already passed the business's own host filter, so its
+  numeric score no longer decides (cPanel/Exim writes `X-Spam-Score` in tenths, "25" = 2.5, which tripped
+  our threshold of 5). It goes to Spam only when the host flagged it (`X-Spam-Flag: YES` /
+  `X-Spam-Status: Yes`, `spamFlagOf()` in `adapters/mail/inbound.js`), or on our own wording and DMARC checks.
+  `spamScoreOf()` now prefers `X-Spam-Status score=` and divides cPanel's tenths.

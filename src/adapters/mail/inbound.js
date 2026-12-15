@@ -84,14 +84,30 @@ export function parseAuthResults(headers) {
   return { spf, dkim: pick('dkim'), dmarc: pick('dmarc') };
 }
 
-function spamScoreOf(headers) {
-  for (const h of ['x-spam-score', 'x-mailgun-sscore', 'x-ses-spam-score']) {
-    const n = Number.parseFloat(String(headers[h] ?? ''));
-    if (Number.isFinite(n)) return n;
-  }
+export function spamScoreOf(headers) {
+  // SpamAssassin's own line has the real score ("No, score=2.5 required=5.0 …"): trust it first.
   const status = String(headers['x-spam-status'] ?? '');
   const m = status.match(/score=(-?[\d.]+)/i);
-  return m ? Number(m[1]) : null;
+  if (m) return Number(m[1]);
+  for (const h of ['x-spam-score', 'x-mailgun-sscore', 'x-ses-spam-score']) {
+    const raw = String(headers[h] ?? '').trim();
+    const n = Number.parseFloat(raw);
+    if (!Number.isFinite(n)) continue;
+    // cPanel/Exim writes X-Spam-Score as tenths ("25" = 2.5), alongside X-Spam-Bar.
+    if (h === 'x-spam-score' && headers['x-spam-bar'] != null && /^-?\d+$/.test(raw)) return n / 10;
+    return n;
+  }
+  return null;
+}
+
+/** The receiving server's own spam decision (X-Spam-Flag / X-Spam-Status), or null if none. */
+export function spamFlagOf(headers) {
+  const flag = String(headers['x-spam-flag'] ?? '').trim();
+  if (flag) return /^yes/i.test(flag);
+  const status = String(headers['x-spam-status'] ?? '').trim();
+  if (/^yes\b/i.test(status)) return true;
+  if (/^no\b/i.test(status)) return false;
+  return null;
 }
 
 const refsOf = (v) =>
@@ -147,6 +163,7 @@ export async function parseMime(raw, { provider, providerId = null, envelopeTo =
       inline: a.contentDisposition === 'inline' && Boolean(a.contentId),
     })),
     spamScore: spamScoreOf(headers),
+    spamFlag: spamFlagOf(headers),
     auth: parseAuthResults(headers),
   };
 }

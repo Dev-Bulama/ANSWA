@@ -218,7 +218,11 @@ export async function receiveEmail(email) {
   });
   let spamReason = null;
   if (rule !== 'allow') {
-    if (email.spamScore != null && email.spamScore >= cfg.inboundSpamScore)
+    // Mail read from a connected mailbox (D-104) was already filtered by the business's own mail
+    // host and sat in its INBOX: follow that host's decision, not a raw score in another scale.
+    const imap = email.provider === 'imap';
+    if (imap && email.spamFlag === true) spamReason = 'Your mail host marked this as spam.';
+    else if (!imap && email.spamScore != null && email.spamScore >= cfg.inboundSpamScore)
       spamReason = `Spam score ${email.spamScore} from the mail provider.`;
     else if (ours >= cfg.abuse.spamScore)
       spamReason = 'Looks like spam (suspicious wording or links).';

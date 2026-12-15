@@ -356,6 +356,32 @@ describe('connected mailboxes (D-104)', () => {
     });
   });
 
+  it('follows the mail host’s own spam decision (cPanel scores are tenths)', async () => {
+    const withHeaders = (n, extra) =>
+      mime(n, `info@${DOMAIN}`).replace('Content-Type:', `${extra.join('\r\n')}\r\nContent-Type:`);
+    server.inbox.push(
+      // A clean message as cPanel/Exim marks it: X-Spam-Score 25 means 2.5.
+      withHeaders(60, ['X-Spam-Status: No, score=2.5', 'X-Spam-Score: 25', 'X-Spam-Bar: ++']),
+      // Only the tenths header (no X-Spam-Status): still 2.5, still clean.
+      withHeaders(61, ['X-Spam-Score: 42', 'X-Spam-Bar: ++++']),
+      // The host flagged it.
+      withHeaders(62, ['X-Spam-Flag: YES', 'X-Spam-Status: Yes, score=9.1']),
+    );
+    const conn = await db('email_mailbox_connections')
+      .where({ email: `info@${DOMAIN}` })
+      .first();
+    expect(await pollConnection(conn)).toEqual({ received: 3 });
+    const folder = async (n) =>
+      (
+        await db('email_threads')
+          .where({ subject: `Order question ${n}` })
+          .first()
+      ).folder;
+    expect(await folder(60)).toBe('inbox');
+    expect(await folder(61)).toBe('inbox');
+    expect(await folder(62)).toBe('spam');
+  });
+
   it('only works on mailbox-provider domains, and removing it stops reading', async () => {
     const other = await a.post(W('/email/domains')).send({ domain: `inbox.${DOMAIN}` });
     const r = await a
