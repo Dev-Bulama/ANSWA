@@ -566,7 +566,7 @@ export async function visitorMessage({
 
   // A quick-reply button (tapped, or answered with its number) asks its full question, even when
   // the button itself showed a shortened label.
-  const picked = buttonId ?? (channel !== 'widget' ? await numberedChoice(conv, body) : null);
+  const picked = buttonId ?? (await numberedChoice(conv, body));
   const qr = /^qr_(\d+)$/.exec(picked ?? '');
   const ask = (qr && w.quickReplies[Number(qr[1])]) || body;
 

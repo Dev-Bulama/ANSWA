@@ -250,7 +250,8 @@ async function slotButtons(ws, service, channel, lead = null) {
 export async function chatAction({ workspace: ws, conv, text, buttonId = null, channel }) {
   const commerceOn = commerceSettings(ws).enabled;
   const bookingsOn = bookingSettings(ws).enabled;
-  const id = buttonId ?? (channel !== 'widget' ? await numberedChoice(conv, text) : null);
+  // Typing the number of a listed option picks it, in the web chat too (the list is numbered there).
+  const id = buttonId ?? (await numberedChoice(conv, text));
   const contact = conv.contact_id
     ? await db('contacts').where({ id: conv.contact_id }).first()
     : null;

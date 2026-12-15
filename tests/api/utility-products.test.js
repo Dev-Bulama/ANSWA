@@ -121,6 +121,64 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(step.text).toMatch(/phone number/i);
   });
 
+  it('WhatsApp: typing the number of a listed option picks it', async () => {
+    for (const n of ['Glo', 'Airtel', '9mobile', 'Etisalat'])
+      await product({
+        name: `${n} airtime`,
+        utility: { service: 'airtime', amountMode: 'custom', delivery: 'manual' },
+      });
+    await db('jobs').where({ status: 'pending' }).delete();
+    const c = await a
+      .post(W('/channels/connect'))
+      .send({ provider: 'demo', type: 'whatsapp', botId });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    const chRow = await db('channels').where({ public_id: c.body.channel.id }).first();
+    const { recordInbound } = await import('../../src/modules/messaging/inbound.js');
+    const say = async (text) => {
+      await recordInbound('demo', chRow.id, {
+        kind: 'message',
+        externalId: `u_${crypto.randomBytes(5).toString('hex')}`,
+        address: chRow.address,
+        from: '+2348031119999',
+        at: new Date(),
+        type: 'text',
+        text,
+      });
+      await runJobs(3);
+      const conv = await db('conversations').where({ channel_id: chRow.id }).first();
+      const last = await db('messages')
+        .where({ conversation_id: conv.id, direction: 'out' })
+        .orderBy('id', 'desc')
+        .first();
+      return last.body;
+    };
+    await say('hello');
+    const list = await say('please i want to buy airtime');
+    const line = /Reply (\d+) for Glo airtime/.exec(list);
+    expect(line, list).toBeTruthy();
+    const step = await say(line[1]);
+    expect(step).toMatch(/Glo airtime/);
+    expect(step).toMatch(/phone number/i);
+    await db('products')
+      .whereIn('name', ['Glo airtime', 'Airtel airtime', '9mobile airtime', 'Etisalat airtime'])
+      .update({ status: 'archived' });
+    await a.delete(W(`/channels/${c.body.channel.id}`));
+  });
+
+  it('web chat: typing the number of a listed option picks it', async () => {
+    const names = ['Glo airtime', 'Airtel airtime', '9mobile airtime', 'Etisalat airtime'];
+    await db('products').whereIn('name', names).update({ status: 'active' });
+    const { send } = await widget();
+    // More than 3 choices: the web chat numbers them as well as showing buttons.
+    const list = await send('please i want to buy airtime');
+    const line = /Reply (\d+) for Glo airtime/.exec(list.text);
+    expect(line, list.text).toBeTruthy();
+    const step = await send(line[1]);
+    expect(step.text).toMatch(/Glo airtime/);
+    expect(step.text).toMatch(/phone number/i);
+    await db('products').whereIn('name', names).update({ status: 'archived' });
+  });
+
   it('parses what customers type and builds provider request ids', () => {
     expect(parseAmount('₦5,000')).toBe(500000);
     expect(parseAmount('5k please')).toBe(500000);
