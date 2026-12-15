@@ -279,10 +279,18 @@ describe('growth agent', () => {
     expect(p).toMatchObject({ status: 'contacting', step: 1 });
     expect(p.thread_id).toBeTruthy();
     expect(new Date(p.next_send_at).getTime()).toBeGreaterThan(Date.now() + 2 * 86_400_000);
-    // Cold prospects aren't CRM contacts until they respond.
-    expect(
-      await db('contacts').where({ workspace_id: owner.ws.id, email: p.email }).first(),
-    ).toBeUndefined();
+    // D-151: prospects go straight into Contacts (tagged), without any consent or lead automations.
+    const contact = await db('contacts')
+      .where({ workspace_id: owner.ws.id, email: p.email })
+      .first();
+    expect(contact).toMatchObject({ source: 'growth_agent', lifecycle: 'lead' });
+    expect(Number(p.contact_id)).toBe(Number(contact.id));
+    const tag = await db('contact_tags as ct')
+      .join('tags as t', 't.id', 'ct.tag_id')
+      .where({ 'ct.contact_id': contact.id })
+      .first('t.name');
+    expect(tag.name).toBe('Growth prospect');
+    expect(await db('consents').where({ contact_id: contact.id }).first()).toBeUndefined();
 
     const discard = list.body.messages.find((x) => x.prospect.name === 'Pepper Soup Place');
     await a.post(W(`/growth/messages/${discard.id}/discard`)).expect(200);
@@ -574,11 +582,98 @@ describe('growth agent', () => {
       'ada@lekkibakes.com, Ada, lekkibakes.com\nTunde <TUNDE@example.com>\n\nnot an email\nfriend@gmail.com',
     );
     expect(entries).toEqual([
-      { email: 'ada@lekkibakes.com', name: 'Ada', website: 'https://lekkibakes.com' },
-      { email: 'tunde@example.com', name: 'Tunde', website: null },
-      { email: 'friend@gmail.com', name: null, website: null },
+      {
+        email: 'ada@lekkibakes.com',
+        phone: null,
+        name: 'Ada',
+        company: null,
+        website: 'https://lekkibakes.com',
+      },
+      { email: 'tunde@example.com', phone: null, name: 'Tunde', company: null, website: null },
+      { email: 'friend@gmail.com', phone: null, name: null, company: null, website: null },
     ]);
     expect(invalid).toEqual(['not an email']);
+    // Phones, in any order, with or without an email.
+    const ph = parseContacts('Ada, ada@shop.com, 0803 555 0100\nBisi, +234 812 345 6789\nnope 12');
+    expect(ph.entries).toEqual([
+      { email: 'ada@shop.com', phone: '0803 555 0100', name: 'Ada', company: null, website: null },
+      { email: null, phone: '+234 812 345 6789', name: 'Bisi', company: null, website: null },
+    ]);
+    expect(ph.invalid).toEqual(['nope 12']);
+    // A CSV exported from Excel / Google Sheets: read by its header row.
+    const csv = parseContacts(
+      'First Name,Last Name,Business,E-mail Address,Mobile Phone,Website\n' +
+        'Ngozi,Eze,"Eze Foods, Ltd",ngozi@ezefoods.ng,08031112222,ezefoods.ng\n' +
+        'Kunle,,,,0705 333 4444,\n' +
+        'Nobody,,,,,\n',
+    );
+    expect(csv.entries).toEqual([
+      {
+        email: 'ngozi@ezefoods.ng',
+        phone: '08031112222',
+        name: 'Ngozi Eze',
+        company: 'Eze Foods, Ltd',
+        website: 'https://ezefoods.ng',
+      },
+      { email: null, phone: '0705 333 4444', name: 'Kunle', company: null, website: null },
+    ]);
+    expect(csv.invalid).toHaveLength(1);
+  });
+
+  it('reads phone and WhatsApp numbers from a business website', () => {
+    const page = readPage(
+      '<a href="tel:+2348035550100">Call</a> <a href="https://wa.me/2348091112222">Chat</a>' +
+        '<p>Office: 0812 345 6789</p><script>var id = 08035550199</script>',
+      'shop.ng',
+    );
+    expect(page.phones).toEqual([
+      { number: '+2348035550100', kind: 'phone' },
+      { number: '+2348091112222', kind: 'whatsapp' },
+      { number: '0812 345 6789', kind: 'phone' },
+    ]);
+  });
+
+  it('imports contacts with phone numbers: emails go to the agent, everyone goes to Contacts', async () => {
+    const r = await a.post(W('/growth/prospects')).send({
+      text:
+        'Name,Email,Phone\n' +
+        'Chidi Okafor,chidi@okaforlaw.example,0803 777 1234\n' +
+        'Amaka (makeup),,0816 222 3333\n',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body).toMatchObject({ added: 1, phoneOnly: 1 });
+    await runJobs();
+    const chidi = await db('contacts')
+      .where({ workspace_id: owner.ws.id, email: 'chidi@okaforlaw.example' })
+      .first();
+    expect(chidi).toMatchObject({ name: 'Chidi Okafor', phone_e164: '+2348037771234' });
+    const amaka = await db('contacts')
+      .where({ workspace_id: owner.ws.id, phone_e164: '+2348162223333' })
+      .first();
+    expect(amaka).toMatchObject({ name: 'Amaka (makeup)', source: 'growth_agent', email: null });
+    // Phone-only people aren't emailed (nothing to send to) and aren't on the agent's list.
+    expect(
+      await db('growth_prospects')
+        .where({ workspace_id: owner.ws.id, name: 'Amaka (makeup)' })
+        .first(),
+    ).toBeUndefined();
+    // Switched off: the agent keeps its list to itself.
+    const agentRow = await db('growth_agents').where({ workspace_id: owner.ws.id }).first();
+    const settings =
+      typeof agentRow.settings === 'string' ? JSON.parse(agentRow.settings) : agentRow.settings;
+    await db('growth_agents')
+      .where({ id: agentRow.id })
+      .update({ settings: JSON.stringify({ ...settings, addToContacts: false }) });
+    await a.post(W('/growth/prospects')).send({ text: 'Tobi <tobi@quiet.example>' }).expect(201);
+    await runJobs();
+    expect(
+      await db('contacts')
+        .where({ workspace_id: owner.ws.id, email: 'tobi@quiet.example' })
+        .first(),
+    ).toBeUndefined();
+    await db('growth_agents')
+      .where({ id: agentRow.id })
+      .update({ settings: JSON.stringify(settings) });
   });
 
   it('adds the user’s own contacts and writes to them personally', async () => {

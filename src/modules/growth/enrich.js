@@ -55,6 +55,38 @@ export function pickEmails(html, siteHost) {
   return [...found].filter((e) => !notTheBusiness(e)).sort((a, b) => rank(a) - rank(b));
 }
 
+// Phone numbers a site publishes: tel: links, WhatsApp click-to-chat links, then numbers in the text
+// (international "+<code> …" or Nigerian local "0803 …"). Raw strings: the caller normalises them.
+const TEL_RE = /href=["']tel:([^"']{6,40})["']/gi;
+const WA_RE = /(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?phone=)(\+?\d{8,15})/gi;
+const TEXT_PHONE_RE =
+  /(?<![\d+])(\+\d{1,3}[\s.-]?\(?\d{2,4}\)?(?:[\s.-]?\d{2,4}){2,4}|0[789][01]\d(?:[\s.-]?\d){7})(?!\d)/g;
+const digitsOf = (s) => String(s).replace(/\D/g, '');
+
+/** Phones on the page, best first (tel: links, then WhatsApp links, then text). At most five. */
+export function pickPhones(html) {
+  const text = String(html);
+  const out = [];
+  const seen = new Set();
+  const add = (raw, kind) => {
+    const clean = String(raw).replace(/%20/g, ' ').trim();
+    const d = digitsOf(clean);
+    if (d.length < 8 || d.length > 15 || /^(\d)\1+$/.test(d)) return;
+    const key = d.slice(-9);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ number: clean, kind });
+  };
+  for (const m of text.matchAll(TEL_RE)) add(decodeURIComponent(m[1]), 'phone');
+  for (const m of text.matchAll(WA_RE)) add(`+${m[1].replace(/^\+/, '')}`, 'whatsapp');
+  // Visible text only: drop scripts, styles and tags so ids and prices aren't read as numbers.
+  const visible = text
+    .replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  for (const m of visible.matchAll(TEXT_PHONE_RE)) add(m[1], 'phone');
+  return out.slice(0, 5);
+}
+
 const NOT_SALES =
   /tip-?offs?|whistle|ethics|complian|legal|privacy|gdpr|dpo|abuse|fraud|report|careers?|jobs?|recruit|hr$|press|media|investor|webmaster/i;
 
@@ -72,6 +104,7 @@ export function readPage(html, siteHost) {
     text.match(/href=["']([^"']*(?:contact|get-in-touch|reach-us)[^"']*)["']/i)?.[1] ?? null;
   return {
     emails: pickEmails(text, siteHost),
+    phones: pickPhones(text),
     socials,
     signals: {
       hasChat: CHAT_MARKERS.test(text),
@@ -99,13 +132,14 @@ export async function enrichSite(website, { userAgent } = {}) {
     const html = await get(base);
     if (!html) return { reachable: false, host };
     const page = readPage(html, host);
-    if (!page.emails.length && page.contactLink) {
+    if ((!page.emails.length || !page.phones.length) && page.contactLink) {
       const next = new URL(page.contactLink, base);
       if (hostOf(next.href) === host) {
         const more = await get(next.href).catch(() => null);
         if (more) {
           const p2 = readPage(more, host);
-          page.emails = p2.emails;
+          if (!page.emails.length) page.emails = p2.emails;
+          if (!page.phones.length) page.phones = p2.phones;
           page.socials = { ...p2.socials, ...page.socials };
         }
       }

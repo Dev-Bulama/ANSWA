@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import {
   Search,
   Send,
   Sparkles,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
@@ -478,33 +479,64 @@ function Draft({ base, m }) {
   );
 }
 
-/** Paste the user's own contacts: the agent writes to them too (no fit check, same safety rules). */
+/**
+ * Add the user's own contacts: typed, pasted or imported from a CSV file (Excel / Google Sheets). Emails go
+ * to the agent's list; every row, phone-only ones too, lands in Contacts with its phone (D-151).
+ */
 function AddContacts({ base, onClose }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const [text, setText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const fileRef = useRef(null);
   const add = useMutation({
     mutationFn: () => api.post(`${base}/prospects`, { text }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
+      qc.invalidateQueries({ queryKey: ['contacts', workspace.id] });
       const extra = [
+        r.phoneOnly
+          ? `${r.phoneOnly} with only a phone number saved to Contacts for you to call`
+          : '',
         r.duplicates ? `${r.duplicates} already on your list` : '',
-        r.invalid.length ? `${r.invalid.length} without an email address` : '',
+        r.invalid.length ? `${r.invalid.length} without an email or phone number` : '',
         r.overLimit ? `${r.overLimit} over this month’s limit` : '',
       ].filter(Boolean);
       toast.success(
-        `Added ${r.added} contact${r.added === 1 ? '' : 's'}${extra.length ? ` (${extra.join(', ')})` : ''}. The agent writes to them next.`,
+        `Added ${r.added} contact${r.added === 1 ? '' : 's'} for the agent to write to${extra.length ? ` (${extra.join(', ')})` : ''}.`,
+        { duration: 9000 },
       );
       onClose();
     },
   });
-  const n = text.split(/\n/).filter((l) => l.includes('@')).length;
+  const readFile = (f) => {
+    if (!f) return;
+    if (f.size > 450_000) {
+      toast.error('That file is too big. Split it into files of up to 1,000 rows.');
+      return;
+    }
+    if (/\.(xlsx?|numbers)$/i.test(f.name)) {
+      toast.error('Save the sheet as CSV first (File → Download → CSV, or Save As → CSV).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setText(String(reader.result ?? ''));
+      setFileName(f.name);
+    };
+    reader.readAsText(f);
+  };
+  const rows = text.split(/\n/).filter((l) => l.trim());
+  const isFile = /e-?mail|phone|mobile/i.test(rows[0] ?? '') && /[,;\t]/.test(rows[0] ?? '');
+  const n = (isFile ? rows.slice(1) : rows).filter(
+    (l) => l.includes('@') || (l.replace(/\D/g, '').length >= 8 && /\d{3}/.test(l)),
+  ).length;
   return (
     <Dialog
       open
       onClose={onClose}
       title="Add your own contacts"
-      description="People or businesses you know or have met. The agent writes to them personally, follows up, and stops when they reply or unsubscribe."
+      description="People or businesses you know or have met. The agent writes to the ones with an email, follows up, and stops when they reply or unsubscribe. Everyone is also saved to Contacts with their phone number."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -516,24 +548,55 @@ function AddContacts({ base, onClose }) {
         </>
       }
     >
-      <Field
-        label="Email addresses"
-        error={
-          add.error?.fields?.text ??
-          (add.error && !add.error.fields?.text ? add.error.message : null)
-        }
-        hint="One per line. Add a name or website after a comma if you like, e.g. “ada@shop.com, Ada, shop.com”. Only add people who’d expect to hear from you."
-      >
-        {(p) => (
-          <Textarea
-            {...p}
-            rows={8}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={'ada@lekkibakes.com, Ada\nhello@primehomes.ng\nTunde <tunde@example.com>'}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border p-3 text-sm">
+          <Upload className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <p className="min-w-0 flex-1 text-muted-foreground">
+            {fileName ? (
+              <>
+                <b className="text-foreground">{fileName}</b>: {Math.max(0, rows.length - 1)} rows
+                read.
+              </>
+            ) : (
+              'Have a list? Import a CSV from Excel or Google Sheets with columns like Name, Email, Phone, Website.'
+            )}
+          </p>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,.tsv,.txt,text/csv,text/plain"
+            className="sr-only"
+            aria-label="Import a CSV file"
+            onChange={(e) => readFile(e.target.files?.[0])}
           />
-        )}
-      </Field>
+          <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+            {fileName ? 'Choose another file' : 'Import file'}
+          </Button>
+        </div>
+        <Field
+          label="Contacts"
+          error={
+            add.error?.fields?.text ??
+            (add.error && !add.error.fields?.text ? add.error.message : null)
+          }
+          hint="One per line: an email, a phone number or both, with a name or website if you like, e.g. “Ada, ada@shop.com, 0803 555 0100”. Only add people who’d expect to hear from you."
+        >
+          {(p) => (
+            <Textarea
+              {...p}
+              rows={8}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setFileName('');
+              }}
+              placeholder={
+                'Ada, ada@lekkibakes.com, 0803 555 0100\nhello@primehomes.ng\nTunde <tunde@example.com>, +234 812 345 6789\nBisi, 0809 111 2222'
+              }
+            />
+          )}
+        </Field>
+      </div>
     </Dialog>
   );
 }
@@ -638,7 +701,7 @@ function Prospects({ base }) {
                       <TD className="min-w-0 max-w-xs">
                         <p className="truncate font-medium">{p.name}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {[p.categoryLabel, p.city, p.email].filter(Boolean).join(' · ')}
+                          {[p.categoryLabel, p.city, p.email, p.phone].filter(Boolean).join(' · ')}
                         </p>
                         <Badge variant={v} className="mt-1 sm:hidden">
                           {l}
@@ -763,6 +826,7 @@ function Setup({ base, data }) {
         aiReplies: s.aiReplies,
         pricing: s.pricing,
         incentive: s.incentive,
+        addToContacts: s.addToContacts,
       }),
     onSuccess: (r) => {
       setErrors({});
@@ -1030,6 +1094,21 @@ function Setup({ base, data }) {
               label="Autopilot"
               checked={!s.approval}
               onChange={(v) => set({ approval: !v })}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Add every prospect to Contacts</p>
+              <p className="text-xs text-muted-foreground">
+                Businesses the agent finds go straight into Contacts with their email and phone,
+                tagged “Growth prospect”, so you can call them too. Businesses with only a phone
+                number are saved as well.
+              </p>
+            </div>
+            <Switch
+              label="Add every prospect to Contacts"
+              checked={s.addToContacts !== false}
+              onChange={(v) => set({ addToContacts: v })}
             />
           </div>
           <Button onClick={() => save.mutate()} loading={save.isPending}>

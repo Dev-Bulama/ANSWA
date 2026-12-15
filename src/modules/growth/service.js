@@ -32,6 +32,7 @@ import { enrichSite, hostOf, notBusinessEmail } from './enrich.js';
 import { CATEGORY_KEYS, categoryBy } from './catalog.js';
 import { writeEmail, writeNurtureEmail, writeReply, render, nurtureTheme } from './compose.js';
 import { formatMoney } from '../../lib/money.js';
+import { normalizePhone } from '../../lib/phone.js';
 import { stripQuoted } from '../email/sanitize.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -46,7 +47,7 @@ export const settingsSchema = z.object({
   offer: z.string().trim().max(600).optional(),
   link: z.string().trim().url().max(500).or(z.literal('')).optional(),
   idealCustomer: z.string().trim().max(400).optional(),
-  categories: z.array(z.enum(CATEGORY_KEYS)).max(12).optional(),
+  categories: z.array(z.enum(CATEGORY_KEYS)).max(20).optional(),
   places: z.array(z.string().trim().min(2).max(120)).max(100).optional(),
   senderName: z.string().trim().max(80).optional(),
   signature: z.string().trim().max(300).optional(),
@@ -64,6 +65,8 @@ export const settingsSchema = z.object({
   incentive: z.string().trim().max(300).optional(),
   // When first emails go out: weekdays 08–18 | every day 08–20 | any time
   sendHours: z.enum(['business', 'daily', 'any']).optional(),
+  // D-151: every prospect worth keeping goes straight into Contacts (tagged), with its phone.
+  addToContacts: z.boolean().optional(),
 });
 
 const DEFAULTS = {
@@ -85,6 +88,7 @@ const DEFAULTS = {
   pricing: '',
   incentive: '',
   sendHours: 'business',
+  addToContacts: true,
 };
 
 export const settingsOf = (agent) => ({ ...DEFAULTS, ...(json(agent.settings) ?? {}) });
@@ -386,66 +390,160 @@ export async function discover(agentId) {
 
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 const URL_RE = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i;
+const PHONE_RE = /^\+?[\d\s().-]{7,24}$/;
+const isPhone = (x) => PHONE_RE.test(x) && x.replace(/\D/g, '').length >= 8;
+
+/** Column headers of an imported file (CSV/TSV from Excel or Google Sheets) → our fields. */
+const HEADER_FIELDS = [
+  [/^(full[\s_-]*)?name$|^contact([\s_-]*name)?$|^person$/i, 'name'],
+  [/^first[\s_-]*name$/i, 'first'],
+  [/^(last|sur)[\s_-]*name$/i, 'last'],
+  [/e-?mail/i, 'email'],
+  [/phone|mobile|whats\s*app|tel|cell|gsm/i, 'phone'],
+  [/web\s*site|^url$|^site$|domain|link/i, 'website'],
+  [/company|business|organi[sz]ation|brand|shop|store/i, 'company'],
+];
+
+function headerMap(cells) {
+  const map = {};
+  cells.forEach((c, i) => {
+    const hit = HEADER_FIELDS.find(([re]) => re.test(String(c).trim()));
+    if (hit && map[hit[1]] == null) map[hit[1]] = i;
+  });
+  return map.email != null || map.phone != null ? map : null;
+}
+
+const splitRow = (line, sep) => {
+  const out = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (quoted && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else quoted = !quoted;
+    } else if (ch === sep && !quoted) {
+      out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim());
+};
+
+const webOf = (w) => (w ? (/^https?:/i.test(w) ? w : `https://${w}`) : null);
 
 /**
- * Parse pasted contacts: one per line, "email", "email, name", "name <email>", or with a website.
- * @returns {{ entries: {email:string,name:string|null,website:string|null}[], invalid: string[] }}
+ * Parse pasted or imported contacts. Free text: one per line, "email", "email, name", "name <email>",
+ * with a phone number and/or a website in any order. A file with a header row (name, email, phone,
+ * website, company… as exported from Excel or Google Sheets) is read by its columns. Each entry needs an
+ * email or a phone number.
+ * @returns {{ entries: {email:string|null,name:string|null,phone:string|null,website:string|null,company:string|null}[], invalid: string[] }}
  */
 export function parseContacts(text) {
   const entries = [];
   const invalid = [];
-  for (const raw of String(text ?? '').split(/\r?\n/)) {
+  const lines = String(text ?? '')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((l) => l.trim());
+  const first = lines[0] ?? '';
+  const sep = first.includes('\t') ? '\t' : first.includes(';') && !first.includes(',') ? ';' : ',';
+  const head = headerMap(splitRow(first, sep));
+  if (head) {
+    for (const line of lines.slice(1)) {
+      const cells = splitRow(line, sep);
+      const get = (k) => (head[k] != null ? (cells[head[k]] ?? '').trim() : '');
+      const email = get('email').toLowerCase();
+      const phone = get('phone');
+      const okEmail = EMAIL_RE.test(email) ? email : null;
+      const okPhone = isPhone(phone) ? phone : null;
+      if (!okEmail && !okPhone) {
+        invalid.push(line.slice(0, 120));
+        continue;
+      }
+      const name = get('name') || [get('first'), get('last')].filter(Boolean).join(' ') || null;
+      const website = get('website');
+      entries.push({
+        email: okEmail,
+        phone: okPhone,
+        name: name ? name.slice(0, 200) : null,
+        company: get('company') ? get('company').slice(0, 160) : null,
+        website: website && URL_RE.test(website) ? webOf(website) : null,
+      });
+    }
+    return { entries, invalid };
+  }
+  for (const raw of lines) {
     const line = raw.trim();
-    if (!line) continue;
     const angle = line.match(/^(.*)<([^>]+)>(.*)$/);
-    const parts = (angle ? [angle[2], angle[1], angle[3]] : line.split(/[,;\t]/))
+    const parts = (angle ? [angle[2], angle[1], angle[3]] : line.split(/[,;\t|]/))
       .map((x) => x.trim().replace(/^["']|["']$/g, ''))
       .filter(Boolean);
-    const email = parts.find((x) => EMAIL_RE.test(x));
-    if (!email) {
+    const email = parts.find((x) => EMAIL_RE.test(x)) ?? null;
+    const phone = parts.find((x) => x !== email && isPhone(x)) ?? null;
+    if (!email && !phone) {
       invalid.push(line.slice(0, 120));
       continue;
     }
-    const rest = parts.filter((x) => x !== email);
+    const rest = parts.filter((x) => x !== email && x !== phone);
     const website = rest.find((x) => URL_RE.test(x) && !x.includes(' ')) ?? null;
     const name = rest.find((x) => x !== website) ?? null;
     entries.push({
-      email: email.toLowerCase(),
+      email: email ? email.toLowerCase() : null,
+      phone,
       name: name ? name.slice(0, 200) : null,
-      website: website ? (/^https?:/i.test(website) ? website : `https://${website}`) : null,
+      company: null,
+      website: webOf(website),
     });
   }
   return { entries, invalid };
 }
 
-/** The user's own contacts (people they know or met): added straight to the agent's list. */
+export const MAX_ADD = 1000;
+
+/**
+ * The user's own contacts (people they know or met), typed, pasted or imported from a file. Entries with
+ * an email go on the agent's list; every entry (also phone-only ones) is saved to Contacts with its phone.
+ */
 export async function addManualProspects(ws, { text, category = null }) {
   const agent = await getAgent(ws);
   const { entries, invalid } = parseContacts(text);
   if (!entries.length)
-    throw new AppError('VALIDATION_FAILED', 'Add at least one email address', 422, {
-      details: { fields: { text: 'Add at least one email address, one per line' } },
+    throw new AppError('VALIDATION_FAILED', 'Add at least one email address or phone number', 422, {
+      details: { fields: { text: 'Add at least one email address or phone number, one per line' } },
     });
-  if (entries.length > 200)
-    throw new AppError('VALIDATION_FAILED', 'Up to 200 contacts at a time', 422, {
-      details: { fields: { text: 'Up to 200 contacts at a time' } },
+  if (entries.length > MAX_ADD)
+    throw new AppError('VALIDATION_FAILED', `Up to ${MAX_ADD} contacts at a time`, 422, {
+      details: { fields: { text: `Up to ${MAX_ADD} contacts at a time` } },
     });
-  const { room } = await prospectRoom(ws);
-  if (room <= 0) await assertProspectRoom(ws);
+  const withEmail = entries.filter((e) => e.email);
+  const { room } = withEmail.length ? await prospectRoom(ws) : { room: 0 };
+  if (withEmail.length && room <= 0) await assertProspectRoom(ws);
   let added = 0;
   let duplicates = 0;
   let overLimit = 0;
+  let phoneOnly = 0;
   for (const e of entries) {
+    if (!e.email) {
+      // A phone number only: nothing for the agent to email, but it belongs in Contacts.
+      const c = await upsertGrowthContact(ws.id, { ...e, country: null });
+      if (c) phoneOnly += 1;
+      continue;
+    }
     if (added >= room) {
       overLimit += 1;
       continue;
     }
     const [local, host] = e.email.split('@');
     const id = await insertProspect(agent, {
-      name: e.name || (FREE_MAIL.test(e.email) ? local : host.split('.')[0]),
+      name: e.name || e.company || (FREE_MAIL.test(e.email) ? local : host.split('.')[0]),
       category,
       website: e.website,
       email: e.email,
+      phone: e.phone,
       signals: { manual: true, named: Boolean(e.name) },
       source: 'manual',
     });
@@ -460,7 +558,7 @@ export async function addManualProspects(ws, { text, category = null }) {
       { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
     );
   }
-  return { added, duplicates, invalid, overLimit };
+  return { added, duplicates, invalid, overLimit, phoneOnly };
 }
 
 async function insertProspect(agent, l) {
@@ -577,7 +675,16 @@ export async function qualify(prospectId) {
       }),
       socials: JSON.stringify({ ...(json(p.socials) ?? {}), ...(site.socials ?? {}) }),
       email: email ? email.toLowerCase().slice(0, 254) : null,
+      // D-151: the phone the site publishes (tel: link, WhatsApp link or text) when the listing had none.
+      ...(!p.phone && site.phones?.length
+        ? { phone: String(site.phones[0].number).slice(0, 40) }
+        : {}),
     };
+    if (site.phones?.length)
+      patch.signals = JSON.stringify({
+        ...JSON.parse(patch.signals),
+        phones: site.phones.slice(0, 5),
+      });
     try {
       await db('growth_prospects').where({ id: p.id }).update(patch);
     } catch (err) {
@@ -586,7 +693,11 @@ export async function qualify(prospectId) {
     }
     p = await db('growth_prospects').where({ id: p.id }).first();
   }
-  if (!p.email) return skip(p, 'No public email address');
+  if (!p.email) {
+    // Nothing to email, but a phone number is still worth having for a call (D-151).
+    const saved = p.phone ? await saveProspectContact(p, agent).catch(warnContact(p)) : null;
+    return skip(p, saved ? 'No public email (phone saved to Contacts)' : 'No public email address');
+  }
   const local = p.email.split('@')[0];
   if (cfg.skipLocalParts.includes(local)) return skip(p, 'Only a no-reply or legal address');
   if (p.country && cfg.blockedCountries.includes(p.country))
@@ -601,6 +712,7 @@ export async function qualify(prospectId) {
       fit_reason: 'Added by you',
       next_send_at: new Date(),
     });
+    await saveProspectContact(p, agent).catch(warnContact(p));
     return { status: 'qualified', score: 100 };
   }
   const known = await db('contacts')
@@ -625,7 +737,94 @@ export async function qualify(prospectId) {
       fit_reason: reason.slice(0, 500),
       next_send_at: new Date(),
     });
+  await saveProspectContact(p, agent).catch(warnContact(p));
   return { status: 'qualified', score };
+}
+
+// ---------------------------------------------------------------- contacts (D-151)
+
+export const PROSPECT_TAG = 'Growth prospect';
+const warnContact = (p) => (err) =>
+  logger.warn({ err: err.message, prospect: p.public_id }, 'growth: could not save to Contacts');
+
+/**
+ * Find or create the CRM contact for someone the agent found or the user added: name, email, phone
+ * (E.164), business name, city; tagged "Growth prospect". Never marks consent and never emits
+ * lead.captured (no speed-to-lead calls or texts to cold prospects). Returns the contact row or null.
+ */
+export async function upsertGrowthContact(workspaceId, e) {
+  const ws = await db('workspaces').where({ id: workspaceId }).first('id', 'country');
+  const repo = scoped(db, Number(ws.id));
+  const email = e.email ? String(e.email).toLowerCase().slice(0, 254) : null;
+  const phone = e.phone ? normalizePhone(e.phone, e.country || ws.country || 'NG') : null;
+  if (!email && !phone) return null;
+  let c = email
+    ? await repo.table('contacts').where({ email }).whereNull('deleted_at').first()
+    : null;
+  if (!c && phone)
+    c = await repo.table('contacts').where({ phone_e164: phone }).whereNull('deleted_at').first();
+  let created = false;
+  if (c) {
+    const patch = {};
+    if (!c.phone_e164 && phone) patch.phone_e164 = phone;
+    if (!c.email && email) patch.email = email;
+    if (!c.name && e.name) patch.name = String(e.name).slice(0, 200);
+    if (!c.company && e.company) patch.company = String(e.company).slice(0, 160);
+    if (Object.keys(patch).length) await repo.table('contacts').where({ id: c.id }).update(patch);
+  } else {
+    const [id] = await repo.insert('contacts', {
+      public_id: newPublicId(),
+      name: e.name ? String(e.name).slice(0, 200) : null,
+      email,
+      phone_e164: phone,
+      company: e.company ? String(e.company).slice(0, 160) : null,
+      city: e.city ? String(e.city).slice(0, 120) : null,
+      country: e.country ? String(e.country).slice(0, 2).toUpperCase() : null,
+      lifecycle: 'lead',
+      source: 'growth_agent',
+      last_seen_at: new Date(),
+    });
+    c = await repo.table('contacts').where({ id }).first();
+    created = true;
+  }
+  for (const [type, address] of [
+    ['email', email],
+    ['sms', phone],
+  ])
+    if (address)
+      await db.raw(
+        'INSERT IGNORE INTO contact_channels (workspace_id, contact_id, type, address) VALUES (?,?,?,?)',
+        [ws.id, c.id, type, address],
+      );
+  if (created) {
+    await db.raw(
+      'INSERT IGNORE INTO tags (public_id, workspace_id, name, color) VALUES (?,?,?,?)',
+      [newPublicId(), ws.id, PROSPECT_TAG, 'blue'],
+    );
+    const tag = await repo.table('tags').where({ name: PROSPECT_TAG }).first('id');
+    await db.raw(
+      'INSERT IGNORE INTO contact_tags (workspace_id, contact_id, tag_id) VALUES (?,?,?)',
+      [ws.id, c.id, tag.id],
+    );
+  }
+  return c;
+}
+
+/** Put a prospect in Contacts when the agent's "Add to Contacts" switch is on. */
+export async function saveProspectContact(p, agent) {
+  if (!settingsOf(agent).addToContacts || p.contact_id) return null;
+  const fresh = await db('growth_prospects').where({ id: p.id }).first();
+  if (!fresh || fresh.contact_id) return null;
+  const c = await upsertGrowthContact(fresh.workspace_id, {
+    name: fresh.name,
+    email: fresh.email,
+    phone: fresh.phone,
+    company: fresh.source === 'manual' ? null : fresh.name,
+    city: fresh.city,
+    country: fresh.country,
+  });
+  if (c) await db('growth_prospects').where({ id: fresh.id }).update({ contact_id: c.id });
+  return c;
 }
 
 // ---------------------------------------------------------------- sending
@@ -1334,8 +1533,16 @@ export async function markResponded(p, kind, { quiet = false } = {}) {
   const contact = await contactForEmail(p.workspace_id, { address: p.email, name: p.name });
   await db('contacts')
     .where({ id: contact.id, source: 'email' })
-    .update({ source: 'growth_agent', ...(p.phone && !contact.phone ? { phone: p.phone } : {}) })
+    .update({ source: 'growth_agent' })
     .catch(() => {});
+  if (p.phone && !contact.phone_e164) {
+    const phone = normalizePhone(p.phone, p.country || 'NG');
+    if (phone)
+      await db('contacts')
+        .where({ id: contact.id })
+        .update({ phone_e164: phone })
+        .catch(() => {});
+  }
   await db('growth_prospects').where({ id: p.id }).update({
     status: kind,
     responded_at: new Date(),

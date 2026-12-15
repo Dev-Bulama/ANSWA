@@ -17,7 +17,7 @@ export const CATEGORIES = [
   },
   {
     key: 'salon',
-    label: 'Salons, barbers & spas',
+    label: 'Salons, barbers, spas & makeup artists',
     osm: ['["shop"~"^(hairdresser|beauty|cosmetics)$"]', '["leisure"="spa"]'],
     pitch: 'bookings by WhatsApp and missed calls while hands are busy',
   },
@@ -67,9 +67,57 @@ export const CATEGORIES = [
   },
   {
     key: 'professional',
-    label: 'Lawyers, accountants & consultants',
+    label: 'Lawyers, accountants & consultants (incl. self-employed)',
     osm: ['["office"~"^(lawyer|accountant|consulting|tax_advisor|insurance)$"]'],
     pitch: 'qualifying new client enquiries and booking consultations',
+  },
+  {
+    key: 'health_pro',
+    label: 'Private doctors, therapists & physios',
+    osm: [
+      '["healthcare"~"^(psychotherapist|physiotherapist|counselling|speech_therapist|optometrist|alternative)$"]',
+      '["office"="therapist"]',
+    ],
+    pitch: 'booking sessions and answering patient questions while they are with a client',
+  },
+  {
+    key: 'creative',
+    label: 'Photographers, designers & creatives',
+    osm: [
+      '["craft"~"^(photographer|photographic_laboratory|graphic_design|signmaker)$"]',
+      '["shop"="photo"]',
+      '["office"~"^(graphic_design|architect|interior_design)$"]',
+    ],
+    pitch: 'quotes, booking shoots and sessions, and following up on enquiries',
+  },
+  {
+    key: 'tailor',
+    label: 'Tailors & fashion designers',
+    osm: ['["craft"~"^(tailor|dressmaker|shoemaker)$"]', '["shop"~"^(tailor|fabric)$"]'],
+    pitch: 'measurements, fittings and orders by WhatsApp, and appointment reminders',
+  },
+  {
+    key: 'tutor',
+    label: 'Tutors, coaches & trainers',
+    osm: [
+      '["office"~"^(educational_institution|tutoring|coaching)$"]',
+      '["amenity"="prep_school"]',
+    ],
+    pitch: 'enquiries from parents and students, scheduling lessons and taking payments',
+  },
+  {
+    key: 'trades',
+    label: 'Plumbers, electricians & home services',
+    osm: [
+      '["craft"~"^(plumber|electrician|carpenter|painter|hvac|roofer|tiler|cleaning|gardener)$"]',
+    ],
+    pitch: 'answering call-out requests fast, quotes, and booking visits',
+  },
+  {
+    key: 'it',
+    label: 'IT, web & marketing freelancers',
+    osm: ['["office"~"^(it|company|advertising_agency|marketing)$"]', '["craft"="computer"]'],
+    pitch: 'qualifying project enquiries and booking discovery calls',
   },
   {
     key: 'events',

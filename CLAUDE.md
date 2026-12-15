@@ -372,6 +372,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Bounces/auto-replies (D-132): `classifyInbound()` in `src/modules/email/classify.js` (used by `receiveEmail`;
   machines skip inbox/contacts/AI, bounces suppress + emit `email.bounced`); `tryAlternate()` /
   `prospectBounced()` in `growth/service.js` (`signals.emails`, `triedEmails`, `redirect`).
+- Phones + Contacts (D-151): `pickPhones()` in `enrich.js` (tel:, wa.me, visible text), `upsertGrowthContact` /
+  `saveProspectContact` (`PROSPECT_TAG`, setting `addToContacts`) in `service.js`; `parseContacts` reads
+  header-row CSV/TSV and phone-only lines (saved to Contacts, never cold-texted), `MAX_ADD` per request.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

@@ -426,10 +426,25 @@ running. Turn it off to approve every email in **To approve** first.
 Pause or resume at any time. Businesses in countries that require consent for cold email (EU, UK,
 Canada, Australia, South Africa) are skipped automatically.
 
-**Your own contacts.** On the **Prospects** tab, press **Add contacts** and paste email addresses, one per
-line (add a name or website after a comma, e.g. `ada@shop.com, Ada, shop.com`). The agent writes to them
-personally ("Hi Ada,") with the same follow-ups and stop rules. Only add people who'd expect to hear from you;
-unsubscribed, bounced and no-reply addresses are still skipped.
+**Your own contacts.** On the **Prospects** tab, press **Add contacts** and paste email addresses or phone
+numbers, one per line (add a name or website after a comma, e.g. `ada@shop.com, Ada, +2348031234567, shop.com`),
+or press **Import file** and pick a CSV or TSV saved from Excel, Google Sheets or your phone's contacts (a
+header row like `Name, Email, Phone, Company, Website` is recognised; up to 1,000 rows at a time). The agent
+writes to everyone with an email personally ("Hi Ada,") with the same follow-ups and stop rules. People with
+only a phone number are saved to **Contacts** for you to call or message yourself; the agent never sends
+cold texts or WhatsApp messages. Only add people who'd expect to hear from you; unsubscribed, bounced and
+no-reply addresses are still skipped.
+
+**Phones and Contacts.** The agent also picks up phone and WhatsApp numbers from each business's website and
+shows them on the prospect. With **Add every prospect to Contacts** on (Setup, on by default), every
+qualified prospect, and every business that has a phone but no public email, is saved to **Contacts** as a
+lead tagged "Growth prospect". They aren't subscribed to your campaigns: marketing still needs their consent.
+
+**Who it can find.** Besides shops, restaurants and clinics, you can pick self-employed professionals who
+list themselves publicly: doctors, dentists and therapists; photographers and designers; tailors and
+fashion designers; tutors and lesson schools; electricians, plumbers and other trades; IT and web
+freelancers; lawyers, accountants and consultants. It only uses business listings and business websites,
+never private individuals' details.
 
 ## 12. Team and settings
 

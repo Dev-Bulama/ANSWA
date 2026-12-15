@@ -162,14 +162,14 @@ export function registerGrowthRoutes(r) {
     },
   );
 
-  // The user's own contacts (people they know): pasted emails, optionally with a name or website.
+  // The user's own contacts: typed, pasted or imported (CSV/TSV), with emails and/or phone numbers (D-151).
   r.post(
     '/growth/prospects',
     MANAGE,
     validate({
       params: WS,
       body: z.object({
-        text: z.string().max(40_000),
+        text: z.string().max(500_000),
         category: z
           .enum(CATEGORIES.map((c) => c.key))
           .nullable()
@@ -180,7 +180,7 @@ export function registerGrowthRoutes(r) {
       const r = await addManualProspects(req.ctx.workspace, req.valid.body);
       await auditLog(req, 'growth.prospects.add', {
         targetType: 'growth_agent',
-        meta: { added: r.added, duplicates: r.duplicates },
+        meta: { added: r.added, duplicates: r.duplicates, phoneOnly: r.phoneOnly },
       });
       res.status(201).json(r);
     },

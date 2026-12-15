@@ -1833,3 +1833,22 @@ name from cPanel → Connect Devices). We never relax certificate checks.
   our threshold of 5). It goes to Spam only when the host flagged it (`X-Spam-Flag: YES` /
   `X-Spam-Status: Yes`, `spamFlagOf()` in `adapters/mail/inbound.js`), or on our own wording and DMARC checks.
   `spamScoreOf()` now prefers `X-Spam-Status score=` and divides cPanel's tenths.
+
+## D-151: Growth Agent phones, Contacts and self-employed categories
+
+- The agent reads phone and WhatsApp numbers from business websites (`pickPhones()`: `tel:` and `wa.me`
+  links first, then visible text; at most 5, de-duplicated by the last 9 digits). The first is stored on
+  `growth_prospects.phone`, the rest in `signals.phones`. Phones are for the business to call or message
+  by hand: the agent never sends cold SMS/WhatsApp (consent rules, and carriers/Meta block it).
+- Setting `addToContacts` (default on) saves qualified prospects, and businesses that have a phone but no
+  email, to Contacts (`upsertGrowthContact`: match by email, then `phone_e164`; lifecycle `lead`, source
+  `growth_agent`, tag "Growth prospect"). No consents are recorded and `lead.captured` is not emitted, so
+  campaigns and speed-to-lead calls don't touch them.
+- Fixed `markResponded`, which wrote a non-existent `contacts.phone` column; it now fills `phone_e164`.
+- Add contacts takes phones and files: `parseContacts` detects a header row (CSV/TSV/semicolon, quoted
+  fields) and maps name/first/last/email/phone/website/company columns; plain lines may hold an email and/or
+  a phone. Phone-only rows go to Contacts only. Up to 1,000 rows per request (`MAX_ADD`); the SPA reads the
+  file in the browser (CSV/TSV/TXT, under 450 KB; Excel files get a "Save as CSV" tip).
+- We do not scrape private individuals (NDPR, spam-trap and blacklist risk). "Individuals" is covered by
+  self-employed professional categories found in public business listings (OSM tags): `health_pro`,
+  `creative`, `tailor`, `tutor`, `trades`, `it`, and the wider salon/professional labels.
