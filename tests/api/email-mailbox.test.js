@@ -427,6 +427,19 @@ describe('connected mailboxes (D-104)', () => {
     await a.post(W(`/email/domains/${id}/check`)).expect(200);
     expect((await db('email_domains').where({ public_id: id }).first()).status).toBe('active');
 
+    // "Check now" brings new mail in straight away, and says what's wrong when it can't.
+    server.inbox.push(mime(50, `sales@${host}`));
+    const chk = await a.post(W(`/email/addresses/${r.body.address.id}/mailbox/check`));
+    expect(chk.status, JSON.stringify(chk.body)).toBe(200);
+    expect(chk.body).toEqual({ received: 1, error: null });
+    expect(await db('email_threads').where({ subject: 'Order question 50' }).first()).toBeTruthy();
+    const pw = server.password;
+    server.password = 'changed-at-host';
+    const bad = await a.post(W(`/email/addresses/${r.body.address.id}/mailbox/check`));
+    expect(bad.body.received).toBe(0);
+    expect(bad.body.error).toMatch(/password/i);
+    server.password = pw;
+
     // Namecheap Private Email is recognised from its MX and gets its own servers.
     setDnsLookup(async (type, name) =>
       RESOLVERS.map((srv) => ({

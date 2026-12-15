@@ -14,6 +14,7 @@ import { emitToWorkspace } from '../../realtime/io.js';
 import { storeUpload } from '../system/files.service.js';
 import { db } from '../../db/knex.js';
 import * as inbox from './service.js';
+import { checkMailboxesSoon } from '../email/connected.js';
 import { copilot, LANGUAGES, TONES } from './copilot.js';
 import { inboxRules, DEFAULT_INBOX_RULES } from './assign.js';
 
@@ -87,6 +88,8 @@ export function registerInboxRoutes(r) {
     validate({ query: listQuery }),
     async (req, res) => {
       const q = req.valid.query;
+      // Connected mailboxes (D-104) feed this inbox too: fetch new mail while someone is looking.
+      checkMailboxesSoon(req.ctx.workspace.id).catch(() => {});
       let contactId;
       if (q.contact) {
         const c = await req.ctx.repo.table('contacts').where({ public_id: q.contact }).first('id');

@@ -1817,3 +1817,14 @@ makes the domain active. Server presets come from `serversFor(key, domain)` (`cp
 Titan, Hostinger, Zoho, Google, Microsoft; anything else is treated as a cPanel host. TLS certificate
 mismatches (common on shared hosting) are classified as `cert` with a plain-words fix (use the host's server
 name from cPanel → Connect Devices). We never relax certificate checks.
+
+## D-150: Connected mailbox fixes (empty inbox, check now, unified inbox)
+
+- A mailbox connected while its inbox was empty stored `last_uid = 0`, which the IMAP adapter treated as "new
+  connection" and re-baselined, so the first email ever received was skipped. "New" is now decided by the
+  stored `uid_validity` only (connecting always stores it).
+- `POST /email/addresses/:addressId/mailbox/check` polls one connection now and returns
+  `{ received, error }`; the SPA shows it as **Check now** next to each connected mailbox (Email → Settings
+  and the setup page), so a login/server problem is visible instead of silent.
+- Opening the unified Inbox (`/inbox/conversations`) also calls `checkMailboxesSoon()`, like the webmail,
+  because shared hosting can sleep the process and delay the one-minute poll.

@@ -51,6 +51,7 @@ import {
   connectionsFor,
   MAILBOX_SERVERS,
   detectMailbox,
+  pollConnection,
 } from './connected.js';
 import {
   addressBy,
@@ -741,6 +742,30 @@ export function registerEmailRoutes(r) {
       });
       const [out] = (await addressesFor(req.ctx.repo, [d])).filter((x) => x.id === a.public_id);
       res.status(201).json({ address: out });
+    },
+  );
+
+  /** Check a connected mailbox for new mail now and say what happened (new mail count or the error). */
+  r.post(
+    '/email/addresses/:addressId/mailbox/check',
+    MANAGE,
+    rateLimit({
+      name: 'email-mailbox-check',
+      limit: 30,
+      windowSec: 600,
+      key: (req) => String(req.ctx.workspace.id),
+      message: 'Too many checks. Wait a minute and try again.',
+    }),
+    validate({ params: ADDR }),
+    async (req, res) => {
+      const a = await addressBy(req.ctx.repo, req.valid.params.addressId);
+      const conn = await req.ctx.repo
+        .table('email_mailbox_connections')
+        .where({ address_id: a.id })
+        .first();
+      if (!conn) throw notFound('Connected mailbox');
+      const out = await pollConnection(conn);
+      res.json({ received: out.received ?? 0, error: out.error ?? null });
     },
   );
 

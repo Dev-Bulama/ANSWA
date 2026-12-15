@@ -194,7 +194,9 @@ function realConnector(cfg) {
           const validity = Number(box.uidValidity);
           const next = Number(box.uidNext);
           // New connection or a rebuilt mailbox: start from now, don't import the whole history.
-          if (!lastUid || (uidValidity && Number(uidValidity) !== validity))
+          // (Connecting stores uidValidity; lastUid can be 0 when the inbox was empty, so it
+          // mustn't count as "new" or the first email ever received would be skipped.)
+          if (!uidValidity || Number(uidValidity) !== validity)
             return { uidValidity: validity, lastUid: Math.max(0, next - 1), messages: [] };
           if (next <= lastUid + 1) return { uidValidity: validity, lastUid, messages: [] };
           // A bounded UID range (never "n:*", which always returns the newest message).

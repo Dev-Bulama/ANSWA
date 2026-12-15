@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Inbox, Plug, Trash2 } from 'lucide-react';
+import { Inbox, Plug, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
@@ -27,6 +27,20 @@ export function ConnectedMailboxes({
   const [removing, setRemoving] = useState(null);
   const name = provider?.label ?? 'your mailbox provider';
   const connected = addresses.filter((a) => a.mailbox);
+  const check = useMutation({
+    mutationFn: (a) => api.post(`/w/${workspace.id}/email/addresses/${a.id}/mailbox/check`),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['email', workspace.id] });
+      if (r.error) toast.error(r.error, { duration: 12000 });
+      else
+        toast.success(
+          r.received
+            ? `${r.received} new email${r.received === 1 ? '' : 's'} brought in. See Business Email and the Inbox.`
+            : 'Connected. No new mail since the last check.',
+        );
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const del = useMutation({
     mutationFn: (a) => api.del(`/w/${workspace.id}/email/addresses/${a.id}`),
     onSuccess: () => {
@@ -69,6 +83,18 @@ export function ConnectedMailboxes({
               <Badge variant={a.mailbox.status === 'error' ? 'danger' : 'success'}>
                 {a.mailbox.status === 'error' ? 'Needs attention' : 'Connected'}
               </Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={check.isPending}
+                onClick={() => check.mutate(a)}
+              >
+                <RefreshCw
+                  className={`size-4 ${check.isPending && check.variables?.id === a.id ? 'animate-spin' : ''}`}
+                  aria-hidden
+                />{' '}
+                Check now
+              </Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(a)}>
                 {a.mailbox.status === 'error' ? 'Fix' : 'Edit'}
               </Button>
