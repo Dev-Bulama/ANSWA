@@ -345,7 +345,8 @@ for a different name (common on shared hosting), use the server name shown in cP
 Accounts → Connect Devices, such as `server123.yourhost.com`. New mail to that address shows up here within about a minute, and within seconds while you
 have the inbox open. What you send here goes out through your provider, so it also appears in its
 Sent folder. The Growth Agent can send from it too. To let AI answer, set **AI replies** in the same
-dialog (press **Edit** next to the mailbox): "Draft a reply for me to approve" or "Reply automatically".
+dialog, or later under **Business Email → Settings → Connected mailboxes** (press **Edit** next to
+the mailbox): "Draft a reply for me to approve" or "Reply automatically".
 
 **Using the inbox.** Folders, stars, labels and search. Reply, reply all or forward, with CC and BCC,
 attachments, your signature and scheduled sending. AI can suggest a reply, change its tone, translate

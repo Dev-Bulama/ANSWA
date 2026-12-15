@@ -21,6 +21,8 @@
 }
 
 .dark {
+  /* Native dropdown lists (select options) follow the dark theme, or their text is unreadable. */
+  color-scheme: dark;
   --background: #0b1020;
   --foreground: #e2e8f0;
   --card: #111827;

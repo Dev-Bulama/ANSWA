@@ -10,6 +10,7 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, PageHeader, Skeleton, Stat } from '@/components/ui/misc';
 import { formatDate } from '@/lib/utils';
 import { AddressList } from './Addresses';
+import { ConnectedMailboxes } from './ConnectedMailboxes';
 import { CopyValue, EmailTabs } from './common';
 
 function Deliverability() {
@@ -342,7 +343,18 @@ export default function EmailSettings() {
                 </CardContent>
               </Card>
             ))}
-          {!q.data.domains.some((d) => d.option && d.option !== 'mailbox') && (
+          {q.data.domains
+            .filter((d) => d.option === 'mailbox')
+            .map((d) => (
+              <ConnectedMailboxes
+                key={d.id}
+                d={d}
+                addresses={q.data.addresses.filter((a) => a.domainId === d.id)}
+                provider={q.data.mailboxProviders?.find((p) => p.key === d.mailboxProvider)}
+                title={`Connected mailboxes on ${d.domain}`}
+              />
+            ))}
+          {!q.data.domains.some((d) => d.option) && (
             <Alert variant="info" title="No Business Inbox domain yet">
               Set up a domain with the Business Inbox or forwarding option to create addresses.
             </Alert>

@@ -15,7 +15,12 @@ import { timeAgo } from '@/lib/utils';
  * D-104: use the mailboxes of a mailbox-provider domain (Hostinger, Zoho, Titan…) here too.
  * We log in to the mailbox: sending goes through its SMTP server, new mail is picked up over IMAP.
  */
-export function ConnectedMailboxes({ d, addresses, provider }) {
+export function ConnectedMailboxes({
+  d,
+  addresses,
+  provider,
+  title = 'Send and receive here too',
+}) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const [editing, setEditing] = useState(null); // null | {} (new) | address
@@ -36,7 +41,7 @@ export function ConnectedMailboxes({ d, addresses, provider }) {
       <div className="flex flex-wrap items-start gap-3">
         <Inbox className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold">Send and receive here too</h3>
+          <h3 className="font-semibold">{title}</h3>
           <p className="text-sm text-muted-foreground">
             Connect a {d.domain} mailbox with its password. Its new emails arrive in this inbox
             (with AI replies and the Growth Agent), and what you send here goes out through {name},
