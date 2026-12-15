@@ -3,7 +3,6 @@
  * router (/api/w/:ws/...): customiser settings, install check, developer email,
  * WordPress plugin, channel list.
  */
-import { popupStats } from './popups.js';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
@@ -20,6 +19,8 @@ import { registerOverviewContributor } from '../workspaces/overview.js';
 import { widgetConfig, mergeWidget, widgetSchema } from './config.js';
 import { ensureWebChannel } from './service.js';
 import * as install from './install.js';
+import { popupStats } from './popups.js';
+import { rawPhoto, storeAvatar } from '../../lib/avatar.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const P = z.object({ ws: ULID, botId: ULID });
@@ -108,6 +109,43 @@ export function registerWidgetRoutes(r) {
         targetId: bot.public_id,
         meta: { fields: Object.keys(patch) },
       });
+      res.json(await widgetPayload(req, { ...bot, widget: next }));
+    },
+  );
+
+  /** The assistant's photo (header of the chat, and the launcher when "Avatar image" is chosen). */
+  r.post(
+    '/bots/:botId/widget/avatar',
+    requirePermission('bots.manage'),
+    validate({ params: P }),
+    rawPhoto,
+    async (req, res) => {
+      const bot = await getBot(req.ctx.repo, req.valid.params.botId);
+      const url = await storeAvatar(req.body, {
+        userId: req.ctx.user.id,
+        workspaceId: req.ctx.workspace.id,
+      });
+      const next = mergeWidget(bot, { avatarUrl: url });
+      await req.ctx.repo
+        .table('bots')
+        .where({ id: bot.id })
+        .update({ widget: JSON.stringify(next) });
+      await audit(req, 'widget.avatar_changed', { targetType: 'bot', targetId: bot.public_id });
+      res.json(await widgetPayload(req, { ...bot, widget: next }));
+    },
+  );
+
+  r.delete(
+    '/bots/:botId/widget/avatar',
+    requirePermission('bots.manage'),
+    validate({ params: P }),
+    async (req, res) => {
+      const bot = await getBot(req.ctx.repo, req.valid.params.botId);
+      const next = mergeWidget(bot, { avatarUrl: '' });
+      await req.ctx.repo
+        .table('bots')
+        .where({ id: bot.id })
+        .update({ widget: JSON.stringify(next) });
       res.json(await widgetPayload(req, { ...bot, widget: next }));
     },
   );

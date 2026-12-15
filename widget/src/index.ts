@@ -284,7 +284,7 @@ class Widget {
     if (this.mode !== 'fullpage') {
       const icon =
         cfg.launcherIcon === 'avatar' && cfg.avatarUrl
-          ? `<img src="${encodeURI(cfg.avatarUrl)}" alt="">`
+          ? `<img src="${encodeURI(this.abs(cfg.avatarUrl))}" alt="">`
           : I[cfg.launcherIcon === 'avatar' ? 'chat' : cfg.launcherIcon];
       const launch = h(
         'button',
@@ -342,7 +342,13 @@ class Widget {
 
   panel() {
     const { cfg, t } = this;
-    const initials = cfg.name
+    // A teammate has taken over: show who the visitor is talking to now.
+    const agent = this.botPaused
+      ? [...this.msgs].reverse().find((m) => m.from === 'agent' && m.agentName)
+      : undefined;
+    const name = agent?.agentName || cfg.name;
+    const photo = agent ? agent.agentAvatar || '' : cfg.avatarUrl;
+    const initials = name
       .split(/\s+/)
       .map((w) => w[0])
       .slice(0, 2)
@@ -355,14 +361,14 @@ class Widget {
         'div',
         {
           class: 'av',
-          html: cfg.avatarUrl ? `<img src="${encodeURI(cfg.avatarUrl)}" alt="">` : '',
+          html: photo ? `<img src="${encodeURI(this.abs(photo))}" alt="">` : '',
         },
-        cfg.avatarUrl ? null : initials,
+        photo ? null : initials,
       ),
       h(
         'div',
         { class: 't' },
-        h('div', { class: 'n' }, cfg.name),
+        h('div', { class: 'n' }, name),
         h(
           'div',
           { class: 's' },
@@ -671,7 +677,14 @@ class Widget {
     let lastFrom = '';
     for (const m of this.msgs) {
       if (m.from === 'agent' && lastFrom !== 'agent')
-        kids.push(h('div', { class: 'who' }, m.agentName || cfg.business));
+        kids.push(
+          h(
+            'div',
+            { class: 'who' },
+            m.agentAvatar ? h('img', { src: this.abs(m.agentAvatar), alt: '' }) : null,
+            m.agentName || cfg.business,
+          ),
+        );
       lastFrom = m.from;
       kids.push(this.bubble(m));
     }
@@ -811,7 +824,10 @@ class Widget {
           this.unread += incoming.length;
           this.ding();
         }
-        this.isOpen ? this.renderMessages() : this.render();
+        // A teammate's reply changes the header (their name and photo): rebuild the panel.
+        this.isOpen && !fresh.some((m) => m.from === 'agent')
+          ? this.renderMessages()
+          : this.render();
       }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {

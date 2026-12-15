@@ -95,7 +95,11 @@ export const widgetSchema = z
     launcherText: z.string().trim().max(40),
     title: z.string().trim().max(60),
     subtitle: z.string().trim().max(120),
-    avatarUrl: z.union([z.url({ protocol: /^https?$/ }), z.literal('')]),
+    avatarUrl: z.union([
+      z.url({ protocol: /^https?$/ }),
+      z.string().regex(/^\/files\/public\/[\w./-]+$/, 'Upload a photo or use an https:// link'),
+      z.literal(''),
+    ]),
     radius: z.number().int().min(0).max(28),
     quickReplies: z.array(z.string().trim().min(1).max(60)).max(6),
     openOnLoad: z.boolean(),

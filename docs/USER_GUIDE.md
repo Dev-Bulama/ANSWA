@@ -36,6 +36,9 @@ Paid plans start with a free trial. Billing (left menu) shows how many days are 
     stays on a page for a while, scrolls down, or is about to leave, for example "Questions about our prices?"
     on your pricing page. A click opens the chat with that message. Start from an idea, press **Preview** to
     see it, and check how many people saw it, clicked and chatted.
+  - **Photos:** Appearance → **Upload photo** sets your assistant's picture at the top of the chat. Each
+    teammate's photo (Settings → Profile, or the owner taps their picture in Settings → Team) shows to
+    customers when that person replies, and at the top of the chat once they've taken over.
   - **Ratings:** when a chat ends, visitors are asked "How did we do?" (1–5 stars). Turn it off under
     Behaviour → Ask when the chat ends.
 - **WhatsApp:** connect your WhatsApp Business number in a few clicks. With **Enter your number**, type

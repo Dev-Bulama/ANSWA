@@ -12,7 +12,7 @@ import {
   Monitor,
   Smartphone,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, uploadRaw } from '@/lib/api';
 import { cn, formatDate, timeAgo } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -377,7 +377,101 @@ function Popups({ c, set, errors, stats, onPreview }) {
   );
 }
 
-function Appearance({ c, set, gates, errors }) {
+/** The assistant's photo: upload one (squared and shrunk on our side) or paste a link. */
+function AssistantPhoto({ c, set, errors, onPhoto }) {
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [showUrl, setShowUrl] = useState(
+    Boolean(c.avatarUrl && !c.avatarUrl.startsWith('/files/')),
+  );
+  const run = async (fn) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">Assistant photo</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-sm font-semibold text-muted-foreground">
+          {c.avatarUrl ? (
+            <img src={c.avatarUrl} alt="Assistant photo" className="size-full object-cover" />
+          ) : (
+            'AI'
+          )}
+        </span>
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={busy}
+            onClick={() => ref.current?.click()}
+          >
+            {c.avatarUrl ? 'Change photo' : 'Upload photo'}
+          </Button>
+          {c.avatarUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => run(() => onPhoto(null))}
+            >
+              Remove
+            </Button>
+          )}
+          {!showUrl && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowUrl(true)}>
+              Use a link instead
+            </Button>
+          )}
+        </div>
+        <input
+          ref={ref}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="sr-only"
+          aria-label="Assistant photo file"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) run(() => onPhoto(f));
+          }}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Shown at the top of the chat (and on the chat button if you pick “Avatar image”). When a
+        teammate takes over, customers see that person’s photo instead: set it in Settings → Team.
+      </p>
+      {showUrl && (
+        <Field
+          label="Photo link"
+          optional
+          hint="A square image starting with https://"
+          error={errors.avatarUrl}
+        >
+          {(a) => (
+            <Input
+              {...a}
+              type="url"
+              value={c.avatarUrl}
+              placeholder="https://…"
+              onChange={(e) => set({ avatarUrl: e.target.value })}
+            />
+          )}
+        </Field>
+      )}
+    </div>
+  );
+}
+
+function Appearance({ c, set, gates, errors, onPhoto }) {
   return (
     <div className="space-y-5">
       <Field label="Brand colour" error={errors.color}>
@@ -494,22 +588,7 @@ function Appearance({ c, set, gates, errors }) {
           )}
         </Field>
       </div>
-      <Field
-        label="Avatar image URL"
-        optional
-        hint="A square image starting with https://"
-        error={errors.avatarUrl}
-      >
-        {(a) => (
-          <Input
-            {...a}
-            type="url"
-            value={c.avatarUrl}
-            placeholder="https://…"
-            onChange={(e) => set({ avatarUrl: e.target.value })}
-          />
-        )}
-      </Field>
+      <AssistantPhoto c={c} set={set} errors={errors} onPhoto={onPhoto} />
       <Field label={`Corner roundness (${c.radius}px)`}>
         {(a) => (
           <input
@@ -1150,6 +1229,16 @@ export default function WidgetEditor() {
   if (widget.error) return <ErrorState error={widget.error} onRetry={widget.refetch} />;
   if (!c || !bot.data) return <Skeleton className="h-96 rounded-xl" />;
 
+  // Photos save straight away (the upload is its own request), without touching other unsaved edits.
+  const onPhoto = async (file) => {
+    const r = file
+      ? await uploadRaw(`/w/${workspace.id}/bots/${botId}/widget/avatar`, file)
+      : await api.del(`/w/${workspace.id}/bots/${botId}/widget/avatar`);
+    qc.setQueryData(['widget', workspace.id, botId], r);
+    set({ avatarUrl: r.config.avatarUrl });
+    toast.success(file ? 'Photo updated' : 'Photo removed');
+  };
+
   const save = async () => {
     setSaving(true);
     setErrors({});
@@ -1245,7 +1334,13 @@ export default function WidgetEditor() {
           />
           <fieldset disabled={!canManage} className="min-w-0">
             {tab === 'appearance' && (
-              <Appearance c={c} set={set} gates={widget.data.gates} errors={errors} />
+              <Appearance
+                c={c}
+                set={set}
+                gates={widget.data.gates}
+                errors={errors}
+                onPhoto={onPhoto}
+              />
             )}
             {tab === 'behaviour' && (
               <Behaviour c={c} set={set} errors={errors} timezone={workspace.timezone} />

@@ -1701,3 +1701,16 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   the message. The server adds it as the first bot message (`startSession({ popup })`, `conversations.popup_id`)
   so the team sees what was offered. Counters `widget_popup_stats` (shown/clicked/chats per day) are shown
   in the editor's Popups tab. Evaluation is client-side, so SPA route changes are checked when a trigger fires.
+
+## D-141: Photos for the AI assistant and teammates in the chat widget
+
+- One photo pipeline for people and assistants: `storeAvatar()` in `src/lib/avatar.js` (square 256 px WebP,
+  EXIF stripped, public file so links never expire) is used by `/api/auth/avatar` (your own photo),
+  `POST|DELETE /api/w/:ws/members/:userId/avatar` (owners/admins set a teammate's photo; admins can't
+  change an owner's or admin's) and `POST|DELETE /api/w/:ws/bots/:botId/widget/avatar` (assistant photo,
+  saved straight away, separately from other unsaved editor changes).
+- `widget.avatarUrl` also accepts our own `/files/public/...` paths; the public widget config sends it as
+  an absolute URL (`APP_URL`), because the widget runs on the customer's site.
+- Agent replies carry `agentAvatar`: the teammate's current photo, looked up when messages are listed, so
+  a new photo also shows on earlier replies. The widget shows it next to the teammate's name, and once a
+  teammate has taken over (bot paused) the header shows their name and photo instead of the assistant's.

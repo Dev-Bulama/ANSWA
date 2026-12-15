@@ -1,5 +1,5 @@
-import express, { Router } from 'express';
-import sharp from 'sharp';
+import { rawPhoto, storeAvatar } from '../../lib/avatar.js';
+import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
@@ -21,7 +21,6 @@ import {
 } from '../workspaces/service.js';
 import { sendTemplate } from '../mail/mailer.js';
 import { env } from '../../config/env.js';
-import { storeUpload } from '../system/files.service.js';
 
 export const authRouter = Router();
 
@@ -281,44 +280,14 @@ authRouter.patch(
   },
 );
 
-/**
- * Profile picture: any photo (PNG, JPG, WebP, GIF, up to 8 MB) is turned upright, cropped square
- * around the most interesting part, shrunk to 256 px and re-encoded, which also drops EXIF data
- * such as GPS location. Stored as a public file so the link never expires.
- */
-authRouter.post(
-  '/avatar',
-  requireAuth(),
-  notWhileImpersonating(),
-  express.raw({ type: () => true, limit: '8mb' }),
-  async (req, res) => {
-    if (!Buffer.isBuffer(req.body) || !req.body.length)
-      throw new AppError('EMPTY_FILE', 'Choose a photo to upload', 400);
-    let square;
-    try {
-      square = await sharp(req.body, { failOn: 'error', limitInputPixels: 40_000_000 })
-        .rotate()
-        .resize(256, 256, { fit: 'cover', position: 'attention' })
-        .webp({ quality: 85 })
-        .toBuffer();
-    } catch {
-      throw new AppError('FILE_TYPE', 'That doesn’t look like a photo. Try a PNG or JPG.', 415);
-    }
-    const stored = await storeUpload({
-      buffer: square,
-      filename: 'avatar.webp',
-      allowed: ['image/webp'],
-      maxBytes: 2 * 1024 * 1024,
-      userId: req.ctx.user.id,
-      purpose: 'avatar',
-      visibility: 'public',
-    });
-    await db('users').where({ id: req.ctx.user.id }).update({ avatar_url: stored.url });
-    req.ctx.user = { ...req.ctx.user, avatar_url: stored.url };
-    await audit(req, 'auth.avatar_changed');
-    res.json({ user: auth.publicUser(req.ctx.user) });
-  },
-);
+/** Profile picture (see `storeAvatar`). */
+authRouter.post('/avatar', requireAuth(), notWhileImpersonating(), rawPhoto, async (req, res) => {
+  const url = await storeAvatar(req.body, { userId: req.ctx.user.id });
+  await db('users').where({ id: req.ctx.user.id }).update({ avatar_url: url });
+  req.ctx.user = { ...req.ctx.user, avatar_url: url };
+  await audit(req, 'auth.avatar_changed');
+  res.json({ user: auth.publicUser(req.ctx.user) });
+});
 
 authRouter.delete('/avatar', requireAuth(), notWhileImpersonating(), async (req, res) => {
   await db('users').where({ id: req.ctx.user.id }).update({ avatar_url: null });

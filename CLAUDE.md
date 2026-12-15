@@ -508,6 +508,12 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Private file links are `/files/s/<e>-<sig>/<key>` (D-119): never put signatures in query strings on image
   URLs (CDNs drop them). Build links with `signedUrl()` only.
 
+## Where things live (photos in the chat, D-141)
+
+- `storeAvatar()` + `rawPhoto` in `src/lib/avatar.js` for every profile/assistant photo. Routes: `/api/auth/avatar`,
+  `/api/w/:ws/members/:userId/avatar`, `/api/w/:ws/bots/:botId/widget/avatar`. Widget messages carry
+  `agentAvatar` (`listMessages`); SPA `AssistantPhoto` in `WidgetEditor.jsx`, `MemberPhoto` in `settings/Team.jsx`.
+
 ## Where things live (chat ratings + popups, D-140)
 
 - Ratings: `src/modules/widget/csat.js` (`rate`, `askRating` for the widget, `parseRating`, `ratingReply` called

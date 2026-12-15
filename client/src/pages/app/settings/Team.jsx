@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MailPlus, Trash2, UserPlus, Users } from 'lucide-react';
-import { api } from '@/lib/api';
+import { Camera, MailPlus, Trash2, UserPlus, Users } from 'lucide-react';
+import { api, uploadRaw } from '@/lib/api';
 import { formatDate, timeAgo } from '@/lib/utils';
 import { useForm } from '@/hooks/useForm';
 import { useMe } from '@/hooks/useSession';
@@ -20,6 +20,63 @@ const ROLE_HELP = {
   agent: 'Reply in the inbox and manage contacts',
   viewer: 'Read-only access',
 };
+
+/**
+ * A teammate's photo. Owners and admins can upload or change it; it shows to customers in the
+ * website chat when that person replies.
+ */
+function MemberPhoto({ member, workspace, canEdit }) {
+  const qc = useQueryClient();
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['members', workspace.id] });
+    qc.invalidateQueries({ queryKey: ['me'] });
+    qc.invalidateQueries({ queryKey: ['bootstrap'] });
+  };
+  const upload = async (file) => {
+    setBusy(true);
+    try {
+      await uploadRaw(`/w/${workspace.id}/members/${member.id}/avatar`, file);
+      refresh();
+      toast.success(`Photo updated for ${member.name}`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!canEdit) return <Avatar name={member.name} src={member.avatarUrl} />;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => ref.current?.click()}
+        disabled={busy}
+        className="relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={`${member.avatarUrl ? 'Change' : 'Add'} photo for ${member.name}`}
+        title="Shown to customers when this person replies in the chat"
+      >
+        <Avatar name={member.name} src={member.avatarUrl} className={busy ? 'opacity-50' : ''} />
+        <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center rounded-full border-2 border-card bg-primary text-primary-foreground">
+          <Camera className="size-2.5" />
+        </span>
+      </button>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="sr-only"
+        aria-label={`Photo file for ${member.name}`}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) upload(f);
+        }}
+      />
+    </>
+  );
+}
 
 function InviteDialog({ open, onClose, workspace }) {
   const qc = useQueryClient();
@@ -142,7 +199,11 @@ export default function Team() {
         <CardHeader className="flex-row items-start justify-between gap-3 sm:flex-row">
           <div>
             <CardTitle>Team members</CardTitle>
-            <CardDescription>People who can sign in to {workspace.name}.</CardDescription>
+            <CardDescription>
+              People who can sign in to {workspace.name}.
+              {canManage &&
+                ' Tap a photo to change it: customers see it when that person replies in the chat.'}
+            </CardDescription>
           </div>
           {canManage && (
             <Button onClick={() => setInviteOpen(true)} aria-label="Invite teammate">
@@ -167,7 +228,14 @@ export default function Team() {
                   (workspace.role === 'owner' || !['owner', 'admin'].includes(m.role));
                 return (
                   <li key={m.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
-                    <Avatar name={m.name} src={m.avatarUrl} />
+                    <MemberPhoto
+                      member={m}
+                      workspace={workspace}
+                      canEdit={
+                        canManage &&
+                        (self || workspace.role === 'owner' || !['owner', 'admin'].includes(m.role))
+                      }
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
                         {m.name} {self && <span className="text-muted-foreground">(you)</span>}

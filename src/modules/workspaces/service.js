@@ -139,7 +139,7 @@ export function listMembers(repo) {
     );
 }
 
-async function memberByUserPublicId(repo, userPublicId) {
+export async function memberByUserPublicId(repo, userPublicId) {
   const row = await repo
     .table('workspace_members')
     .join('users as u', 'u.id', 'workspace_members.user_id')

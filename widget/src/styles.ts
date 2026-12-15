@@ -46,7 +46,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .m.bot,.m.agent,.m.system{align-self:flex-start;background:var(--bub);border-bottom-left-radius:4px}
 .m.system{font-size:13px;color:var(--mut);background:transparent;border:1px dashed var(--bd)}
 .m.visitor{align-self:flex-end;background:var(--c);color:var(--ct);border-bottom-right-radius:4px}
-.who{font-size:11px;color:var(--mut);margin:4px 4px -4px}
+.who{font-size:11px;color:var(--mut);margin:4px 4px -4px;display:flex;align-items:center;gap:6px}
+.who img{width:22px;height:22px;border-radius:50%;object-fit:cover}
 .src{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .src a{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--bd);text-decoration:none;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file{display:flex;align-items:center;gap:6px;text-decoration:underline;overflow-wrap:anywhere;min-width:0}

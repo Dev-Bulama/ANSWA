@@ -6,6 +6,8 @@ import { resolveWorkspace, requirePermission } from '../../middleware/tenant.js'
 import { rateLimit } from '../../middleware/rateLimit.js';
 import { audit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
+import { rawPhoto, storeAvatar } from '../../lib/avatar.js';
+import { db } from '../../db/knex.js';
 import { COUNTRIES, INDUSTRIES } from '../../config/countries.js';
 import * as ws from './service.js';
 import * as notifications from '../notifications/service.js';
@@ -171,6 +173,49 @@ tenantRouter.patch(
       meta: { role: req.valid.body.role },
     });
     res.json({ ok: true });
+  },
+);
+
+/**
+ * Owners and admins can set a teammate's photo (shown to customers in the chat widget when that
+ * person replies). Admins can't change an owner's or another admin's photo.
+ */
+async function photoTarget(req) {
+  const target = await ws.memberByUserPublicId(req.ctx.repo, req.valid.params.userId);
+  const self = target.user_id === req.ctx.user.id;
+  if (!self && req.ctx.role !== 'owner' && ['owner', 'admin'].includes(target.role))
+    throw new AppError('FORBIDDEN', 'Only the owner can change an owner’s or admin’s photo', 403);
+  return target;
+}
+
+tenantRouter.post(
+  '/members/:userId/avatar',
+  requirePermission('members.manage'),
+  validate({ params: z.object({ ws: ULID, userId: ULID }) }),
+  rawPhoto,
+  async (req, res) => {
+    const target = await photoTarget(req);
+    const url = await storeAvatar(req.body, {
+      userId: target.user_id,
+      workspaceId: req.ctx.workspace.id,
+    });
+    await db('users').where({ id: target.user_id }).update({ avatar_url: url });
+    await audit(req, 'member.avatar_changed', {
+      targetType: 'user',
+      targetId: req.valid.params.userId,
+    });
+    res.json({ avatarUrl: url });
+  },
+);
+
+tenantRouter.delete(
+  '/members/:userId/avatar',
+  requirePermission('members.manage'),
+  validate({ params: z.object({ ws: ULID, userId: ULID }) }),
+  async (req, res) => {
+    const target = await photoTarget(req);
+    await db('users').where({ id: target.user_id }).update({ avatar_url: null });
+    res.json({ avatarUrl: null });
   },
 );
 

@@ -21,6 +21,11 @@ import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
 import { widgetConfig, isOpen } from './config.js';
+import { env } from '../../config/env.js';
+
+/** Our own uploaded photos are stored as /files/public/...: the widget runs on the customer's site. */
+const absUrl = (u) =>
+  u && u.startsWith('/') && !u.startsWith('//') ? `${env.APP_URL}${u}` : u || '';
 import { publicPopups, findPopup, countPopup } from './popups.js';
 import { signVisitorToken, verifyVisitorToken } from './token.js';
 
@@ -90,7 +95,7 @@ export async function publicConfig({ bot, workspace, brand, plan }) {
     theme: w.theme,
     launcherIcon: w.launcherIcon,
     launcherText: w.launcherText,
-    avatarUrl: w.avatarUrl,
+    avatarUrl: absUrl(w.avatarUrl),
     radius: w.radius,
     quickReplies: w.quickReplies,
     openOnLoad: w.openOnLoad,
@@ -260,7 +265,7 @@ export async function conversationFromToken(bot, token) {
   return conv;
 }
 
-export function publicMessage(m, files = []) {
+export function publicMessage(m, files = [], avatars = null) {
   const payload = json(m.payload) ?? {};
   return {
     id: m.public_id,
@@ -276,6 +281,10 @@ export function publicMessage(m, files = []) {
       url: signedUrl(f.storage_key, 3600),
     })),
     agentName: payload.agentName ?? null,
+    agentAvatar:
+      m.sender === 'agent' && m.sender_user_id
+        ? absUrl(avatars?.get(m.sender_user_id)) || null
+        : null,
     buttons: payload.buttons ?? null,
     cards: payload.cards ?? null,
     link: payload.link ?? null,
@@ -309,10 +318,23 @@ export async function listMessages(conv, { after = null, limit = 100 } = {}) {
         )
         .select('a.message_id', 'f.public_id', 'f.filename', 'f.mime', 'f.size', 'f.storage_key')
     : [];
+  // Teammates' current photos (so a new photo shows on their earlier replies too).
+  const people = [
+    ...new Set(rows.filter((r) => r.sender === 'agent').map((r) => r.sender_user_id)),
+  ].filter(Boolean);
+  const avatars = new Map(
+    people.length
+      ? (await db('users').whereIn('id', people).select('id', 'avatar_url')).map((u) => [
+          u.id,
+          u.avatar_url,
+        ])
+      : [],
+  );
   return rows.map((m) =>
     publicMessage(
       m,
       files.filter((f) => f.message_id === m.id),
+      avatars,
     ),
   );
 }

@@ -7,6 +7,7 @@ export interface Msg {
   citations: { title: string; url: string }[];
   files: { id: string; name: string; mime: string; size: number; url: string }[];
   agentName: string | null;
+  agentAvatar?: string | null;
   at: string;
   buttons?: { id: string; title: string }[] | null;
   cards?:
