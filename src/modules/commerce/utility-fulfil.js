@@ -116,6 +116,7 @@ export async function connectProvider(ws, input) {
  * key pair that was replaced (VTpass shows them once; generating again voids the old pair).
  */
 async function connectHelp(draft, creds, err) {
+  if (err.code === '027') return ipHelp(creds);
   if (!err.auth) return `VTpass refused the connection: ${err.message}`;
   // One extra call, only on failure: are these keys for the other VTpass environment?
   const other = { ...draft, config: JSON.stringify({ sandbox: !creds.sandbox }) };
@@ -134,6 +135,24 @@ async function connectHelp(draft, creds, err) {
     '1) set API Authentication Type to “API Keys” (or “All”) and save;',
     '2) copy the API key, then click to generate a new public and secret key and copy both straight away (VTpass shows them once, and generating again cancels the old pair);',
     '3) paste all three here. Live keys only work on live, sandbox keys only with “Sandbox” on.',
+  ].join(' ');
+}
+
+/**
+ * Code 027 (IP not whitelisted): say which address VTpass actually saw. On shared hosting the outgoing
+ * IP is often not the website's IP, and it may be IPv6; VTpass also whitelists live and sandbox separately.
+ */
+async function ipHelp(creds) {
+  const { outgoingIps } = await import('../../lib/egress.js');
+  const { v4, v6 } = await outgoingIps();
+  const mode = creds.sandbox ? 'sandbox (test)' : 'live';
+  const ips = [v4, v6].filter(Boolean);
+  return [
+    `VTpass refused the connection: this server's IP address isn't whitelisted on your ${mode} VTpass account (VTpass code 027).`,
+    ips.length
+      ? `This server connects to VTpass from ${ips.join(' and ')}${v6 ? ' (IPv4 and IPv6: ask VTpass to whitelist both)' : ''}. Send ${ips.length > 1 ? 'these addresses' : 'this address'} to VTpass support, or add ${ips.length > 1 ? 'them' : 'it'} under Profile → API Keys.`
+      : 'Ask your host for the server’s outgoing IP address (it can differ from your website’s IP) and send it to VTpass support.',
+    `Make sure VTpass whitelisted it for ${mode} keys: live and sandbox are whitelisted separately.`,
   ].join(' ');
 }
 

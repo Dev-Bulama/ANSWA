@@ -1775,3 +1775,11 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   draft AI replies, alert on ≤3 stars and fill the review-request Google link (write-review URL). Replies
   can't be posted through Places, so these reviews show "Reply on Google". Disabled automatically while a
   Business Profile is connected (the better source).
+
+## D-146: Show the server's real outgoing IP when VTpass says "IP not whitelisted"
+
+- VTpass code 027 is often reported after the business already whitelisted its website's IP: on shared
+  hosting the outgoing IP can differ from the site's IP, and requests may leave over IPv6. `outgoingIps()`
+  (`src/lib/egress.js`, ipify over `providerFetch`, cached 10 min) is asked only when VTpass answers 027,
+  and the connect error names the IPv4/IPv6 address(es) VTpass saw plus the mode (live/sandbox, which VTpass
+  whitelists separately).

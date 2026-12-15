@@ -243,6 +243,20 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(r.status).toBe(422);
     expect(r.body.error.message).toMatch(/activate API access/);
     expect(r.body.error.message).toMatch(/VTpass code 023/);
+    // 027 (IP not whitelisted): name the address VTpass actually saw (IPv4 and IPv6) and the mode.
+    const { clearEgressCache } = await import('../../src/lib/egress.js');
+    clearEgressCache();
+    fakeVtpass([
+      ['/balance', () => ok({ code: '027', response_description: 'IP NOT WHITELISTED' })],
+      ['api.ipify.org', () => ok({ ip: '203.0.113.7' })],
+      ['api6.ipify.org', () => ok({ ip: '2001:db8::7' })],
+    ]);
+    r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toMatch(/your live VTpass account \(VTpass code 027\)/);
+    expect(r.body.error.message).toMatch(/from 203\.0\.113\.7 and 2001:db8::7/);
+    expect(r.body.error.message).toMatch(/whitelist both/);
+    clearEgressCache();
     fakeVtpass([['/balance', () => ok({ code: '029', message: 'SOMETHING ELSE' })]]);
     r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
     expect(r.body.error.message).toMatch(/SOMETHING ELSE \(VTpass code 029\)/);
