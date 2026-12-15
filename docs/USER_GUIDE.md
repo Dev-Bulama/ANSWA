@@ -311,7 +311,11 @@ need your own domain. The wizard has five short steps, and you can stop and come
    - **Business Inbox** (recommended): a team inbox here, next to WhatsApp and chat.
    - **Forward to my inbox**: email goes to Gmail or another inbox you already use.
    - **Full mailbox provider**: Zoho Mail (has a free plan), Google Workspace, Microsoft 365, Titan
-     or Hostinger, if you want mailboxes in phone mail apps. You pay the provider.
+     or Hostinger, if you want mailboxes in phone mail apps. You pay the provider. Also pick this
+     when your email already lives at your web host (cPanel hosts like WhoGoHost, Truehost,
+     Qservers, Web4Africa), at Namecheap Private Email, or anywhere else: choose **My web host's
+     email (cPanel)**, **Namecheap Private Email** or **Another email provider**. We read where your
+     mail goes now and pick the right one for you. These skip the DNS step: nothing changes.
 3. **DNS records.** Copy each record into your DNS provider. We look up where your domain's DNS is
    managed and show that company's step-by-step instructions, with a button that opens its DNS
    page. You can pick another company from the list. If your DNS is on Cloudflare, paste an API
@@ -331,10 +335,14 @@ need your own domain. The wizard has five short steps, and you can stop and come
    - Turn on **catch-all** so mail to any other name still reaches you.
 5. **Test.** Send a test email and reply to it. When every check is ticked, you're done.
 
-**Already have mailboxes at Hostinger, Zoho, Titan, Google or Microsoft?** Pick **Full mailbox
+**Already have mailboxes at your web host, Namecheap, Hostinger, Zoho, Titan, Google or Microsoft?** Pick **Full mailbox
 provider**, then on the last step press **Connect a mailbox** and enter the mailbox's own password
-(the one you use for its webmail). The server settings are filled in for you. Nothing changes in your
-DNS. New mail to that address shows up here within about a minute, and within seconds while you
+(the one you use for its webmail). The server settings are filled in for you (for cPanel hosts we
+use `mail.yourdomain`; with **Another email provider**, copy the incoming IMAP and outgoing SMTP
+servers from your provider's "mail client setup" page). Nothing changes in your DNS. A successful
+login proves the domain is yours, so the domain is ready straight away. If the host's certificate is
+for a different name (common on shared hosting), use the server name shown in cPanel → Email
+Accounts → Connect Devices, such as `server123.yourhost.com`. New mail to that address shows up here within about a minute, and within seconds while you
 have the inbox open. What you send here goes out through your provider, so it also appears in its
 Sent folder. The Growth Agent can send from it too. To let AI answer, set **AI replies** in the same
 dialog (press **Edit** next to the mailbox): "Draft a reply for me to approve" or "Reply automatically".

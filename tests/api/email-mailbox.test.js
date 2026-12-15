@@ -369,6 +369,109 @@ describe('connected mailboxes (D-104)', () => {
     expect(await db('email_mailbox_connections').where({ address_id: addr.id })).toEqual([]);
   });
 
+  it('any host (cPanel, Namecheap, others): detected from MX, no DNS changes, the login makes it ready', async () => {
+    const host = `shop.${DOMAIN}`;
+    // Mail for this domain lives at a cPanel host today.
+    setDnsLookup(async (type, name) =>
+      RESOLVERS.map((srv) => ({
+        server: srv,
+        answers: type === 'MX' && name === host ? [`0 mail.${host}`] : [],
+      })),
+    );
+    const created = await a.post(W('/email/domains')).send({ domain: host });
+    const id = created.body.domain.id;
+    const det = await a.get(W(`/email/domains/${id}/mailbox-detect`));
+    expect(det.status).toBe(200);
+    expect(det.body).toMatchObject({
+      provider: 'cpanel',
+      mx: [`mail.${host}`],
+      servers: { smtpHost: `mail.${host}`, imapHost: `mail.${host}`, smtpPort: 465, imapPort: 993 },
+    });
+    const o = await a.get(W('/email'));
+    for (const key of ['namecheap', 'cpanel', 'other'])
+      expect(o.body.mailboxProviders.find((p) => p.key === key)).toMatchObject({ keepDns: true });
+
+    const opt = await a
+      .post(W(`/email/domains/${id}/option`))
+      .send({ option: 'mailbox', mailboxProvider: 'cpanel' });
+    expect(opt.status, JSON.stringify(opt.body)).toBe(200);
+    expect(opt.body.domain).toMatchObject({
+      keepDns: true,
+      mailboxServers: { smtpHost: `mail.${host}` },
+    });
+    // Nothing to add in DNS: not even the ownership record.
+    expect(opt.body.domain.records ?? []).toEqual([]);
+    expect(
+      await db('email_dns_records').where({
+        domain_id: (await db('email_domains').where({ public_id: id }).first()).id,
+      }),
+    ).toEqual([]);
+
+    // Connecting a mailbox uses mail.<domain> and proves the domain: it's ready straight away.
+    server.configs.length = 0;
+    const r = await a
+      .post(W(`/email/domains/${id}/mailboxes`))
+      .send({ localPart: 'sales', password: server.password });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(server.configs.at(-1)).toMatchObject({
+      smtpHost: `mail.${host}`,
+      imapHost: `mail.${host}`,
+      smtpPort: 465,
+      imapPort: 993,
+    });
+    const row = await db('email_domains').where({ public_id: id }).first();
+    expect(row.ownership_verified_at).toBeTruthy();
+    expect(row.dns_ok_at).toBeTruthy();
+    expect(row.status).toBe('active');
+    // A later DNS check doesn't undo it.
+    await a.post(W(`/email/domains/${id}/check`)).expect(200);
+    expect((await db('email_domains').where({ public_id: id }).first()).status).toBe('active');
+
+    // Namecheap Private Email is recognised from its MX and gets its own servers.
+    setDnsLookup(async (type, name) =>
+      RESOLVERS.map((srv) => ({
+        server: srv,
+        answers:
+          type === 'MX' && name === host
+            ? ['10 mx1.privateemail.com', '10 mx2.privateemail.com']
+            : [],
+      })),
+    );
+    const nc = await a.get(W(`/email/domains/${id}/mailbox-detect`));
+    expect(nc.body).toMatchObject({
+      provider: 'namecheap',
+      servers: { smtpHost: 'mail.privateemail.com', imapHost: 'mail.privateemail.com' },
+    });
+    setDnsLookup(async () => RESOLVERS.map((srv) => ({ server: srv, answers: [] })));
+    expect((await a.get(W(`/email/domains/${id}/mailbox-detect`))).body).toMatchObject({
+      provider: null,
+      mx: [],
+    });
+    // "Another provider": the owner types the servers.
+    const other = await a.post(W('/email/domains')).send({ domain: `other.${DOMAIN}` });
+    await a
+      .post(W(`/email/domains/${other.body.domain.id}/option`))
+      .send({ option: 'mailbox', mailboxProvider: 'other' })
+      .expect(200);
+    const miss = await a
+      .post(W(`/email/domains/${other.body.domain.id}/mailboxes`))
+      .send({ localPart: 'hello', password: server.password });
+    expect(miss.status).toBe(422);
+    expect(miss.body.error.details.fields).toMatchObject({
+      smtpHost: expect.any(String),
+      imapHost: expect.any(String),
+    });
+    const ok = await a.post(W(`/email/domains/${other.body.domain.id}/mailboxes`)).send({
+      localPart: 'hello',
+      password: server.password,
+      smtpHost: 'smtp.somehost.example',
+      smtpPort: 587,
+      imapHost: 'imap.somehost.example',
+      imapPort: 993,
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+  });
+
   it('explains connection problems in plain words', () => {
     const cfg = { username: 'a@b.c', smtpHost: 'smtp.x.com', imapHost: 'imap.x.com' };
     expect(explain({ kind: 'host', server: 'imap' }, cfg)).toMatch(
@@ -376,5 +479,8 @@ describe('connected mailboxes (D-104)', () => {
     );
     expect(explain({ kind: 'private', server: 'smtp' }, cfg)).toMatch(/private network/);
     expect(explain({ kind: 'port' }, cfg)).toMatch(/465 or 587/);
+    expect(explain({ kind: 'cert', server: 'imap' }, cfg)).toMatch(
+      /certificate is for a different name/,
+    );
   });
 });

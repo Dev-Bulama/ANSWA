@@ -131,12 +131,15 @@ export async function desiredRecords(d, parts) {
 
   if (d.option === 'mailbox') {
     const p = MAILBOX_PROVIDERS[d.mailbox_provider];
+    // Mail stays at the business's own host: we ask for no DNS changes at all (D-149).
+    if (p?.keepDns) return [];
     const values =
       typeof d.mailbox_values === 'string'
         ? JSON.parse(d.mailbox_values)
         : (d.mailbox_values ?? {});
     for (const r of p.records(values, d.domain)) out.push(r);
-    rootIncludes.push(typeof p.spfInclude === 'function' ? p.spfInclude(values) : p.spfInclude);
+    const include = typeof p.spfInclude === 'function' ? p.spfInclude(values) : p.spfInclude;
+    if (include) rootIncludes.push(include);
   } else {
     for (const r of parts.sending?.records ?? []) {
       if (r.purpose === 'spf' && r.host === '@') rootIncludes.push(...spfIncludes(r.value));

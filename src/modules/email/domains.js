@@ -24,7 +24,8 @@ import { cloudflare } from '../../adapters/dns/cloudflare.js';
 import { discover, applyUrl } from '../../adapters/dns/domainconnect.js';
 import { withDomainDns } from '../../adapters/dns/index.js';
 import { normalizeSite, mailDomain } from '../toolkit/sites.js';
-import { MAILBOX_PROVIDERS } from './mailboxes.js';
+import { MAILBOX_PROVIDERS, keepsDns } from './mailboxes.js';
+import { serversFor } from './connected.js';
 import { detectDnsHost, zoneHost } from './dnshost.js';
 import {
   currentState,
@@ -308,7 +309,8 @@ async function runCheck(d) {
     d.option === 'mailbox' ||
     (d.option === 'forward' && d.forward_mode === 'cloudflare' && !d.sending_provider) ||
     Boolean(d.sending_verified_at || patch.sending_verified_at);
-  const ready = allOk && owned && sending;
+  // Mail kept at the business's own host has no records to check: a connected mailbox proves it (D-149).
+  const ready = keepsDns(d) ? owned : allOk && owned && sending;
   if (ready && !d.dns_ok_at) {
     patch.dns_ok_at = new Date();
     if (d.status !== 'paused') patch.status = 'active';
@@ -491,6 +493,9 @@ export async function serializeDomain(d, { full = false } = {}) {
     option: d.setup_step >= 3 ? d.option : null,
     mailboxProvider: d.mailbox_provider,
     mailboxValues: json(d.mailbox_values) ?? {},
+    keepDns: keepsDns(d),
+    // The mail servers to suggest when connecting a mailbox (some depend on the domain).
+    mailboxServers: d.mailbox_provider ? serversFor(d.mailbox_provider, d.domain) : null,
     forwardMode: d.forward_mode,
     status: d.status,
     step: d.setup_step,

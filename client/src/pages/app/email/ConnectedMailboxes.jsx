@@ -107,7 +107,8 @@ export function ConnectedMailboxes({ d, addresses, provider }) {
 function ConnectDialog({ d, provider, address, onClose }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
-  const preset = provider?.servers ?? {};
+  // Some presets depend on the domain (cPanel: mail.<domain>), so the domain's own come first.
+  const preset = d.mailboxServers ?? provider?.servers ?? {};
   const m = address?.mailbox;
   const [v, setV] = useState({
     localPart: address?.localPart ?? '',
@@ -216,11 +217,11 @@ function ConnectDialog({ d, provider, address, onClose }) {
             </Select>
           )}
         </Field>
-        <details className="rounded-lg border border-border p-3 text-sm">
+        <details className="rounded-lg border border-border p-3 text-sm" open={!preset.smtpHost}>
           <summary className="cursor-pointer font-medium">Server settings</summary>
           <p className="mt-2 text-xs text-muted-foreground">
             {preset.smtpHost
-              ? `Filled in for ${provider.label}. Change them only if your provider tells you to.`
+              ? `Filled in for ${provider?.label ?? 'your provider'}. Change them only if your provider tells you to.`
               : 'Find these in your mail provider’s help pages (“IMAP and SMTP settings”).'}
           </p>
           <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_6rem]">

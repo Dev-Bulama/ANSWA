@@ -156,8 +156,8 @@ const OPTIONS = [
     key: 'mailbox',
     icon: ServerCog,
     title: 'Full mailbox provider',
-    text: 'Use Zoho Mail, Google Workspace, Microsoft 365 or another provider for mailboxes and phone apps. We generate the DNS records and check them for you.',
-    note: 'Paid at the provider (Zoho has a free plan).',
+    text: 'Keep the email you already have at your web host (cPanel, Namecheap, WhoGoHost…) with no DNS changes, or use Zoho Mail, Google Workspace or Microsoft 365. We check everything for you.',
+    note: 'Already have email at your host? Pick this.',
   },
 ];
 
@@ -165,7 +165,19 @@ function OptionStep({ d, overview, onSaved, prefer }) {
   const { workspace } = useWorkspace();
   const [option, setOption] = useState(prefer ?? d.option ?? 'inbox');
   const [forwardMode, setForwardMode] = useState(d.forwardMode ?? 'builtin');
-  const [provider, setProvider] = useState(d.mailboxProvider ?? 'zoho');
+  const [provider, setProvider] = useState(d.mailboxProvider ?? 'cpanel');
+  const [pickedProvider, setPickedProvider] = useState(Boolean(d.mailboxProvider));
+  // Where does this domain's mail live today? Preselect it (MX records, D-149).
+  const detect = useQuery({
+    queryKey: ['email', workspace.id, 'mailbox-detect', d.id],
+    queryFn: () => api.get(`/w/${workspace.id}/email/domains/${d.id}/mailbox-detect`),
+    enabled: option === 'mailbox',
+    staleTime: 60_000,
+  });
+  const found = detect.data?.provider;
+  useEffect(() => {
+    if (found && !pickedProvider) setProvider(found);
+  }, [found, pickedProvider]);
   const waitlist = useMutation({
     mutationFn: (p) => api.post(`/w/${workspace.id}/email/waitlist`, { provider: p }),
     onSuccess: () => toast.success('Thanks! We’ll tell you when it’s ready.'),
@@ -177,10 +189,12 @@ function OptionStep({ d, overview, onSaved, prefer }) {
         ...(option === 'forward' ? { forwardMode } : {}),
         ...(option === 'mailbox' ? { mailboxProvider: provider } : {}),
       }),
-    onSuccess: (r) => onSaved(r.domain, 3),
+    // Mail kept at the business's own host has no DNS step: straight to connecting mailboxes.
+    onSuccess: (r) => onSaved(r.domain, r.domain.keepDns ? 5 : 3),
     onError: (e) => e.code !== NO_PROVIDER && toast.error(e.message),
   });
   const mp = overview.mailboxProviders.find((p) => p.key === provider);
+  const foundLabel = overview.mailboxProviders.find((p) => p.key === found)?.label;
   return (
     <div className="space-y-4">
       <fieldset className="grid min-w-0 gap-3 md:grid-cols-3">
@@ -287,7 +301,14 @@ function OptionStep({ d, overview, onSaved, prefer }) {
         <Card className="space-y-3 p-4">
           <Field label="Mailbox provider">
             {(p) => (
-              <Select {...p} value={provider} onChange={(e) => setProvider(e.target.value)}>
+              <Select
+                {...p}
+                value={provider}
+                onChange={(e) => {
+                  setPickedProvider(true);
+                  setProvider(e.target.value);
+                }}
+              >
                 {overview.mailboxProviders.map((x) => (
                   <option key={x.key} value={x.key}>
                     {x.label}
@@ -296,22 +317,38 @@ function OptionStep({ d, overview, onSaved, prefer }) {
               </Select>
             )}
           </Field>
+          {found && (
+            <p className="text-xs text-muted-foreground">
+              {found === 'cpanel'
+                ? `Your mail for ${d.domain} is at ${detect.data.mx[0]}, which looks like a web host’s email.`
+                : `Your mail for ${d.domain} is at ${foundLabel}.`}{' '}
+              Not right? Pick another option above.
+            </p>
+          )}
           {mp && (
             <>
+              {mp.keepDns && (
+                <Alert variant="info" title="Nothing changes in your DNS">
+                  Your mailboxes stay where they are and keep working in your phone and webmail. You
+                  just sign in to each one here, and we read and send through it.
+                </Alert>
+              )}
               <p className="text-sm text-muted-foreground">{mp.price}</p>
               <ol className="list-decimal space-y-1 pl-5 text-sm">
                 {mp.steps.map((s) => (
                   <li key={s}>{s}</li>
                 ))}
               </ol>
-              <a
-                href={mp.signup}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: 'outline', size: 'sm' })}
-              >
-                Open {mp.label} <ExternalLink />
-              </a>
+              {mp.signup && (
+                <a
+                  href={mp.signup}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  Open {mp.label} <ExternalLink />
+                </a>
+              )}
             </>
           )}
         </Card>
@@ -714,6 +751,24 @@ function DnsStep({ d, overview, onSaved, onNext, onBack }) {
   const records = d.records ?? [];
   const ok = records.filter((r) => r.status === 'ok').length;
   const guide = overview.registrars.find((g) => g.key === registrar);
+  if (d.keepDns)
+    return (
+      <Card className="space-y-3 p-4">
+        <h3 className="font-semibold">No DNS changes needed</h3>
+        <p className="text-sm text-muted-foreground">
+          Your email for {d.domain} stays with your current provider. Connect a mailbox next:
+          signing in to it proves the domain is yours.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={onNext}>
+            Connect a mailbox <ArrowRight />
+          </Button>
+          <Button variant="ghost" onClick={onBack}>
+            Back
+          </Button>
+        </div>
+      </Card>
+    );
   if (d.placeholder)
     return (
       <ProviderMissing
@@ -1005,7 +1060,12 @@ function MailboxDone({ d, overview, addresses, onSaved }) {
   // Subdomains (hello.example.com) are usually added for the Business inbox.
   const isSub = (overview.domains ?? []).some((x) => d.domain.endsWith(`.${x.domain}`));
   const mp = overview.mailboxProviders.find((p) => p.key === d.mailboxProvider);
-  const name = mp?.label ?? 'your mailbox provider';
+  const name =
+    d.mailboxProvider === 'cpanel'
+      ? 'your web host'
+      : d.mailboxProvider === 'other'
+        ? 'your email provider'
+        : (mp?.label ?? 'your mailbox provider');
   const rec = (p) => (d.records ?? []).filter((r) => r.purpose === p);
   const pass = (p) => rec(p).length > 0 && rec(p).every((r) => r.status === 'ok');
   const items = [
@@ -1017,49 +1077,63 @@ function MailboxDone({ d, overview, addresses, onSaved }) {
   const all = items.every(([, ok]) => ok);
   return (
     <div className="space-y-4">
-      <Card className="p-4">
-        <ul className="grid gap-2 sm:grid-cols-2" aria-label="Checks">
-          {items.map(([label, ok]) => (
-            <li key={label} className="flex items-center gap-2 text-sm">
-              <span
-                className={cn(
-                  'grid size-5 place-items-center rounded-full',
-                  ok ? 'bg-success text-white' : 'bg-muted text-muted-foreground',
-                )}
-                aria-hidden
-              >
-                {ok ? <Check className="size-3.5" /> : '·'}
-              </span>
-              {label}
-              <span className="sr-only">{ok ? 'passed' : 'not yet'}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      {all ? (
+      {d.keepDns ? (
         <Alert
-          variant="success"
-          title="You’re all set"
-          action={
-            mp?.webmail && (
-              <a
-                href={mp.webmail}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonVariants({ size: 'sm' })}
-              >
-                Open {name} webmail <ExternalLink />
-              </a>
-            )
-          }
+          variant={addresses.length ? 'success' : 'info'}
+          title={addresses.length ? 'You’re all set' : 'Connect your first mailbox'}
         >
-          Email for {d.domain} is handled by {name}, and every record passes. We re-check your DNS
-          every day and tell you if something breaks.
+          Email for {d.domain} stays with {name}, and nothing changed in your DNS.{' '}
+          {addresses.length
+            ? 'Mail to the mailboxes you connected shows in your dashboard, and replies go out through them.'
+            : 'Connect a mailbox below with its address and password: that’s all it takes.'}
         </Alert>
       ) : (
-        <Alert variant="warning" title="Some records still need attention">
-          Go back to the DNS records step to see which ones.
-        </Alert>
+        <>
+          <Card className="p-4">
+            <ul className="grid gap-2 sm:grid-cols-2" aria-label="Checks">
+              {items.map(([label, ok]) => (
+                <li key={label} className="flex items-center gap-2 text-sm">
+                  <span
+                    className={cn(
+                      'grid size-5 place-items-center rounded-full',
+                      ok ? 'bg-success text-white' : 'bg-muted text-muted-foreground',
+                    )}
+                    aria-hidden
+                  >
+                    {ok ? <Check className="size-3.5" /> : '·'}
+                  </span>
+                  {label}
+                  <span className="sr-only">{ok ? 'passed' : 'not yet'}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          {all ? (
+            <Alert
+              variant="success"
+              title="You’re all set"
+              action={
+                mp?.webmail && (
+                  <a
+                    href={mp.webmail}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={buttonVariants({ size: 'sm' })}
+                  >
+                    Open {name} webmail <ExternalLink />
+                  </a>
+                )
+              }
+            >
+              Email for {d.domain} is handled by {name}, and every record passes. We re-check your
+              DNS every day and tell you if something breaks.
+            </Alert>
+          ) : (
+            <Alert variant="warning" title="Some records still need attention">
+              Go back to the DNS records step to see which ones.
+            </Alert>
+          )}
+        </>
       )}
       <ConnectedMailboxes d={d} addresses={addresses} provider={mp} />
       <Card className="space-y-2 p-4">
@@ -1098,7 +1172,7 @@ function MailboxDone({ d, overview, addresses, onSaved }) {
             Switch to Business inbox
           </Button>
         </Card>
-      ) : (
+      ) : d.keepDns ? null : (
         <Card className="space-y-2 p-4">
           <h3 className="font-semibold">Want AI replies or the Growth Agent on this domain?</h3>
           <p className="text-sm text-muted-foreground">

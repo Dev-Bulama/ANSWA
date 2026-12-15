@@ -62,7 +62,62 @@ export const MAILBOX_SERVERS = {
     passwordHelp:
       'Microsoft 365 often has password sign-in for SMTP and IMAP switched off. Your admin must allow “Authenticated SMTP” and IMAP for this mailbox, and you may need an app password.',
   },
+  namecheap: {
+    smtpHost: 'mail.privateemail.com',
+    smtpPort: 465,
+    imapHost: 'mail.privateemail.com',
+    imapPort: 993,
+    passwordHelp: 'The password of this mailbox (the one you use at privateemail.com).',
+  },
+  // cPanel hosts (WhoGoHost, Truehost, Qservers, Namecheap shared hosting…): mail.<domain> by default.
+  cpanel: (domain) => ({
+    smtpHost: `mail.${domain}`,
+    smtpPort: 465,
+    imapHost: `mail.${domain}`,
+    imapPort: 993,
+    passwordHelp:
+      'The password of this mailbox (the one you use for webmail). If it won’t connect, cPanel → Email Accounts → Connect Devices shows the exact servers.',
+  }),
+  other: {
+    passwordHelp: 'The password you use to sign in to this mailbox.',
+  },
 };
+
+/** Suggested servers for a provider on a domain (some, like cPanel, depend on the domain). */
+export function serversFor(key, domain) {
+  const s = MAILBOX_SERVERS[key];
+  return (typeof s === 'function' ? s(domain) : s) ?? null;
+}
+
+/** Mail hosts we recognise from a domain's MX records → mailbox provider key. */
+const MX_PROVIDERS = [
+  [/(^|\.)privateemail\.com$/, 'namecheap'],
+  [/(^|\.)titan\.email$/, 'titan'],
+  [/(^|\.)hostinger\.com$/, 'hostinger'],
+  [/(^|\.)(zoho\.[a-z.]+|zohocloud\.ca)$/, 'zoho'],
+  [/(^|\.)(google\.com|googlemail\.com)$/, 'google'],
+  [/(^|\.)(outlook\.com|mx\.microsoft)$/, 'microsoft'],
+];
+
+/**
+ * Where does this domain's mail live today? Reads its MX records and names the provider (with its
+ * servers), or for an unknown host suggests mail.<domain>, the usual cPanel name. Never throws.
+ * @returns {Promise<{ provider: string|null, mx: string[], servers: object|null }>}
+ */
+export async function detectMailbox(d) {
+  const { withDomainDns } = await import('../../adapters/dns/index.js');
+  const { currentState } = await import('./dns.js');
+  const state = await withDomainDns(d, () => currentState(d.domain)).catch(() => ({ mx: [] }));
+  const mx = (state.mx ?? [])
+    .sort((a, b) => a.priority - b.priority)
+    .map((m) => lc(m.host).replace(/\.$/, ''))
+    .filter(Boolean);
+  if (!mx.length) return { provider: null, mx, servers: null };
+  for (const [re, key] of MX_PROVIDERS)
+    if (mx.some((h) => re.test(h)))
+      return { provider: key, mx, servers: serversFor(key, d.domain) };
+  return { provider: 'cpanel', mx, servers: serversFor('cpanel', d.domain) };
+}
 
 const lc = (s) => String(s ?? '').toLowerCase();
 
@@ -112,6 +167,8 @@ export function explain(err, cfg) {
       return `${host} points to a private network address, so we can’t connect to it.`;
     case 'port':
       return `Use port 465 or 587 for sending and 993 for receiving.`;
+    case 'cert':
+      return `${host} answered, but its security certificate is for a different name. Use the server name your host shows in its email settings (on cPanel: Email Accounts → Connect Devices), often something like server123.yourhost.com.`;
     default:
       return `We couldn’t connect to ${host} for ${what}: ${String(err.message || 'no answer').slice(0, 160)}`;
   }
@@ -175,7 +232,7 @@ export async function connectMailbox(ctx, d, body) {
     throw new AppError('VALIDATION_FAILED', 'Check the email address', 422, {
       details: { fields: { localPart: 'Use the part before the @, like info or sales' } },
     });
-  const preset = MAILBOX_SERVERS[d.mailbox_provider] ?? {};
+  const preset = serversFor(d.mailbox_provider, d.domain) ?? {};
   const email = `${local}@${d.domain}`;
   const existing = await ctx.repo
     .table('email_addresses')
@@ -293,10 +350,23 @@ export async function connectMailbox(ctx, d, body) {
       last_uid: Math.max(0, box.uidNext - 1),
     });
   }
+  // Mail kept at the business's own host: logging in to a mailbox proves the domain is theirs, and
+  // there are no DNS records to wait for, so the domain is ready now (D-149).
+  const { keepsDns } = await import('./mailboxes.js');
+  const keep = keepsDns(d);
   await ctx.repo
     .table('email_domains')
     .where({ id: d.id })
-    .update({ setup_step: Math.max(d.setup_step, 5) });
+    .update({
+      setup_step: Math.max(d.setup_step, 5),
+      ...(keep
+        ? {
+            ownership_verified_at: d.ownership_verified_at ?? new Date(),
+            dns_ok_at: d.dns_ok_at ?? new Date(),
+            ...(d.status === 'paused' ? {} : { status: 'active' }),
+          }
+        : {}),
+    });
   // Shared mail from this mailbox also shows in the unified inbox, next to WhatsApp and chat.
   const { ensureChannel } = await import('./domains.js');
   await ensureChannel(d);

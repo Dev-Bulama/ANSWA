@@ -292,7 +292,61 @@ export const MAILBOX_PROVIDERS = {
     spfInclude: '_spf.mail.hostinger.com',
     accept: { mx: /^mx\d\.hostinger\.com$/ },
   },
+  // Mail that already works at the business's own host (D-149): nothing changes in DNS. They sign in
+  // to the mailbox, and that successful login is what proves the domain is theirs (`keepDns`).
+  namecheap: {
+    label: 'Namecheap Private Email',
+    keepDns: true,
+    price: 'From about $1 per mailbox a month at Namecheap',
+    signup: 'https://www.namecheap.com/hosting/email/',
+    webmail: 'https://privateemail.com/',
+    help: 'https://www.namecheap.com/support/knowledgebase/article.aspx/1179/2175/',
+    steps: [
+      'Keep your mailboxes at Namecheap: nothing changes in your DNS.',
+      'Next, connect each mailbox with its address and password (the one you use at privateemail.com). We fill in Namecheap’s mail servers for you.',
+    ],
+    fields: [],
+    records: () => [],
+    spfInclude: null,
+  },
+  cpanel: {
+    label: 'My web host’s email (cPanel)',
+    keepDns: true,
+    price:
+      'Included with most hosting plans: WhoGoHost, Truehost, Qservers, Web4Africa, Namecheap or Bluehost hosting and others',
+    signup: '',
+    webmail: '',
+    help: 'https://docs.cpanel.net/cpanel/email/email-accounts/',
+    steps: [
+      'Keep your mailboxes at your web host: nothing changes in your DNS.',
+      'Next, connect each mailbox with its address and password (the one you use for webmail). We try mail.yourdomain first.',
+      'If that doesn’t connect, open cPanel → Email Accounts → Connect Devices next to the mailbox. It shows the exact “Incoming server” and “Outgoing server” to use (sometimes a name like server123.yourhost.com).',
+    ],
+    fields: [],
+    records: () => [],
+    spfInclude: null,
+  },
+  other: {
+    label: 'Another email provider',
+    keepDns: true,
+    price: 'Any provider that lets you read mail with IMAP and send with SMTP',
+    signup: '',
+    webmail: '',
+    help: '',
+    steps: [
+      'Keep your mailboxes where they are: nothing changes in your DNS.',
+      'Find your provider’s “IMAP and SMTP settings” (in its help pages or in the mailbox’s settings): the receiving (IMAP) server, the sending (SMTP) server and their ports.',
+      'Next, connect each mailbox with its address, password and those servers.',
+    ],
+    fields: [],
+    records: () => [],
+    spfInclude: null,
+  },
 };
+
+/** Providers whose DNS stays as it is (the mailbox login proves the domain, D-149). */
+export const keepsDns = (d) =>
+  d?.option === 'mailbox' && Boolean(MAILBOX_PROVIDERS[d.mailbox_provider]?.keepDns);
 
 /** Tips that apply at every DNS provider (shown under the provider's steps). */
 export const DNS_TIPS = [

@@ -44,6 +44,14 @@ function classify(err, server) {
   if (code === 'SSRF_BLOCKED') return connError('private', err, server);
   if (code === 'DNS_FAILED' || /^(ENOTFOUND|EAI_AGAIN)$/.test(code))
     return connError('host', err, server);
+  // A certificate for another name: common on cPanel hosts when mail.<domain> isn't on the certificate.
+  if (
+    /^(ERR_TLS_CERT_ALTNAME_INVALID|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|CERT_HAS_EXPIRED|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/.test(
+      code,
+    ) ||
+    /altnames|self[- ]signed certificate|certificate has expired/i.test(msg)
+  )
+    return connError('cert', err, server);
   if (/^(ECONNREFUSED|ETIMEDOUT|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ESOCKET|ETLS|CERT_)/.test(code))
     return connError('unreachable', err, server);
   if (

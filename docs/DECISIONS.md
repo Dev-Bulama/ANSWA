@@ -1803,3 +1803,17 @@ Rendered with sharp and the bundled Inter fonts (no external service, no cost), 
 Telegram, Messenger and Instagram. SMS and email get the text only (email keeps the order link and PDF).
 The order page and the PDF receipt stay for anyone who wants them. A rendering failure is logged and the
 text message still goes.
+
+## D-149: Connect mailboxes from any host without DNS changes
+
+Many businesses already have email at their web host (cPanel hosts such as WhoGoHost, Truehost, Qservers,
+Web4Africa), at Namecheap Private Email or elsewhere. The mailbox option now has three providers with
+`keepDns: true` (`namecheap`, `cpanel`, `other` in `email/mailboxes.js`, `keepsDns(d)`): they ask for no DNS
+records (`desiredRecords` returns none) and skip the DNS step. A successful IMAP/SMTP login in
+`connectMailbox` proves the domain is the business's, so it sets `ownership_verified_at`, `dns_ok_at` and
+makes the domain active. Server presets come from `serversFor(key, domain)` (`cpanel` → `mail.<domain>`,
+993/465; `other` → typed by the user). `detectMailbox(d)` reads the domain's MX (route
+`GET /email/domains/:id/mailbox-detect`) and preselects the provider: known MX patterns map to Namecheap,
+Titan, Hostinger, Zoho, Google, Microsoft; anything else is treated as a cPanel host. TLS certificate
+mismatches (common on shared hosting) are classified as `cert` with a plain-words fix (use the host's server
+name from cPanel → Connect Devices). We never relax certificate checks.

@@ -50,6 +50,7 @@ import {
   connectMailbox,
   connectionsFor,
   MAILBOX_SERVERS,
+  detectMailbox,
 } from './connected.js';
 import {
   addressBy,
@@ -356,7 +357,8 @@ export function registerEmailRoutes(r) {
         help: p.help,
         steps: p.steps,
         fields: p.fields,
-        servers: MAILBOX_SERVERS[key] ?? null,
+        servers: typeof MAILBOX_SERVERS[key] === 'function' ? null : (MAILBOX_SERVERS[key] ?? null),
+        keepDns: Boolean(p.keepDns),
       })),
       registrars: Object.entries(REGISTRAR_GUIDES).map(([key, g]) => ({ key, ...g })),
       dnsTips: DNS_TIPS,
@@ -690,6 +692,17 @@ export function registerEmailRoutes(r) {
       });
       const [out] = (await addressesFor(req.ctx.repo, [d])).filter((x) => x.id === a.public_id);
       res.status(201).json({ address: out });
+    },
+  );
+
+  /** Where this domain's mail lives today (from its MX records), to preselect the provider (D-149). */
+  r.get(
+    '/email/domains/:domainId/mailbox-detect',
+    MANAGE,
+    validate({ params: DOM }),
+    async (req, res) => {
+      const d = await loadDomain(req);
+      res.json(await detectMailbox(d));
     },
   );
 
