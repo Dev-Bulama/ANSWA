@@ -63,6 +63,33 @@ export const FEATURES = [
     ],
   },
   {
+    slug: 'facebook-instagram',
+    icon: 'chat',
+    title: 'Facebook & Instagram on autopilot',
+    short:
+      'AI answers your Facebook and Instagram DMs and comments, and posts your designs on schedule.',
+    points: [
+      'Messenger and Instagram DMs answered by AI in the same inbox',
+      'Replies to comments on your posts automatically',
+      'Post or schedule flyers from the Content Studio to your Page and Instagram',
+      'Facebook lead ads go straight into your CRM',
+    ],
+  },
+  {
+    slug: 'reviews',
+    icon: 'star',
+    title: 'Google reviews, answered for you',
+    short:
+      'Connect your Google Business Profile: AI replies to every review, posts updates and keeps your hours right, while customers are asked for reviews at the right moment.',
+    points: [
+      'Automatic AI replies to Google reviews: good ones go out at once, low ones wait for your OK',
+      'Post offers and news to your Google listing in Search and Maps',
+      'Opening hours kept in sync with your booking hours',
+      'Automatic review requests after every sale or visit, with one link for everyone',
+      'All your reviews and replies in one dashboard',
+    ],
+  },
+  {
     slug: 'ai-receptionist',
     icon: 'phone',
     title: 'AI receptionist for every call',
@@ -111,6 +138,9 @@ export const FEATURES = [
       'Paystack, Flutterwave and Stripe payment links',
       '“Where is my order?” answered automatically',
       'Abandoned-inquiry follow-ups',
+      'Product cards with photos and “Add to cart” buttons in WhatsApp and chat',
+      'A loud alarm, and a phone call if you want, the moment a payment lands',
+      'Bank transfers with receipt checks, and branded receipts',
     ],
   },
   {
@@ -153,19 +183,6 @@ export const FEATURES = [
     ],
   },
   {
-    slug: 'reviews',
-    icon: 'star',
-    title: 'Reviews & reputation',
-    short:
-      'Ask every customer for a review at the right moment and reply to reviews with AI drafts.',
-    points: [
-      'Automatic review requests',
-      'Same public link for every customer',
-      'Reviews dashboard',
-      'AI reply drafts',
-    ],
-  },
-  {
     slug: 'content-studio',
     icon: 'sparkles',
     title: 'AI Content Studio',
@@ -189,6 +206,7 @@ export const FEATURES = [
       'Uptime, SSL and domain expiry alerts',
       'Security headers and email records check',
       'Public status page',
+      'AI search check: does ChatGPT or Google’s AI recommend you? Plus the fixes',
     ],
   },
   {
@@ -233,6 +251,7 @@ export const FEATURES = [
       'Unanswered questions to improve your AI',
       'Busiest hours and channels',
       'Weekly email digest',
+      'Monthly “what we earned you” report by email and WhatsApp',
       'CSV and PDF reports',
     ],
   },
@@ -247,6 +266,7 @@ export const FEATURES = [
       'Push leads in from any website form',
       'Signed webhooks for new chats, orders, bookings and more',
       'OpenAPI spec and copy-paste examples',
+      'Two-way HubSpot contact sync',
     ],
   },
 ];
