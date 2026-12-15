@@ -304,6 +304,11 @@ export async function processEvent(eventRow) {
   if (ev.callbackId && driver.answerCallback) await driver.answerCallback(ev.callbackId);
 
   if (await keywords(channel, conv, contact, address, text)) return;
+  // A WhatsApp Flow form came back (D-143).
+  if (ev.formReply) {
+    const { handleFlowReply } = await import('../forms/service.js');
+    if (await handleFlowReply(conv, ev.formReply, { inboundMessageId: inbound.row.id })) return;
+  }
   // "How did we do? Reply 1 to 5" answered (D-140): record it, no AI reply.
   if (text && (await ratingReply(conv, text))) return;
   const optedOut = await db('contact_channels')
@@ -315,6 +320,22 @@ export async function processEvent(eventRow) {
     ? await db('bots').where({ id: channel.bot_id }).whereNull('deleted_at').first()
     : null;
   if (!bot) return;
+  // A cart sent from the WhatsApp catalogue (D-143): fill our cart, then straight to checkout.
+  if (ev.order) {
+    const { orderFromWhatsApp } = await import('../commerce/wa-catalog.js');
+    const { added } = await orderFromWhatsApp(conv, ev.order);
+    if (added)
+      return visitorMessage({
+        bot,
+        workspace,
+        conv,
+        text: 'Checkout',
+        channel: channel.type,
+        inbound,
+        fileIds,
+        buttonId: 'shop:checkout',
+      });
+  }
   await visitorMessage({
     bot,
     workspace,

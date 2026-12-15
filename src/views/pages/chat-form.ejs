@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top', {}) %>
+<main class="u19 wrap lf">
+  <% if (done) { %>
+  <section class="card u9" role="status">
+    <h1>Thanks! ✅</h1>
+    <p><%= thanks %></p>
+    <p class="muted small">You can close this page and go back to the chat.</p>
+  </section>
+  <% } else { %>
+  <h1><%= heading %></h1>
+  <% if (intro) { %><p class="muted"><%= intro %></p><% } %>
+  <form class="card u9" method="post" action="<%= action %>" novalidate>
+    <% fields.forEach(function (f) { %>
+    <div class="field">
+      <label for="f-<%= f.key %>"><%= f.label %><% if (!f.required) { %> <span class="muted small">(optional)</span><% } %></label>
+      <% if (f.kind === 'textarea') { %>
+      <textarea id="f-<%= f.key %>" name="<%= f.key %>" rows="4" <%= f.required ? 'required' : '' %>><%= values[f.key] || '' %></textarea>
+      <% } else if (f.kind === 'select') { %>
+      <select id="f-<%= f.key %>" name="<%= f.key %>" <%= f.required ? 'required' : '' %>>
+        <option value="">Choose…</option>
+        <% f.options.forEach(function (o) { %><option<%= values[f.key] === o ? ' selected' : '' %>><%= o %></option><% }) %>
+      </select>
+      <% } else { %>
+      <input id="f-<%= f.key %>" name="<%= f.key %>" type="<%= f.type %>"<%- f.numeric ? ' inputmode="decimal"' : '' %> value="<%= values[f.key] || '' %>" <%= f.required ? 'required' : '' %> <%= errors[f.key] ? 'aria-invalid=true' : '' %>>
+      <% } %>
+      <% if (errors[f.key]) { %><div class="err" role="alert"><%= errors[f.key] %></div><% } %>
+    </div>
+    <% }) %>
+    <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+    <button class="btn block u4"><%= button %></button>
+  </form>
+  <% } %>
+</main>
+<footer class="foot"><%= business %></footer>
+</body>
+</html>

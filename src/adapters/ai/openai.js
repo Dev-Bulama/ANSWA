@@ -18,13 +18,26 @@ export function openaiDriver({
     name: 'openai',
     isMock: false,
 
-    async chat({ model, system, messages, maxTokens = 4000, onDelta, signal }) {
+    /**
+     * `tools` (D-144): [{ name, description, parameters }] (JSON Schema). When the model asks for
+     * tools the result carries `toolCalls: [{ id, name, input }]`; append `toolFollowUp(...)` to
+     * the messages and call again.
+     */
+    async chat({ model, system, messages, maxTokens = 4000, onDelta, signal, tools }) {
       const body = {
         model,
         messages: [{ role: 'system', content: system }, ...messages],
         max_completion_tokens: maxTokens,
         stream: true,
         stream_options: { include_usage: true },
+        ...(tools?.length
+          ? {
+              tools: tools.map((t) => ({
+                type: 'function',
+                function: { name: t.name, description: t.description, parameters: t.parameters },
+              })),
+            }
+          : {}),
       };
       const timeout = AbortSignal.timeout(120_000);
       const res = await getProviderFetch()(`${base}/chat/completions`, {
@@ -50,6 +63,7 @@ export function openaiDriver({
       let usage = { input: 0, output: 0 };
       let stopReason = 'end';
       let servedModel = model;
+      const calls = [];
       for await (const data of sseData(res)) {
         if (data === '[DONE]') break;
         const evt = JSON.parse(data);
@@ -60,12 +74,47 @@ export function openaiDriver({
           text += delta;
           onDelta?.(delta);
         }
+        for (const tc of choice?.delta?.tool_calls ?? []) {
+          const c = (calls[tc.index ?? 0] ??= { id: '', name: '', args: '' });
+          if (tc.id) c.id = tc.id;
+          if (tc.function?.name) c.name += tc.function.name;
+          if (tc.function?.arguments) c.args += tc.function.arguments;
+        }
         if (choice?.finish_reason === 'length') stopReason = 'max_tokens';
         if (choice?.finish_reason === 'content_filter') stopReason = 'refusal';
         if (evt.usage)
           usage = { input: evt.usage.prompt_tokens ?? 0, output: evt.usage.completion_tokens ?? 0 };
       }
-      return { text, usage, stopReason, servedModel };
+      const toolCalls = calls.filter(Boolean).map((c) => {
+        let input;
+        try {
+          input = c.args ? JSON.parse(c.args) : {};
+        } catch {
+          input = null; // invalid JSON: the caller reports it back to the model
+        }
+        return { id: c.id, name: c.name, input };
+      });
+      return { text, usage, stopReason, servedModel, toolCalls };
+    },
+
+    /** Messages that carry tool results back: the assistant's tool calls, then one per result. */
+    toolFollowUp(result, outputs) {
+      return [
+        {
+          role: 'assistant',
+          content: result.text || null,
+          tool_calls: result.toolCalls.map((c) => ({
+            id: c.id,
+            type: 'function',
+            function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) },
+          })),
+        },
+        ...result.toolCalls.map((c, i) => ({
+          role: 'tool',
+          tool_call_id: c.id,
+          content: outputs[i],
+        })),
+      ];
     },
 
     /** Speech to text (POST /audio/transcriptions, multipart). Used for widget voice notes. */

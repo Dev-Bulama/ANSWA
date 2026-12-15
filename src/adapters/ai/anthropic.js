@@ -30,7 +30,7 @@ export function anthropicDriver({
     name: 'anthropic',
     isMock: false,
 
-    async chat({ model, system, messages, maxTokens = 8000, onDelta, signal }) {
+    async chat({ model, system, messages, maxTokens = 8000, onDelta, signal, tools }) {
       const useFallback = serverFallbackModels.includes(model);
       const params = {
         model,
@@ -38,6 +38,16 @@ export function anthropicDriver({
         system,
         messages,
         ...(effort ? { output_config: { effort } } : {}),
+        // Small string inputs, so no eager input streaming: base URLs may point at gateways (D-144).
+        ...(tools?.length
+          ? {
+              tools: tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                input_schema: t.parameters,
+              })),
+            }
+          : {}),
       };
       const stream = useFallback
         ? client.beta.messages.stream(
@@ -65,7 +75,29 @@ export function anthropicDriver({
         usage: { input: final.usage?.input_tokens ?? 0, output: final.usage?.output_tokens ?? 0 },
         stopReason,
         servedModel: final.model ?? model,
+        toolCalls:
+          final.stop_reason === 'tool_use'
+            ? final.content
+                .filter((b) => b.type === 'tool_use')
+                .map((b) => ({ id: b.id, name: b.name, input: b.input }))
+            : [],
+        content: final.content,
       };
+    },
+
+    /** The assistant turn (with its tool_use blocks) and a user turn with one result per call. */
+    toolFollowUp(result, outputs) {
+      return [
+        { role: 'assistant', content: result.content },
+        {
+          role: 'user',
+          content: result.toolCalls.map((c, i) => ({
+            type: 'tool_result',
+            tool_use_id: c.id,
+            content: outputs[i],
+          })),
+        },
+      ];
     },
 
     async validateKey() {

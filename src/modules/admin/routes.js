@@ -649,6 +649,13 @@ const GROUP_SCHEMAS = {
           syncEvery: z.number().int().min(30).max(1440),
         })
         .partial(),
+      googlePlaces: z
+        .object({
+          enabled: z.boolean(),
+          apiBase: httpsBase,
+          syncHours: z.number().int().min(1).max(168),
+        })
+        .partial(),
       hubspot: z
         .object({
           clientId: z.string().trim().max(100),

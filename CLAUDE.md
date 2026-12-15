@@ -546,3 +546,19 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Earnings report: `src/modules/analytics/earnings.js` (`computeEarnings`, `runMonthly` job
   `analytics.earnings`, `earningsOverview`), email `monthly_earnings`, outreach reason `monthly_report`,
   settings `analytics.earnings`. SPA `analytics/EarningsCard.jsx`. Tests `tests/api/earnings-report.test.js`.
+
+## Where things live (comment to DM, forms, catalogue, AI actions, Places: D-142..D-145)
+
+- Comment to DM: `src/modules/social/triggers.js` (rules, `findTrigger`, `runTrigger`), routes
+  `/social/triggers*`, SPA `content/CommentTriggers.jsx`. Tests `tests/api/comment-triggers.test.js`.
+- Chat forms: `src/modules/forms/{service,routes,public}.js` (Flow JSON + `ensureFlow`, `sendForm`, `offerForm`
+  called from `visitorMessage`, `submitForm`, `handleFlowReply` from `messaging/inbound.js`), hosted `/wf/:token`
+  (`views/pages/chat-form.ejs`). SPA `channels/Forms.jsx`, inbox `FormPicker.jsx`. Driver `createFlow` (meta, mock).
+- WhatsApp catalogue: `src/modules/commerce/wa-catalog.js` (feed `/s/:slug/catalog.csv`, `catalogOf`,
+  `orderFromWhatsApp`), `sendCatalog` in `messaging/outbound.js`, routes `/channels/:id/catalog`, SPA
+  `channels/CatalogCard.jsx`. `waPayload` handles `flow` and `products`. Tests `tests/api/chat-forms.test.js`.
+- AI actions: `src/modules/ai/actions.js` + `actions.routes.js` (`sent()` helper for PATCH: zod `.partial()`
+  still applies defaults), tool loop in `respond()`, driver `tools`/`toolCalls`/`toolFollowUp`. Tests swap HTTP
+  with `setActionFetcher`. SPA `bots/Actions.jsx`. Tests `tests/api/ai-actions.test.js`.
+- Places reviews: `src/adapters/places/` (`setPlacesDriverFactory`), `src/modules/reviews/places.js`, routes
+  `/reviews/places*`, SPA `reviews/GooglePlacesCard.jsx`. Tests `tests/api/google-places.test.js`.

@@ -584,6 +584,18 @@ export async function visitorMessage({
     return { message, handoff: null };
   }
 
+  // A message that asks for something a form covers gets the form (D-143).
+  if (!buttonId) {
+    const { offerForm } = await import('../forms/service.js');
+    const sent = await offerForm(conv, ask);
+    if (sent) {
+      const message = sent;
+      onEvent({ type: 'reset' });
+      onEvent({ type: 'done', message, handoff: null });
+      return { message, handoff: null };
+    }
+  }
+
   const rules = await inboxRules(workspace.id);
   const keyword = matchesKeyword(ask, rules.handoffKeywords);
   if (keyword) await handoff(conv, 'keyword');
@@ -596,6 +608,7 @@ export async function visitorMessage({
       message: ask,
       history: historyFrom(priorRows.slice().reverse()),
       channel,
+      contactId: conv.contact_id,
       onEvent: (e) => {
         if (e.type === 'delta' || e.type === 'reset') onEvent(e);
       },

@@ -19,11 +19,35 @@ import {
   startConnect,
   updateAccount,
 } from './service.js';
+import {
+  createTrigger,
+  deleteTrigger,
+  listTriggers,
+  matches,
+  dmText,
+  fill,
+  updateTrigger,
+} from './triggers.js';
+import { db } from '../../db/knex.js';
+import { sent } from '../ai/actions.routes.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
 const AP = z.object({ ws: ULID, accountId: ULID });
 const PP = z.object({ ws: ULID, socialPostId: ULID });
+const TP = z.object({ ws: ULID, triggerId: ULID });
+const triggerBody = z.object({
+  name: z.string().trim().min(1).max(120),
+  accountId: ULID.nullish(),
+  keywords: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  match: z.enum(['contains', 'exact', 'any']).default('contains'),
+  network: z.enum(['all', 'facebook', 'instagram']).default('all'),
+  postId: z.string().trim().max(500).nullish(),
+  dmMessage: z.string().trim().min(1).max(900),
+  linkUrl: z.url().max(1000).nullish().or(z.literal('')),
+  publicReply: z.string().trim().max(500).nullish(),
+  enabled: z.boolean().default(true),
+});
 const CHANNELS = requirePermission('channels.manage');
 const POSTS = requirePermission('campaigns.manage');
 const READ = requirePermission('workspace.read');
@@ -177,6 +201,71 @@ export function registerSocialRoutes(r) {
     await deletePost(req.ctx.workspace, req.valid.params.socialPostId);
     res.json({ ok: true });
   });
+
+  r.get('/social/triggers', READ, validate({ params: WS }), async (req, res) => {
+    res.json({ triggers: await listTriggers(req.ctx.workspace) });
+  });
+
+  r.post(
+    '/social/triggers',
+    CHANNELS,
+    validate({ params: WS, body: triggerBody }),
+    async (req, res) => {
+      const trigger = await createTrigger(req.ctx.workspace, req.valid.body);
+      await auditLog(req, 'social.trigger.create', {
+        targetType: 'comment_trigger',
+        targetId: trigger.id,
+      });
+      res.status(201).json({ trigger });
+    },
+  );
+
+  r.patch(
+    '/social/triggers/:triggerId',
+    CHANNELS,
+    validate({ params: TP, body: triggerBody.partial() }),
+    async (req, res) => {
+      res.json({
+        trigger: await updateTrigger(
+          req.ctx.workspace,
+          req.valid.params.triggerId,
+          sent(req.valid.body, req.body),
+        ),
+      });
+    },
+  );
+
+  r.delete('/social/triggers/:triggerId', CHANNELS, validate({ params: TP }), async (req, res) => {
+    await deleteTrigger(req.ctx.workspace, req.valid.params.triggerId);
+    res.json({ ok: true });
+  });
+
+  // "Which rule would answer this comment, and what would we send?" No message is sent.
+  r.post(
+    '/social/triggers/try',
+    READ,
+    validate({
+      params: WS,
+      body: z.object({
+        text: z.string().trim().min(1).max(1000),
+        name: z.string().trim().max(80).optional(),
+      }),
+    }),
+    async (req, res) => {
+      const rows = await db('comment_triggers')
+        .where({ workspace_id: req.ctx.workspace.id, enabled: true })
+        .orderBy('id');
+      const hit =
+        rows.filter((t) => t.match !== 'any').find((t) => matches(t, req.valid.body.text)) ??
+        rows.find((t) => t.match === 'any');
+      const c = { from_name: req.valid.body.name || 'Ada' };
+      res.json({
+        rule: hit ? { id: hit.public_id, name: hit.name, postOnly: Boolean(hit.post_id) } : null,
+        dm: hit ? dmText(hit, c) : null,
+        publicReply: hit?.public_reply ? fill(hit.public_reply, c) : null,
+      });
+    },
+  );
 
   r.get('/social/comments', READ, validate({ params: WS }), async (req, res) => {
     res.json({ comments: await listComments(req.ctx.workspace) });

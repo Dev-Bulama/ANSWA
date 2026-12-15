@@ -13,6 +13,7 @@ import { Badge, EmptyState, ErrorState, PageHeader, Skeleton, Stat } from '@/com
 import { CopyButton } from '@/pages/app/channels/common';
 import { ReviewTabs, SOURCES, Stars } from './common';
 import GoogleBusinessCard from './GoogleBusinessCard';
+import GooglePlacesCard from './GooglePlacesCard';
 
 function AddReview({ onClose, workspace }) {
   const qc = useQueryClient();
@@ -293,6 +294,7 @@ export default function Reviews() {
           <div className="mt-4">
             <GoogleBusinessCard workspace={workspace} />
           </div>
+          <GooglePlacesCard workspace={workspace} />
           <div className="mt-5 mb-3 flex flex-wrap items-center gap-2">
             <Select
               aria-label="Filter by site"

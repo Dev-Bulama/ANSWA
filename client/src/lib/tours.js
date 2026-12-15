@@ -111,6 +111,19 @@ export const TOURS = {
       },
     ],
   },
+  'bots/:id/actions': {
+    title: 'Actions',
+    steps: [
+      {
+        title: 'Let your assistant check your systems',
+        text: 'Connect your own website or app (an order tracker, stock list or booking system). When a customer asks “where is my order?”, the assistant looks it up and answers with the real status.',
+      },
+      {
+        title: 'Test first',
+        text: 'Use Test to see exactly what your system sends back. Every call is listed, so you can see what the assistant checked.',
+      },
+    ],
+  },
   'bots/:id/settings': {
     title: 'Bot settings',
     steps: [
@@ -149,6 +162,25 @@ export const TOURS = {
       {
         title: 'Install it',
         text: 'Copy the code onto your website, or send the instructions to whoever manages it. Check my site confirms it is working.',
+      },
+    ],
+  },
+  'channels/forms': {
+    title: 'Chat forms',
+    steps: [
+      {
+        title: 'Forms inside the chat',
+        text: 'Collect quotes, bookings or feedback without sending customers to another site. On WhatsApp the form opens inside WhatsApp; elsewhere it is a short link.',
+        target: 'title',
+      },
+      {
+        title: 'Sent at the right moment',
+        text: 'Add keywords like “quote” and the form goes out when a customer mentions them. You can also send any form from the inbox.',
+        target: 'actions',
+      },
+      {
+        title: 'Answers land in your CRM',
+        text: 'Names, emails and phone numbers fill in the contact, the answers appear in the chat, and you get notified.',
       },
     ],
   },
@@ -558,6 +590,10 @@ export const TOURS = {
       {
         title: 'Comments answered for you',
         text: 'Choose how your AI answers comments: a public reply, a private message, or both. Every reply shows under Comment replies.',
+      },
+      {
+        title: 'Comment to DM',
+        text: 'Ask people to comment a word like PRICE. A rule sends each of them a private message with your price list or shop link, and the chat continues in your inbox.',
       },
     ],
   },

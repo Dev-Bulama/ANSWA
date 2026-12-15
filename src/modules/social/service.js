@@ -22,6 +22,7 @@ import { socialDriver, META_SCOPES } from '../../adapters/social/index.js';
 import { readStored } from '../../adapters/storage/index.js';
 import { connectChannel, demoAllowed, disconnectChannel } from '../messaging/channels.service.js';
 import { respond } from '../ai/chat.service.js';
+import { findTrigger, runTrigger } from './triggers.js';
 
 const PENDING = 'meta_pages'; // integrations row holding the login between "log in" and "pick a Page"
 export const COMMENT_MODES = ['off', 'public', 'private', 'both'];
@@ -659,7 +660,15 @@ export async function recordComment(a, ev) {
   // Our own replies come back as comments too.
   if (ev.fromId && (ev.fromId === a.page_id || ev.fromId === a.ig_id)) return 0;
   const text = String(ev.text ?? '').trim();
-  const skip = a.comment_mode === 'off' ? 'Comment replies are off.' : !text ? 'No text.' : null;
+  // Keyword rules (D-142) work even when AI comment replies are off.
+  const trigger = text ? await findTrigger(a, { ...ev, text }) : null;
+  const skip = trigger
+    ? null
+    : a.comment_mode === 'off'
+      ? 'Comment replies are off.'
+      : !text
+        ? 'No text.'
+        : null;
   try {
     const [id] = await db('social_comments').insert({
       workspace_id: a.workspace_id,
@@ -672,6 +681,7 @@ export async function recordComment(a, ev) {
       text: text.slice(0, 5000),
       status: skip ? 'skipped' : 'pending',
       note: skip,
+      trigger_id: trigger?.id ?? null,
     });
     if (skip) return 0;
     await enqueue('social.comment', { commentId: id });
@@ -699,6 +709,16 @@ export async function answerComment(commentRowId) {
   if (!c || c.status !== 'pending') return;
   const a = await db('social_accounts').where({ id: c.account_id }).first();
   const done = (patch) => db('social_comments').where({ id: c.id }).update(patch);
+  const trigger =
+    c.trigger_id && (await db('comment_triggers').where({ id: c.trigger_id }).first());
+  if (trigger && a?.status === 'active') {
+    try {
+      return await runTrigger(c, trigger, { driver: await driverFor(a), page: pageOf(a) });
+    } catch (err) {
+      await markTokenError(a, err);
+      return done({ status: 'failed', note: graphMessage(err).slice(0, 500) });
+    }
+  }
   if (!a || a.status !== 'active' || a.comment_mode === 'off')
     return done({ status: 'skipped', note: 'Comment replies are off.' });
   const ws = await db('workspaces').where({ id: a.workspace_id }).whereNull('deleted_at').first();
@@ -750,9 +770,17 @@ export async function listComments(ws, { limit = 100 } = {}) {
     .orderBy('social_comments.id', 'desc')
     .limit(Math.min(Number(limit) || 100, 200))
     .select('social_comments.*', 'social_accounts.page_name', 'social_accounts.ig_username');
+  const names = Object.fromEntries(
+    (
+      await db('comment_triggers')
+        .whereIn('id', [...new Set(rows.map((c) => c.trigger_id).filter(Boolean))])
+        .select('id', 'name')
+    ).map((t) => [t.id, t.name]),
+  );
   return rows.map((c) => ({
     id: c.id,
     network: c.network,
+    rule: c.trigger_id ? (names[c.trigger_id] ?? null) : null,
     account: c.network === 'instagram' ? `@${c.ig_username}` : c.page_name,
     from: c.from_name,
     text: c.text,

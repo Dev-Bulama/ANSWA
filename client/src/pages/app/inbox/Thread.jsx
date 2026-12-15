@@ -47,6 +47,7 @@ import {
 } from './common';
 import ContactPanel from './ContactPanel';
 import TemplatePicker from './TemplatePicker';
+import FormPicker from './FormPicker';
 
 const day = (d) => new Date(d).toDateString();
 const time = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -619,6 +620,7 @@ function Composer({ conv, channel, members, canned, onSent, mode, setMode, textR
           >
             <Paperclip />
           </Button>
+          {mode === 'reply' && <FormPicker conv={conv} disabled={blocked} onSent={onSent} />}
           <Button
             onClick={send}
             loading={sending}

@@ -16,6 +16,7 @@ import * as partner from './gupshup-partner.js';
 import * as platformSms from './platform-sms.js';
 import * as tpl from './templates.js';
 import * as reg from './sms-registration.js';
+import { catalogInfo, setChannelCatalog } from '../commerce/wa-catalog.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -350,6 +351,47 @@ export function registerMessagingRoutes(r) {
       const ch = await partnerChannel(req);
       const after = await partner.finishTestSignup(ch);
       res.json({ channel: svc.serializeChannel(after) });
+    },
+  );
+
+  // WhatsApp catalogue (D-143)
+  r.get(
+    '/channels/:channelId/catalog',
+    requirePermission('bots.read'),
+    validate({ params: CH }),
+    async (req, res) => {
+      const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
+      if (ch.type !== 'whatsapp')
+        throw new AppError('NOT_WHATSAPP', 'Catalogues are for WhatsApp numbers.', 422);
+      res.json({ catalog: await catalogInfo(req.ctx.workspace, ch) });
+    },
+  );
+  r.put(
+    '/channels/:channelId/catalog',
+    requirePermission('channels.manage'),
+    validate({
+      params: CH,
+      body: z.object({
+        catalogId: z
+          .string()
+          .trim()
+          .regex(/^\d{5,30}$/, 'The catalogue ID is the long number in Commerce Manager')
+          .nullable()
+          .or(z.literal('')),
+        catalogMessages: z.boolean().default(true),
+      }),
+    }),
+    async (req, res) => {
+      const catalog = await setChannelCatalog(
+        req.ctx.workspace,
+        req.valid.params.channelId,
+        req.valid.body,
+      );
+      await audit(req, 'channel.catalog', {
+        targetType: 'channel',
+        targetId: req.valid.params.channelId,
+      });
+      res.json({ catalog });
     },
   );
 

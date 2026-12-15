@@ -229,6 +229,23 @@ reviews (4★ and up, you choose) on Google automatically; lower ratings get a d
 with **Post reply to Google**. You can also **Post an update** (an offer or news on your Google listing)
 and change your **opening hours** from the same card.
 
+**Not the owner of the Google listing?** Use **Google reviews (no sign-in)**: search for your business,
+pick it, and its newest Google reviews are copied here every day with AI reply drafts. Reply on Google
+yourself with the **Reply on Google** link.
+
+## 10b. Comment to DM, chat forms, WhatsApp catalogue and AI actions
+
+- **Comment to DM** (Content → Social → Comment to DM): when someone comments a word like “price” on your
+  Facebook or Instagram post, they get a private message straight away. Their reply becomes a chat.
+- **Chat forms** (Channels → Chat forms): quotes, bookings, feedback. On WhatsApp the form opens inside
+  WhatsApp; elsewhere the customer gets a short link. Add keywords and the form is sent when a customer
+  mentions them, or send it from the inbox with the clipboard button.
+- **WhatsApp catalogue** (Channels → your WhatsApp number → Catalogue): copy the feed link into Meta
+  Commerce Manager, connect the catalogue to your number and paste its ID. Customers can then browse and
+  send a cart in WhatsApp; they get your checkout link straight away.
+- **AI actions** (Assistants → your assistant → Actions): let the assistant look things up in your own
+  system, like an order status or a delivery tracker, by giving it a web address it can call.
+
 ## 11. Content Studio
 
 Create social images with your brand colours, logo and headline, write captions in 7 languages, plan a

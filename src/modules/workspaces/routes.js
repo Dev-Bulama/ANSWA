@@ -32,6 +32,8 @@ import { registerToolkitRoutes } from '../toolkit/routes.js';
 import { registerEmailRoutes } from '../email/routes.js';
 import { registerGrowthRoutes } from '../growth/routes.js';
 import { registerSocialRoutes } from '../social/routes.js';
+import { registerActionRoutes } from '../ai/actions.routes.js';
+import { registerFormRoutes } from '../forms/routes.js';
 import { registerDomainRoutes } from '../domains/routes.js';
 import { registerAnalyticsRoutes } from '../analytics/routes.js';
 import { retentionOf, retentionSchema, saveRetention } from '../privacy/retention.js';
@@ -351,6 +353,8 @@ registerToolkitRoutes(tenantRouter);
 registerEmailRoutes(tenantRouter);
 registerGrowthRoutes(tenantRouter);
 registerSocialRoutes(tenantRouter);
+registerActionRoutes(tenantRouter);
+registerFormRoutes(tenantRouter);
 registerDomainRoutes(tenantRouter);
 registerAnalyticsRoutes(tenantRouter);
 

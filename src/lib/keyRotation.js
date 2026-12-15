@@ -24,6 +24,7 @@ export const ENCRYPTED_COLUMNS = [
   ['email_domains', 'smtp_password_enc'],
   ['email_mailbox_connections', 'password_enc'],
   ['social_accounts', 'token_enc'],
+  ['ai_actions', 'header_value_enc'],
 ];
 
 /** @returns {Promise<{rotated: number, failed: Array<{table:string,id:number,error:string}>, byTable: object}>} */

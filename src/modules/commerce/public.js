@@ -29,6 +29,7 @@ import { availability } from '../bookings/availability.js';
 import * as bookings from '../bookings/service.js';
 import { bookingIcs } from '../bookings/ics.js';
 import { formatTime, formatDay, formatWhen, todayIn, addDays } from '../bookings/time.js';
+import { catalogCsv } from './wa-catalog.js';
 
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 const byIp = (name, limit, windowSec) =>
@@ -120,6 +121,19 @@ const checkoutSchema = z.object({
 });
 
 export function registerStorePages(router) {
+  // ---------------- WhatsApp / Meta catalogue feed (D-143) ----------------
+  router.get('/s/:slug/catalog.csv', async (req, res, next) => {
+    try {
+      const ws = await workspaceBySlug(req.params.slug);
+      if (!ws || !commerceSettings(ws).enabled) return next();
+      res.set('Content-Type', 'text/csv; charset=utf-8');
+      res.set('Cache-Control', 'public, max-age=600');
+      res.send(await catalogCsv(ws));
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // ---------------- shop ----------------
   router.get('/s/:slug', async (req, res, next) => {
     const ws = await workspaceBySlug(req.params.slug);

@@ -24,6 +24,7 @@ import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/co
 import { Tabs } from '@/components/ui/tabs';
 import SocialConnectDialog, { COMMENT_MODES } from '@/pages/app/channels/SocialConnectDialog';
 import { ContentTabs } from './common';
+import CommentTriggers from './CommentTriggers';
 
 const POST_BADGE = {
   scheduled: ['secondary', 'Scheduled'],
@@ -100,10 +101,17 @@ export default function Social() {
             onChange={setTab}
             tabs={[
               { value: 'posts', label: 'Posts' },
+              { value: 'rules', label: 'Comment to DM' },
               { value: 'comments', label: 'Comment replies' },
             ]}
           />
-          {tab === 'posts' ? <PostList /> : <CommentList />}
+          {tab === 'posts' ? (
+            <PostList />
+          ) : tab === 'rules' ? (
+            <CommentTriggers accounts={accounts} canManage={canManage} />
+          ) : (
+            <CommentList />
+          )}
         </div>
       )}
       <SocialConnectDialog
@@ -628,6 +636,7 @@ function CommentList() {
               <span>
                 {NET[c.network]} · {c.account} · {timeAgo(c.createdAt)}
               </span>
+              {c.rule && <Badge variant="outline">Rule: {c.rule}</Badge>}
             </div>
             <p className="break-words text-sm">
               <span className="font-medium">{c.from ?? 'Someone'}:</span> {c.text}
@@ -635,7 +644,7 @@ function CommentList() {
             {c.reply && (
               <p className="break-words rounded-md bg-muted p-2 text-sm">
                 <span className="font-medium">
-                  AI{' '}
+                  {c.rule ? 'Sent' : 'AI'}{' '}
                   {c.replyMode === 'private'
                     ? '(private message)'
                     : c.replyMode === 'both'

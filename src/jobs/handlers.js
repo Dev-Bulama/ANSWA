@@ -13,6 +13,7 @@ import '../modules/integrations/webhooks.js';
 import '../modules/integrations/sheets.js';
 import '../modules/integrations/hubspot.js';
 import '../modules/reviews/google.js';
+import '../modules/reviews/places.js';
 import '../modules/messaging/outbound.js';
 import '../modules/messaging/inbound.js';
 import '../modules/messaging/templates.js';

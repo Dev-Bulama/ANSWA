@@ -18,6 +18,7 @@ import { PROVIDERS, STATUS_BADGE, TYPES } from './providers';
 import Templates from './Templates';
 import PartnerConnect from './PartnerConnect';
 import SmsRegistration from './SmsRegistration';
+import CatalogCard from './CatalogCard';
 
 export default function ChannelDetail() {
   const { channelId } = useParams();
@@ -46,6 +47,7 @@ export default function ChannelDetail() {
         ]
       : []),
     ...(ch.type === 'whatsapp' ? [{ value: 'link', label: 'Link & QR' }] : []),
+    ...(ch.type === 'whatsapp' ? [{ value: 'catalog', label: 'Catalogue' }] : []),
     ...(ch.type === 'sms' && ch.provider !== 'platform_sms'
       ? [{ value: 'us', label: 'US registration' }]
       : []),
@@ -87,6 +89,7 @@ export default function ChannelDetail() {
       {tab === 'overview' && <Overview ch={ch} canManage={canManage} queryKey={key} />}
       {tab === 'templates' && <Templates channel={ch} canManage={canManage} />}
       {tab === 'link' && <ClickToChat ch={ch} />}
+      {tab === 'catalog' && <CatalogCard ch={ch} canManage={canManage} />}
       {tab === 'us' && <SmsRegistration channel={ch} canManage={canManage} />}
       {tab === 'simulator' && <Simulator ch={ch} />}
     </div>

@@ -1589,6 +1589,10 @@ function IntegrationsTab({ settings, secrets }) {
                 ...v.googleBusiness,
                 syncEvery: Number(v.googleBusiness?.syncEvery),
               },
+              googlePlaces: {
+                ...v.googlePlaces,
+                syncHours: Number(v.googlePlaces?.syncHours ?? 24),
+              },
             }))
           }
         >
@@ -1644,6 +1648,39 @@ function IntegrationsTab({ settings, secrets }) {
                   />
                 )}
               </Field>
+              <div className="space-y-3 rounded-lg border border-border p-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">Google reviews quick connect</p>
+                    <p className="text-sm text-muted-foreground">
+                      Businesses without Business Profile access find their listing and get their
+                      newest reviews daily (Places API, read-only). Uses this key, or the Growth
+                      Agent’s Places key.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={g.values.googlePlaces?.enabled !== false}
+                    onChange={(v) => g.setPath('googlePlaces.enabled', v)}
+                    label="Google reviews quick connect"
+                  />
+                </div>
+                <SecretField
+                  secretKey="integrations.googlePlaces.apiKey"
+                  label="Places API key"
+                  status={secrets['integrations.googlePlaces.apiKey']}
+                />
+                <Field label="Check every (hours)" hint="Each check is one Place Details call.">
+                  {(a) => (
+                    <Input
+                      {...a}
+                      type="number"
+                      min={1}
+                      max={168}
+                      {...g.bind('googlePlaces.syncHours', { type: 'number' })}
+                    />
+                  )}
+                </Field>
+              </div>
             </div>
             <ol className="min-w-0 list-decimal space-y-2 pl-5 text-sm">
               <li>In Google Cloud console, create an OAuth client of type “Web application”.</li>

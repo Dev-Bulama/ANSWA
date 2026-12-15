@@ -10,6 +10,7 @@ import { rateLimit } from '../../middleware/rateLimit.js';
 import { registerWidgetPages } from './widget-pages.js';
 import { registerStorePages } from '../commerce/public.js';
 import { registerLeadFormPages } from '../receptionist/form.public.js';
+import { registerChatFormPages } from '../forms/public.js';
 import { registerCampaignPages } from '../campaigns/public.js';
 import { registerReviewPages } from '../reviews/public.js';
 import { registerStatusPages } from '../toolkit/public.js';
@@ -209,6 +210,7 @@ marketingRouter.post(
 registerWidgetPages(marketingRouter, base);
 registerStorePages(marketingRouter);
 registerLeadFormPages(marketingRouter);
+registerChatFormPages(marketingRouter);
 registerCampaignPages(marketingRouter);
 registerReviewPages(marketingRouter);
 registerStatusPages(marketingRouter);

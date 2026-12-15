@@ -8,6 +8,7 @@ import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
 import * as svc from './service.js';
 import * as google from './google.js';
+import * as places from './places.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -98,6 +99,51 @@ export function registerReviewRoutes(r) {
       res.json({
         integration: await google.setGoogleHours(req.ctx.workspace, req.valid.body.periods),
       }),
+  );
+  // ---- Google reviews through the Places API (D-145): no Business Profile access needed ----
+  r.get(
+    '/reviews/places',
+    requirePermission('workspace.read'),
+    validate({ params: WS }),
+    async (req, res) => res.json(await places.placesOverview(req.ctx.workspace)),
+  );
+  r.post(
+    '/reviews/places/search',
+    requirePermission('settings.manage'),
+    validate({ params: WS, body: z.object({ query: z.string().trim().min(2).max(200) }) }),
+    async (req, res) =>
+      res.json(await places.searchPlaces(req.ctx.workspace, req.valid.body.query)),
+  );
+  r.post(
+    '/reviews/places',
+    requirePermission('settings.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        placeId: z.string().trim().min(3).max(300),
+        demo: z.boolean().default(false),
+      }),
+    }),
+    async (req, res) => {
+      const integration = await places.connectPlace(req.ctx.workspace, req.valid.body);
+      await audit(req, 'reviews.places.connect', { meta: { placeId: req.valid.body.placeId } });
+      res.status(201).json({ integration });
+    },
+  );
+  r.post(
+    '/reviews/places/sync',
+    requirePermission('settings.manage'),
+    validate({ params: WS }),
+    async (req, res) => res.json({ integration: await places.syncPlacesNow(req.ctx.workspace) }),
+  );
+  r.delete(
+    '/reviews/places',
+    requirePermission('settings.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      await places.disconnectPlaces(req.ctx.workspace);
+      res.status(204).end();
+    },
   );
   r.post(
     '/reviews/:reviewId/google-reply',

@@ -35,6 +35,7 @@ const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
 const ChannelDetail = lazy(() => import('@/pages/app/channels/ChannelDetail'));
 const Dialog360Callback = lazy(() => import('@/pages/app/channels/Dialog360Callback'));
 const TestSignup = lazy(() => import('@/pages/app/channels/TestSignup'));
+const ChatForms = lazy(() => import('@/pages/app/channels/Forms'));
 const Orders = lazy(() => import('@/pages/app/commerce/Orders'));
 const OrderDetail = lazy(() => import('@/pages/app/commerce/OrderDetail'));
 const Products = lazy(() => import('@/pages/app/commerce/Products'));
@@ -113,6 +114,7 @@ import Knowledge from '@/pages/app/bots/Knowledge';
 import Qa from '@/pages/app/bots/Qa';
 import Playground from '@/pages/app/bots/Playground';
 import Unanswered from '@/pages/app/bots/Unanswered';
+import BotActions from '@/pages/app/bots/Actions';
 import BotSettings from '@/pages/app/bots/BotSettings';
 
 // The admin panel is only for staff: load it on demand.
@@ -292,6 +294,7 @@ export default function App() {
             <Route path="qa" element={<Qa />} />
             <Route path="playground" element={<Playground />} />
             <Route path="unanswered" element={<Unanswered />} />
+            <Route path="actions" element={<BotActions />} />
             <Route path="settings" element={<BotSettings />} />
           </Route>
           <Route path="channels" element={lazyPage(<Channels />)} />
@@ -308,6 +311,7 @@ export default function App() {
           <Route path="domains" element={lazyPage(<Domains />)} />
           <Route path="channels/web/:botId" element={lazyPage(<WidgetEditor />)} />
           <Route path="channels/m/:channelId" element={lazyPage(<ChannelDetail />)} />
+          <Route path="channels/forms" element={lazyPage(<ChatForms />)} />
           <Route path="channels/whatsapp-signup/:channelId" element={lazyPage(<TestSignup />)} />
           <Route path="orders" element={lazyPage(<Orders />)} />
           <Route path="orders/products" element={lazyPage(<Products />)} />

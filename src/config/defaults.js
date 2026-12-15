@@ -283,6 +283,12 @@ export const SETTING_DEFAULTS = {
       // Minutes between automatic review checks.
       syncEvery: 180,
     },
+    /**
+     * Google reviews without Business Profile access (D-145): Places API (New), read-only.
+     * Uses `integrations.googlePlaces.apiKey`, else the Growth Agent's Places key. Each check is one
+     * Place Details call; Google returns at most 5 reviews per call.
+     */
+    googlePlaces: { enabled: true, apiBase: 'https://places.googleapis.com/v1', syncHours: 24 },
     /** HubSpot two-way contact sync through the platform's HubSpot app (OAuth, D-125). */
     hubspot: {
       clientId: '',
@@ -898,6 +904,7 @@ export const SECRET_KEYS = [
   'messaging.twilio.isvAuthToken',
   'integrations.google.clientSecret',
   'integrations.hubspot.clientSecret',
+  'integrations.googlePlaces.apiKey',
   'voice.twilio.authToken',
   'voice.telnyx.apiKey',
   'voice.signals.apiKey',

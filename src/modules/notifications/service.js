@@ -21,6 +21,11 @@ export const EVENTS = [
     label: 'A customer rates a chat 1 or 2 stars',
     defaults: ['in_app', 'email', 'push'],
   },
+  {
+    key: 'form_submitted',
+    label: 'A customer fills in a chat form',
+    defaults: ['in_app', 'email', 'push'],
+  },
   { key: 'deal_won', label: 'A deal is won', defaults: ['in_app'] },
   { key: 'webhook_disabled', label: 'A webhook keeps failing', defaults: ['in_app', 'email'] },
   { key: 'kb.faqs', label: 'New AI FAQ suggestions for your assistant', defaults: ['in_app'] },

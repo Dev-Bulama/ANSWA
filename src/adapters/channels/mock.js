@@ -20,6 +20,11 @@ export function mockChannelDriver(kind) {
     async fetchMedia() {
       throw Object.assign(new Error('Demo channels have no media server'), { permanent: true });
     },
+    /** WhatsApp Flows (D-143): demo numbers "publish" straight away. */
+    async createFlow({ flowJson }) {
+      if (!flowJson?.screens?.length) throw new Error('Invalid Flow JSON');
+      return { id: `demo_flow_${crypto.randomBytes(4).toString('hex')}` };
+    },
     async createTemplate() {
       return { externalId: `demo_tpl_${crypto.randomBytes(4).toString('hex')}`, status: 'pending' };
     },

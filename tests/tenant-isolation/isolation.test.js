@@ -80,6 +80,9 @@ const FILLERS = {
   domainServiceId: (b) => b.domainServiceId,
   accountId: (b) => b.socialAccountId,
   socialPostId: (b) => b.socialPostId,
+  triggerId: (b) => b.triggerId,
+  formId: (b) => b.formId,
+  actionId: (b) => b.actionId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -1027,6 +1030,29 @@ describe('tenant isolation', () => {
       targets: '["facebook"]',
       status: 'scheduled',
       scheduled_at: new Date(Date.now() + 86400_000),
+    });
+    await db('comment_triggers').insert({
+      public_id: (b.triggerId = newPublicId()),
+      workspace_id: b.ws.id,
+      name: 'B secret rule',
+      keywords: '["price"]',
+      dm_message: 'B secret DM',
+    });
+    await db('chat_forms').insert({
+      public_id: (b.formId = newPublicId()),
+      workspace_id: b.ws.id,
+      title: 'B secret form',
+      fields: '[{"key":"name","label":"Name","type":"text","required":true}]',
+      token: 'b-secret-form-token-0123456789',
+    });
+    await db('ai_actions').insert({
+      public_id: (b.actionId = newPublicId()),
+      workspace_id: b.ws.id,
+      name: 'b_secret_action',
+      title: 'B secret action',
+      description: 'secret',
+      url: 'https://b-secret.example.org/api',
+      params: '[]',
     });
     await db('support_tickets').insert({
       public_id: (b.ticketId = newPublicId()),

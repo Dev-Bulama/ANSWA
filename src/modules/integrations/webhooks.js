@@ -98,6 +98,17 @@ export const WEBHOOK_EVENTS = {
     label: 'New lead (shared email or phone)',
     build: async (p) => ({ contact: await contactData(p.contactId), source: p.source ?? null }),
   },
+  'form.submitted': {
+    label: 'Chat form filled in',
+    build: async (p) => {
+      const f = await db('chat_forms').where({ id: p.formId }).first('public_id', 'title');
+      return {
+        form: f ? { id: f.public_id, title: f.title } : null,
+        answers: p.data ?? {},
+        contact: p.contactId ? await contactData(p.contactId) : null,
+      };
+    },
+  },
   'contact.updated': {
     label: 'Contact updated',
     build: async (p) => ({ contact: await contactData(p.contactId), fields: p.fields ?? [] }),

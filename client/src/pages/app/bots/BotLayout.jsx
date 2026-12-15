@@ -12,6 +12,7 @@ const TABS = [
   { path: 'qa', label: 'Q&A' },
   { path: 'playground', label: 'Test your bot' },
   { path: 'unanswered', label: 'Unanswered' },
+  { path: 'actions', label: 'Actions' },
   { path: 'settings', label: 'Settings' },
 ];
 

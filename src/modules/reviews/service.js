@@ -243,7 +243,11 @@ export function serializeReview(x) {
     replyDraft: x.reply_draft,
     repliedAt: x.replied_at,
     // Google reviews pulled from Business Profile can be answered from here (D-134).
-    onGoogle: x.source === 'google' && Boolean(x.external_id),
+    // Reviews read through the Places API (D-145) can't be answered through any API.
+    onGoogle:
+      x.source === 'google' &&
+      Boolean(x.external_id) &&
+      !String(x.external_id).startsWith('places/'),
     replyText: x.reply_text ?? null,
     replyError: x.reply_error ?? null,
   };

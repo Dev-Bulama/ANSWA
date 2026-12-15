@@ -22,6 +22,7 @@ import { resolveChat, workspaceKey, platformKey } from './resolve.js';
 import { buildDriver } from './drivers.js';
 import { recordUsage, chatCostMicros } from './metering.js';
 import { markKeyInvalid } from './keys.service.js';
+import { actionsFor, toolsOf, runAction, MAX_ROUNDS } from './actions.js';
 import {
   abuseCheck,
   botConfig,
@@ -99,7 +100,7 @@ async function logUnanswered({ workspace, bot, question, answer, confidence, cha
 
 /**
  * @param {{workspace: object, bot: object, message: string, history?: Array<{role: string, content: string}>,
- *   channel?: string, onEvent?: (e: object) => void, signal?: AbortSignal}} input
+ *   channel?: string, contactId?: number|null, onEvent?: (e: object) => void, signal?: AbortSignal}} input
  */
 export async function respond({
   workspace,
@@ -107,6 +108,7 @@ export async function respond({
   message,
   history = [],
   channel = 'playground',
+  contactId = null,
   onEvent = () => {},
   signal,
 }) {
@@ -214,6 +216,22 @@ export async function respond({
   if (bot.fallback_provider && bot.fallback_model)
     attempts.push({ provider: bot.fallback_provider, model: bot.fallback_model });
 
+  // Custom actions (D-144): the business's own APIs, offered to the model as tools.
+  const actionRows = await actionsFor(workspace, bot).catch(() => []);
+  const tools = toolsOf(actionRows);
+  const usedActions = [];
+  let contact;
+  const callAction = async (c) => {
+    const a = actionRows.find((x) => x.name === c.name);
+    if (!a) return JSON.stringify({ error: `Unknown action ${c.name}` });
+    if (contact === undefined)
+      contact = contactId
+        ? ((await db('contacts').where({ id: contactId }).first()) ?? null)
+        : null;
+    usedActions.push(a.name);
+    return runAction(a, c.input, { contact, channel });
+  };
+
   let result = null;
   let used = null;
   let streamed = false;
@@ -251,21 +269,36 @@ export async function respond({
     };
     try {
       const t0 = Date.now();
-      result = await resolved.driver.chat({
-        model: resolved.model,
-        system,
-        messages,
-        context,
-        greeting: persona.greeting,
-        maxTokens: guards?.replyMaxTokens
-          ? Math.min(
-              guards.replyMaxTokens,
-              ai.providers?.[resolved.provider]?.maxTokens ?? Infinity,
-            )
-          : ai.providers?.[resolved.provider]?.maxTokens,
-        onDelta,
-        signal,
-      });
+      const canTools = tools.length && typeof resolved.driver.toolFollowUp === 'function';
+      let convo = messages;
+      let text = '';
+      const total = { input: 0, output: 0 };
+      for (let round = 0; ; round++) {
+        result = await resolved.driver.chat({
+          model: resolved.model,
+          system,
+          messages: convo,
+          context,
+          greeting: persona.greeting,
+          ...(canTools ? { tools } : {}),
+          maxTokens: guards?.replyMaxTokens
+            ? Math.min(
+                guards.replyMaxTokens,
+                ai.providers?.[resolved.provider]?.maxTokens ?? Infinity,
+              )
+            : ai.providers?.[resolved.provider]?.maxTokens,
+          onDelta,
+          signal,
+        });
+        text += result.text;
+        total.input += result.usage?.input ?? 0;
+        total.output += result.usage?.output ?? 0;
+        if (!canTools || !result.toolCalls?.length || round >= MAX_ROUNDS) break;
+        const outputs = [];
+        for (const c of result.toolCalls) outputs.push(await callAction(c));
+        convo = [...convo, ...resolved.driver.toolFollowUp(result, outputs)];
+      }
+      result = { ...result, text, usage: total };
       used = { ...resolved, failover: i > 0, latencyMs: Date.now() - t0 };
       break;
     } catch (err) {
@@ -322,7 +355,7 @@ export async function respond({
   if (!answerable && guardrails.handoffOnLowConfidence) handoff = handoff ?? 'low_confidence';
 
   let unansweredId = null;
-  if (!answerable || (lowConfidence && !GREETING.test(text))) {
+  if (!answerable || (lowConfidence && !GREETING.test(text) && !usedActions.length)) {
     unansweredId = await logUnanswered({
       workspace,
       bot,
@@ -368,5 +401,6 @@ export async function respond({
     keySource: used.keySource,
     failover: used.failover,
     flags: outFlags,
+    actions: usedActions,
   });
 }

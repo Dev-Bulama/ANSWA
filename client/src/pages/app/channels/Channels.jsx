@@ -16,6 +16,7 @@ import {
   ChevronRight,
   FlaskConical,
   AlertTriangle,
+  ClipboardList,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
@@ -67,11 +68,19 @@ export default function Channels() {
         title="Channels"
         description="Where customers can reach your AI assistant. Start with your website, then add WhatsApp, SMS and more."
         actions={
-          canManage && (
-            <Button onClick={() => setConnect({ open: true, type: null })}>
-              <Plus className="size-4" /> Add a channel
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={wsPath(workspace, 'channels/forms')}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <ClipboardList className="size-4" /> Chat forms
+            </Link>
+            {canManage && (
+              <Button onClick={() => setConnect({ open: true, type: null })}>
+                <Plus className="size-4" /> Add a channel
+              </Button>
+            )}
+          </div>
         }
       />
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">

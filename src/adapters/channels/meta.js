@@ -51,6 +51,31 @@ export function parseWhatsAppWebhook(body) {
             caption: media.caption ?? null,
           };
           ev.text = media.caption ?? null;
+        } else if (m.type === 'interactive' && m.interactive?.type === 'nfm_reply') {
+          // A completed WhatsApp Flow (D-143): the answers are a JSON string.
+          let reply;
+          try {
+            reply = JSON.parse(m.interactive.nfm_reply?.response_json ?? '{}');
+          } catch {
+            reply = {};
+          }
+          ev.type = 'text';
+          ev.text = m.interactive.nfm_reply?.body || 'Sent';
+          ev.formReply = reply;
+        } else if (m.type === 'order') {
+          // A cart sent from the WhatsApp catalogue (D-143).
+          ev.type = 'text';
+          ev.order = {
+            catalogId: m.order?.catalog_id ?? null,
+            note: m.order?.text ?? null,
+            items: (m.order?.product_items ?? []).map((x) => ({
+              retailerId: String(x.product_retailer_id ?? ''),
+              qty: Number(x.quantity) || 1,
+              price: x.item_price ?? null,
+              currency: x.currency ?? null,
+            })),
+          };
+          ev.text = m.order?.text || 'Sent an order from your catalogue';
         } else if (m.type === 'interactive') {
           const r = m.interactive?.button_reply ?? m.interactive?.list_reply ?? {};
           ev.type = 'text';
@@ -156,6 +181,27 @@ export function metaWhatsAppDriver(creds, cfg) {
       });
       return { buffer: file.buffer, mime: json.mime_type ?? file.mime };
     },
+    /**
+     * Create and publish a WhatsApp Flow (D-143). Meta answers with validation errors when the
+     * Flow JSON is wrong; we treat any as a failure (the form falls back to a link).
+     */
+    async createFlow({ name, categories, flowJson }) {
+      const { json } = await post(`${creds.wabaId}/flows`, {
+        name,
+        categories,
+        flow_json: JSON.stringify(flowJson),
+        publish: true,
+      });
+      const errors = json?.validation_errors ?? [];
+      if (!json?.id || errors.length)
+        throw Object.assign(
+          new Error(
+            `WhatsApp didn’t accept the form: ${errors[0]?.message ?? errors[0]?.error ?? 'no flow id'}`,
+          ),
+          { permanent: true },
+        );
+      return { id: String(json.id) };
+    },
     async createTemplate(t) {
       const { json } = await post(`${creds.wabaId}/message_templates`, {
         name: t.name,
@@ -205,6 +251,64 @@ export function waPayload(msg) {
         components: msg.template.components ?? [],
       },
     };
+  // A form as a WhatsApp Flow (D-143).
+  if (msg.flow)
+    return {
+      ...p,
+      type: 'interactive',
+      interactive: {
+        type: 'flow',
+        ...(msg.flow.header
+          ? { header: { type: 'text', text: msg.flow.header.slice(0, 60) } }
+          : {}),
+        body: { text: String(msg.text || msg.flow.header || 'Form').slice(0, 1024) },
+        action: {
+          name: 'flow',
+          parameters: {
+            flow_message_version: '3',
+            flow_token: msg.flow.token,
+            flow_id: msg.flow.id,
+            flow_cta: msg.flow.cta.slice(0, 30),
+            flow_action: 'navigate',
+            flow_action_payload: { screen: 'FORM' },
+          },
+        },
+      },
+    };
+  // Products from the business's WhatsApp catalogue (D-143): one, or a list of up to 30.
+  if (msg.products?.items?.length) {
+    const items = msg.products.items.slice(0, 30);
+    if (items.length === 1)
+      return {
+        ...p,
+        type: 'interactive',
+        interactive: {
+          type: 'product',
+          ...(msg.text ? { body: { text: msg.text.slice(0, 1024) } } : {}),
+          action: { catalog_id: msg.products.catalogId, product_retailer_id: items[0] },
+        },
+      };
+    return {
+      ...p,
+      type: 'interactive',
+      interactive: {
+        type: 'product_list',
+        header: { type: 'text', text: String(msg.products.header || 'Our products').slice(0, 60) },
+        body: {
+          text: String(msg.text || 'Tap to see the details and add to your cart.').slice(0, 1024),
+        },
+        action: {
+          catalog_id: msg.products.catalogId,
+          sections: [
+            {
+              title: String(msg.products.header || 'Products').slice(0, 24),
+              product_items: items.map((id) => ({ product_retailer_id: id })),
+            },
+          ],
+        },
+      },
+    };
+  }
   if (msg.buttons?.length)
     return {
       ...p,

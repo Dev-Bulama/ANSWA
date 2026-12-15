@@ -154,6 +154,33 @@ const cardPayload = (c, step, total) => ({
 });
 
 /**
+ * WhatsApp numbers linked to a Meta catalogue show products as catalogue messages (D-143): the
+ * customer can browse and build a cart inside WhatsApp. Returns false (send cards instead) when
+ * there's no catalogue or WhatsApp refuses the message (e.g. items missing from the catalogue).
+ */
+async function sendCatalog(driver, to, cards, channel, m) {
+  const { catalogOf, retailerIdsFor } = await import('../commerce/wa-catalog.js');
+  const catalogId = catalogOf(channel);
+  if (!catalogId) return false;
+  const items = await retailerIdsFor(
+    m.workspace_id,
+    cards.map((c) => c.id),
+  );
+  if (!items.length) return false;
+  try {
+    await driver.send({
+      to,
+      text: items.length === 1 ? '' : 'Tap to see the details and add to your cart.',
+      products: { catalogId, items, header: 'Our products' },
+    });
+    return true;
+  } catch (err) {
+    logger.info({ err: err.message }, 'catalogue message refused; sending cards');
+    return false;
+  }
+}
+
+/**
  * Each product as its own message after the answer, stored as a bot message so the inbox shows
  * it with its ticks (and a failed one can be re-sent simply). A failed card never re-sends the
  * answer; a card the provider refuses is retried without the photo, then as text.
@@ -276,6 +303,8 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       : null,
     template: payload.template ?? null,
     buttons: payload.buttons ?? null,
+    // A form as a WhatsApp Flow (D-143); other channels got a link in the text.
+    flow: channel.type === 'whatsapp' && payload.flow ? payload.flow : null,
     statusCallback:
       channel.provider === 'twilio'
         ? `${env.APP_URL}/webhooks/twilio/${channel.public_id}`
@@ -310,7 +339,7 @@ registerJob('messaging.send', async ({ messageId }, job) => {
       .where({ id: channel.id })
       .update({ last_seen_at: new Date(), last_error: null });
     emitStatus(m, conv);
-    if (asCards) {
+    if (asCards && !(await sendCatalog(driver, to.address, cards, channel, m))) {
       await Promise.race([warming, new Promise((ok) => setTimeout(ok, 4000))]);
       await sendCards(driver, to.address, cards, channel, m);
     }

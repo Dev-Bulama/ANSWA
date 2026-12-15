@@ -106,13 +106,80 @@ export function extractiveAnswer(
   return picked.map((p) => `${p.s.replace(/\s*$/, '')} [${p.n}]`).join(' ');
 }
 
+/**
+ * Demo tool use (D-144): pick a tool whose name/description shares words with the question and
+ * fill each parameter with the first code-like token (order numbers, emails, phones).
+ */
+export function mockToolCall(question, tools = []) {
+  const q = new Set(terms(question));
+  const value =
+    String(question).match(/[\w.+-]+@[\w-]+\.[\w.]+/)?.[0] ??
+    (String(question).match(/\+?\b[A-Za-z]{0,6}-?\d[\w-]*/g) ?? []).find((t) => t.length >= 3) ??
+    null;
+  let best = null;
+  for (const t of tools) {
+    const overlap = terms(`${t.name.replace(/_/g, ' ')} ${t.description}`).filter((w) =>
+      q.has(w),
+    ).length;
+    if (overlap >= 2 && (!best || overlap > best.overlap)) best = { t, overlap };
+  }
+  if (!best) return null;
+  const props = best.t.parameters?.properties ?? {};
+  const required = best.t.parameters?.required ?? [];
+  const input = {};
+  for (const k of Object.keys(props)) if (value) input[k] = value;
+  if (required.some((k) => !input[k])) return null;
+  return { id: `mock_${crypto.randomBytes(4).toString('hex')}`, name: best.t.name, input };
+}
+
+/** A readable sentence from a tool result (JSON or text). */
+function describeResult(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return String(raw).slice(0, 300);
+  }
+  if (data?.error) return `I couldn’t check that just now (${String(data.error).slice(0, 120)}).`;
+  const flat = data?.result ?? data;
+  if (flat && typeof flat === 'object' && !Array.isArray(flat)) {
+    const parts = Object.entries(flat)
+      .filter(([, v]) => v != null && typeof v !== 'object')
+      .slice(0, 5)
+      .map(([k, v]) => `${k.replace(/[_-]/g, ' ')}: ${v}`);
+    if (parts.length) return `Here’s what I found. ${parts.join('; ')}.`;
+  }
+  return `Here’s what I found: ${JSON.stringify(flat).slice(0, 300)}`;
+}
+
 export function mockDriver() {
   return {
     name: 'mock',
     isMock: true,
 
-    async chat({ messages, context = [], onDelta, greeting }) {
+    async chat({ messages, context = [], onDelta, greeting, tools }) {
+      const last = messages[messages.length - 1];
+      if (last?.role === 'tool') {
+        const text = describeResult(last.content);
+        onDelta?.(text);
+        return {
+          text,
+          usage: { input: 200, output: words(text).length },
+          stopReason: 'end',
+          servedModel: 'mock',
+          toolCalls: [],
+        };
+      }
       const question = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+      const call = tools?.length ? mockToolCall(question, tools) : null;
+      if (call)
+        return {
+          text: '',
+          usage: { input: 300, output: 20 },
+          stopReason: 'tool_use',
+          servedModel: 'mock',
+          toolCalls: [call],
+        };
       const text = extractiveAnswer(question, context, { greeting });
       if (onDelta) {
         // Stream word by word like a real model.
@@ -134,6 +201,13 @@ export function mockDriver() {
         stopReason: 'end',
         servedModel: 'mock',
       };
+    },
+
+    toolFollowUp(result, outputs) {
+      return [
+        { role: 'assistant', content: '', toolCalls: result.toolCalls },
+        ...result.toolCalls.map((c, i) => ({ role: 'tool', name: c.name, content: outputs[i] })),
+      ];
     },
 
     async embed(texts) {

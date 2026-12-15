@@ -18,6 +18,7 @@ export const TASKS = {
   'social.tick': { every: 1, job: 'social.tick' },
   'integrations.hubspot.tick': { every: 5, job: 'integrations.hubspot.tick' },
   'reviews.google.tick': { every: 30, job: 'reviews.google.tick' },
+  'reviews.places.tick': { every: 60, job: 'reviews.places.tick' },
   'inbox.autoclose': { every: 15, job: 'inbox.autoclose' },
   'payments.reconcile': { every: 5, job: 'payments.reconcile' },
   // Unclaimed bank transfer requests past their time (D-114).

@@ -1714,3 +1714,64 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - Agent replies carry `agentAvatar`: the teammate's current photo, looked up when messages are listed, so
   a new photo also shows on earlier replies. The widget shows it next to the teammate's name, and once a
   teammate has taken over (bot paused) the header shows their name and photo instead of the assistant's.
+
+## D-142: Comment to DM (Facebook and Instagram)
+
+- Rules in `comment_triggers` (`src/modules/social/triggers.js`, max 50 per workspace): keywords with match
+  `contains` (word match after normalising), `exact` or `any`, network all/facebook/instagram, optional Page
+  and optional single post (`postIdFrom` accepts a post link or ID). Most specific wins: post rule → Page
+  rule → global rule, `any` last.
+- `recordComment` looks for a rule first and works even when AI comment replies are off. A match sends one
+  Meta private reply (`POST /{page}/messages` with `recipient.comment_id`, the only DM Meta allows to a
+  commenter: one per comment, within 7 days), then the optional public reply. The same person + rule is
+  messaged at most once per 7 days (`alreadySent`). Their reply opens a normal Messenger/Instagram chat
+  the AI continues. Counters matched/sent/failed per rule; `social_comments.trigger_id` links comments.
+- SPA: Content → Social → "Comment to DM" tab (presets, rule dialog, "Try a comment" preview).
+
+## D-143: Chat forms (WhatsApp Flows + hosted page) and the WhatsApp catalogue
+
+- **Forms** (`src/modules/forms/`): up to 20 per workspace, up to 10 questions (text, long, email, phone,
+  number, choice, date). On WhatsApp numbers connected directly to Meta (provider `meta`, plus `demo`) a
+  form goes out as a **WhatsApp Flow**: Flow JSON (`flowJson`, version from `messaging.meta.flowJsonVersion`,
+  default 7.3) is created and published on the number's WABA the first time it's sent and again after an
+  edit (hash per channel in `chat_forms.flows`). If Meta refuses it, that version is remembered and a link
+  is sent instead. Flow token `form:<publicId>`; the `nfm_reply` comes back through `handleFlowReply`.
+- Every other channel gets the hosted page `/wf/:token` (EJS, no JS). Links sent in a chat carry
+  `?c=<conversation>&s=<HMAC>` so the answers land in that conversation; a forged signature still stores the
+  answers, just without a chat. Honeypot + rate limit.
+- Forms go out when a customer message mentions a keyword (`offerForm`, before the AI, once per chat per
+  24 h) or from the inbox ("Send a form" in the composer). Answers: stored in `chat_form_submissions`,
+  fill empty contact name/email/phone, add the form's tag, post a summary + thank-you in the chat, notify
+  (`form_submitted`) and emit `form.submitted` (webhook event).
+- **Catalogue** (`src/modules/commerce/wa-catalog.js`): we don't call Meta's catalogue API (needs extra
+  app permissions). Instead `/s/:slug/catalog.csv` is a Meta data feed (products with a photo; retailer id
+  = SKU or product public id) the business adds once as a daily scheduled feed in Commerce Manager, then
+  links the catalogue to the number and pastes the catalogue ID on the channel (`channels.config.catalogId`).
+  Product answers then go as WhatsApp `product` / `product_list` messages (`sendCatalog` in outbound, cards
+  as the fallback when WhatsApp refuses). A cart sent from WhatsApp (`order` message) replaces the chat cart
+  (`orderFromWhatsApp`) and the customer gets the checkout link straight away. Providers: meta, dialog360,
+  gupshup_partner, demo.
+
+## D-144: Custom AI actions (live lookups from the business's own systems)
+
+- `ai_actions` (`src/modules/ai/actions.js`, max 20): an HTTPS endpoint the assistant may call, with a plain
+  description, declared params (sent as GET query or JSON body), `{param}` / `{contact.phone|email|name}`
+  placeholders in the URL, and an optional secret header (encrypted, in `ENCRYPTED_COLUMNS`). Calls use
+  `safeFetch` (SSRF), 8 s timeout, 64 KB limit, and never throw: errors go back to the model as
+  `{error}` so it can say it couldn't check. Each call is logged in `ai_action_runs`.
+- `respond()` passes the actions as tools to OpenAI/Anthropic drivers (`tools`, `toolCalls`,
+  `toolFollowUp`), up to 2 rounds; usage is summed. The demo driver picks an action when the question shares
+  ≥2 words with it, so Demo Mode shows the flow. A reply that used an action isn't logged as unanswered.
+- SPA: Assistant → Actions tab (templates, test, history).
+
+## D-145: Google reviews without the Business Profile API (Places API)
+
+- Business Profile API access needs Google's approval; many businesses also aren't verified owners. The
+  Places API (New) needs only an API key: `src/adapters/places/` (`places:searchText`, `places/{id}` with a
+  field mask; demo driver). Key: `integrations.googlePlaces.apiKey`, falling back to the Growth Agent's
+  Google key.
+- `src/modules/reviews/places.js`: the business searches and picks its place; we import the newest reviews
+  (Google returns at most 5) every `syncHours` (job `reviews.places.tick` hourly → `reviews.places.sync`),
+  draft AI replies, alert on ≤3 stars and fill the review-request Google link (write-review URL). Replies
+  can't be posted through Places, so these reviews show "Reply on Google". Disabled automatically while a
+  Business Profile is connected (the better source).
