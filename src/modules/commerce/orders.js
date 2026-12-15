@@ -3,7 +3,6 @@
  * moved through statuses by the team (each change can message the customer),
  * with a public status page and a PDF receipt.
  */
-import PDFDocument from 'pdfkit';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { AppError, notFound } from '../../lib/errors.js';
@@ -11,6 +10,8 @@ import { emit } from '../../lib/events.js';
 import { enqueue } from '../../jobs/queue.js';
 import { newPublicId } from '../../lib/ids.js';
 import { formatMoney } from '../../lib/money.js';
+import { brandedPdf, logoFromKey, PILL, pdfDay } from '../../lib/brandedPdf.js';
+import { brandKit } from '../content/brandkit.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { registerPaymentHandler, startPayment, serializePayment } from '../payments/service.js';
 import { adjustStock } from './catalog.js';
@@ -464,85 +465,99 @@ export async function recentOrdersForContact(workspaceId, contactId, limit = 3) 
 }
 
 // ---------------- receipt PDF ----------------
-const plainMoney = (minor, cur) =>
-  `${cur} ${(Number(minor) / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const PAID_VIA = {
+  paystack: 'Paystack',
+  flutterwave: 'Flutterwave',
+  stripe: 'card',
+  demo: 'card',
+  transfer: 'bank transfer',
+};
 
-/** A one-page receipt/invoice PDF. Core PDF fonts can't draw ₦, so amounts use the currency code. */
+/**
+ * The order's receipt (paid) or invoice (unpaid) PDF, branded as the business: its Brand Kit logo,
+ * first brand colour, phone and location (D-139).
+ */
 export async function receiptPdf(ws, order) {
-  const items = await db('order_items').where({ order_id: order.id }).orderBy('id');
-  const doc = new PDFDocument({
-    size: 'A4',
-    margin: 50,
-    info: { Title: `Order ${order.number}`, Author: ws.name },
-  });
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((r) => doc.on('end', r));
+  const [items, fresh, payment] = await Promise.all([
+    db('order_items').where({ order_id: order.id }).orderBy('id'),
+    db('workspaces').where({ id: ws.id }).first(),
+    db('payments')
+      .where({ order_id: order.id, status: 'succeeded' })
+      .orderBy('id', 'desc')
+      .first()
+      .catch(() => null),
+  ]);
+  const kit = brandKit(fresh ?? ws);
+  const logoKey = kit.logoFileId
+    ? (await db('files').where({ id: kit.logoFileId, workspace_id: ws.id }).first('storage_key'))
+        ?.storage_key
+    : null;
+  const money = (v) => formatMoney(v, order.currency);
   const paid = order.payment_status === 'paid';
-  doc.fontSize(20).text(ws.name, { continued: false });
-  doc
-    .moveDown(0.2)
-    .fontSize(10)
-    .fillColor('#6b7280')
-    .text(paid ? 'RECEIPT' : 'INVOICE');
-  doc.moveDown();
-  doc.fillColor('#111827').fontSize(11);
-  doc.text(`Order #${order.number}`);
-  doc.text(`Date: ${new Date(order.created_at).toISOString().slice(0, 10)}`);
-  doc.text(
-    `Status: ${STATUS_LABEL[order.status]}${paid && order.paid_at ? ` · paid ${new Date(order.paid_at).toISOString().slice(0, 10)}` : ''}`,
-  );
-  doc.moveDown();
-  doc.text(`Bill to: ${order.customer_name ?? 'Customer'}`);
-  if (order.customer_phone) doc.text(order.customer_phone);
-  if (order.customer_email) doc.text(order.customer_email);
-  if (order.address) doc.text(`Deliver to: ${order.address}`);
-  doc.moveDown();
-  const top = doc.y;
-  doc
-    .fontSize(10)
-    .fillColor('#6b7280')
-    .text('Item', 50, top)
-    .text('Qty', 330, top, { width: 40, align: 'right' })
-    .text('Amount', 400, top, { width: 145, align: 'right' });
-  doc
-    .moveTo(50, doc.y + 4)
-    .lineTo(545, doc.y + 4)
-    .strokeColor('#e5e7eb')
-    .stroke();
-  doc.fillColor('#111827').fontSize(11);
-  let y = doc.y + 10;
-  for (const it of items) {
-    doc.text(it.name, 50, y, { width: 270 });
-    const h = doc.y - y;
-    doc
-      .text(String(it.qty), 330, y, { width: 40, align: 'right' })
-      .text(plainMoney(it.total, order.currency), 400, y, { width: 145, align: 'right' });
-    y += Math.max(h, 14) + 6;
-  }
-  doc.moveTo(50, y).lineTo(545, y).strokeColor('#e5e7eb').stroke();
-  y += 10;
-  const row = (label, v, bold = false) => {
-    doc
-      .fontSize(bold ? 12 : 11)
-      .text(label, 300, y, { width: 100, align: 'right' })
-      .text(v, 400, y, { width: 145, align: 'right' });
-    y += bold ? 20 : 16;
-  };
-  row('Subtotal', plainMoney(order.subtotal, order.currency));
-  if (Number(order.discount))
-    row(
-      `Discount${order.coupon_code ? ` (${order.coupon_code})` : ''}`,
-      `-${plainMoney(order.discount, order.currency)}`,
-    );
-  if (order.fulfilment === 'delivery')
-    row('Delivery', plainMoney(order.delivery_fee, order.currency));
-  row('Total', plainMoney(order.total, order.currency), true);
-  doc
-    .fontSize(9)
-    .fillColor('#6b7280')
-    .text(`Thank you for your order. ${orderUrl(order)}`, 50, 760, { width: 495, align: 'center' });
-  doc.end();
-  await done;
-  return Buffer.concat(chunks);
+  const name = (fresh ?? ws).name;
+  return brandedPdf({
+    brand: { name, color: kit.colors?.[0], logo: await logoFromKey(logoKey) },
+    title: paid ? 'Receipt' : 'Invoice',
+    number: `Order #${order.number}`,
+    pill: paid
+      ? PILL.paid
+      : ['cancelled', 'refunded'].includes(order.status)
+        ? PILL.grey(STATUS_LABEL[order.status].toUpperCase())
+        : PILL.due,
+    parties: [
+      {
+        title:
+          order.fulfilment === 'delivery' && order.address ? 'Billed & delivered to' : 'Billed to',
+        rows: [
+          order.customer_name || 'Customer',
+          order.customer_phone,
+          order.customer_email,
+          order.fulfilment === 'delivery' && order.address,
+        ],
+      },
+      { title: 'From', rows: [name, kit.location, kit.phone] },
+    ],
+    details: [
+      ['Order no.', `#${order.number}`],
+      ['Date', pdfDay(order.created_at)],
+      ['Status', STATUS_LABEL[order.status] ?? order.status],
+      order.fulfilment && ['Fulfilment', order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'],
+      paid && order.paid_at && ['Paid on', pdfDay(order.paid_at)],
+    ].filter(Boolean),
+    summary: {
+      label: paid ? 'Amount paid' : 'Amount due',
+      amount: money(order.total),
+      sub: paid && order.paid_at ? `Paid on ${pdfDay(order.paid_at)}` : '',
+    },
+    columns: ['Item', 'Qty', 'Unit price', 'Amount'],
+    lines: items.map((i) => ({
+      description: i.name,
+      qty: String(i.qty),
+      unit: money(i.unit_price),
+      amount: money(i.total),
+    })),
+    totals: [
+      { label: 'Subtotal', value: money(order.subtotal) },
+      Number(order.discount) && {
+        label: `Discount${order.coupon_code ? ` (${order.coupon_code})` : ''}`,
+        value: `-${money(order.discount)}`,
+      },
+      order.fulfilment === 'delivery' && { label: 'Delivery', value: money(order.delivery_fee) },
+      { label: 'Total', value: money(order.total), total: true },
+    ].filter(Boolean),
+    note: paid
+      ? {
+          title: 'Thank you for your order.',
+          text: payment
+            ? `Paid by ${PAID_VIA[payment.method === 'transfer' ? 'transfer' : payment.provider] ?? payment.provider} · reference ${payment.reference}. Track your order:`
+            : 'Track your order:',
+          link: orderUrl(order),
+        }
+      : {
+          title: 'Complete your order',
+          text: 'Pay or check your order here:',
+          link: orderUrl(order),
+        },
+    footer: [name, kit.location, kit.phone].filter(Boolean).join('  ·  '),
+  });
 }

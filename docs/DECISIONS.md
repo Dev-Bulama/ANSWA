@@ -1674,3 +1674,6 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   "Phone lines are briefly unavailable…" (503 `LINES_UNAVAILABLE`) and platform owners/admins get an
   in-app + email alert to top up (at most once an hour per provider). Businesses on their own provider
   account still see the provider's real balance message.
+- **Order receipts** share the same layout (`src/lib/brandedPdf.js`: `brandedPdf`, `logoFromKey`,
+  `logoFromUrl`), branded as the business: Brand Kit logo, first brand colour, phone and location, plus the
+  payment reference and the order tracking link.
