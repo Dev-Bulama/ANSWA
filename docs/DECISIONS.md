@@ -1677,3 +1677,27 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
 - **Order receipts** share the same layout (`src/lib/brandedPdf.js`: `brandedPdf`, `logoFromKey`,
   `logoFromUrl`), branded as the business: Brand Kit logo, first brand colour, phone and location, plus the
   payment reference and the order tracking link.
+
+## D-140: Chat ratings (CSAT) asked when a chat ends; proactive website popups
+
+- **Ratings** (`src/modules/widget/csat.js`): the website widget shows an inline "How did we do?" card
+  once the chat has ended, meaning it was closed (by the team or auto-close), or the visitor wrote at least 2
+  messages and has been quiet for 3 minutes after our last reply (`askRating`, returned by `/session` and
+  `/messages`). The card is off with widget setting `ratingAuto` (or `rating`). Ratings of 3 or less ask
+  for an optional comment. On WhatsApp, Messenger, Instagram and Telegram a closed chat gets one text,
+  "Reply with a number from 1 to 5" (job `csat.ask`, 60 s after `conversation.closed`, only inside the
+  23-hour reply window so it costs nothing on WhatsApp). SMS only asks with Settings → Inbox `csatSms`,
+  because every text costs money, and passes `canContact()` first. A 1–5 reply (`parseRating`: "4",
+  "4/5", "4 stars", "⭐⭐⭐⭐") within 24 h is recorded, thanked, and the chat closed again, with no AI reply
+  (`ratingReply` in the inbound pipeline). Ratings of 1–2 notify owners/admins and the assigned teammate
+  (notification `low_rating`).
+- **Score**: Analytics `overview.satisfaction` (`csat()`) gives the share of 4–5 star ratings for chats
+  started in the period, split by AI-only vs chats where a person replied, a 1–5 spread, the latest low
+  ratings and chats started from popups. Ratings show in the inbox list and thread.
+- **Popups** (`src/modules/widget/popups.js`, widget `armPopups`): up to 5 rules per widget. Each has a
+  message (≤200 chars), a trigger (seconds on page, scroll %, or exit intent on desktop), pages ("contains"
+  filters, comma separated) and repeat (once per visit via sessionStorage, or once per visitor). Only one
+  popup shows per page view, never while the chat is open or already in use. A click opens the chat with
+  the message. The server adds it as the first bot message (`startSession({ popup })`, `conversations.popup_id`)
+  so the team sees what was offered. Counters `widget_popup_stats` (shown/clicked/chats per day) are shown
+  in the editor's Popups tab. Evaluation is client-side, so SPA route changes are checked when a trigger fires.

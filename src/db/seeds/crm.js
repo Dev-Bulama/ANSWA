@@ -722,7 +722,7 @@ export async function seedCrm(knex, { log = () => {} } = {}) {
         bot_paused: Boolean(hasAgent && status !== 'closed'),
         handoff_reason: status !== 'closed' ? handoff : null,
         unread: status !== 'closed' && lastFromContact ? 1 + Math.floor(r() * 2) : 0,
-        rating: status === 'closed' && r() < 0.4 ? pick([5, 5, 4, 5, 3]) : null,
+        rating: status === 'closed' && r() < 0.4 ? pick([5, 5, 4, 5, 3, 5, 2, 4]) : null,
         priority: handoff === 'high_value' && status !== 'closed' ? 'high' : 'normal',
         snoozed_until:
           status === 'snoozed' ? new Date(Date.now() + (1 + r() * 48) * 3600_000) : null,
@@ -733,6 +733,16 @@ export async function seedCrm(knex, { log = () => {} } = {}) {
         contact_last_read_at: r() < 0.6 ? end : null,
         created_at: start,
       });
+      // Ratings carry their time; low ones a comment (D-140).
+      await knex('conversations')
+        .where({ id: convId })
+        .whereNotNull('rating')
+        .update({
+          rating_at: end,
+          rating_comment: knex.raw(
+            "IF(rating <= 2, 'Took too long to get a delivery date for my order.', NULL)",
+          ),
+        });
       if (!channelIds.web && type === 'web') continue;
       for (const [j, [from, text]] of script.entries()) {
         const at = new Date(start.getTime() + j * 90_000);

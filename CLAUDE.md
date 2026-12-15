@@ -508,6 +508,17 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Private file links are `/files/s/<e>-<sig>/<key>` (D-119): never put signatures in query strings on image
   URLs (CDNs drop them). Build links with `signedUrl()` only.
 
+## Where things live (chat ratings + popups, D-140)
+
+- Ratings: `src/modules/widget/csat.js` (`rate`, `askRating` for the widget, `parseRating`, `ratingReply` called
+  by `messaging/inbound.js`, `askOnChannel` job `csat.ask` after `conversation.closed`, low-rating notifications
+  `low_rating`). Inbox rules `csatChannels` / `csatSms`. Score: `csat()` in `analytics/service.js` →
+  `overview.satisfaction`, SPA `analytics/SatisfactionCard.jsx`.
+- Popups: widget config `popups` (`popupSchema` in `widget/config.js`), `widget/popups.js` (`publicPopups`,
+  `countPopup`, `popupStats`), public `POST /api/widget/:key/popup`, session `popup` param. Widget: `armPopups`,
+  `showPopup`, `rateCard` in `widget/src/index.ts`; preview posts `widget:popup`. SPA `Popups` tab in
+  `channels/WidgetEditor.jsx`. Tests `tests/api/csat-popups.test.js`.
+
 ## Where things live (product cards, Google Business, visibility, earnings: D-133..D-136)
 
 - Product cards: `productCardsFor`, `cardMessage`, `liveProductContext` in `commerce/chat.js`,

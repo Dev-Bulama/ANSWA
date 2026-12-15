@@ -3,6 +3,7 @@
  * router (/api/w/:ws/...): customiser settings, install check, developer email,
  * WordPress plugin, channel list.
  */
+import { popupStats } from './popups.js';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
@@ -48,6 +49,7 @@ async function widgetPayload(req, bot) {
       qrUrl: `${install.hostedUrl(bot.slug)}/qr.svg`,
     },
     installs: await install.installs(bot),
+    popupStats: await popupStats(bot),
   };
 }
 

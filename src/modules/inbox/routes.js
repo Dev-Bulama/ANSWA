@@ -67,6 +67,8 @@ const rulesSchema = z
     handoffOnNegativeSentiment: z.boolean(),
     handoffOnLowConfidence: z.boolean(),
     autoCloseHours: z.number().int().min(0).max(720),
+    csatChannels: z.boolean(),
+    csatSms: z.boolean(),
   })
   .partial();
 

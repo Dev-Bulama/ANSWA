@@ -47,3 +47,4 @@ import '../modules/domains/service.js';
 import '../modules/help/ai.js';
 import '../modules/analytics/jobs.js';
 import '../modules/analytics/earnings.js';
+import '../modules/widget/csat.js';

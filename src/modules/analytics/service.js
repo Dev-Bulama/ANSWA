@@ -141,8 +141,11 @@ export async function overview(ws, opts = {}) {
     .select(db.raw("COALESCE(ch.type, 'web') as type"), db.raw('COUNT(*) as n'))
     .groupByRaw("COALESCE(ch.type, 'web')");
 
+  const satisfaction = await csat(ws.id, p);
+
   return {
     period: { from: p.from.toISOString(), to: p.to.toISOString(), days: p.days },
+    satisfaction,
     currency,
     revenue: {
       total: revenue,
@@ -167,6 +170,60 @@ export async function overview(ws, opts = {}) {
       conversations: convSeries[d],
       leads: leadSeries[d],
     })),
+  };
+}
+
+/**
+ * Chat ratings (D-140) for conversations started in the period: CSAT = share of 4–5 star ratings,
+ * split by whether a person replied, plus the latest bad ratings and chats started from popups.
+ */
+export async function csat(wsId, p) {
+  const rows = await db('conversations as c')
+    .where('c.workspace_id', wsId)
+    .whereNull('c.deleted_at')
+    .whereBetween('c.created_at', [p.from, p.to])
+    .whereNotNull('c.rating')
+    .select(
+      'c.rating',
+      db.raw(
+        "EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender = 'agent') as human",
+      ),
+    );
+  const score = (list) =>
+    list.length ? Math.round((list.filter((r) => r.rating >= 4).length / list.length) * 100) : null;
+  const ai = rows.filter((r) => !Number(r.human));
+  const human = rows.filter((r) => Number(r.human));
+  const low = await db('conversations as c')
+    .leftJoin('contacts as ct', 'ct.id', 'c.contact_id')
+    .where('c.workspace_id', wsId)
+    .whereNull('c.deleted_at')
+    .whereBetween('c.created_at', [p.from, p.to])
+    .where('c.rating', '<=', 2)
+    .orderBy('c.id', 'desc')
+    .limit(5)
+    .select('c.public_id', 'c.rating', 'c.rating_comment', 'ct.name', 'ct.phone_e164', 'ct.email');
+  const popups = await db('conversations')
+    .where({ workspace_id: wsId })
+    .whereBetween('created_at', [p.from, p.to])
+    .whereNotNull('popup_id')
+    .count({ n: '*' })
+    .first();
+  return {
+    rated: rows.length,
+    score: score(rows),
+    average: rows.length
+      ? Math.round((rows.reduce((s, r) => s + Number(r.rating), 0) / rows.length) * 10) / 10
+      : null,
+    ai: { rated: ai.length, score: score(ai) },
+    human: { rated: human.length, score: score(human) },
+    breakdown: [1, 2, 3, 4, 5].map((n) => rows.filter((r) => Number(r.rating) === n).length),
+    low: low.map((r) => ({
+      conversationId: r.public_id,
+      rating: r.rating,
+      comment: r.rating_comment,
+      name: r.name || r.phone_e164 || r.email || 'A customer',
+    })),
+    popupChats: Number(popups?.n ?? 0),
   };
 }
 

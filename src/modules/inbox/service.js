@@ -74,6 +74,8 @@ export function publicConversation(c, extra = {}) {
     botPaused: Boolean(c.bot_paused),
     handoffReason: c.handoff_reason,
     rating: c.rating,
+    ratingComment: c.rating_comment ?? null,
+    popupId: c.popup_id ?? null,
     snoozedUntil: c.snoozed_until,
     lastMessageAt: c.last_message_at,
     createdAt: c.created_at,

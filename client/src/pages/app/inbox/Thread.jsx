@@ -906,6 +906,25 @@ export default function Thread({ conversationId, backHref }) {
             <PanelRight />
           </Button>
         </header>
+        {conv.rating != null && (
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-sm',
+              conv.rating <= 2
+                ? 'bg-red-50 text-red-900 dark:bg-red-500/10 dark:text-red-200'
+                : 'bg-muted/60',
+            )}
+          >
+            <span className="font-medium" aria-label={`Rated ${conv.rating} out of 5`}>
+              {'★'.repeat(conv.rating)}
+              <span className="opacity-30">{'★'.repeat(5 - conv.rating)}</span>
+            </span>
+            <span className="min-w-0">
+              The customer rated this chat {conv.rating}/5
+              {conv.ratingComment ? `: “${conv.ratingComment}”` : '.'}
+            </span>
+          </div>
+        )}
         {(conv.handoffReason || conv.botPaused) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             {conv.handoffReason && (

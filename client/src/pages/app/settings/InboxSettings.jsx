@@ -199,6 +199,36 @@ export default function InboxSettings() {
                     />
                   </div>
                 </div>
+                <div className="divide-y divide-border rounded-lg border border-border px-4">
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">Ask for a rating when a chat closes</p>
+                      <p className="text-xs text-muted-foreground">
+                        WhatsApp, Messenger, Instagram and Telegram get “How did we do? Reply 1 to
+                        5”. Free inside the 24-hour reply window.
+                      </p>
+                    </div>
+                    <Switch
+                      label="Ask for a rating when a chat closes"
+                      checked={Boolean(rules.csatChannels)}
+                      onChange={(x) => setRules({ ...rules, csatChannels: x })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">Ask by SMS too</p>
+                      <p className="text-xs text-muted-foreground">
+                        Each question and thank-you is a paid text message, so this is off by
+                        default.
+                      </p>
+                    </div>
+                    <Switch
+                      label="Ask by SMS too"
+                      checked={Boolean(rules.csatSms)}
+                      onChange={(x) => setRules({ ...rules, csatSms: x })}
+                    />
+                  </div>
+                </div>
                 <Field
                   label="Always hand off when a customer mentions"
                   hint="Comma separated, e.g. refund, complaint, wholesale"

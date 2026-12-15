@@ -105,6 +105,15 @@ function ConversationRow({ c, active, href }) {
                 {HANDOFF_LABELS[c.handoffReason] ?? 'Needs a person'}
               </Badge>
             )}
+            {c.rating != null && (
+              <Badge
+                variant={c.rating <= 2 ? 'danger' : c.rating >= 4 ? 'success' : 'default'}
+                className="text-[11px]"
+                aria-label={`Rated ${c.rating} out of 5`}
+              >
+                ★ {c.rating}/5
+              </Badge>
+            )}
             {c.priority === 'urgent' || c.priority === 'high' ? (
               <Badge variant="danger" className="text-[11px] capitalize">
                 {c.priority}

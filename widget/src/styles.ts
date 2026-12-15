@@ -89,13 +89,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .card{background:var(--bg);width:100%;padding:18px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px}
 .card h3{margin:0;font-size:16px}.card p{margin:0;color:var(--mut);font-size:13px}
 .card label{font-size:13px;font-weight:500;display:flex;flex-direction:column;gap:4px}
-.card input,.card textarea{font:inherit;padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg)}
+.card input,.card textarea,.rin textarea{font:inherit;padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg)}
 .card .err{color:#dc2626;font-size:12px;font-weight:400}
 .row{display:flex;gap:8px;justify-content:flex-end}
 .btn{padding:9px 16px;border-radius:10px;background:var(--c);color:var(--ct);font-weight:600}
 .btn.sec{background:var(--bub);color:var(--fg)}
 .stars{display:flex;gap:6px;justify-content:center}
 .stars button{font-size:30px;line-height:1;color:#d1d5db}.stars button.on{color:#f59e0b}
+.tz{position:fixed;bottom:88px;z-index:2147483646;max-width:min(300px,calc(100vw - 40px));display:flex;align-items:flex-start;gap:4px;padding:12px 8px 12px 14px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.18);animation:pop .25s ease-out}
+.right .tz{right:20px}.left .tz{left:20px}
+.tz .tt{flex:1;text-align:left;font-size:14px;line-height:1.4;color:inherit}
+.tz .x{flex:none;width:24px;height:24px;border-radius:12px;color:var(--mut);font-size:18px;line-height:1}
+.rin{position:relative;margin:8px auto;max-width:300px;padding:12px;border:1px solid var(--bd);border-radius:12px;text-align:center;font-size:14px}
+.rin .stars button{font-size:26px}.rin .stars button:hover,.rin .stars button:focus-visible{color:#f59e0b}
+.rin .x{position:absolute;top:4px;right:6px;color:var(--mut);font-size:16px}
+.rin textarea{width:100%;margin:8px 0;box-sizing:border-box}
 .li{display:flex}.c{text-align:center}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 `;

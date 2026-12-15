@@ -14,6 +14,8 @@ export const FEATURES = [
       'Answers with citations, says "I don’t know" instead of guessing',
       'One line of code or a WordPress plugin to install',
       'Hosted chat page and QR code if you have no website',
+      'Popups that start chats: on your pricing page, after a scroll, or as visitors leave',
+      'Customers rate every chat; you see your satisfaction score and hear about bad ones',
     ],
   },
   {

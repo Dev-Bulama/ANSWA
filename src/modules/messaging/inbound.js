@@ -18,6 +18,7 @@ import { resolveTranscription } from '../ai/resolve.js';
 import { recordUsage } from '../ai/metering.js';
 import { channelDriver } from '../../adapters/channels/index.js';
 import { addMessage, visitorMessage } from '../widget/service.js';
+import { ratingReply } from '../widget/csat.js';
 import { updateStatus, retryFailedCard, WINDOW_HOURS } from './outbound.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -303,6 +304,8 @@ export async function processEvent(eventRow) {
   if (ev.callbackId && driver.answerCallback) await driver.answerCallback(ev.callbackId);
 
   if (await keywords(channel, conv, contact, address, text)) return;
+  // "How did we do? Reply 1 to 5" answered (D-140): record it, no AI reply.
+  if (text && (await ratingReply(conv, text))) return;
   const optedOut = await db('contact_channels')
     .where({ workspace_id: channel.workspace_id, type: channel.type, address })
     .whereNotNull('opted_out_at')

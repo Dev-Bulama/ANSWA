@@ -21,6 +21,7 @@ import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
 import { widgetConfig, isOpen } from './config.js';
+import { publicPopups, findPopup, countPopup } from './popups.js';
 import { signVisitorToken, verifyVisitorToken } from './token.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -101,6 +102,8 @@ export async function publicConfig({ bot, workspace, brand, plan }) {
     showHuman: w.showHuman,
     emailTranscript: w.emailTranscript,
     rating: w.rating,
+    ratingAuto: w.ratingAuto,
+    popups: publicPopups(w),
     whatsappNumber: w.whatsappNumber.replace(/[^\d]/g, ''),
     phoneNumber: w.phoneNumber,
     language: w.language,
@@ -179,7 +182,16 @@ export async function updateProfile(repo, contact, profile) {
  * Start or resume a visitor's conversation. A valid token for this bot resumes
  * it; otherwise a new conversation is opened for this visitor.
  */
-export async function startSession({ bot, workspace, visitorId, token, profile = {}, page, mode }) {
+export async function startSession({
+  bot,
+  workspace,
+  visitorId,
+  token,
+  profile = {},
+  page,
+  mode,
+  popup = null,
+}) {
   const repo = scoped(db, Number(workspace.id));
   const claims = verifyVisitorToken(token);
   let conv = null;
@@ -206,6 +218,19 @@ export async function startSession({ bot, workspace, visitorId, token, profile =
       meta: JSON.stringify({ page: page ?? null, mode: mode ?? 'widget' }),
     });
     conv = await repo.table('conversations').where({ public_id: publicId }).first();
+    // Started from a popup (D-140): its message opens the thread, so the team sees what was offered.
+    const p = findPopup(widgetConfig(bot), popup);
+    if (p) {
+      await repo.table('conversations').where({ id: conv.id }).update({ popup_id: p.id });
+      await addMessage(conv, {
+        direction: 'out',
+        sender: 'bot',
+        body: p.message,
+        payload: { popup: p.id },
+      });
+      if (mode !== 'preview') await countPopup(bot, p.id, 'chat');
+      conv = await repo.table('conversations').where({ id: conv.id }).first();
+    }
   }
   let current = contact;
   if (Object.values(profile).some(Boolean)) {
@@ -607,13 +632,6 @@ export async function visitorMessage({
   if (handoffReason) await handoff(conv, handoffReason);
   onEvent({ type: 'done', message, handoff: handoffReason });
   return { message, handoff: handoffReason };
-}
-
-export async function rate(conv, rating, comment) {
-  await db('conversations')
-    .where({ id: conv.id })
-    .update({ rating, rating_comment: comment || null });
-  emit('conversation.rated', { workspaceId: conv.workspace_id, conversationId: conv.id, rating });
 }
 
 /** Email the visitor a copy of the conversation. */

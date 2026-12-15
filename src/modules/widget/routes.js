@@ -20,6 +20,8 @@ import { VISITOR_ID } from './token.js';
 import { botConfig } from '../ai/guardrails.js';
 import { scoped } from '../../lib/tenantRepo.js';
 import * as svc from './service.js';
+import { askRating, rate } from './csat.js';
+import { findPopup, countPopup } from './popups.js';
 import { isTyping, setTyping } from '../inbox/service.js';
 import { emitToWorkspace } from '../../realtime/io.js';
 import { isTrialWorkspace, assertTrialAllowance } from '../onboarding/trial.js';
@@ -27,6 +29,7 @@ import { isTrialWorkspace, assertTrialAllowance } from '../onboarding/trial.js';
 export const widgetRouter = express.Router({ mergeParams: true });
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const POPUP_ID = /^[a-zA-Z0-9_-]{1,24}$/;
 const appHost = () => new URL(env.APP_URL).host;
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'];
@@ -146,11 +149,12 @@ widgetRouter.post(
       profile,
       page: z.string().max(1000).optional(),
       mode: z.enum(['widget', 'preview', 'fullpage', 'trial', 'demo']).default('widget'),
+      popup: z.string().regex(POPUP_ID).optional(),
     }),
   }),
   async (req, res) => {
     const { bot, workspace } = req.widget;
-    const { visitorId, profile: p, page, mode } = req.valid.body;
+    const { visitorId, profile: p, page, mode, popup } = req.valid.body;
     const { conversation, contact, token } = await svc.startSession({
       bot,
       workspace,
@@ -159,12 +163,14 @@ widgetRouter.post(
       profile: { ...p, phone: p.phone?.replace(/[^\d+]/g, '') },
       page,
       mode,
+      popup,
     });
     res.json({
       token,
       conversationId: conversation.public_id,
       botPaused: Boolean(conversation.bot_paused),
       rated: conversation.rating != null,
+      askRating: await askRating(conversation, widgetConfig(bot)),
       contact: { name: contact.name, email: contact.email, phone: contact.phone_e164 },
       messages: await svc.listMessages(conversation),
     });
@@ -194,6 +200,7 @@ widgetRouter.get(
       messages: await svc.listMessages(conv, { after: req.valid.query.after }),
       botPaused: Boolean(conv.bot_paused),
       agentTyping: agent ? agent.name : null,
+      askRating: await askRating(conv, widgetConfig(req.widget.bot)),
     });
   },
 );
@@ -411,7 +418,23 @@ widgetRouter.post(
     }),
   }),
   async (req, res) => {
-    await svc.rate(req.conv, req.valid.body.rating, req.valid.body.comment);
+    await rate(req.conv, req.valid.body.rating, req.valid.body.comment);
+    res.json({ ok: true });
+  },
+);
+
+/** Popup counters (D-140): the widget reports when a popup is shown and when it's clicked. */
+widgetRouter.post(
+  '/:key/popup',
+  express.json({ limit: '2kb' }),
+  byIp('widget-popup', 30, 600),
+  validate({
+    body: z.object({ id: z.string().regex(POPUP_ID), event: z.enum(['shown', 'clicked']) }),
+  }),
+  async (req, res) => {
+    const { bot } = req.widget;
+    if (findPopup(widgetConfig(bot), req.valid.body.id))
+      await countPopup(bot, req.valid.body.id, req.valid.body.event);
     res.json({ ok: true });
   },
 );

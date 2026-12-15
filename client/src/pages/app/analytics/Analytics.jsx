@@ -32,6 +32,7 @@ import { Switch } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import HelpTip from '@/components/HelpTip';
 import EarningsCard from './EarningsCard';
+import SatisfactionCard from './SatisfactionCard';
 
 const RANGES = [
   ['7d', '7 days'],
@@ -391,6 +392,7 @@ export default function Analytics() {
             )}
           </CardContent>
         </Card>
+        {o.satisfaction && <SatisfactionCard s={o.satisfaction} workspace={workspace} />}
         <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Where conversations come from</CardTitle>

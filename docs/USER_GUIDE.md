@@ -32,6 +32,12 @@ Paid plans start with a free trial. Billing (left menu) shows how many days are 
 **Channels** → Connect:
 
 - **Website chat:** customise colours, greeting, position, and which websites may show it.
+  - **Popups:** under **Popups**, add a short message that appears beside the chat button when a visitor
+    stays on a page for a while, scrolls down, or is about to leave, for example "Questions about our prices?"
+    on your pricing page. A click opens the chat with that message. Start from an idea, press **Preview** to
+    see it, and check how many people saw it, clicked and chatted.
+  - **Ratings:** when a chat ends, visitors are asked "How did we do?" (1–5 stars). Turn it off under
+    Behaviour → Ask when the chat ends.
 - **WhatsApp:** connect your WhatsApp Business number in a few clicks. With **Enter your number**, type
   the number, log in with Facebook in the window that opens and enter the code WhatsApp sends you; the
   number goes live by itself (it shows as "Pending" until then). The number can't be in use on the
@@ -58,6 +64,9 @@ Use **Simulator** on a channel to send yourself a test message.
   automatically.
 - On WhatsApp, after 24 hours without a customer message you can only send an approved template; the
   inbox tells you when.
+- **Ratings:** when you close a WhatsApp, Messenger, Instagram or Telegram chat, the customer gets "How did
+  we do? Reply 1 to 5". Their answer shows on the chat (★), 1 or 2 stars alert you, and Analytics shows your
+  satisfaction score. Turn it off, or on for SMS (each text costs money), in Settings → Inbox.
 
 ## 5. Contacts and leads
 

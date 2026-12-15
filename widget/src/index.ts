@@ -37,6 +37,8 @@ interface Config {
   showHuman: boolean;
   emailTranscript: boolean;
   rating: boolean;
+  ratingAuto: boolean;
+  popups: Popup[];
   whatsappNumber: string;
   phoneNumber: string;
   language: string;
@@ -45,6 +47,15 @@ interface Config {
   poweredBy: { name: string; url: string } | null;
   customCss: string;
 }
+interface Popup {
+  id: string;
+  message: string;
+  trigger: 'time' | 'scroll' | 'exit';
+  delaySec: number;
+  scrollPct: number;
+  pages: string[];
+  repeat: 'once' | 'visit';
+}
 interface Store {
   vid?: string;
   token?: string;
@@ -52,6 +63,10 @@ interface Store {
   muted?: boolean;
   profiled?: boolean;
   rated?: boolean;
+  /** Conversation whose "How did we do?" card the visitor closed. */
+  noRate?: string;
+  /** Popups shown once per visitor (repeat: once). */
+  seen?: string[];
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(
@@ -115,6 +130,13 @@ class Widget {
   lastTypingPing = 0;
   /** Play the opening animation on the next render only (renders rebuild the panel on every message). */
   popNext = false;
+  /** Popup bubble showing beside the launcher, and the one the visitor clicked (D-140). */
+  popup: Popup | null = null;
+  fromPopup: Popup | null = null;
+  convId = '';
+  askRate = false;
+  /** Inline rating card: 0 = stars, 1–3 = asking for a comment, -1 = thanked. */
+  rateStep = 0;
 
   constructor(
     private base: string,
@@ -171,6 +193,72 @@ class Widget {
     else if (config.openOnLoad && innerWidth > 480)
       setTimeout(() => !this.isOpen && this.open(), config.openDelaySec * 1000);
     if (this.store.token && !this.isOpen) this.schedulePoll(30_000);
+    if (this.mode === 'widget' || this.mode === 'demo') this.armPopups();
+  }
+
+  // ---------- popups (D-140) ----------
+  armPopups() {
+    const page = () => (location.pathname + location.search).toLowerCase();
+    let visit: string[] = [];
+    try {
+      visit = JSON.parse(sessionStorage.getItem(`${this.skey}:pp`) || '[]');
+    } catch {
+      /* storage blocked */
+    }
+    for (const p of this.cfg.popups ?? []) {
+      if ((this.store.seen ?? []).includes(p.id) || visit.includes(p.id)) continue;
+      const fire = () => {
+        if (this.isOpen || this.popup || this.msgs.length) return false;
+        if (p.pages.length && !p.pages.some((x) => page().includes(x))) return false;
+        this.showPopup(p);
+        return true;
+      };
+      if (p.trigger === 'time') setTimeout(fire, p.delaySec * 1000);
+      else if (p.trigger === 'scroll') {
+        const onScroll = () => {
+          const el = document.documentElement;
+          const max = el.scrollHeight - innerHeight;
+          if (max > 0 && (scrollY / max) * 100 >= p.scrollPct && fire())
+            removeEventListener('scroll', onScroll);
+        };
+        addEventListener('scroll', onScroll, { passive: true });
+      } else {
+        // Leaving the page: the mouse heads for the tab bar (desktop only).
+        const onOut = (e: MouseEvent) => {
+          if (e.clientY <= 0 && !e.relatedTarget && fire())
+            document.removeEventListener('mouseout', onOut);
+        };
+        if (innerWidth > 480) document.addEventListener('mouseout', onOut);
+      }
+    }
+  }
+
+  showPopup(p: Popup, preview = false) {
+    this.popup = p;
+    if (!preview) {
+      if (p.repeat === 'once') this.save({ seen: [...(this.store.seen ?? []), p.id].slice(-20) });
+      try {
+        const k = `${this.skey}:pp`;
+        sessionStorage.setItem(
+          k,
+          JSON.stringify([...JSON.parse(sessionStorage.getItem(k) || '[]'), p.id]),
+        );
+      } catch {
+        /* storage blocked */
+      }
+      this.api.req('POST', '/popup', { id: p.id, event: 'shown' }).catch(() => {});
+    }
+    this.render();
+  }
+
+  openPopup() {
+    const p = this.popup;
+    this.popup = null;
+    if (!p) return;
+    this.fromPopup = p;
+    if (this.mode !== 'preview')
+      this.api.req('POST', '/popup', { id: p.id, event: 'clicked' }).catch(() => {});
+    this.open();
   }
 
   apply(cfg: Config) {
@@ -217,6 +305,31 @@ class Widget {
           : null,
       );
       this.root.append(launch);
+      if (this.popup && !this.isOpen)
+        this.root.append(
+          h(
+            'div',
+            { class: 'tz', role: 'dialog', 'aria-label': cfg.name },
+            h(
+              'button',
+              { type: 'button', class: 'tt', onclick: () => this.openPopup() },
+              this.popup.message,
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'x',
+                'aria-label': t.close,
+                onclick: () => {
+                  this.popup = null;
+                  this.render();
+                },
+              },
+              '×',
+            ),
+          ),
+        );
     }
     if (!this.isOpen) return;
     this.root.append(this.panel());
@@ -551,6 +664,10 @@ class Widget {
     const kids: Node[] = [];
     if (!cfg.online) kids.push(h('div', { class: 'banner', role: 'status' }, cfg.offlineMessage));
     kids.push(this.bubble({ from: 'bot', text: cfg.greeting, citations: [], files: [] }));
+    if (this.fromPopup && !this.msgs.length)
+      kids.push(
+        this.bubble({ from: 'bot', text: this.fromPopup.message, citations: [], files: [] }),
+      );
     let lastFrom = '';
     for (const m of this.msgs) {
       if (m.from === 'agent' && lastFrom !== 'agent')
@@ -593,6 +710,8 @@ class Widget {
       );
     if (this.botPaused && !this.busy && this.msgs.length && !this.agentTyping)
       kids.push(h('div', { class: 'who c' }, t.agentJoined));
+    const card = this.rateCard();
+    if (card) kids.push(card);
     this.bodyEl.replaceChildren(...kids);
     this.bodyEl.scrollTop = this.bodyEl.scrollHeight;
   }
@@ -612,6 +731,7 @@ class Widget {
 
   // ---------- open / close ----------
   async open() {
+    this.popup = null;
     this.popNext = !this.isOpen;
     this.isOpen = true;
     this.unread = 0;
@@ -644,9 +764,13 @@ class Widget {
       profile,
       page: location.href.slice(0, 900),
       mode: this.mode,
+      ...(this.fromPopup ? { popup: this.fromPopup.id } : {}),
     });
+    this.fromPopup = null;
     this.api.token = res.token;
-    this.save({ token: res.token, rated: res.rated || this.store.rated });
+    this.convId = res.conversationId;
+    this.askRate = Boolean(res.askRating);
+    this.save({ token: res.token, rated: Boolean(res.rated) });
     this.msgs = res.messages;
     this.botPaused = res.botPaused;
     if (this.isOpen && !this.sheet) this.render();
@@ -676,6 +800,10 @@ class Widget {
       if (typingChanged && this.isOpen && !res.messages.length) this.renderMessages();
       const fresh = (res.messages as Msg[]).filter((m) => !this.msgs.some((x) => x.id === m.id));
       this.botPaused = res.botPaused;
+      if (Boolean(res.askRating) !== this.askRate) {
+        this.askRate = Boolean(res.askRating);
+        if (this.isOpen && !fresh.length) this.renderMessages();
+      }
       if (fresh.length) {
         this.msgs.push(...fresh);
         const incoming = fresh.filter((m) => m.from !== 'visitor');
@@ -1054,6 +1182,90 @@ class Widget {
     this.showSheet(form);
   }
 
+  /** "How did we do?" inside the thread once the chat has ended (D-140). */
+  rateCard() {
+    const { t, cfg } = this;
+    if (!cfg.rating || this.busy) return null;
+    if (
+      this.rateStep === 0 &&
+      (!this.askRate || this.store.rated || this.store.noRate === this.convId)
+    )
+      return null;
+    const close = h(
+      'button',
+      {
+        type: 'button',
+        class: 'x',
+        'aria-label': t.close,
+        onclick: () => {
+          this.save({ noRate: this.convId });
+          this.rateStep = 0;
+          this.askRate = false;
+          this.renderMessages();
+        },
+      },
+      '×',
+    );
+    if (this.rateStep === -1) return h('div', { class: 'rin', role: 'status' }, t.rateThanks);
+    const send = async (rating: number, comment?: string) => {
+      try {
+        await this.api.req('POST', '/rating', { rating, ...(comment ? { comment } : {}) });
+        this.save({ rated: true });
+        this.rateStep = rating <= 3 && !comment ? rating : -1;
+      } catch {
+        this.rateStep = -1;
+      }
+      this.renderMessages();
+    };
+    if (this.rateStep > 0) {
+      const n = this.rateStep;
+      const ta = h('textarea', { rows: 2, maxlength: 1000, 'aria-label': t.commentLabel });
+      return h(
+        'form',
+        {
+          class: 'rin',
+          onsubmit: (e: Event) => {
+            e.preventDefault();
+            const v = ta.value.trim();
+            v ? send(n, v) : ((this.rateStep = -1), this.renderMessages());
+          },
+        },
+        h('p', {}, t.commentLabel),
+        ta,
+        h(
+          'div',
+          { class: 'row' },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn sec',
+              onclick: () => {
+                this.rateStep = -1;
+                this.renderMessages();
+              },
+            },
+            t.skip,
+          ),
+          h('button', { type: 'submit', class: 'btn' }, t.submit),
+        ),
+      );
+    }
+    return h(
+      'div',
+      { class: 'rin', role: 'group', 'aria-label': t.rateTitle },
+      close,
+      h('p', {}, t.rateTitle),
+      h(
+        'div',
+        { class: 'stars' },
+        ...[1, 2, 3, 4, 5].map((n) =>
+          h('button', { type: 'button', 'aria-label': `${n} / 5`, onclick: () => send(n) }, '★'),
+        ),
+      ),
+    );
+  }
+
   rateSheet() {
     const { t } = this;
     let rating = 0;
@@ -1146,7 +1358,13 @@ class Widget {
   if (mode === 'preview') {
     let brandBadge: Config['poweredBy'] | undefined;
     addEventListener('message', (e) => {
-      if (e.origin !== base || e.data?.type !== 'widget:config' || !w.cfg) return;
+      if (e.origin !== base || !w.cfg) return;
+      if (e.data?.type === 'widget:popup' && e.data.popup) {
+        if (w.isOpen) w.close();
+        w.showPopup(e.data.popup, true);
+        return;
+      }
+      if (e.data?.type !== 'widget:config') return;
       if (brandBadge === undefined) brandBadge = w.cfg.poweredBy;
       const c = e.data.config ?? {};
       w.apply({ ...w.cfg, ...c, poweredBy: c.removeBranding ? null : brandBadge });

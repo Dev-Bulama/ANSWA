@@ -29,6 +29,10 @@ export const DEFAULT_WIDGET = {
   showHuman: true,
   emailTranscript: true,
   rating: true,
+  // Ask "How was this chat?" inside the thread when the chat ends (D-140).
+  ratingAuto: true,
+  // Proactive popups: a message bubble beside the chat button when a rule matches (D-140).
+  popups: [],
   whatsappNumber: '',
   phoneNumber: '',
   language: 'auto',
@@ -65,6 +69,23 @@ const phone = z
   .trim()
   .regex(/^(\+?[0-9 ()-]{7,20})?$/, 'Use an international number like +234 803 000 0000');
 
+export const MAX_POPUPS = 5;
+/**
+ * One popup rule. `pages`: comma-separated bits of the page address ("/pricing, /shop"); empty = every
+ * page. `trigger`: after N seconds, after scrolling N %, or when the mouse leaves the page (desktop).
+ * `repeat`: once per visitor, or once per visit (browser tab session).
+ */
+export const popupSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,24}$/),
+  enabled: z.boolean().default(true),
+  message: z.string().trim().min(1).max(200),
+  trigger: z.enum(['time', 'scroll', 'exit']).default('time'),
+  delaySec: z.number().int().min(0).max(600).default(10),
+  scrollPct: z.number().int().min(10).max(100).default(50),
+  pages: z.string().trim().max(300).default(''),
+  repeat: z.enum(['once', 'visit']).default('visit'),
+});
+
 export const widgetSchema = z
   .object({
     color: hex,
@@ -94,6 +115,8 @@ export const widgetSchema = z
     showHuman: z.boolean(),
     emailTranscript: z.boolean(),
     rating: z.boolean(),
+    ratingAuto: z.boolean(),
+    popups: z.array(popupSchema).max(MAX_POPUPS),
     whatsappNumber: phone,
     phoneNumber: phone,
     language: z.enum(['auto', 'en', 'fr', 'pcm', 'yo', 'ha', 'ig', 'es']),

@@ -9,6 +9,10 @@ export const DEFAULT_INBOX_RULES = {
   handoffOnNegativeSentiment: true,
   handoffOnLowConfidence: true,
   autoCloseHours: 0,
+  // D-140: ask "How did we do? Reply 1–5" when a WhatsApp/Messenger/Instagram/Telegram chat closes.
+  csatChannels: true,
+  // SMS costs money per message, so it's off unless the business turns it on.
+  csatSms: false,
 };
 
 export async function inboxRules(workspaceId) {

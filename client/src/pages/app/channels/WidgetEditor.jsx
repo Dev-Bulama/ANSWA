@@ -93,7 +93,7 @@ function Locked({ children }) {
   );
 }
 
-function Preview({ botKey, config, botName }) {
+function Preview({ botKey, config, botName, popupPreview }) {
   const ref = useRef(null);
   const [ready, setReady] = useState(0);
   const [device, setDevice] = useState('desktop');
@@ -121,6 +121,13 @@ function Preview({ botKey, config, botName }) {
     }, 120);
     return () => clearTimeout(t);
   }, [config, ready, botName]);
+  useEffect(() => {
+    if (!ready || !popupPreview) return;
+    ref.current?.contentWindow?.postMessage(
+      { type: 'widget:popup', popup: popupPreview.popup },
+      location.origin,
+    );
+  }, [popupPreview, ready]);
   return (
     <div className="lg:sticky lg:top-4">
       <div className="mb-2 flex items-center justify-between">
@@ -151,6 +158,220 @@ function Preview({ botKey, config, botName }) {
       <p className="mt-2 text-xs text-muted-foreground">
         The preview chats with your real assistant. Changes show here instantly and go live when you
         save.
+      </p>
+    </div>
+  );
+}
+
+const POPUP_IDEAS = [
+  {
+    label: 'Help on the pricing page',
+    popup: {
+      message: 'Questions about our prices? I can help you pick the right option.',
+      trigger: 'time',
+      delaySec: 20,
+      pages: '/pricing',
+    },
+  },
+  {
+    label: 'Before they leave',
+    popup: {
+      message: 'Before you go: can I answer anything for you? It only takes a minute.',
+      trigger: 'exit',
+      pages: '',
+    },
+  },
+  {
+    label: 'Reading a long page',
+    popup: {
+      message: 'Finding what you need? Ask me anything about this page.',
+      trigger: 'scroll',
+      scrollPct: 60,
+      pages: '',
+    },
+  },
+];
+
+const newPopupId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+function Popups({ c, set, errors, stats, onPreview }) {
+  const list = c.popups ?? [];
+  const update = (i, patch) =>
+    set({ popups: list.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+  const add = (base = {}) =>
+    set({
+      popups: [
+        ...list,
+        {
+          id: newPopupId(),
+          enabled: true,
+          message: '',
+          trigger: 'time',
+          delaySec: 10,
+          scrollPct: 50,
+          pages: '',
+          repeat: 'visit',
+          ...base,
+        },
+      ],
+    });
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">
+        A popup is a short message that appears beside the chat button when a visitor does
+        something: stays a while, scrolls down, or is about to leave. A click opens the chat with
+        your message, so starting a conversation takes one tap.
+      </p>
+      {list.length === 0 && (
+        <div className="rounded-lg border border-dashed border-border p-4">
+          <p className="mb-3 text-sm font-medium">Start from an idea</p>
+          <div className="flex flex-wrap gap-2">
+            {POPUP_IDEAS.map((idea) => (
+              <Button key={idea.label} variant="outline" size="sm" onClick={() => add(idea.popup)}>
+                {idea.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      {list.map((p, i) => {
+        const st = stats?.[p.id];
+        const err = (k) => errors[`popups.${i}.${k}`];
+        return (
+          <Card key={p.id} className="min-w-0">
+            <CardContent className="space-y-4 pt-5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 truncate text-sm font-medium">Popup {i + 1}</p>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Switch
+                    label="Popup on"
+                    checked={p.enabled !== false}
+                    onChange={(v) => update(i, { enabled: v })}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!p.message.trim()}
+                    onClick={() => onPreview(p)}
+                  >
+                    Preview
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => set({ popups: list.filter((_, j) => j !== i) })}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </div>
+              <Field label="Message" hint="Up to 200 characters." error={err('message')}>
+                {(a) => (
+                  <Textarea
+                    {...a}
+                    rows={2}
+                    maxLength={200}
+                    value={p.message}
+                    placeholder="Need help choosing? I can answer any question in seconds."
+                    onChange={(e) => update(i, { message: e.target.value })}
+                  />
+                )}
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Show it">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      value={p.trigger}
+                      onChange={(e) => update(i, { trigger: e.target.value })}
+                    >
+                      <option value="time">After some time on the page</option>
+                      <option value="scroll">After scrolling down</option>
+                      <option value="exit">When they’re about to leave (computers)</option>
+                    </Select>
+                  )}
+                </Field>
+                {p.trigger === 'time' && (
+                  <Field label="Seconds on the page" error={err('delaySec')}>
+                    {(a) => (
+                      <Input
+                        {...a}
+                        type="number"
+                        min={0}
+                        max={600}
+                        value={p.delaySec}
+                        onChange={(e) =>
+                          update(i, {
+                            delaySec: Math.max(0, Math.min(600, Number(e.target.value) || 0)),
+                          })
+                        }
+                      />
+                    )}
+                  </Field>
+                )}
+                {p.trigger === 'scroll' && (
+                  <Field label="How far down (%)" error={err('scrollPct')}>
+                    {(a) => (
+                      <Input
+                        {...a}
+                        type="number"
+                        min={10}
+                        max={100}
+                        value={p.scrollPct}
+                        onChange={(e) =>
+                          update(i, {
+                            scrollPct: Math.max(10, Math.min(100, Number(e.target.value) || 50)),
+                          })
+                        }
+                      />
+                    )}
+                  </Field>
+                )}
+                <Field
+                  label="Only on pages containing"
+                  optional
+                  hint="e.g. /pricing, /shop. Leave empty for every page."
+                  error={err('pages')}
+                >
+                  {(a) => (
+                    <Input
+                      {...a}
+                      value={p.pages}
+                      maxLength={300}
+                      placeholder="/pricing, /shop"
+                      onChange={(e) => update(i, { pages: e.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label="How often">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      value={p.repeat}
+                      onChange={(e) => update(i, { repeat: e.target.value })}
+                    >
+                      <option value="visit">Once per visit</option>
+                      <option value="once">Only once per visitor</option>
+                    </Select>
+                  )}
+                </Field>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Last 30 days: {st?.shown ?? 0} shown · {st?.clicked ?? 0} clicked · {st?.chats ?? 0}{' '}
+                chats started
+              </p>
+            </CardContent>
+          </Card>
+        );
+      })}
+      {list.length > 0 && list.length < 5 && (
+        <Button variant="outline" onClick={() => add()}>
+          Add a popup
+        </Button>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Only one popup shows per page view, never while the chat is open, and never to someone
+        already chatting. Up to 5 popups.
       </p>
     </div>
   );
@@ -456,9 +677,21 @@ function Behaviour({ c, set, errors, timezone }) {
             onChange={(v) => set({ emailTranscript: v })}
           />
         </Row>
-        <Row title="Ask for a rating">
+        <Row title="Ratings" hint="Visitors can rate the chat from 1 to 5 stars.">
           <Switch label="Rating" checked={c.rating} onChange={(v) => set({ rating: v })} />
         </Row>
+        {c.rating && (
+          <Row
+            title="Ask when the chat ends"
+            hint="Shows “How did we do?” in the chat once it’s closed or the visitor goes quiet. Low ratings alert you."
+          >
+            <Switch
+              label="Ask when the chat ends"
+              checked={c.ratingAuto}
+              onChange={(v) => set({ ratingAuto: v })}
+            />
+          </Row>
+        )}
         <Row title="Notification sound">
           <Switch label="Sound" checked={c.sound} onChange={(v) => set({ sound: v })} />
         </Row>
@@ -904,6 +1137,7 @@ export default function WidgetEditor() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [popupPreview, setPopupPreview] = useState(null);
   useEffect(() => {
     if (widget.data && !c) setC(widget.data.config);
   }, [widget.data, c]);
@@ -925,6 +1159,7 @@ export default function WidgetEditor() {
         ...c,
         quickReplies: c.quickReplies.map((s) => s.trim()).filter(Boolean),
         allowedDomains: c.allowedDomains.map((s) => s.trim()).filter(Boolean),
+        popups: (c.popups ?? []).map((p) => ({ ...p, message: p.message.trim() })),
       };
       if (!widget.data.gates.canCustomCss) delete body.customCss;
       const r = await api.patch(`/w/${workspace.id}/bots/${botId}/widget`, body);
@@ -1004,6 +1239,7 @@ export default function WidgetEditor() {
             tabs={[
               { value: 'appearance', label: 'Appearance' },
               { value: 'behaviour', label: 'Behaviour' },
+              { value: 'popups', label: 'Popups' },
               { value: 'install', label: 'Install' },
             ]}
           />
@@ -1014,10 +1250,24 @@ export default function WidgetEditor() {
             {tab === 'behaviour' && (
               <Behaviour c={c} set={set} errors={errors} timezone={workspace.timezone} />
             )}
+            {tab === 'popups' && (
+              <Popups
+                c={c}
+                set={set}
+                errors={errors}
+                stats={widget.data.popupStats}
+                onPreview={(p) => setPopupPreview({ popup: p, at: Date.now() })}
+              />
+            )}
             {tab === 'install' && <Install data={widget.data} c={c} set={set} errors={errors} />}
           </fieldset>
         </div>
-        <Preview botKey={botId} config={c} botName={bot.data.bot.name} />
+        <Preview
+          botKey={botId}
+          config={c}
+          botName={bot.data.bot.name}
+          popupPreview={popupPreview}
+        />
       </div>
     </div>
   );

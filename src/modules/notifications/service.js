@@ -16,6 +16,11 @@ export const EVENTS = [
   { key: 'new_lead', label: 'A new lead shares their details', defaults: ['in_app'] },
   { key: 'task_reminder', label: 'Task reminders', defaults: ['in_app', 'email', 'push'] },
   { key: 'snooze_ended', label: 'A snoozed conversation comes back', defaults: ['in_app'] },
+  {
+    key: 'low_rating',
+    label: 'A customer rates a chat 1 or 2 stars',
+    defaults: ['in_app', 'email', 'push'],
+  },
   { key: 'deal_won', label: 'A deal is won', defaults: ['in_app'] },
   { key: 'webhook_disabled', label: 'A webhook keeps failing', defaults: ['in_app', 'email'] },
   { key: 'kb.faqs', label: 'New AI FAQ suggestions for your assistant', defaults: ['in_app'] },
