@@ -243,7 +243,7 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(r.status).toBe(422);
     expect(r.body.error.message).toMatch(/activate API access/);
     expect(r.body.error.message).toMatch(/VTpass code 023/);
-    // 027 (IP not whitelisted): name the address VTpass actually saw (IPv4 and IPv6) and the mode.
+    // 027 (IP not whitelisted): name the IPv4 address VTpass sees and the mode.
     const { clearEgressCache } = await import('../../src/lib/egress.js');
     clearEgressCache();
     fakeVtpass([
@@ -254,8 +254,9 @@ describe('utility products (tokens, airtime, data)', () => {
     r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });
     expect(r.status).toBe(422);
     expect(r.body.error.message).toMatch(/your live VTpass account \(VTpass code 027\)/);
-    expect(r.body.error.message).toMatch(/from 203\.0\.113\.7 and 2001:db8::7/);
-    expect(r.body.error.message).toMatch(/whitelist both/);
+    // VTpass calls go out over IPv4 only (D-147): only the IPv4 address matters.
+    expect(r.body.error.message).toMatch(/from 203\.0\.113\.7 \(IPv4\)/);
+    expect(r.body.error.message).not.toMatch(/2001:db8/);
     clearEgressCache();
     fakeVtpass([['/balance', () => ok({ code: '029', message: 'SOMETHING ELSE' })]]);
     r = await a.put(W('/commerce/utility/provider')).send({ ...keys, sandbox: false });

@@ -1783,3 +1783,11 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   (`src/lib/egress.js`, ipify over `providerFetch`, cached 10 min) is asked only when VTpass answers 027,
   and the connect error names the IPv4/IPv6 address(es) VTpass saw plus the mode (live/sandbox, which VTpass
   whitelists separately).
+
+## D-147: VTpass calls go out over IPv4 only
+
+Hostinger shared hosting has both an IPv4 (the website's 195.35.39.81) and an outgoing IPv6 address, and
+Node's `fetch` uses IPv6 when the provider has an AAAA record. VTpass whitelists one IPv4 address, so it saw
+the IPv6 address and answered 027 even after approving the IPv4. `providerFetch(url, { ipv4: true })` now
+sends through `ipv4Fetch()` (node:https with `family: 4`; tests that swap the transport are unaffected), and
+the VTpass driver uses it for every call. The 027 message names only the IPv4 address.

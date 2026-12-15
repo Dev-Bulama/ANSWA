@@ -2,19 +2,25 @@
  * Small fetch wrapper for calls to provider APIs configured by the platform
  * admin (trusted base URLs). User-supplied URLs must use safeFetch instead.
  */
+import http from 'node:http';
+import https from 'node:https';
+
 let globalFetch = (...args) => fetch(...args);
+let swapped = false;
 
 /** Tests replace the transport used by every provider adapter (no real network calls). */
 export function setProviderFetch(fn) {
   globalFetch = fn ?? ((...args) => fetch(...args));
+  swapped = Boolean(fn);
 }
 export const getProviderFetch = () => globalFetch;
 
 export async function providerFetch(
   url,
-  { method = 'GET', headers = {}, body, timeoutMs = 20_000, fetchImpl, signal } = {},
+  { method = 'GET', headers = {}, body, timeoutMs = 20_000, fetchImpl, signal, ipv4 = false } = {},
 ) {
-  const f = fetchImpl ?? globalFetch;
+  // ipv4: connect over IPv4 only (providers that whitelist one IPv4 address, D-147).
+  const f = fetchImpl ?? (ipv4 && !swapped ? ipv4Fetch : globalFetch);
   const timeout = AbortSignal.timeout(timeoutMs);
   const res = await f(url, {
     method,
@@ -49,6 +55,38 @@ export async function providerFetch(
     throw err;
   }
   return { status: res.status, json, text };
+}
+
+/**
+ * A minimal fetch over IPv4 only. Node's fetch picks IPv6 when the host has an AAAA record, and
+ * shared hosting often has a different outgoing IPv6 address than the IPv4 a provider whitelisted.
+ * @param {string} url
+ * @param {{ method?: string, headers?: Record<string,string>, body?: string, signal?: AbortSignal }} init
+ * @returns {Promise<Response>}
+ */
+export function ipv4Fetch(url, { method = 'GET', headers = {}, body, signal } = {}) {
+  const u = new URL(url);
+  const lib = u.protocol === 'http:' ? http : https;
+  return new Promise((resolve, reject) => {
+    const req = lib.request(u, { method, headers, family: 4, signal }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('error', reject);
+      res.on('end', () => {
+        const status = res.statusCode ?? 0;
+        const noBody = status === 204 || status === 304 || method === 'HEAD';
+        resolve(
+          new Response(noBody ? null : Buffer.concat(chunks), {
+            status,
+            statusText: res.statusMessage,
+          }),
+        );
+      });
+    });
+    req.on('error', reject);
+    if (body != null) req.write(body);
+    req.end();
+  });
 }
 
 export const toList = (v) => (Array.isArray(v) ? v : [v]);

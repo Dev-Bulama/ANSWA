@@ -101,12 +101,14 @@ export function vtpassDriver(creds, { baseUrl }) {
         },
         body: JSON.stringify(body),
         timeoutMs: 60_000,
+        ipv4: true,
       })
     ).json;
   const get = async (path) =>
     (
       await providerFetch(`${base}${path}`, {
         headers: { 'api-key': creds.apiKey, 'public-key': creds.publicKey },
+        ipv4: true,
       })
     ).json;
   return {

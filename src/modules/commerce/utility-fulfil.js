@@ -140,18 +140,18 @@ async function connectHelp(draft, creds, err) {
 
 /**
  * Code 027 (IP not whitelisted): say which address VTpass actually saw. On shared hosting the outgoing
- * IP is often not the website's IP, and it may be IPv6; VTpass also whitelists live and sandbox separately.
+ * IP is often not the website's IP; VTpass also whitelists live and sandbox separately.
  */
 async function ipHelp(creds) {
+  // VTpass calls go out over IPv4 only (D-147), so the IPv4 address is the one VTpass sees.
   const { outgoingIps } = await import('../../lib/egress.js');
-  const { v4, v6 } = await outgoingIps();
+  const { v4 } = await outgoingIps();
   const mode = creds.sandbox ? 'sandbox (test)' : 'live';
-  const ips = [v4, v6].filter(Boolean);
   return [
     `VTpass refused the connection: this server's IP address isn't whitelisted on your ${mode} VTpass account (VTpass code 027).`,
-    ips.length
-      ? `This server connects to VTpass from ${ips.join(' and ')}${v6 ? ' (IPv4 and IPv6: ask VTpass to whitelist both)' : ''}. Send ${ips.length > 1 ? 'these addresses' : 'this address'} to VTpass support, or add ${ips.length > 1 ? 'them' : 'it'} under Profile → API Keys.`
-      : 'Ask your host for the server’s outgoing IP address (it can differ from your website’s IP) and send it to VTpass support.',
+    v4
+      ? `This server connects to VTpass from ${v4} (IPv4). If VTpass says ${v4} is already approved, ask them to check it's on the ${mode} API access of the same account these keys belong to, or add it under Profile → API Keys.`
+      : 'Ask your host for the server’s outgoing IPv4 address (it can differ from your website’s IP) and send it to VTpass support.',
     `Make sure VTpass whitelisted it for ${mode} keys: live and sandbox are whitelisted separately.`,
   ].join(' ');
 }
