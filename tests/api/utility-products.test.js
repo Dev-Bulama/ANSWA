@@ -570,6 +570,8 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(items.gotv.selected).toBe(false);
     expect(items.gotv.error).toBeTruthy();
 
+    const LONG_PLAN = 'MTN N5,000 20GB + 2GB YouTube Night + 200MB Social - Monthly (30 days)';
+    expect(LONG_PLAN.length).toBeGreaterThan(60);
     const add = await a.post(W('/commerce/utility/import')).send({
       items: [
         {
@@ -577,7 +579,8 @@ describe('utility products (tokens, airtime, data)', () => {
           name: 'IKEDC prepaid token',
           utility: { ...items['ikeja-electric'].utility, fee: 5000 },
         },
-        { ...items['mtn-data'], variants: [{ name: 'Plan B', price: 160000, sku: 'mtn-data-b' }] },
+        // Real VTpass plan names can run past 60 characters.
+        { ...items['mtn-data'], variants: [{ name: LONG_PLAN, price: 160000, sku: 'mtn-data-b' }] },
         { ...items.mtn },
       ],
     });
@@ -589,7 +592,7 @@ describe('utility products (tokens, airtime, data)', () => {
     const data = await a.get(W(`/products/${add.body.created[1].id}`));
     expect(data.body.product).toMatchObject({ kind: 'utility', price: 160000 });
     expect(data.body.product.variants).toEqual([
-      expect.objectContaining({ name: 'Plan B', price: 160000, sku: 'mtn-data-b' }),
+      expect.objectContaining({ name: LONG_PLAN, price: 160000, sku: 'mtn-data-b' }),
     ]);
     const again = await a.get(W('/commerce/utility/suggestions'));
     const ikedc = again.body.groups[0].items.find((i) => i.key === 'ikeja-electric');

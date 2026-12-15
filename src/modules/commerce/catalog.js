@@ -18,7 +18,8 @@ const minor = z.number().int().min(0).max(1e13);
 export const variantSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1).max(160),
-  values: z.record(z.string().max(40), z.string().max(60)).optional(),
+  // Same limit as option values: long provider plan names (VTpass data bundles) must fit.
+  values: z.record(z.string().max(40), z.string().max(160)).optional(),
   sku: z.string().trim().max(64).nullish(),
   price: minor.nullish(),
   stock: z.number().int().min(0).max(1e7).nullish(),
