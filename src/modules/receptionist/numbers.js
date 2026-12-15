@@ -44,6 +44,31 @@ async function costFor(type, found) {
   return { cost: p.numberCost[type] ?? p.numberCost.local, currency: p.currency };
 }
 
+/** A provider refusal because the platform's provider account has too little money. */
+export const lowBalance = (err) =>
+  err?.status === 402 ||
+  /insufficient (funds|balance)|balance (is )?too low|top ?up your (balance|account)|more than your current balance/i.test(
+    String(err?.message ?? ''),
+  );
+
+const staffAlerted = new Map();
+/** Tell platform staff (in-app + email) once an hour per provider that the voice account needs a top-up. */
+async function alertStaffLowBalance(provider, detail) {
+  const last = staffAlerted.get(provider) ?? 0;
+  if (Date.now() - last < 3600_000) return;
+  staffAlerted.set(provider, Date.now());
+  const { notifyStaff } = await import('../notifications/service.js');
+  const name =
+    { voicebip: 'Voicebip', telnyx: 'Telnyx', twilio: 'Twilio', signals: 'Signals' }[provider] ??
+    provider;
+  await notifyStaff({
+    type: 'billing',
+    title: `Top up the ${name} account: businesses can’t get phone lines`,
+    body: `A business tried to get a phone line and ${name} refused for low balance: ${String(detail).slice(0, 240)}`,
+    link: '/app/admin/voice',
+  });
+}
+
 export async function searchNumbers({
   country = 'US',
   type = 'local',
@@ -139,6 +164,15 @@ export async function buyNumber(
     logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');
     // The business's own account: let the caller explain a bad key or low balance.
     if (own && [401, 402, 403].includes(err.status)) throw err;
+    // The platform's provider account is out of money: not the business's problem to solve.
+    if (!own && lowBalance(err)) {
+      await alertStaffLowBalance(driver.provider, err.message).catch(() => {});
+      throw new AppError(
+        'LINES_UNAVAILABLE',
+        'Phone lines are briefly unavailable. We’ve told our team and they’re sorting it out. Please try again a little later.',
+        503,
+      );
+    }
     // Telnyx 85000/85001: the number came from our search moments ago, so its account can't order it.
     const refused = /search for the number|don.t recognize the number|no longer available/i.test(
       String(err.message),

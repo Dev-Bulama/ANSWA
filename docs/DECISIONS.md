@@ -1660,3 +1660,17 @@ Staff only get emails for tickets that need them. A staff reply takes the ticket
   (`voice.voicebip.aiModel`) and any catalogue byom model; (2) otherwise creates the agent on Voicebip's
   default hosted AI and immediately `PATCH`es it to `ai_provider: byom` + our webhook (the documented
   switch). If the switch fails, the agent is deleted and the error asks Voicebip support to enable BYOM.
+
+## D-139: Branded invoice PDF; platform low balance hidden from businesses
+
+- **Invoice PDF** (`billing/pdf.js`): embeds Inter (the core PDF fonts lack ₦, which showed as "¦"),
+  draws the platform logo (Admin → Settings → Branding; only our own stored `/files/public/...` files are
+  read, converted to PNG with sharp), the primary colour (top band, table header, totals), a status pill
+  (Paid / Payment due / Overdue), billed-to / from / details columns, an amount summary, "how to pay"
+  link for open invoices or "paid by … · reference" for paid ones, and a footer on every page. The hosted
+  invoice page shows the logo too.
+- **Platform voice account out of money** (`receptionist/numbers.js` `lowBalance`): when a line on the
+  platform's provider account fails for low balance (HTTP 402 or balance wording), the business sees
+  "Phone lines are briefly unavailable…" (503 `LINES_UNAVAILABLE`) and platform owners/admins get an
+  in-app + email alert to top up (at most once an hour per provider). Businesses on their own provider
+  account still see the provider's real balance message.

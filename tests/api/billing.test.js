@@ -101,6 +101,35 @@ describe('billing', () => {
     expect(pdf.status).toBe(200);
     expect(pdf.headers['content-type']).toContain('application/pdf');
     expect((await pub.get(`/billing/invoice/${inv.pay_token}`)).text).toContain('Paid');
+    // Branded: the platform logo (our own stored file) and an embedded font (₦ needs one).
+    expect(pdf.body.includes('/Subtype /Image')).toBe(false);
+    const { storeUpload, IMAGE_TYPES } = await import('../../src/modules/system/files.service.js');
+    const { getSetting, setSetting } =
+      await import('../../src/modules/platform/settings.service.js');
+    const sharp = (await import('sharp')).default;
+    const png = await sharp({
+      create: { width: 120, height: 40, channels: 3, background: '#4f46e5' },
+    })
+      .png()
+      .toBuffer();
+    const logo = await storeUpload({
+      buffer: png,
+      filename: 'logo.png',
+      allowed: IMAGE_TYPES,
+      maxBytes: 1e6,
+      purpose: 'branding',
+      visibility: 'public',
+    });
+    const before = await getSetting('branding');
+    await setSetting('branding', { logoUrl: logo.url });
+    try {
+      const branded = await pub.get(`/billing/invoice/${inv.pay_token}.pdf`).buffer(true);
+      const raw = branded.body.toString('latin1');
+      expect(raw).toContain('/Subtype /Image');
+      expect(raw).toMatch(/FontFile3|FontFile2/);
+    } finally {
+      await setSetting('branding', { logoUrl: before.logoUrl ?? '' });
+    }
   });
 
   it('upgrades with a credit for unused time, schedules downgrades and renews on the saved card', async () => {

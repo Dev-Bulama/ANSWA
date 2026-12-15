@@ -57,6 +57,7 @@ describe('Voicebip', () => {
   let ownLine;
   const calls = [];
   let seq = 0;
+  let lowFunds = false;
   const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
 
   beforeAll(async () => {
@@ -112,6 +113,16 @@ describe('Voicebip', () => {
       if (method === 'PATCH' && u.pathname.startsWith('/v1/agents/'))
         return json({ agent_id: u.pathname.split('/').pop(), ...body });
       if (route === 'POST /v1/agents') return json({ agent_id: `agt_${++seq}` }, 201);
+      if (route === 'POST /v1/numbers' && lowFunds)
+        return json(
+          {
+            error: {
+              message:
+                'Adding this number would bring your monthly number charges to ₦5,000.00, which is more than your current balance of ₦2,000.00. Please top up your balance to continue.',
+            },
+          },
+          402,
+        );
       if (route === 'POST /v1/numbers')
         return json({ number_id: body.number_id, e164: null, agent_id: body.agent_id }, 201);
       if (route === 'POST /v1/calls')
@@ -163,6 +174,28 @@ describe('Voicebip', () => {
       'x-voicebip-signature-previous': h['x-voicebip-signature'],
     };
     expect(verifyVoicebipSignature({ secrets: ['s1'], headers: prev, rawBody: raw })).toBe(true);
+  });
+
+  it('hides the platform account’s low balance from the business and alerts staff', async () => {
+    lowFunds = true;
+    try {
+      const r = await a.post(W('/receptionist/numbers/connect')).send({ country: 'NG' });
+      expect(r.status).toBe(503);
+      expect(r.body.error.code).toBe('LINES_UNAVAILABLE');
+      expect(r.body.error.message).not.toMatch(/balance|₦/);
+      // The agent made for that attempt was cleaned up.
+      expect(calls.some((c) => c.method === 'DELETE' && c.path.startsWith('/v1/agents/'))).toBe(
+        true,
+      );
+      const note = await db('notifications')
+        .join('users', 'users.id', 'notifications.user_id')
+        .whereNotNull('users.platform_role')
+        .where('notifications.title', 'like', 'Top up the Voicebip account%')
+        .first('notifications.id');
+      expect(note).toBeTruthy();
+    } finally {
+      lowFunds = false;
+    }
   });
 
   it('connects a Nigerian line on the platform account: BYOM agent + number', async () => {

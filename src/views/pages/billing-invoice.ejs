@@ -3,6 +3,7 @@
 <head><%- include('../partials/store-head', { noindex: true }) %></head>
 <body>
 <main class="u11 wrap">
+  <a class="inv-brand" href="/"><% if (branding.logoUrl) { %><img src="<%= branding.logoUrl %>" alt="<%= branding.name %>"><% } else { %><%= branding.name %><% } %></a>
   <div class="card">
     <p class="u12 tag <%= inv.status === 'paid' ? 'ok' : 'warn' %>"><%= inv.status === 'paid' ? 'Paid' : inv.status === 'open' ? 'Payment due' : 'Closed' %></p>
     <h1 class="u13"><%= inv.totalLabel %></h1>
