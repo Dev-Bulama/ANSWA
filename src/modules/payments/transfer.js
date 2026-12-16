@@ -18,6 +18,7 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
+import { checkoutEmail } from '../../lib/checkoutEmail.js';
 import { env } from '../../config/env.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
@@ -177,7 +178,7 @@ export async function startTransfer(ws, p) {
           reference,
           amount: p.amount,
           currency: p.currency,
-          email: p.email || `customer+${reference.toLowerCase()}@customers.invalid`,
+          email: checkoutEmail(p.email, reference),
           name: p.name,
           businessName: ws.name,
           expiresAt: want,

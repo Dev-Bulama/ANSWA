@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 import { providerFetch, formBody } from '../http.js';
 import { safeEqual } from './util.js';
+import { isPlaceholderEmail } from '../../lib/checkoutEmail.js';
 
 const TOLERANCE_S = 300;
 
@@ -76,7 +77,7 @@ export function stripeDriver(creds, cfg) {
         'metadata[reference]': p.reference,
         'payment_intent_data[metadata][reference]': p.reference,
       };
-      if (p.email && !p.email.endsWith('.invalid')) body.customer_email = p.email;
+      if (!isPlaceholderEmail(p.email)) body.customer_email = p.email;
       const { json } = await providerFetch(`${base}/checkout/sessions`, {
         method: 'POST',
         headers,

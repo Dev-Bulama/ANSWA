@@ -18,6 +18,7 @@ import { registerJob } from '../../jobs/registry.js';
 import { paymentDriver, accountCredentials } from '../../adapters/payments/index.js';
 import { emit } from '../../lib/events.js';
 // Listens for payment.* events: email, dashboard alarm and owner call (D-087).
+import { checkoutEmail } from '../../lib/checkoutEmail.js';
 import './alerts.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
@@ -190,8 +191,8 @@ export async function startPayment(ws, p) {
   };
   await db('payments').insert(row);
   const driver = await paymentDriver(account);
-  // Paystack and Flutterwave require an email; use a non-deliverable placeholder when we have none.
-  const email = p.email || `customer+${reference.toLowerCase()}@customers.invalid`;
+  // Paystack and Flutterwave require a valid email; use a stand-in on our own domain when we have none.
+  const email = checkoutEmail(p.email, reference);
   let out;
   try {
     out = await driver.createCheckout({

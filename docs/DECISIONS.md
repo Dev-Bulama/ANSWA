@@ -1940,3 +1940,12 @@ name from cPanel → Connect Devices). We never relax certificate checks.
 - Default is **Interested** (replied, clicked, signed up, bought). "Everyone with a phone" is offered with a
   warning: those businesses never agreed to texts (D-151 kept prospects out of cold texting), and the send still
   needs the business's consent confirmation. Lines added from any source are merged and de-duplicated by number.
+
+## D-158: Valid stand-in email for chat checkouts
+
+Paystack (and Flutterwave) require an email on every checkout. Chat customers buying airtime or other
+products often give only a phone number, and Paystack rejected our old stand-in `…@customers.invalid`
+with `400 "email" must be a valid email`, so no payment link was created. `checkoutEmail()` in
+`src/lib/checkoutEmail.js` keeps a real address and otherwise uses `pay-customer.<reference>@<APP_URL host>`
+(malformed addresses typed in chat are replaced too). Stripe still gets no customer email for stand-ins
+(`isPlaceholderEmail`). Used by `startPayment` and automatic bank transfers.

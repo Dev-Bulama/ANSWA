@@ -422,7 +422,7 @@ describe('commerce', () => {
     expect(init.body).toMatchObject({
       amount: 450000,
       currency: 'NGN',
-      email: expect.stringMatching(/@customers\.invalid$/),
+      email: expect.stringMatching(/^pay-customer\.ord-[a-z0-9]+@[a-z0-9.-]+\.[a-z]{2,}$/),
     });
     expect(init.headers.authorization).toBe('Bearer sk_test_1234567890abcdef');
     const payment = await db('payments').orderBy('id', 'desc').first();
