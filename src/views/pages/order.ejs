@@ -8,7 +8,7 @@
   <p><span class="tag <%= order.status === 'cancelled' || order.status === 'refunded' ? 'bad' : order.status === 'pending_payment' ? 'warn' : 'ok' %>"><%= order.statusLabel %></span>
     <% if (order.paymentStatus === 'pay_on_delivery') { %> <span class="tag">Pay on delivery</span><% } %></p>
   <% if (justPaid && order.paymentStatus === 'paid') { %><div class="notice ok" role="status">Payment received. Thank you! We’ve sent the details to you.</div><% } %>
-  <% if (justPaid && order.paymentStatus !== 'paid') { %><div class="notice info" role="status">We’re confirming your payment. This page updates in a moment.</div><% } %>
+  <% if (justPaid && order.paymentStatus !== 'paid') { %><div class="notice info" role="status">We’re confirming your payment with the bank. This page updates by itself. Please don’t pay again.</div><% } %>
   <% if (order.status !== 'cancelled' && order.status !== 'refunded' && order.status !== 'pending_payment') { %>
   <div class="steps" aria-label="Order progress"><% steps.forEach(function(s, i){ %><div class="<%= i <= reached ? 'on' : '' %>"><%= s.label %></div><% }) %></div>
   <% } %>
@@ -21,8 +21,8 @@
   <% } %>
   <section class="u9 card">
     <h2>Items</h2>
-    <% order.items.forEach(function(i){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div>
-    <% if (i.fulfilStatus === 'delivered' && i.delivery) { %><div class="card token-box"><% if (i.delivery.token) { %><div class="muted small"><%= i.utility && i.utility.service === 'electricity' ? 'Your token' : 'PIN / code' %></div><div class="token" data-copy><%= i.delivery.token %></div><% } else { %><div>✅ Delivered</div><% } %><% if (i.delivery.units) { %><div class="muted small">Units: <%= i.delivery.units %> kWh</div><% } %><% if (i.delivery.note) { %><div class="muted small"><%= i.delivery.note %></div><% } %><% if (i.utility && i.utility.instructions) { %><div class="muted small"><%= i.utility.instructions %></div><% } %></div>
+    <% order.items.forEach(function(i, n){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div>
+    <% if (i.fulfilStatus === 'delivered' && i.delivery) { %><div class="card token-box"><% if (i.delivery.token) { %><div class="muted small"><%= i.utility && i.utility.service === 'electricity' ? 'Your token' : 'PIN / code' %></div><div class="token" data-copy><%= i.delivery.token %></div><% } else { %><div>✅ Delivered</div><% } %><% if (i.delivery.units) { %><div class="muted small">Units: <%= i.delivery.units %> kWh</div><% } %><% if (i.delivery.note) { %><div class="muted small"><%= i.delivery.note %></div><% } %><% if (i.utility && i.utility.instructions) { %><div class="muted small"><%= i.utility.instructions %></div><% } %><% if (i.utility && i.utility.service) { %><a class="btn ghost sm" href="/o/<%= token %>/receipt/<%= n + 1 %>.jpg" download>Download receipt image</a><% } %></div>
     <% } else if (i.fulfilStatus && order.paymentStatus === 'paid') { %><div class="muted small">⏳ Being processed. We’ll send it to you here and in your chat shortly.</div><% } %><% }) %>
     <div class="u10">
       <div class="sum"><span>Subtotal</span><span><%= order.subtotalLabel %></span></div>
@@ -41,6 +41,7 @@
   </section>
 </main>
 <footer class="foot"><%= business %></footer>
-<% if (justPaid && order.paymentStatus !== 'paid') { %><script src="/js/reload.js?v=<%= assetVersion %>" defer></script><% } %>
+<% var sending = order.paymentStatus === 'paid' && order.items.some(function(i){ return i.fulfilStatus === 'pending' || i.fulfilStatus === 'processing'; }); %>
+<% if (justPaid && order.paymentStatus !== 'paid') { %><script src="/js/reload.js?v=<%= assetVersion %>" data-max="24" data-every="5000" defer></script><% } else if (sending) { %><script src="/js/reload.js?v=<%= assetVersion %>" data-max="30" data-every="8000" defer></script><% } %>
 </body>
 </html>

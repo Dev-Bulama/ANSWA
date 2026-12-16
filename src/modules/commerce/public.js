@@ -301,6 +301,12 @@ export function registerStorePages(router) {
   });
 
   // ---------------- order status ----------------
+  // Gateways send the customer back with their own query (Paystack `reference`/`trxref`, Flutterwave
+  // `tx_ref`, Stripe `session_id`); our demo gateway and links use `paid=1` (D-159).
+  const backFromGateway = (q) =>
+    q.paid === '1' ||
+    ['reference', 'trxref', 'tx_ref', 'transaction_id', 'session_id'].some((k) => q[k]);
+
   async function orderByToken(token) {
     const o = await db('orders')
       .where({ token: String(token) })
@@ -346,7 +352,7 @@ export function registerStorePages(router) {
       token: o.token,
       ...(await payOptions(ws)),
       pickup: commerceSettings(ws).pickup,
-      justPaid: req.query.paid === '1',
+      justPaid: backFromGateway(req.query),
     });
   });
 
@@ -360,6 +366,27 @@ export function registerStorePages(router) {
     } catch (err) {
       res.redirect(303, `${orders.orderUrl(found.o)}?error=${encodeURIComponent(err.message)}`);
     }
+  });
+
+  // The receipt image for a delivered airtime/data/token line (the same one sent in the chat, D-148).
+  router.get('/o/:token/receipt/:n.jpg', byIp('order-pdf', 30, 600), async (req, res, next) => {
+    const found = await orderByToken(req.params.token);
+    if (!found) return next();
+    const items = await db('order_items').where({ order_id: found.o.id }).orderBy('id');
+    const item = items[Number(req.params.n) - 1];
+    if (!item || item.fulfil_status !== 'delivered' || !item.details) return next();
+    const { receiptImage } = await import('./utility-receipt.js');
+    const delivery =
+      typeof item.delivery === 'string' ? JSON.parse(item.delivery) : (item.delivery ?? {});
+    const jpg = await receiptImage({ ws: found.ws, order: found.o, item, delivery });
+    res
+      .set('content-type', 'image/jpeg')
+      .set(
+        'content-disposition',
+        `inline; filename="receipt-${found.o.number}-${req.params.n}.jpg"`,
+      )
+      .set('cache-control', 'private, max-age=300')
+      .send(jpg);
   });
 
   router.get('/o/:token/receipt.pdf', byIp('order-pdf', 30, 600), async (req, res, next) => {
@@ -616,7 +643,7 @@ export function registerStorePages(router) {
       canChange: upcoming && !lateLimit,
       canReschedule: upcoming && !lateLimit && s.allowReschedule && b.status === 'confirmed',
       cancelUntilHours: s.cancelUntilHours,
-      justPaid: req.query.paid === '1',
+      justPaid: backFromGateway(req.query),
       error: req.query.error ? String(req.query.error).slice(0, 200) : null,
       today: todayIn(tz),
     });

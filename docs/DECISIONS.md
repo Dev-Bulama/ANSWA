@@ -1949,3 +1949,14 @@ with `400 "email" must be a valid email`, so no payment link was created. `check
 `src/lib/checkoutEmail.js` keeps a real address and otherwise uses `pay-customer.<reference>@<APP_URL host>`
 (malformed addresses typed in chat are replaced too). Stripe still gets no customer email for stand-ins
 (`isPlaceholderEmail`). Used by `startPayment` and automatic bank transfers.
+
+## D-159: Order page after a gateway payment
+
+Paystack returns the customer to the order page with `?trxref=…&reference=…` (Flutterwave `tx_ref`, Stripe
+`session_id`), but the page only treated `?paid=1` as "just paid". When the gateway hadn't confirmed yet, the
+customer saw "Waiting for payment" and a Pay button with no refresh, and thought nothing happened.
+`backFromGateway()` in `commerce/public.js` now accepts any of those, so the page says it is confirming,
+asks the customer not to pay again and reloads (every 5 s, up to 2 min). While an airtime/data/token line
+is still being sent it also reloads (every 8 s, up to 4 min) so the PIN/token appears by itself
+(`public/js/reload.js` reads `data-max`/`data-every`). Delivered utility lines offer the chat receipt as an
+image download: `/o/:token/receipt/:n.jpg` (`receiptImage`, line n in id order).

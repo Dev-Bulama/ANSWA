@@ -273,6 +273,16 @@ describe('utility products (tokens, airtime, data)', () => {
     ).toBe('ALREADY_DELIVERED');
     const page = await pub.get(`/o/${order.token}`);
     expect(page.text).toContain('1234-5678-9012-3456-7890');
+    // The page offers the same receipt as an image to download (D-159).
+    expect(page.text).toContain(`/o/${order.token}/receipt/1.jpg`);
+    const jpg = await pub.get(`/o/${order.token}/receipt/1.jpg`);
+    expect(jpg.status).toBe(200);
+    expect(jpg.headers['content-type']).toBe('image/jpeg');
+    expect(jpg.body.length).toBeGreaterThan(10_000);
+    expect((await pub.get(`/o/${order.token}/receipt/2.jpg`)).status).toBe(404);
+    // Back from Paystack (?reference=...) counts as just paid.
+    const back = await pub.get(`/o/${order.token}?trxref=ORD-X&reference=ORD-X`);
+    expect(back.text).toContain('Payment received');
 
     // Cancel mid-way.
     await send('buy electricity token');
