@@ -466,7 +466,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   are short via `buildSystemPrompt({ channel: 'voice' })` + `replyMaxTokens` in `respond()`.
 - Phone voice + turn budget (D-154): `receptionist/phone-voices.js` (`phoneVoices`, `applyPhoneVoice`, setting
   `phoneVoice` → agent `tts_voice`), driver `listVoices`/`setVoice`; `timedTurn` in `voice.routes.js` keeps BYOM
-  replies under Voicebip's 5 s limit (`setTurnBudget` in tests). Live test:
+  replies under Voicebip's 5 s limit (`setTurnBudget` in tests).
+- Call-backs (D-155): `receptionist/callback.js` (`callBack`, `callbackOpening`), route
+  `POST /receptionist/calls/:callId/call-back` (`connect` | `ai`), card in `CallDetail.jsx`. Live test:
   `/voice/byom-check`, admin `POST /api/admin/voice/voicebip/check`, `recentWebhooks()`.
 
 ## Where things live (AI-first tickets, D-117)

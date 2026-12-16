@@ -1,13 +1,15 @@
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, CalendarCheck, MessageSquare, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Bot, CalendarCheck, MessageSquare, Phone, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, ErrorState, Skeleton } from '@/components/ui/misc';
+import { Input } from '@/components/ui/form';
 import { Outcome, ScoreBadge, duration, phone } from './common';
 
 const SENTIMENT = {
@@ -40,6 +42,21 @@ export default function CallDetail() {
       qc.invalidateQueries({ queryKey: ['call', workspace.id, callId] });
       toast.success('Summary refreshed');
     },
+  });
+  const [agentPhone, setAgentPhone] = useState('');
+  const back = useMutation({
+    mutationFn: (mode) =>
+      api.post(`/w/${workspace.id}/receptionist/calls/${callId}/call-back`, {
+        mode,
+        agentPhone: mode === 'connect' ? agentPhone.trim() || null : null,
+      }),
+    onSuccess: (_, mode) =>
+      toast.success(
+        mode === 'connect'
+          ? 'Calling them now. When they answer, we’ll ring your phone and connect you.'
+          : 'Calling them now. Your assistant will talk to them.',
+      ),
+    onError: (err) => toast.error(Object.values(err.fields ?? {})[0] ?? err.message),
   });
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   const c = q.data?.call;
@@ -188,6 +205,41 @@ export default function CallDetail() {
                   </dl>
                 </CardContent>
               </Card>
+              {['owner', 'admin', 'agent'].includes(workspace.role) &&
+                (c.direction === 'inbound' ? c.from : c.to) && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Call back</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        We ring them from the number they called, so they know it’s you.
+                      </p>
+                      <Input
+                        type="tel"
+                        aria-label="Your phone"
+                        placeholder="Your phone (or your saved one)"
+                        value={agentPhone}
+                        onChange={(e) => setAgentPhone(e.target.value)}
+                      />
+                      <Button
+                        className="w-full"
+                        onClick={() => back.mutate('connect')}
+                        disabled={back.isPending}
+                      >
+                        <Phone className="size-4" /> Connect me to them
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => back.mutate('ai')}
+                        disabled={back.isPending}
+                      >
+                        <Bot className="size-4" /> Let the assistant call
+                      </Button>
+                    </CardContent>
+                  </Card>
+                )}
               <div className="flex flex-col gap-2">
                 {c.booking && (
                   <Link

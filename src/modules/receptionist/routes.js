@@ -20,6 +20,7 @@ import {
 import * as numbers from './numbers.js';
 import * as voicebip from './voicebip.js';
 import { applyPhoneVoice, phoneVoices } from './phone-voices.js';
+import { callBack } from './callback.js';
 import { CALL_FIELDS, startCall, finishCall, analyzeCall } from './calls.js';
 import { greeting, ivrTurn } from './ivr.js';
 import { realtimeAvailable } from './gateway.js';
@@ -405,6 +406,36 @@ export function registerReceptionistRoutes(r) {
         await req.ctx.repo.table('calls').where({ id: c.id }).first(),
       ]);
       res.json({ call });
+    },
+  );
+
+  // Call the customer back on the line they called: connect them to you, or let the AI talk (D-155).
+  r.post(
+    '/receptionist/calls/:callId/call-back',
+    requirePermission('inbox.reply'),
+    validate({
+      params: CP,
+      body: z.object({
+        mode: z.enum(['connect', 'ai']).default('connect'),
+        agentPhone: z.string().trim().max(32).nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const origin = await callByPublic(req.ctx.repo, req.valid.params.callId);
+      const user = await db('users').where({ id: req.ctx.user.id }).first();
+      const c = await callBack(req.ctx.workspace, {
+        origin,
+        mode: req.valid.body.mode,
+        agentPhone: req.valid.body.agentPhone || null,
+        user,
+      });
+      await audit(req, 'receptionist.call_back', {
+        targetType: 'call',
+        targetId: c.public_id,
+        meta: { mode: req.valid.body.mode },
+      });
+      const [call] = await withContacts([c]);
+      res.status(201).json({ call });
     },
   );
 

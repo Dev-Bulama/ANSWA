@@ -1894,3 +1894,17 @@ name from cPanel → Connect Devices). We never relax certificate checks.
 - Voicebip counts replies slower than 5 s as failures (and re-asks). The BYOM turn now has a 4.2 s budget
   (`timedTurn` in `voice.routes.js`): past it the caller hears "One moment please…" and the finished answer
   is spoken on their next turn. Unclaimed answers are dropped after two minutes.
+
+## D-155: Call a customer back from the dashboard on the number they called
+
+- A call's page has **Call back**. We ring the customer from the line they called (else the workspace's first
+  active line), so their phone shows the business number. Two modes:
+  - `connect`: when they answer, "{business} returning your call, please hold" and the call is transferred
+    to a team member's phone (the number typed, else the user's verified phone, else the receptionist's
+    transfer or forward number). The customer is called first so the caller ID they see is the business line
+    on every provider; the team member's phone rings as an ordinary transfer.
+  - `ai`: the receptionist opens with "returning your call, how can I help?" and carries on like any call.
+- `callBack()` / `callbackOpening()` in `receptionist/callback.js`; state `calls.state.callback`. Voicebip
+  gets the opening on the first webhook of the outbound call; Twilio/Telnyx/Signals in `/voice/outbound/:call`.
+- A person clicking Call is not automatic contact: quiet hours don't apply, the do-not-contact list does.
+  Platform lines need minutes left (`voiceAllowance`); the business's own Voicebip lines don't.

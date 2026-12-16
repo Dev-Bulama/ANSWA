@@ -294,6 +294,62 @@ describe('Voicebip', () => {
     expect(await voiceMinutesUsed(owner.ws.id)).toBeGreaterThan(0);
   });
 
+  it('calls a customer back on the line they called: connect to a person, or the AI', async () => {
+    const origin = await db('calls').where({ provider_sid: 'vb_call_1' }).first();
+    let r = await a
+      .post(W(`/receptionist/calls/${origin.public_id}/call-back`))
+      .send({ mode: 'connect', agentPhone: '08030000001' });
+    expect(r.status).toBe(201);
+    const placed = calls.find((c) => c.path === '/v1/calls');
+    expect(placed.body).toMatchObject({
+      from_number: platformLine.e164,
+      to_number: '+2348091112222',
+    });
+    expect(placed.body.webhook_url).toContain(`?call=${r.body.call.id}`);
+    // The customer picks up: Voicebip asks our webhook what to say.
+    const path = `/voice/byom/${platformLine.id}?call=${r.body.call.id}`;
+    const placedRow = await db('calls').where({ public_id: r.body.call.id }).first();
+    expect(placedRow.provider_sid).toMatch(/^call_out_/);
+    const first = {
+      event: 'turn',
+      call_id: placedRow.provider_sid,
+      from_number: platformLine.e164,
+      to_number: '+2348091112222',
+      transcription: 'Hello?',
+    };
+    const t = await byom(pub, path, first, PLATFORM_SECRET);
+    expect(t.body).toMatchObject({ end_call: false, transfer_to: '+2348030000001' });
+    expect(t.body.text).toMatch(/returning your call/);
+    const row = await db('calls').where({ public_id: r.body.call.id }).first();
+    expect(row).toMatchObject({
+      direction: 'outbound',
+      transferred_to: '+2348030000001',
+    });
+
+    // AI mode: the receptionist greets them as a call-back.
+    r = await a.post(W(`/receptionist/calls/${origin.public_id}/call-back`)).send({ mode: 'ai' });
+    expect(r.status).toBe(201);
+    const ai = await byom(
+      pub,
+      `/voice/byom/${platformLine.id}?call=${r.body.call.id}`,
+      { ...first, call_id: 'vb_cb_2_unknown_yet' },
+      PLATFORM_SECRET,
+    );
+    expect(ai.body.text).toMatch(/returning your call\. How can I help/);
+    expect(ai.body.transfer_to).toBeUndefined();
+
+    // Never the do-not-contact list.
+    await a.post(W('/receptionist/dnc')).send({ values: ['+2348091112222'] });
+    r = await a.post(W(`/receptionist/calls/${origin.public_id}/call-back`)).send({ mode: 'ai' });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('DO_NOT_CONTACT');
+    const entry = await db('dnc_entries')
+      .where({ workspace_id: owner.ws.id, value: '+2348091112222' })
+      .del()
+      .catch(() => 0);
+    expect(entry).toBeGreaterThanOrEqual(0);
+  });
+
   it('lists phone voices (Nigerian first, female/male) and sets the chosen one on the lines', async () => {
     expect(describeVoice({ id: 'aura-2-luna-en', name: 'Luna' })).toEqual({
       gender: 'female',

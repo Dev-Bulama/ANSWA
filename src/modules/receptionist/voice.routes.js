@@ -28,6 +28,7 @@ import * as T from './twiml.js';
 import { numberDriver, noteWebhook } from './voicebip.js';
 import { verifyVoicebipSignature } from '../../adapters/voice/voicebip.js';
 import { screenCaller } from './guards.js';
+import { callbackOpening } from './callback.js';
 
 export const voiceRouter = express.Router();
 // Keep the raw body: Telnyx signs it byte for byte.
@@ -370,6 +371,14 @@ voiceRouter.post(
       return res.sendStatus(204);
     }
     await patchCall(call, { answered_at: new Date() });
+    // A call-back from the dashboard that connects the customer to a team member (D-155).
+    const open = await callbackOpening(ws, call);
+    if (open?.transferTo)
+      return xml(
+        res,
+        M.say(open.say),
+        M.dial(open.transferTo, { timeout: 30, callerId: ctx.number.e164 }),
+      );
     return xml(res, ...(await aiMarkup(ws, call, M, { recording: false })));
   }),
 );
@@ -570,6 +579,14 @@ voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
       });
     if (call.ended_at) return res.json({ text: 'Goodbye.', end_call: true });
 
+    // Call-backs from the dashboard (D-155): our opening line when the customer picks up.
+    const open = call.direction === 'outbound' ? await callbackOpening(ws, call) : null;
+    if (open)
+      return res.json({
+        text: open.say,
+        end_call: false,
+        ...(open.transferTo ? { transfer_to: open.transferTo } : {}),
+      });
     if (b.event === 'call.screening') return res.json(await screen(ws, number, call));
 
     if (call.direction === 'outbound' && !call.answered_at)
