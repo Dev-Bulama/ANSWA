@@ -228,7 +228,9 @@ The report shows delivered, read, clicked, replied, and the orders and bookings 
 
 **Bulk SMS** (Campaigns → Bulk SMS) texts many people in one go: paste or import numbers (CSV from Excel or
 Google Sheets, a name next to each number is fine), pick a tag, or choose everyone with a phone number.
-Press **Check** to see how many get it and what it uses, then **Send now**. Pasted numbers are saved to
+Numbers can be typed, imported from a file, or added **From the Growth Agent** (or **Text by SMS** on
+the Growth Agent page): pick the interested businesses (replied, clicked or bought) or everyone with a phone,
+optionally one kind of business. Press **Check** to see how many get it and what it uses, then **Send now**. Pasted numbers are saved to
 Contacts with a "Bulk SMS" tag; only text people who agreed to hear from you. With **Send SMS through us**,
 your plan's SMS are used first each month, then **SMS credits**: buy a pack on the same page (card or bank
 transfer). Credits never expire.

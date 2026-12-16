@@ -237,3 +237,61 @@ export async function bulkSms(
   await campaigns.launch(ws, c, { userId });
   return { ...summary, campaign: { id: publicId, name: c.name } };
 }
+
+/** Growth Agent statuses that mean the business showed interest (replied, clicked, bought). */
+export const INTERESTED = ['replied', 'clicked', 'signed_up', 'converted'];
+const NEVER = ['unsubscribed', 'bounced'];
+
+/**
+ * Phone numbers the Growth Agent found, ready for the Bulk SMS numbers box (D-157): one "phone, name" line
+ * each, de-duplicated, without unsubscribed/bounced prospects or numbers on the do-not-contact list.
+ * `which`: 'interested' (replied, clicked or bought) or 'all'. Optional `category`.
+ */
+export async function growthNumbers(ws, { which = 'interested', category = null } = {}) {
+  const repo = scoped(db, ws.id);
+  let q = repo
+    .table('growth_prospects')
+    .whereNotNull('phone')
+    .whereNot('phone', '')
+    .whereNotIn('status', NEVER);
+  if (which === 'interested') q = q.whereIn('status', INTERESTED);
+  if (category) q = q.where('category', category);
+  const rows = await q.orderBy('id', 'desc').limit(MAX_NUMBERS).select('phone', 'name', 'category');
+  const dnc = new Set(await db('dnc_entries').where({ workspace_id: ws.id }).pluck('value'));
+  const seen = new Map();
+  for (const r of rows) {
+    const phone = normalizePhone(r.phone, ws.country || 'NG');
+    if (phone && !dnc.has(phone) && !seen.has(phone))
+      seen.set(
+        phone,
+        String(r.name ?? '')
+          .replace(/[,\n\r]+/g, ' ')
+          .trim()
+          .slice(0, 80),
+      );
+  }
+  const counts = await repo
+    .table('growth_prospects')
+    .whereNotNull('phone')
+    .whereNot('phone', '')
+    .whereNotIn('status', NEVER)
+    .select(
+      db.raw(`SUM(status IN (${INTERESTED.map(() => '?').join(',')})) AS interested`, INTERESTED),
+    )
+    .count({ all: '*' })
+    .first();
+  const categories = await repo
+    .table('growth_prospects')
+    .whereNotNull('phone')
+    .whereNot('phone', '')
+    .whereNotNull('category')
+    .distinct('category')
+    .orderBy('category')
+    .pluck('category');
+  return {
+    count: seen.size,
+    text: [...seen].map(([p, n]) => (n ? `${p}, ${n}` : p)).join('\n'),
+    totals: { interested: Number(counts?.interested ?? 0), all: Number(counts?.all ?? 0) },
+    categories,
+  };
+}

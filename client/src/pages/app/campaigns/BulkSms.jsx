@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Coins, Send, Upload } from 'lucide-react';
+import { Coins, Keyboard, Rocket, Send, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
@@ -102,6 +102,92 @@ function Credits({ data }) {
   );
 }
 
+/** Lines → one per phone (digits as the key), keeping the first name seen. */
+function mergeLines(...texts) {
+  const seen = new Map();
+  for (const line of texts.join('\n').split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t) continue;
+    const key = (t.split(/[,;\t]/)[0].match(/\d/g) ?? []).join('').slice(-10) || t;
+    if (!seen.has(key)) seen.set(key, t);
+  }
+  return [...seen.values()].join('\n');
+}
+
+/** Pull the phone numbers the Growth Agent found into the numbers box (D-157). */
+function GrowthNumbers({ onAdd, onClose }) {
+  const { workspace } = useWorkspace();
+  const [which, setWhich] = useState('interested');
+  const [category, setCategory] = useState('');
+  const q = useQuery({
+    queryKey: ['growth-numbers', workspace.id, which, category],
+    queryFn: () =>
+      api.get(
+        `/w/${workspace.id}/sms/bulk/growth-numbers?which=${which}${category ? `&category=${encodeURIComponent(category)}` : ''}`,
+      ),
+  });
+  const d = q.data;
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-sm font-medium">Numbers from the Growth Agent</p>
+        <button
+          type="button"
+          aria-label="Close"
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={onClose}
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Which businesses">
+          {(p) => (
+            <Select {...p} value={which} onChange={(e) => setWhich(e.target.value)}>
+              <option value="interested">
+                Interested: replied, clicked or bought{d ? ` (${n(d.totals.interested)})` : ''}
+              </option>
+              <option value="all">Everyone with a phone{d ? ` (${n(d.totals.all)})` : ''}</option>
+            </Select>
+          )}
+        </Field>
+        {d?.categories?.length > 0 && (
+          <Field label="Kind of business">
+            {(p) => (
+              <Select {...p} value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All kinds</option>
+                {d.categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+      </div>
+      {which === 'all' && (
+        <Alert variant="warning" title="Only text people who agreed">
+          Businesses that never replied haven’t agreed to texts. Cold SMS is against the NDPR and
+          networks block senders that get reported. Prefer “Interested”.
+        </Alert>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          {q.isLoading
+            ? 'Loading…'
+            : d?.count
+              ? `${n(d.count)} numbers ready (unsubscribed, bounced and do-not-contact numbers left out)`
+              : 'No phone numbers here yet.'}
+        </span>
+        <Button size="sm" disabled={!d?.count} onClick={() => onAdd(d.text, d.count)}>
+          Add {d?.count ? n(d.count) : ''} numbers
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function BulkSms() {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
@@ -125,6 +211,8 @@ export default function BulkSms() {
     respectQuietHours: true,
   });
   const [est, setEst] = useState(null);
+  const numbersRef = useRef(null);
+  const [fromGrowth, setFromGrowth] = useState(params.get('from') === 'growth');
   const [errors, setErrors] = useState({});
   const set = (k, v) => {
     setF((x) => ({ ...x, [k]: v }));
@@ -167,7 +255,7 @@ export default function BulkSms() {
   const importFile = async (file) => {
     if (!file) return;
     if (file.size > 2_000_000) return toast.error('That file is too big (2 MB at most).');
-    set('numbers', (f.numbers ? `${f.numbers}\n` : '') + (await file.text()));
+    set('numbers', mergeLines(f.numbers, await file.text()));
   };
 
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
@@ -248,21 +336,62 @@ export default function BulkSms() {
                     {(p) => (
                       <Textarea
                         {...p}
+                        ref={numbersRef}
                         rows={6}
                         value={f.numbers}
                         onChange={(e) => set('numbers', e.target.value)}
                       />
                     )}
                   </Field>
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-primary">
-                    <Upload className="size-4" /> Import a file (CSV or TXT)
-                    <input
-                      type="file"
-                      accept=".csv,.txt,.tsv,text/csv,text/plain"
-                      className="sr-only"
-                      onChange={(e) => importFile(e.target.files?.[0])}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 text-primary"
+                      onClick={() => numbersRef.current?.focus()}
+                    >
+                      <Keyboard className="size-4" /> Type or paste
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-primary">
+                      <Upload className="size-4" /> Import a file (CSV or TXT)
+                      <input
+                        type="file"
+                        accept=".csv,.txt,.tsv,text/csv,text/plain"
+                        className="sr-only"
+                        onChange={(e) => {
+                          importFile(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 text-primary"
+                      onClick={() => setFromGrowth(true)}
+                    >
+                      <Rocket className="size-4" /> From the Growth Agent
+                    </button>
+                    {f.numbers.trim() && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 text-muted-foreground"
+                        onClick={() => set('numbers', '')}
+                      >
+                        <X className="size-4" /> Clear
+                      </button>
+                    )}
+                  </div>
+                  {fromGrowth && (
+                    <GrowthNumbers
+                      onClose={() => setFromGrowth(false)}
+                      onAdd={(text, count) => {
+                        set('numbers', mergeLines(f.numbers, text));
+                        setFromGrowth(false);
+                        toast.success(
+                          `${n(count)} numbers added. Check them, then write your message.`,
+                        );
+                      }}
                     />
-                  </label>
+                  )}
                 </>
               )}
               {f.audience === 'tag' && (

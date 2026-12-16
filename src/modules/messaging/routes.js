@@ -15,7 +15,7 @@ import * as svc from './channels.service.js';
 import * as partner from './gupshup-partner.js';
 import * as platformSms from './platform-sms.js';
 import * as smsCredits from './sms-credits.js';
-import { bulkSms } from './bulk-sms.js';
+import { bulkSms, growthNumbers } from './bulk-sms.js';
 import * as tpl from './templates.js';
 import * as reg from './sms-registration.js';
 import { catalogInfo, setChannelCatalog } from '../commerce/wa-catalog.js';
@@ -136,6 +136,25 @@ export function registerMessagingRoutes(r) {
         targetId: out.invoice.public_id,
       });
       res.status(201).json({ ...out, invoice: { id: out.invoice.public_id } });
+    },
+  );
+  // Growth Agent phone numbers for the Bulk SMS box (D-157).
+  r.get(
+    '/sms/bulk/growth-numbers',
+    requirePermission('campaigns.manage'),
+    validate({
+      query: z.object({
+        which: z.enum(['interested', 'all']).default('interested'),
+        category: z.string().trim().max(80).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.json(
+        await growthNumbers(req.ctx.workspace, {
+          which: req.valid.query.which,
+          category: req.valid.query.category || null,
+        }),
+      );
     },
   );
   r.post(

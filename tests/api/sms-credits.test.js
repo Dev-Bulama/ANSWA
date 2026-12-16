@@ -149,4 +149,42 @@ describe('SMS credits and bulk SMS (D-156)', () => {
     expect(r.status).toBe(402);
     expect(r.body.error).toMatchObject({ code: 'SMS_CREDITS', details: { needed: 6, credits: 1 } });
   });
+
+  it('pulls the Growth Agent’s phone numbers for the numbers box (D-157)', async () => {
+    expect((await a.get(W('/growth'))).status).toBe(200);
+    const agent = await db('growth_agents').where({ workspace_id: wsRow.id }).first();
+    const row = (name, phone, status, category = 'Salon') => ({
+      public_id: `01J${String(Math.random()).slice(2, 25).padEnd(23, '0')}`
+        .slice(0, 26)
+        .toUpperCase(),
+      workspace_id: wsRow.id,
+      agent_id: agent.id,
+      name,
+      phone,
+      status,
+      category,
+      source: 'manual',
+      token: `t${String(Math.random()).slice(2, 14)}`,
+    });
+    await db('growth_prospects').insert([
+      row('Ada Salon, Ikeja', '0803 222 0001', 'replied'),
+      row('Bola Cuts', '08032220002', 'clicked', 'Barber'),
+      row('Cold One', '08032220003', 'qualified'),
+      row('Gone', '08032220004', 'unsubscribed'),
+      row('Same number', '+2348032220001', 'converted'),
+      row('No phone', null, 'replied'),
+    ]);
+    await a.post(W('/receptionist/dnc')).send({ values: ['+2348032220002'] });
+    let r = await a.get(W('/sms/bulk/growth-numbers'));
+    expect(r.status).toBe(200);
+    // Newest first; a number shared by two prospects is listed once.
+    expect(r.body.text).toBe('+2348032220001, Same number');
+    expect(r.body.totals).toEqual({ interested: 3, all: 4 });
+    expect(r.body.categories).toEqual(['Barber', 'Salon']);
+    r = await a.get(W('/sms/bulk/growth-numbers?which=all&category=Salon'));
+    expect(r.body.text.split('\n')).toEqual([
+      '+2348032220001, Same number',
+      '+2348032220003, Cold One',
+    ]);
+  });
 });

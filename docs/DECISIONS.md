@@ -1930,3 +1930,13 @@ name from cPanel → Connect Devices). We never relax certificate checks.
 - More SMS gateways (BulkSMS Nigeria, MultiTexter, EBulkSMS…) were not added: their API hosts aren't reachable
   from the build environment to check the official docs, and Termii already gives DND routes and sender IDs.
   A gateway can be added as a driver in `adapters/channels/sms-africa.js` once its docs can be verified.
+
+## D-157: Growth Agent phone numbers in Bulk SMS
+
+- The Bulk SMS numbers box has three ways in: type or paste, import a file (CSV/TXT), and **From the Growth
+  Agent** (also opened by **Text by SMS** on the Growth page, `?from=growth`). `growthNumbers()` in
+  `messaging/bulk-sms.js` (`GET /sms/bulk/growth-numbers?which=interested|all&category=`) returns "phone, name"
+  lines, newest first, de-duplicated, without unsubscribed/bounced prospects or do-not-contact numbers.
+- Default is **Interested** (replied, clicked, signed up, bought). "Everyone with a phone" is offered with a
+  warning: those businesses never agreed to texts (D-151 kept prospects out of cold texting), and the send still
+  needs the business's consent confirmation. Lines added from any source are merged and de-duplicated by number.

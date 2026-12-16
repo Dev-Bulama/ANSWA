@@ -476,7 +476,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `buyCredits` → invoice effect `sms_credits`), balance `workspaces.sms_credits`, ledger `sms_credit_ledger`.
   Used by `assertSmsQuota`/`countSmsSend` in `platform-sms.js` after the monthly allowance.
 - `src/modules/messaging/bulk-sms.js` (`bulkSms`: numbers/tag/all → SMS campaign; `dryRun` estimate). Routes
-  `/sms-credits`, `/sms-credits/buy`, `/sms/bulk` in `messaging/routes.js`. SPA `campaigns/BulkSms.jsx`, admin
+  `/sms-credits`, `/sms-credits/buy`, `/sms/bulk`, `/sms/bulk/growth-numbers` (`growthNumbers`, D-157) in
+  `messaging/routes.js`. SPA `campaigns/BulkSms.jsx`, admin
   `SmsCreditPacks` in `pages/admin/Messaging.jsx`. Tests `tests/api/sms-credits.test.js`. Live test:
   `/voice/byom-check`, admin `POST /api/admin/voice/voicebip/check`, `recentWebhooks()`.
 

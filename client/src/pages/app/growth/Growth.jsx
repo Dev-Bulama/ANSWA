@@ -6,6 +6,7 @@ import {
   Bot,
   Handshake,
   Mail,
+  MessageSquare,
   Pause,
   Play,
   Repeat,
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form';
@@ -205,6 +206,12 @@ export default function Growth() {
             <Badge variant={variant} className="self-center">
               {label}
             </Badge>
+            <Link
+              to={wsPath(workspace, 'campaigns/bulk-sms?from=growth')}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <MessageSquare className="size-4" /> Text by SMS
+            </Link>
             {agent.status === 'running' ? (
               <>
                 <Button onClick={() => sendNow.mutate()} loading={sendNow.isPending}>
