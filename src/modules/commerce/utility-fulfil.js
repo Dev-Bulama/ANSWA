@@ -28,7 +28,7 @@ import { notifyWorkspace } from '../notifications/service.js';
 import { messageCustomer } from './customers.js';
 import { orderUrl, setOrderStatus } from './orders.js';
 import { deliveryText, utilityOf } from './utility.js';
-import { receiptFileFor } from './utility-receipt.js';
+import { makeReceiptFile } from './utility-receipt.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const demoAllowed = () => env.DEMO_MODE !== 'off';
@@ -379,12 +379,16 @@ export async function deliverItem(
   );
   const text = deliveryText(fresh, d, delivery, order.currency);
   // A branded image receipt goes with the message where the chat can show images (D-148).
-  const receipt = await receiptFileFor(ws, order, fresh, delivery);
+  const receipt = await makeReceiptFile(ws, order, fresh, delivery);
+  if (receipt.error)
+    await event(order, 'utility', `Receipt image couldn’t be made: ${receipt.error}`, userId);
+  // No image (or a chat that can't show one): the PDF receipt link always works (D-160).
+  const receiptLine = receipt.id ? '' : `\nReceipt: ${orderUrl(order)}/receipt.pdf`;
   const sent = await messageCustomer({
     workspace: ws,
     conversationId: order.conversation_id,
-    text: `${text}\n\nOrder #${order.number} · ${orderUrl(order)}`,
-    fileIds: receipt ? [receipt] : [],
+    text: `${text}\n\nOrder #${order.number} · ${orderUrl(order)}${receiptLine}`,
+    fileIds: receipt.id ? [receipt.id] : [],
     email: order.customer_email,
     template: 'order_update',
     vars: {
@@ -418,6 +422,41 @@ async function maybeComplete(ws, orderId, userId) {
   if (items.some((i) => i.fulfil_status && i.fulfil_status !== 'delivered')) return;
   if (items.every((i) => !i.fulfil_status)) return;
   await setOrderStatus(ws, order, 'completed', { userId, notifyCustomer: false });
+}
+
+/**
+ * Team action: send the receipt image for a delivered line to the customer's chat again. Throws with
+ * the reason when the image can't be made, so the team sees what's wrong (D-160).
+ */
+export async function resendReceipt(ws, order, item) {
+  if (item.fulfil_status !== 'delivered')
+    throw new AppError('NOT_DELIVERED', 'Send this first; the receipt follows the delivery.', 409);
+  if (!order.conversation_id)
+    throw new AppError(
+      'NO_CHAT',
+      'This order wasn’t placed in a chat. Share the receipt from the order page instead.',
+      409,
+    );
+  const delivery = json(item.delivery) ?? {};
+  const receipt = await makeReceiptFile(ws, order, item, delivery);
+  if (!receipt.id)
+    throw new AppError(
+      'RECEIPT_FAILED',
+      receipt.error
+        ? `The receipt image couldn’t be made: ${receipt.error}`
+        : 'This chat can’t show images. The customer can download the receipt from the order page.',
+      receipt.error ? 500 : 409,
+    );
+  const sent = await messageCustomer({
+    workspace: ws,
+    conversationId: order.conversation_id,
+    text: `Your receipt for order #${order.number}.`,
+    fileIds: [receipt.id],
+  });
+  if (!sent.chat)
+    throw new AppError('CHAT_CLOSED', 'The chat isn’t open for messages right now.', 409);
+  await event(order, 'notified', 'receipt image · chat');
+  return true;
 }
 
 /** Team action: try automatic delivery again (after topping up the wallet, say). */

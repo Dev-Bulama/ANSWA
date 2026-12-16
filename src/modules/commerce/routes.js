@@ -821,6 +821,36 @@ export function registerCommerceRoutes(r) {
       });
     },
   );
+  // The receipt image for a delivered line: view it, or send it to the customer again (D-160).
+  r.get(
+    '/orders/:orderId/lines/:lineId/receipt.jpg',
+    requirePermission('workspace.read'),
+    validate({ params: LP }),
+    async (req, res) => {
+      const { o, item } = await orderLine(req);
+      if (item.fulfil_status !== 'delivered') throw notFound('Receipt');
+      const { receiptImage } = await import('./utility-receipt.js');
+      const delivery =
+        typeof item.delivery === 'string' ? JSON.parse(item.delivery) : (item.delivery ?? {});
+      const jpg = await receiptImage({ ws: req.ctx.workspace, order: o, item, delivery });
+      res
+        .set('content-type', 'image/jpeg')
+        .set('content-disposition', `inline; filename="receipt-${o.number}.jpg"`)
+        .send(jpg);
+    },
+  );
+  r.post(
+    '/orders/:orderId/lines/:lineId/receipt',
+    requirePermission('inbox.reply'),
+    validate({ params: LP }),
+    async (req, res) => {
+      const { o, item } = await orderLine(req);
+      await utilityFulfil.resendReceipt(req.ctx.workspace, o, item);
+      res.json({
+        order: await orders.orderDetail(await orders.getOrder(req.ctx.repo, o.public_id)),
+      });
+    },
+  );
   r.get('/commerce/utility', requirePermission('workspace.read'), async (req, res) => {
     res.json({
       provider: await utilityFulfil.providerStatus(req.ctx.workspace.id),

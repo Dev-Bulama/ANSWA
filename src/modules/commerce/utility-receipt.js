@@ -53,20 +53,25 @@ function onColour(c) {
 
 /** Render one block of text as a transparent PNG. */
 async function text(str, { size, bold = false, color = INK, width = W - PAD * 2, align = 'left' }) {
-  const { data, info } = await sharp({
-    text: {
-      text: `<span foreground="${color}">${esc(str)}</span>`,
-      font: `Inter ${bold ? 'Bold ' : ''}${size}`,
-      fontfile: bold ? BOLD : REGULAR,
-      width,
-      rgba: true,
-      wrap: 'word-char',
-      align,
-      dpi: 72,
-    },
-  })
-    .png()
-    .toBuffer({ resolveWithObject: true });
+  const render = (withFile) =>
+    sharp({
+      text: {
+        text: `<span foreground="${color}">${esc(str)}</span>`,
+        font: withFile
+          ? `Inter ${bold ? 'Bold ' : ''}${size}`
+          : `sans ${bold ? 'Bold ' : ''}${size}`,
+        ...(withFile ? { fontfile: bold ? BOLD : REGULAR } : {}),
+        width,
+        rgba: true,
+        wrap: 'word-char',
+        align,
+        dpi: 72,
+      },
+    })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+  // Some hosts can't load a font file: fall back to the system sans font (D-160).
+  const { data, info } = await render(true).catch(() => render(false));
   return { input: data, w: info.width, h: info.height };
 }
 
@@ -288,13 +293,21 @@ export async function receiptImage({ ws, order, item, delivery }) {
  * images. Returns the internal file id to attach, or null. Never throws.
  */
 export async function receiptFileFor(ws, order, item, delivery) {
+  return (await makeReceiptFile(ws, order, item, delivery)).id;
+}
+
+/**
+ * Like `receiptFileFor`, but says why there is no file: `{ id, error }` (`error` is null when the
+ * chat simply can't show images). Never throws (D-160).
+ */
+export async function makeReceiptFile(ws, order, item, delivery) {
   try {
-    if (!order.conversation_id) return null;
+    if (!order.conversation_id) return { id: null, error: null };
     const conv = await db('conversations').where({ id: order.conversation_id }).first('channel_id');
     const channel = conv?.channel_id
       ? await db('channels').where({ id: conv.channel_id }).first('type')
       : null;
-    if (channel && !IMAGE_CHANNELS.has(channel.type)) return null;
+    if (channel && !IMAGE_CHANNELS.has(channel.type)) return { id: null, error: null };
     const fresh = (await db('workspaces').where({ id: ws.id }).first()) ?? ws;
     const buffer = await receiptImage({ ws: fresh, order, item, delivery });
     const file = await storeUpload({
@@ -306,9 +319,9 @@ export async function receiptFileFor(ws, order, item, delivery) {
       purpose: 'receipt',
     });
     const row = await db('files').where({ public_id: file.id }).first('id');
-    return row?.id ?? null;
+    return { id: row?.id ?? null, error: row ? null : 'the image was not saved' };
   } catch (err) {
     logger.warn({ err: err.message, orderId: order.id }, 'utility receipt image failed');
-    return null;
+    return { id: null, error: String(err.message || err).slice(0, 200) };
   }
 }

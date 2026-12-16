@@ -1960,3 +1960,15 @@ asks the customer not to pay again and reloads (every 5 s, up to 2 min). While a
 is still being sent it also reloads (every 8 s, up to 4 min) so the PIN/token appears by itself
 (`public/js/reload.js` reads `data-max`/`data-every`). Delivered utility lines offer the chat receipt as an
 image download: `/o/:token/receipt/:n.jpg` (`receiptImage`, line n in id order).
+
+## D-160: Receipts that always arrive
+
+A paid, delivered airtime order reached the customer without the receipt image. The image is rendered with
+sharp text (Pango) and the bundled Inter font files; on a host where that fails, `receiptFileFor` swallowed
+the error and the delivery text went alone, with no trace for the business. Now:
+
+- `text()` in `utility-receipt.js` retries with the system sans font when the font file can't be used.
+- `makeReceiptFile()` returns `{ id, error }`; `deliverItem` writes "Receipt image couldn’t be made: <reason>"
+  to the order timeline and, whenever no image goes, adds `Receipt: <order link>/receipt.pdf` (pdfkit, pure JS).
+- Team actions on a delivered line: **View receipt** (`GET /orders/:orderId/lines/:lineId/receipt.jpg`) and
+  **Send receipt again** (`POST …/receipt`, `resendReceipt`), which shows the exact rendering error if any.

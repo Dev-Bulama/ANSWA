@@ -46,7 +46,13 @@ function UtilityLine({ order, item, canAct, onDone }) {
         body,
       );
       onDone(r);
-      toast.success(path === 'deliver' ? 'Sent to the customer' : 'Tried again');
+      toast.success(
+        path === 'deliver'
+          ? 'Sent to the customer'
+          : path === 'receipt'
+            ? 'Receipt sent to the customer'
+            : 'Tried again',
+      );
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -81,6 +87,29 @@ function UtilityLine({ order, item, canAct, onDone }) {
               : 'Sent by your team'}
           {item.delivery?.reference && ` · Ref ${item.delivery.reference}`}
         </p>
+      )}
+      {item.fulfilStatus === 'delivered' && (
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/api/w/${workspace.id}/orders/${order.id}/lines/${item.id}/receipt.jpg`}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ size: 'sm', variant: 'outline' })}
+          >
+            View receipt
+          </a>
+          {canAct && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              loading={busy}
+              onClick={() => call('receipt')}
+            >
+              Send receipt again
+            </Button>
+          )}
+        </div>
       )}
       {item.fulfilStatus === 'failed' && item.delivery?.error && (
         <p className="text-xs text-danger">{item.delivery.error}</p>

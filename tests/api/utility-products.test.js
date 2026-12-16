@@ -280,6 +280,19 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(jpg.headers['content-type']).toBe('image/jpeg');
     expect(jpg.body.length).toBeGreaterThan(10_000);
     expect((await pub.get(`/o/${order.token}/receipt/2.jpg`)).status).toBe(404);
+    // The team can view the receipt and send it to the chat again (D-160).
+    const view = await a.get(
+      W(`/orders/${order.public_id}/lines/${detail.items[0].id}/receipt.jpg`),
+    );
+    expect(view.status).toBe(200);
+    expect(view.headers['content-type']).toBe('image/jpeg');
+    const again = await a.post(W(`/orders/${order.public_id}/lines/${detail.items[0].id}/receipt`));
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    const last = (await db('messages').where({ conversation_id: conv.id }).orderBy('id')).at(-1);
+    expect(last.body).toContain(`Your receipt for order #${order.number}`);
+    expect(
+      await db('message_attachments').where({ message_id: last.id }).count({ n: '*' }).first(),
+    ).toMatchObject({ n: 1 });
     // Back from Paystack (?reference=...) counts as just paid.
     const back = await pub.get(`/o/${order.token}?trxref=ORD-X&reference=ORD-X`);
     expect(back.text).toContain('Payment received');
