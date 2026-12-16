@@ -19,6 +19,7 @@ import {
 } from './settings.js';
 import * as numbers from './numbers.js';
 import * as voicebip from './voicebip.js';
+import { applyPhoneVoice, phoneVoices } from './phone-voices.js';
 import { CALL_FIELDS, startCall, finishCall, analyzeCall } from './calls.js';
 import { greeting, ivrTurn } from './ivr.js';
 import { realtimeAvailable } from './gateway.js';
@@ -78,6 +79,10 @@ export function registerReceptionistRoutes(r) {
       voicebip: await voicebip.ownStatus(ws),
     });
   });
+  // Voices for Voicebip lines, labelled female / male and Nigerian accent first (D-154).
+  r.get('/receptionist/phone-voices', validate({ params: WS }), async (req, res) => {
+    res.json(await phoneVoices(req.ctx.workspace));
+  });
   r.patch(
     '/receptionist/settings',
     requirePermission('settings.manage'),
@@ -95,6 +100,12 @@ export function registerReceptionistRoutes(r) {
         throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
           details: { fields: { botId: 'Unknown assistant' } },
         });
+      // A new phone voice goes to the Voicebip lines first, so a refused voice isn't saved (D-154).
+      if (
+        b.phoneVoice !== undefined &&
+        b.phoneVoice !== receptionistSettings(req.ctx.workspace).phoneVoice
+      )
+        await applyPhoneVoice(req.ctx.workspace, b.phoneVoice);
       const settings = await saveSection(req.ctx.workspace, 'receptionist', b);
       await audit(req, 'receptionist.settings.update', {
         targetType: 'workspace',

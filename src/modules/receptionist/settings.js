@@ -15,6 +15,8 @@ export const DEFAULT_RECEPTIONIST = {
   engine: 'auto', // auto = realtime voice when available, otherwise the IVR
   botId: null,
   voice: 'alloy',
+  // Voicebip lines (D-154): the catalogue voice_id the agent speaks with; '' = Voicebip's default.
+  phoneVoice: '',
   language: 'en-US',
   style: 'friendly',
   greeting: 'Thanks for calling {{business}}! I’m the virtual assistant. How can I help you today?',
@@ -57,6 +59,7 @@ export const receptionistSchema = z
     engine: z.enum(['auto', 'realtime', 'ivr']),
     botId: z.string().nullable(),
     voice: z.string().max(40),
+    phoneVoice: z.string().trim().max(120),
     language: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/),
     style: z.enum(['friendly', 'professional', 'calm', 'energetic']),
     greeting: z.string().trim().min(5).max(400),

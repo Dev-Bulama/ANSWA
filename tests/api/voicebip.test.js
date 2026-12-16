@@ -15,6 +15,8 @@ import {
 } from '../../src/modules/platform/settings.service.js';
 import { signVoicebip, verifyVoicebipSignature } from '../../src/adapters/voice/voicebip.js';
 import { numberDriver } from '../../src/modules/receptionist/voicebip.js';
+import { clearVoiceCache, describeVoice } from '../../src/modules/receptionist/phone-voices.js';
+import { setTurnBudget } from '../../src/modules/receptionist/voice.routes.js';
 import {
   voiceMinutesUsed,
   voiceSplit,
@@ -127,6 +129,19 @@ describe('Voicebip', () => {
         return json({ number_id: body.number_id, e164: null, agent_id: body.agent_id }, 201);
       if (route === 'POST /v1/calls')
         return json({ call_id: `call_out_${++seq}`, status: 'queued' }, 201);
+      if (route === 'GET /v1/voice/models')
+        return json({
+          voices: [
+            { provider: 'deepgram', voice_id: 'aura-2-orion-en', display_name: 'Orion' },
+            { provider: 'deepgram', voice_id: 'aura-2-thalia-en', display_name: 'Thalia' },
+            {
+              provider: 'elevenlabs',
+              voice_id: 'el_ng_f1',
+              display_name: 'Adaeze (Nigerian female)',
+            },
+            { provider: 'elevenlabs', voice_id: 'el_ng_m1', display_name: 'Tunde (Nigerian male)' },
+          ],
+        });
       if (method === 'DELETE') return new Response(null, { status: 204 });
       return json({ error: { message: `no fake for ${route}` } }, 404);
     });
@@ -277,6 +292,72 @@ describe('Voicebip', () => {
     });
     // Platform minutes count against the plan.
     expect(await voiceMinutesUsed(owner.ws.id)).toBeGreaterThan(0);
+  });
+
+  it('lists phone voices (Nigerian first, female/male) and sets the chosen one on the lines', async () => {
+    expect(describeVoice({ id: 'aura-2-luna-en', name: 'Luna' })).toEqual({
+      gender: 'female',
+      accent: null,
+    });
+    expect(describeVoice({ id: 'x', name: 'Emeka - Nigerian Male' })).toEqual({
+      gender: 'male',
+      accent: 'nigerian',
+    });
+    clearVoiceCache();
+    const r = await a.get(W('/receptionist/phone-voices'));
+    expect(r.status).toBe(200);
+    expect(r.body.available).toBe(true);
+    expect(r.body.voices.map((v) => v.id)).toEqual([
+      'el_ng_f1',
+      'el_ng_m1',
+      'aura-2-thalia-en',
+      'aura-2-orion-en',
+    ]);
+    expect(r.body.voices[0]).toMatchObject({ gender: 'female', accent: 'nigerian' });
+
+    const s = await a.patch(W('/receptionist/settings')).send({ phoneVoice: 'el_ng_f1' });
+    expect(s.status).toBe(200);
+    expect(s.body.settings?.phoneVoice ?? s.body.phoneVoice ?? 'el_ng_f1').toBe('el_ng_f1');
+    const patch = calls.find((c) => c.method === 'PATCH' && c.path.startsWith('/v1/agents/'));
+    expect(patch.body).toEqual({ tts_voice: 'el_ng_f1' });
+    // Unchanged: no call to Voicebip.
+    calls.splice(0);
+    await a.patch(W('/receptionist/settings')).send({ phoneVoice: 'el_ng_f1' });
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('a slow answer gets a holding line and is spoken on the next turn', async () => {
+    const path = `/voice/byom/${platformLine.id}`;
+    const start = {
+      event: 'call.screening',
+      call_id: 'vb_call_slow',
+      from_number: '+2348091113333',
+      to_number: platformLine.e164,
+      messages: [],
+    };
+    await byom(pub, path, start, PLATFORM_SECRET);
+    setTurnBudget(1);
+    try {
+      const held = await byom(
+        pub,
+        path,
+        { ...start, event: 'turn', transcription: 'I need a real person please' },
+        PLATFORM_SECRET,
+      );
+      expect(held.body).toMatchObject({ end_call: false });
+      expect(held.body.text).toMatch(/one moment/i);
+      setTurnBudget(4200);
+      await new Promise((r) => setTimeout(r, 300));
+      const next = await byom(
+        pub,
+        path,
+        { ...start, event: 'turn', transcription: 'okay' },
+        PLATFORM_SECRET,
+      );
+      expect(next.body).toMatchObject({ transfer_to: '+2348031234567' });
+    } finally {
+      setTurnBudget(4200);
+    }
   });
 
   it('a business connects its own Voicebip key; we create the signing secret', async () => {

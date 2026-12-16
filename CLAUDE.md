@@ -463,7 +463,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   Tests `tests/api/voicebip.test.js`.
 - Cost guards (D-129): `receptionist/guards.js` (`screenCaller` blocked/flood before answering,
   `callTimeUp` used by `ivrTurn`), settings `voice.costGuards`, `receptionist.blockedNumbers`; phone replies
-  are short via `buildSystemPrompt({ channel: 'voice' })` + `replyMaxTokens` in `respond()`. Live test:
+  are short via `buildSystemPrompt({ channel: 'voice' })` + `replyMaxTokens` in `respond()`.
+- Phone voice + turn budget (D-154): `receptionist/phone-voices.js` (`phoneVoices`, `applyPhoneVoice`, setting
+  `phoneVoice` → agent `tts_voice`), driver `listVoices`/`setVoice`; `timedTurn` in `voice.routes.js` keeps BYOM
+  replies under Voicebip's 5 s limit (`setTurnBudget` in tests). Live test:
   `/voice/byom-check`, admin `POST /api/admin/voice/voicebip/check`, `recentWebhooks()`.
 
 ## Where things live (AI-first tickets, D-117)

@@ -204,25 +204,30 @@ export async function ivrTurn(ws, call, text) {
   } catch {
     r = { answer: null, handoff: { reason: 'ai_unavailable' } };
   }
-  if (r.handoff || !r.answer) {
-    // Misheard or unclear: ask once more before handing over (unless they asked for a person).
-    if (r.handoff?.reason !== 'asked' && !state.rephrased) {
-      state.rephrased = true;
-      return out('Sorry, I didn’t quite get that. Could you say it another way?');
-    }
-    state.rephrased = false;
-    if (s.transfer.enabled && s.transfer.number) {
-      await markTransferred(call, s.transfer.number);
-      return out('Let me get someone who can help with that. Please hold.', 'transfer', {
-        transferTo: s.transfer.number,
-      });
-    }
-    state.stage = 'message';
-    return out(
-      'I’m not sure about that one, so let me take a message for the team. What would you like me to pass on?',
-    );
+  // respond() gives the handoff reason as a string; our own catch above uses { reason }.
+  const why = typeof r.handoff === 'string' ? r.handoff : (r.handoff?.reason ?? null);
+  const unsure = !r.answer || r.answerable === false || why === 'ai_unavailable';
+  // A frustrated or big-ticket caller still gets the answer the AI found (D-154): asking them to
+  // repeat themselves only makes it worse. The inbox flags the call for the team.
+  if (!unsure && why !== 'asked' && why !== 'abuse') return out(speakable(r.answer));
+  // Only a few words and no answer: probably misheard. Ask again, once per call.
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (unsure && why !== 'asked' && words < 3 && !state.rephrased) {
+    state.rephrased = true;
+    return out('Sorry, I didn’t quite get that. Could you say it another way?');
   }
-  return out(speakable(r.answer));
+  if (s.transfer.enabled && s.transfer.number) {
+    await markTransferred(call, s.transfer.number);
+    return out('Let me get someone who can help with that. Please hold.', 'transfer', {
+      transferTo: s.transfer.number,
+    });
+  }
+  state.stage = 'message';
+  return out(
+    why === 'asked'
+      ? 'Of course. Let me take a message and someone from the team will call you back. What would you like me to pass on?'
+      : 'I’m not sure about that one, so let me take a message for the team. What would you like me to pass on?',
+  );
 }
 
 async function offerSlots(ws, call, state, service, out) {

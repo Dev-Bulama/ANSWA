@@ -460,6 +460,46 @@ voiceRouter.post('/byom-check', byomJson, async (req, res) => {
   res.status(ok ? 200 : 401).json({ ok });
 });
 
+/**
+ * Voicebip waits at most 5 s for each reply and counts a late one as a failure (D-154). A turn that isn't
+ * ready in TURN_BUDGET_MS gets a short holding line; the finished answer is kept here and spoken on the
+ * caller's next turn ("okay", silence or a repeat), so nothing is lost and nothing is asked twice.
+ */
+let TURN_BUDGET_MS = 4200;
+const pendingTurns = new Map(); // call id → Promise<turn>
+/** Tests: a shorter budget. */
+export const setTurnBudget = (ms) => {
+  TURN_BUDGET_MS = ms;
+};
+const HOLD = Symbol('hold');
+const withinBudget = (p) =>
+  Promise.race([p, new Promise((r) => setTimeout(() => r(HOLD), TURN_BUDGET_MS).unref?.())]);
+
+async function timedTurn(ws, call, said) {
+  let turn = pendingTurns.get(call.id);
+  if (turn) {
+    // The caller spoke again while we were still working: note what they said, then answer.
+    if (said) await appendTranscript(call, 'caller', said);
+  } else {
+    turn = ivrTurn(ws, call, said);
+    pendingTurns.set(call.id, turn);
+    // A held answer nobody came back for (the caller hung up) is dropped after two minutes.
+    const forget = () =>
+      setTimeout(() => {
+        if (pendingTurns.get(call.id) === turn) pendingTurns.delete(call.id);
+      }, 120_000).unref?.();
+    turn.then(forget, forget);
+  }
+  const done = await withinBudget(turn.catch((err) => ({ error: err })));
+  if (done === HOLD) {
+    await appendTranscript(call, 'ai', 'One moment please.');
+    return { say: 'One moment please, I’m just checking that for you.', action: 'gather' };
+  }
+  pendingTurns.delete(call.id);
+  if (done?.error) throw done.error;
+  return done;
+}
+
 /** The caller's latest words: `transcription`, else the last caller line in `messages`. */
 function callerText(b) {
   if (typeof b.transcription === 'string' && b.transcription.trim()) return b.transcription.trim();
@@ -535,7 +575,7 @@ voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
     if (call.direction === 'outbound' && !call.answered_at)
       call = await patchCall(call, { answered_at: new Date() });
     const said = callerText(b);
-    const turn = await ivrTurn(ws, call, said);
+    const turn = await timedTurn(ws, call, said);
     if (turn.action === 'transfer')
       return res.json({ text: turn.say, end_call: false, transfer_to: turn.transferTo });
     if (turn.action === 'hangup') return res.json({ text: turn.say, end_call: true });

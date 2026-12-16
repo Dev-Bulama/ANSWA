@@ -20,6 +20,7 @@ import { registerJob } from '../../jobs/registry.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
 import { voiceDriver, providerStatus } from '../../adapters/voice/index.js';
 import { numberDriver, ownDriver } from './voicebip.js';
+import { receptionistSettings } from './settings.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
 export const voiceUrls = (n) => ({
@@ -159,6 +160,7 @@ export async function buyNumber(
       name: `${ws.name} · ${number}`,
       providerId: found?.providerId ?? null,
       greeting: `Hello, this is ${ws.name}.`,
+      voice: receptionistSettings(ws).phoneVoice || undefined,
     });
   } catch (err) {
     logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');

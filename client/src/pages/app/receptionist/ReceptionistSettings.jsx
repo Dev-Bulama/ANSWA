@@ -63,6 +63,11 @@ export default function ReceptionistSettings() {
     queryKey: ['bots', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/bots`),
   });
+  const phoneVoices = useQuery({
+    queryKey: ['phone-voices', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/receptionist/phone-voices`),
+    staleTime: 10 * 60 * 1000,
+  });
   const [s, setS] = useState(null);
   const [c, setC] = useState(null);
   const [errors, setErrors] = useState({});
@@ -222,6 +227,41 @@ export default function ReceptionistSettings() {
                   )}
                 </Field>
               </div>
+              {phoneVoices.data?.available && (
+                <Field
+                  label="Phone voice"
+                  hint={
+                    phoneVoices.data.error ??
+                    'The voice callers hear on your Voicebip lines. Nigerian accents are listed first.'
+                  }
+                >
+                  {(p) => (
+                    <Select
+                      {...p}
+                      disabled={dis || !phoneVoices.data.voices.length}
+                      value={s.phoneVoice ?? ''}
+                      onChange={(e) => set('phoneVoice', e.target.value)}
+                    >
+                      <option value="">Default voice</option>
+                      {phoneVoices.data.voices.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {[
+                            v.name,
+                            v.gender === 'female' ? 'Female' : v.gender === 'male' ? 'Male' : null,
+                            v.accent === 'nigerian'
+                              ? 'Nigerian accent'
+                              : v.accent === 'african'
+                                ? 'African accent'
+                                : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              )}
               <Row
                 label="Say it’s an AI assistant"
                 hint="Recommended, and required in some places."

@@ -1878,3 +1878,19 @@ name from cPanel → Connect Devices). We never relax certificate checks.
   `unreachable`) are logged and retried quietly; the mailbox only turns `error` and the owner is told once
   they have lasted `MAILBOX_GRACE_MS` (30 minutes). A rejected password, bad certificate or unknown server is
   still reported at once. A successful check clears `failing_since`.
+
+## D-154: Phone voice choice and fewer "say that again" turns on Voicebip
+
+- Voicebip speaks with voices from its catalogue (`GET /v1/voice/models`: Deepgram, ElevenLabs, Inworld). The
+  receptionist setting `phoneVoice` holds a catalogue `voice_id`; `receptionist/phone-voices.js` lists the
+  catalogue (cached 1 h) labelled female/male and Nigerian/African accent from names (accented voices first),
+  and a change is sent to every active Voicebip line (`PATCH /v1/agents/{id}` `tts_voice`) before it is saved,
+  so a voice Voicebip refuses is never stored. New lines are created with it. The `voice` setting stays the
+  OpenAI realtime voice. Whether a Nigerian voice exists depends on Voicebip's catalogue; the picker says so.
+- Callers were asked to rephrase too often: `ivrTurn` compared `handoff.reason` but `respond()` returns a
+  string, so every handoff (frustrated caller, high-value enquiry, "I want a person") became "say it another
+  way". Now an answer is spoken whenever there is one; a rephrase is asked once per call and only for short,
+  unclear speech; otherwise the call is transferred or a message is taken.
+- Voicebip counts replies slower than 5 s as failures (and re-asks). The BYOM turn now has a 4.2 s budget
+  (`timedTurn` in `voice.routes.js`): past it the caller hears "One moment please…" and the finished answer
+  is spoken on their next turn. Unclaimed answers are dropped after two minutes.

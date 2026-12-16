@@ -216,13 +216,14 @@ export function voicebipVoiceDriver({
         }));
     },
     /** Create the number's BYOM agent (webhook = ours), then attach the number to it. */
-    async buyNumber(e164, { byomUrl, name, providerId, greeting }) {
+    async buyNumber(e164, { byomUrl, name, providerId, greeting, voice }) {
+      const tts = voice || ttsVoice;
       const { json: agent } = await createAgent({
         display_name: String(name ?? `Receptionist ${e164}`).slice(0, 120),
         ai_provider: 'byom',
         webhook_url: byomUrl,
         language,
-        ...(ttsVoice ? { tts_voice: ttsVoice } : {}),
+        ...(tts ? { tts_voice: tts } : {}),
         // Outbound calls open with this line; inbound calls get ours from the screening request.
         ...(greeting ? { greeting_text: greeting } : {}),
         screening_enabled: true,
@@ -287,6 +288,25 @@ export function voicebipVoiceDriver({
       await providerFetch(`${base}/v1/calls/${callId}`, { method: 'DELETE', headers: auth }).catch(
         () => {},
       );
+    },
+    /** The TTS voices this account can use (GET /v1/voice/models): [{ id, name, provider, isDefault }]. */
+    async listVoices() {
+      const { json: r } = await providerFetch(`${base}/v1/voice/models`, { headers: auth });
+      return (r?.voices ?? [])
+        .filter((v) => v?.voice_id)
+        .map((v) => ({
+          id: String(v.voice_id),
+          name: String(v.display_name || v.voice_id),
+          provider: String(v.provider ?? ''),
+          isDefault: Boolean(v.is_platform_default),
+        }));
+    },
+    /** Change the voice a line's agent speaks with ('' = the platform default). */
+    async setVoice(row, voiceId) {
+      const meta = json(row?.provider_meta);
+      if (!meta.agentId) return false;
+      await post(`/v1/agents/${meta.agentId}`, { tts_voice: voiceId ?? '' }, 'PATCH');
+      return true;
     },
     async updateNumber() {},
     async updateCall() {
