@@ -595,6 +595,22 @@ const GROUP_SCHEMAS = {
           monthlyCap: z.number().int().min(0).max(10_000_000),
           allowOwnSender: z.boolean(),
           testMode: z.boolean(),
+          credits: z
+            .object({
+              enabled: z.boolean(),
+              packs: z
+                .array(
+                  z.object({
+                    units: z.number().int().min(1).max(10_000_000),
+                    prices: z.record(
+                      z.string().regex(/^[A-Z]{3}$/),
+                      z.number().int().min(0).max(1e12),
+                    ),
+                  }),
+                )
+                .max(8),
+            })
+            .partial(),
         })
         .partial(),
       africastalking: z.object({ baseUrl: httpsBase }).partial(),

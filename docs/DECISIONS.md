@@ -1908,3 +1908,25 @@ name from cPanel → Connect Devices). We never relax certificate checks.
   gets the opening on the first webhook of the outbound call; Twilio/Telnyx/Signals in `/voice/outbound/:call`.
 - A person clicking Call is not automatic contact: quiet hours don't apply, the do-not-contact list does.
   Platform lines need minutes left (`voiceAllowance`); the business's own Voicebip lines don't.
+
+## D-156: Prepaid SMS credits and Bulk SMS
+
+- Businesses asked to "add credit and do a bulk SMS". Platform SMS (D-127) only had a monthly plan allowance,
+  so texting stopped until next month. Now each workspace has a prepaid balance (`workspaces.sms_credits`,
+  history `sms_credit_ledger`): the month's allowance is used first, then credits; 1 credit = one 160-character
+  page; credits never expire. `assertSmsQuota(channel, text)` allows a send when allowance + credits cover it,
+  `countSmsSend` takes the pages past the allowance from the credits (atomic decrement, never below 0).
+- Packs (`messaging.platformSms.credits.packs`, ₦ and $ prices in minor units) are bought through a normal
+  platform invoice (`kind = 'topup'`, action `sms_credits`, `registerInvoiceEffect`), so every billing gateway
+  (Paystack, Flutterwave, Stripe, bank transfer) works without new payment code. Admins can give credits from
+  Workspaces (metric `sms_credits`). A plan with `sms_messages = 0` may still connect platform SMS while
+  credits are on sale (they pay per SMS).
+- Bulk SMS (`messaging/bulk-sms.js`, `POST /sms/bulk`, page Campaigns → Bulk SMS) is a normal SMS campaign
+  underneath: consent, STOP, quiet hours, throttling, link tracking and the report are reused, and it shows in
+  Broadcasts. Pasted/imported numbers are saved to Contacts with a "Bulk SMS · <name>" tag; the business must
+  confirm these people agreed to get texts, recorded as their consent (`source = bulk_sms_import`), never over
+  an earlier refusal. `dryRun` returns the count, SMS pages, allowance and credits needed; a send the credits
+  can't cover is refused up front (402 `SMS_CREDITS`).
+- More SMS gateways (BulkSMS Nigeria, MultiTexter, EBulkSMS…) were not added: their API hosts aren't reachable
+  from the build environment to check the official docs, and Termii already gives DND routes and sender IDs.
+  A gateway can be added as a driver in `adapters/channels/sms-africa.js` once its docs can be verified.

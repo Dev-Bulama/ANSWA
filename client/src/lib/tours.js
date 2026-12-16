@@ -498,6 +498,19 @@ export const TOURS = {
       },
     ],
   },
+  'campaigns/bulk-sms': {
+    title: 'Bulk SMS',
+    steps: [
+      {
+        title: 'Text many people at once',
+        text: 'Paste or import numbers, or pick a tag, write the message, press Check to see the count, then Send.',
+      },
+      {
+        title: 'SMS credits',
+        text: 'Your plan’s SMS are used first each month. Buy credits to send more: they never expire.',
+      },
+    ],
+  },
   'campaigns/drips': {
     title: 'Drips',
     steps: [

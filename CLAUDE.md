@@ -468,7 +468,16 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `phoneVoice` → agent `tts_voice`), driver `listVoices`/`setVoice`; `timedTurn` in `voice.routes.js` keeps BYOM
   replies under Voicebip's 5 s limit (`setTurnBudget` in tests).
 - Call-backs (D-155): `receptionist/callback.js` (`callBack`, `callbackOpening`), route
-  `POST /receptionist/calls/:callId/call-back` (`connect` | `ai`), card in `CallDetail.jsx`. Live test:
+  `POST /receptionist/calls/:callId/call-back` (`connect` | `ai`), card in `CallDetail.jsx`.
+
+## Where things live (SMS credits + Bulk SMS, D-156)
+
+- `src/modules/messaging/sms-credits.js` (`creditSettings`, `creditPacks`, `addCredits`, `useCredits`,
+  `buyCredits` → invoice effect `sms_credits`), balance `workspaces.sms_credits`, ledger `sms_credit_ledger`.
+  Used by `assertSmsQuota`/`countSmsSend` in `platform-sms.js` after the monthly allowance.
+- `src/modules/messaging/bulk-sms.js` (`bulkSms`: numbers/tag/all → SMS campaign; `dryRun` estimate). Routes
+  `/sms-credits`, `/sms-credits/buy`, `/sms/bulk` in `messaging/routes.js`. SPA `campaigns/BulkSms.jsx`, admin
+  `SmsCreditPacks` in `pages/admin/Messaging.jsx`. Tests `tests/api/sms-credits.test.js`. Live test:
   `/voice/byom-check`, admin `POST /api/admin/voice/voicebip/check`, `recentWebhooks()`.
 
 ## Where things live (AI-first tickets, D-117)

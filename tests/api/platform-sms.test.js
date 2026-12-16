@@ -254,7 +254,7 @@ describe('SMS through the platform Termii account (D-127)', () => {
       .where({ workspace_id: wsRow.id, direction: 'out', status: 'failed' })
       .orderBy('id', 'desc')
       .first();
-    expect(failed.error).toMatch(/reached its 1 SMS/);
+    expect(failed.error).toMatch(/used its 1 SMS for this month and has no SMS credits/);
     await removeChannels();
 
     // A plan limit of 0 means "not included".
@@ -266,10 +266,17 @@ describe('SMS through the platform Termii account (D-127)', () => {
       .where({ id: plan.id })
       .update({ limits: JSON.stringify({ ...limits, sms_messages: 0 }) });
     try {
+      // With prepaid credits on sale (D-156) the business can still connect and buy credits…
+      const allowed = await a.post(W('/channels/sms/platform')).send({});
+      expect(allowed.status).toBe(201);
+      await removeChannels();
+      // …without them, "not included" stops the connection.
+      await configure({ credits: { enabled: false } });
       const refused = await a.post(W('/channels/sms/platform')).send({});
       expect(refused.status).toBe(402);
       expect(refused.body.error.code).toBe('PLAN_LIMIT');
     } finally {
+      await configure({ credits: { enabled: true } });
       await db('plans')
         .where({ id: plan.id })
         .update({ limits: JSON.stringify(limits) });

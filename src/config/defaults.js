@@ -226,6 +226,18 @@ export const SETTING_DEFAULTS = {
       monthlyCap: 200,
       allowOwnSender: true,
       testMode: false,
+      /**
+       * Prepaid SMS credits (D-156): packs businesses buy once their plan's monthly SMS are used up.
+       * 1 credit = one 160-character SMS page. Prices in minor units per currency.
+       */
+      credits: {
+        enabled: true,
+        packs: [
+          { units: 500, prices: { NGN: 275000, USD: 300 } },
+          { units: 2000, prices: { NGN: 1000000, USD: 1000 } },
+          { units: 10000, prices: { NGN: 4500000, USD: 4500 } },
+        ],
+      },
     },
     africastalking: { baseUrl: 'https://api.africastalking.com/version1', verify: true },
     telegram: { apiBase: 'https://api.telegram.org' },

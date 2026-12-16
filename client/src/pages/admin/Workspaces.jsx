@@ -23,7 +23,11 @@ function GrantCredits({ id }) {
     setBusy(true);
     try {
       await api.post(`/admin/workspaces/${id}/credits`, { metric, amount: Number(amount) });
-      toast.success('Credits added for this month');
+      toast.success(
+        metric === 'sms_credits'
+          ? 'SMS credits added (they don’t expire)'
+          : 'Credits added for this month',
+      );
       setAmount('');
     } catch (e) {
       toast.error(e.message);
@@ -44,6 +48,7 @@ function GrantCredits({ id }) {
             <option value="ai_messages">AI messages</option>
             <option value="voice_minutes">Voice minutes</option>
             <option value="image_credits">Image credits</option>
+            <option value="sms_credits">SMS credits</option>
           </Select>
           <Input
             {...a}

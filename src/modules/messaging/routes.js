@@ -14,6 +14,8 @@ import { getConversation } from '../inbox/service.js';
 import * as svc from './channels.service.js';
 import * as partner from './gupshup-partner.js';
 import * as platformSms from './platform-sms.js';
+import * as smsCredits from './sms-credits.js';
+import { bulkSms } from './bulk-sms.js';
 import * as tpl from './templates.js';
 import * as reg from './sms-registration.js';
 import { catalogInfo, setChannelCatalog } from '../commerce/wa-catalog.js';
@@ -103,6 +105,68 @@ const common = z.object({
 });
 
 export function registerMessagingRoutes(r) {
+  // Prepaid SMS credits + bulk SMS (D-156).
+  r.get('/sms-credits', requirePermission('workspace.read'), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const option = await platformSms.platformSmsOption();
+    const channels = await req.ctx.repo
+      .table('channels')
+      .where({ type: 'sms', status: 'active' })
+      .select('public_id', 'name', 'provider');
+    res.json({
+      offered: Boolean(option) && (await smsCredits.creditSettings()).enabled,
+      usage: await platformSms.smsUsage(ws),
+      packs: await smsCredits.creditPacks(ws),
+      history: await smsCredits.creditHistory(ws.id),
+      channels: channels.map((c) => ({
+        id: c.public_id,
+        name: c.name,
+        platform: c.provider === 'platform_sms',
+      })),
+    });
+  });
+  r.post(
+    '/sms-credits/buy',
+    requirePermission('billing.manage'),
+    validate({ body: z.object({ pack: z.number().int().min(0).max(20) }) }),
+    async (req, res) => {
+      const out = await smsCredits.buyCredits(req.ctx.workspace, req.valid.body.pack);
+      await audit(req, 'sms_credits.buy', {
+        targetType: 'invoice',
+        targetId: out.invoice.public_id,
+      });
+      res.status(201).json({ ...out, invoice: { id: out.invoice.public_id } });
+    },
+  );
+  r.post(
+    '/sms/bulk',
+    requirePermission('campaigns.manage'),
+    rateLimit({ name: 'bulk-sms', limit: 30, windowSec: 600, key: (req) => req.ctx.workspace.id }),
+    validate({
+      body: z.object({
+        audience: z.enum(['numbers', 'tag', 'all']),
+        numbers: z.string().max(600_000).default(''),
+        tagId: z.string().max(40).nullish(),
+        message: z.string().trim().min(1).max(1600),
+        channelId: z.string().max(40).nullish(),
+        consent: z.boolean().default(false),
+        name: z.string().trim().max(120).nullish(),
+        respectQuietHours: z.boolean().default(true),
+        dryRun: z.boolean().default(false),
+      }),
+    }),
+    async (req, res) => {
+      const out = await bulkSms(req.ctx.workspace, { ...req.valid.body, userId: req.ctx.user.id });
+      if (out.campaign)
+        await audit(req, 'sms.bulk_send', {
+          targetType: 'campaign',
+          targetId: out.campaign.id,
+          meta: { recipients: out.recipients },
+        });
+      res.status(out.campaign ? 201 : 200).json(out);
+    },
+  );
+
   r.get('/messaging/options', requirePermission('bots.read'), async (req, res) => {
     res.json(await svc.connectOptions());
   });

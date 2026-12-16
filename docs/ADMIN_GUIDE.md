@@ -75,6 +75,10 @@ the **retention offer** (Gateways & settings → Retention coupon code) shown wh
   (missed-call text-back, reminders, order updates, campaigns). Businesses that need two-way SMS connect
   their own provider.
 - **Test mode** (Demo Mode only) simulates Termii so you can try the flow first.
+- **SMS credit packs** (D-156): businesses buy prepaid SMS credits when their plan's monthly SMS run out
+  (paid like any invoice: card or bank transfer through your billing gateways). 1 credit = one 160-character
+  SMS; credits never expire. Set the packs and their ₦/$ prices on this page; give credits to a business in
+  **Workspaces → Grant credits → SMS credits**. Keep enough money in the Termii wallet for credits sold.
 
 ## Billing reminders and AI calls
 

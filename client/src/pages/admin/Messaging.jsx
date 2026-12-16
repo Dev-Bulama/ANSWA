@@ -654,6 +654,132 @@ function Keywords({ g }) {
   );
 }
 
+// Prepaid SMS credit packs businesses buy once their plan's SMS are used up (D-156).
+const PACK_DEFAULTS = [
+  { units: 500, prices: { NGN: 275000, USD: 300 } },
+  { units: 2000, prices: { NGN: 1000000, USD: 1000 } },
+  { units: 10000, prices: { NGN: 4500000, USD: 4500 } },
+];
+function SmsCreditPacks({ g }) {
+  const c = g.values.platformSms?.credits ?? {};
+  const packs = c.packs ?? PACK_DEFAULTS;
+  const setPack = (i, patch) =>
+    g.setPath(
+      'platformSms.credits.packs',
+      packs.map((p, k) =>
+        k === i ? { ...p, ...patch, prices: { ...p.prices, ...patch.prices } } : p,
+      ),
+    );
+  const major = (v) => (v == null ? '' : String(Number(v) / 100));
+  const minor = (v) => Math.max(0, Math.round(Number(v || 0) * 100));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>SMS credit packs</CardTitle>
+        <CardDescription>
+          Businesses buy these (card, bank transfer…) when their plan’s monthly SMS run out. 1
+          credit = one 160-character SMS; credits never expire. Price them above your Termii cost.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+          <span className="min-w-0 text-sm font-medium">Sell SMS credits</span>
+          <Switch
+            label="Sell SMS credits"
+            checked={c.enabled !== false}
+            onChange={(v) => g.setPath('platformSms.credits.enabled', v)}
+          />
+        </div>
+        {packs.map((p, i) => (
+          <div
+            key={i}
+            className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2"
+          >
+            <Field label={i ? '' : 'SMS'}>
+              {(a) => (
+                <Input
+                  {...a}
+                  aria-label={`Pack ${i + 1} SMS`}
+                  type="number"
+                  min={1}
+                  value={p.units}
+                  onChange={(e) => setPack(i, { units: Math.max(1, Number(e.target.value) || 1) })}
+                />
+              )}
+            </Field>
+            <Field label={i ? '' : 'Price (₦)'}>
+              {(a) => (
+                <Input
+                  {...a}
+                  aria-label={`Pack ${i + 1} price in naira`}
+                  type="number"
+                  min={0}
+                  value={major(p.prices?.NGN)}
+                  onChange={(e) => setPack(i, { prices: { NGN: minor(e.target.value) } })}
+                />
+              )}
+            </Field>
+            <Field label={i ? '' : 'Price ($)'}>
+              {(a) => (
+                <Input
+                  {...a}
+                  aria-label={`Pack ${i + 1} price in dollars`}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={major(p.prices?.USD)}
+                  onChange={(e) => setPack(i, { prices: { USD: minor(e.target.value) } })}
+                />
+              )}
+            </Field>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Remove pack ${i + 1}`}
+              onClick={() =>
+                g.setPath(
+                  'platformSms.credits.packs',
+                  packs.filter((_, k) => k !== i),
+                )
+              }
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+        {packs.length < 8 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              g.setPath('platformSms.credits.packs', [
+                ...packs,
+                { units: 1000, prices: { NGN: 550000, USD: 600 } },
+              ])
+            }
+          >
+            Add a pack
+          </Button>
+        )}
+      </CardContent>
+      <CardFooter className="justify-end">
+        <Button
+          onClick={(e) =>
+            g.save(e, (v) => ({
+              platformSms: {
+                credits: { enabled: c.enabled !== false, packs, ...v.platformSms?.credits },
+              },
+            }))
+          }
+          loading={g.saving}
+        >
+          Save packs
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
 // SMS through the platform's own Termii account (D-127).
 function PlatformSms({ g, secrets }) {
   const p = g.values.platformSms ?? {};
@@ -768,6 +894,7 @@ function PlatformSms({ g, secrets }) {
           </Button>
         </CardFooter>
       </Card>
+      <SmsCreditPacks g={g} />
       <Card>
         <CardHeader>
           <CardTitle>Termii API key</CardTitle>

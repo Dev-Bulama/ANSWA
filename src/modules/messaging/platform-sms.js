@@ -58,7 +58,15 @@ export async function smsUsage(workspace, cfg) {
   const fallback = Math.max(0, Number(cfg.monthlyCap ?? 0));
   const limit = plan != null ? Number(plan) : fallback || null;
   const used = await counter(workspace.id, monthKey(), METRIC);
-  return { month: monthKey(), used, limit, left: limit == null ? null : Math.max(0, limit - used) };
+  const { creditBalance } = await import('./sms-credits.js');
+  return {
+    month: monthKey(),
+    used,
+    limit,
+    left: limit == null ? null : Math.max(0, limit - used),
+    // Prepaid credits (D-156), used once the month's allowance is spent.
+    credits: await creditBalance(workspace.id),
+  };
 }
 
 const notIncluded = () =>
@@ -75,7 +83,10 @@ export async function connectPlatformSms(ws, { senderId, botId }) {
   const option = await platformSmsOption(cfg);
   if (!option)
     throw new AppError('PROVIDER_DISABLED', 'SMS through the platform isn’t available yet.', 422);
-  if ((await smsUsage(ws, cfg)).limit === 0) throw notIncluded();
+  // Not in the plan: still fine when the business can buy prepaid credits (D-156).
+  const { creditSettings } = await import('./sms-credits.js');
+  if ((await smsUsage(ws, cfg)).limit === 0 && !(await creditSettings()).enabled)
+    throw notIncluded();
   const existing = await db('channels')
     .where({ workspace_id: ws.id, provider: PROVIDER })
     .whereNot('status', 'disconnected')
@@ -168,25 +179,40 @@ export async function platformSmsDriver(creds, channel) {
   };
 }
 
-/** Before a send: stop at the monthly allowance (permanent failure, one notice a month). */
-export async function assertSmsQuota(channel) {
+const pagesOf = (text) => Math.max(1, Math.ceil(String(text ?? '').length / 160));
+
+/**
+ * Before a send: the month's allowance first, then prepaid credits (D-156). Out of both: a permanent
+ * failure and one notice a month.
+ */
+export async function assertSmsQuota(channel, text = '') {
   const ws = await db('workspaces').where({ id: channel.workspace_id }).first();
   const u = await smsUsage(ws);
-  if (u.limit == null || u.used < u.limit) return;
+  if (u.limit == null) return;
+  const pages = pagesOf(text);
+  if (u.left + u.credits >= pages) return;
   await capNotice(channel, ws, u);
   throw Object.assign(
     new Error(
       u.limit === 0
-        ? 'SMS through the platform isn’t included in this plan.'
-        : `This business reached its ${u.limit.toLocaleString('en')} SMS for this month.`,
+        ? 'No SMS credits left: buy credits to keep sending.'
+        : `This business used its ${u.limit.toLocaleString('en')} SMS for this month and has no SMS credits left.`,
     ),
     { permanent: true },
   );
 }
 
-/** After a send: count the SMS (one per 160-character page). */
+/** After a send: count the SMS (one per 160-character page); pages past the allowance use credits. */
 export async function countSmsSend(channel, text = '') {
-  const pages = Math.max(1, Math.ceil(String(text).length / 160));
+  const pages = pagesOf(text);
+  const ws = await db('workspaces').where({ id: channel.workspace_id }).first();
+  const u = await smsUsage(ws);
+  const over = u.limit == null ? 0 : Math.max(0, pages - u.left);
+  if (over) {
+    const { useCredits } = await import('./sms-credits.js');
+    if (!(await useCredits(ws.id, over, `SMS on ${channel.name ?? 'SMS'}`)))
+      logger.warn({ workspaceId: ws.id, over }, 'sms credits ran out mid-send');
+  }
   await bump(channel.workspace_id, monthKey(), METRIC, pages);
   const { noteUsage } = await import('../billing/owner-alerts.js');
   await noteUsage(channel.workspace_id);
@@ -202,9 +228,9 @@ async function capNotice(channel, ws, u) {
   const { notifyWorkspace } = await import('../notifications/service.js');
   await notifyWorkspace(ws.id, ['owner', 'admin'], {
     type: 'whatsapp_status',
-    title: 'SMS limit reached for this month',
-    body: `${ws.name} has used its ${u.limit.toLocaleString('en')} SMS for this month. Texts are paused until next month: upgrade your plan to send more.`,
-    link: `/app/w/${ws.public_id}/billing`,
+    title: 'Out of SMS',
+    body: `${ws.name} has used its ${u.limit.toLocaleString('en')} SMS for this month and has no SMS credits left. Buy SMS credits to keep texting customers, or upgrade your plan.`,
+    link: `/app/w/${ws.public_id}/campaigns/bulk-sms`,
   }).catch((err) => logger.warn({ err }, 'sms cap notice failed'));
 }
 

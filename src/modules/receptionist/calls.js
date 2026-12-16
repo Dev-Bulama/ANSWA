@@ -414,7 +414,7 @@ export async function alertOwner(ws, call) {
         const text = `${title}: ${call.summary ?? ''} Next: ${call.next_step ?? ''}`.slice(0, 480);
         const platform =
           ch.provider === 'platform_sms' ? await import('../messaging/platform-sms.js') : null;
-        if (platform) await platform.assertSmsQuota(ch);
+        if (platform) await platform.assertSmsQuota(ch, text);
         const driver = await channelDriver(ch);
         await driver.send({ to: normalizePhone(s.alerts.sms, ws.country) ?? s.alerts.sms, text });
         if (platform) await platform.countSmsSend(ch, text);

@@ -8,6 +8,7 @@ export function CampaignTabs() {
       tabs={[
         ['campaigns', 'Broadcasts', true],
         ['campaigns/drips', 'Drip sequences'],
+        ['campaigns/bulk-sms', 'Bulk SMS'],
       ]}
     />
   );

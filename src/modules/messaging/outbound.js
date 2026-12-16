@@ -316,7 +316,7 @@ registerJob('messaging.send', async ({ messageId }, job) => {
     // Platform-paid WhatsApp: each business has a monthly message cap (D-085).
     if (partner) await (await import('./gupshup-partner.js')).assertPartnerQuota(channel);
     // Platform-paid SMS: the plan's monthly SMS allowance (D-127).
-    if (platformSms) await (await import('./platform-sms.js')).assertSmsQuota(channel);
+    if (platformSms) await (await import('./platform-sms.js')).assertSmsQuota(channel, msg.text);
     const driver = await channelDriver(channel);
     // Product cards (D-133): their own messages where the channel can show them, else a list.
     const cards = payload.cards?.length && channel.type !== 'web' ? payload.cards : null;

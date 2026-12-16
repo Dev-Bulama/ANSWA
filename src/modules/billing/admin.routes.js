@@ -611,7 +611,7 @@ export function registerAdminBillingRoutes(r) {
     validate({
       params: z.object({ id: z.string().length(26) }),
       body: z.object({
-        metric: z.enum(['ai_messages', 'voice_minutes', 'image_credits']),
+        metric: z.enum(['ai_messages', 'voice_minutes', 'image_credits', 'sms_credits']),
         amount: z.number().int().min(1).max(1e7),
         note: z.string().trim().max(200).nullish(),
       }),
@@ -622,15 +622,20 @@ export function registerAdminBillingRoutes(r) {
         .first('id', 'public_id');
       if (!w) throw notFound('Workspace');
       const b = req.valid.body;
-      await db('credit_grants').insert({
-        workspace_id: w.id,
-        metric: b.metric,
-        amount: b.amount,
-        period: monthKey(),
-        source: 'admin',
-        note: b.note ?? null,
-        granted_by: req.ctx.user.id,
-      });
+      // Prepaid SMS credits don't expire with the month (D-156).
+      if (b.metric === 'sms_credits') {
+        const { addCredits } = await import('../messaging/sms-credits.js');
+        await addCredits(w.id, b.amount, { reason: 'grant', note: b.note ?? 'Given by the team' });
+      } else
+        await db('credit_grants').insert({
+          workspace_id: w.id,
+          metric: b.metric,
+          amount: b.amount,
+          period: monthKey(),
+          source: 'admin',
+          note: b.note ?? null,
+          granted_by: req.ctx.user.id,
+        });
       await audit(req, 'admin.credits.grant', {
         targetType: 'workspace',
         targetId: w.public_id,
