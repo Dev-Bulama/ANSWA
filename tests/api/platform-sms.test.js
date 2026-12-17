@@ -39,6 +39,23 @@ async function runJobs(rounds = 3) {
   }
 }
 
+// These tests size the allowance with the admin's monthlyCap: take the plan's own SMS allowance
+// (D-162) off Pro while they run, and put it back after.
+let savedProLimits;
+async function useMonthlyCap() {
+  const plan = await db('plans').where({ code: 'pro' }).first();
+  savedProLimits = plan.limits;
+  const limits = typeof plan.limits === 'string' ? JSON.parse(plan.limits) : { ...plan.limits };
+  delete limits.sms_messages;
+  await db('plans')
+    .where({ id: plan.id })
+    .update({ limits: JSON.stringify(limits) });
+}
+async function restorePlan() {
+  const v = typeof savedProLimits === 'string' ? savedProLimits : JSON.stringify(savedProLimits);
+  await db('plans').where({ code: 'pro' }).update({ limits: v });
+}
+
 describe('SMS through the platform Termii account (D-127)', () => {
   let owner;
   let a;
@@ -68,6 +85,7 @@ describe('SMS through the platform Termii account (D-127)', () => {
   }
 
   beforeAll(async () => {
+    await useMonthlyCap();
     owner = await makeUser({ name: 'Ada Owner', plan: 'pro' });
     a = await loginAs(owner);
     ws = owner.ws.public_id;
@@ -91,6 +109,7 @@ describe('SMS through the platform Termii account (D-127)', () => {
     await db('usage_counters').where({ workspace_id: wsRow.id, metric: 'sms_messages' }).delete();
   });
   afterAll(async () => {
+    await restorePlan();
     await setSetting('messaging', {
       platformSms: {
         enabled: false,

@@ -20,6 +20,23 @@ async function runJobs(rounds = 4) {
   }
 }
 
+// These tests size the allowance with the admin's monthlyCap: take the plan's own SMS allowance
+// (D-162) off Pro while they run, and put it back after.
+let savedProLimits;
+async function useMonthlyCap() {
+  const plan = await db('plans').where({ code: 'pro' }).first();
+  savedProLimits = plan.limits;
+  const limits = typeof plan.limits === 'string' ? JSON.parse(plan.limits) : { ...plan.limits };
+  delete limits.sms_messages;
+  await db('plans')
+    .where({ id: plan.id })
+    .update({ limits: JSON.stringify(limits) });
+}
+async function restorePlan() {
+  const v = typeof savedProLimits === 'string' ? savedProLimits : JSON.stringify(savedProLimits);
+  await db('plans').where({ code: 'pro' }).update({ limits: v });
+}
+
 describe('SMS credits and bulk SMS (D-156)', () => {
   let a;
   let ws;
@@ -29,6 +46,7 @@ describe('SMS credits and bulk SMS (D-156)', () => {
   const W = (p) => `/api/w/${ws}${p}`;
 
   beforeAll(async () => {
+    await useMonthlyCap();
     await setSetting('messaging', {
       platformSms: {
         enabled: true,
@@ -60,6 +78,7 @@ describe('SMS credits and bulk SMS (D-156)', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
   });
   afterAll(async () => {
+    await restorePlan();
     setProviderFetch(null);
     await setSetting('messaging', {
       platformSms: { enabled: false, senderId: '', monthlyCap: 200, allowOwnSender: true },
@@ -72,7 +91,7 @@ describe('SMS credits and bulk SMS (D-156)', () => {
     expect(r.status).toBe(200);
     expect(r.body.offered).toBe(true);
     expect(r.body.usage).toMatchObject({ limit: 2, credits: 0 });
-    expect(r.body.packs[0]).toMatchObject({ index: 0, units: 500, price: 275000, currency: 'NGN' });
+    expect(r.body.packs[0]).toMatchObject({ index: 0, units: 500, price: 300000, currency: 'NGN' });
     expect(r.body.channels[0]).toMatchObject({ platform: true });
 
     r = await a.post(W('/sms-credits/buy')).send({ pack: 0 });

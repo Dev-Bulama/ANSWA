@@ -102,7 +102,11 @@ async function respondGeneration(req, res, kind, request) {
         `${request.prompt} ${request.overlay?.headline ?? ''} ${request.overlay?.sub ?? ''}`,
       );
     if (kind === 'edit') await checkPrompt(ws, req.ctx.user, 'image', request.prompt);
-    await images.assertCredits(ws, kind === 'edit' ? 1 : request.n);
+    await images.assertCredits(
+      ws,
+      kind === 'edit' ? 1 : request.n,
+      kind === 'edit' ? null : request.preset,
+    );
     const generation = await startGeneration(ws, req.ctx.user, kind, request);
     return res.status(202).json({ generation });
   }

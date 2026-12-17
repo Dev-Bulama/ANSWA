@@ -1202,7 +1202,7 @@ function Setup({ base, data }) {
               label="Plans and prices"
               optional
               error={errors.pricing}
-              hint="What the agent may quote, e.g. “Starter ₦15,000/month, Growth ₦35,000/month, 14-day free trial”. It never invents prices."
+              hint="What the agent may quote, e.g. “Starter ₦15,000/month, Growth ₦39,000/month, 14-day free trial”. It never invents prices."
             >
               {(p) => (
                 <Textarea

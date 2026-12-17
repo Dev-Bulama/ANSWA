@@ -157,11 +157,20 @@ export async function credits(ws) {
  * Up-front checks before a background generation (D-122): an image provider is available and
  * enough credits are left, so the user hears about it at once instead of after polling.
  */
-export async function assertCredits(ws, n = 1) {
-  await imageDriver(ws);
+/** Credits one image costs: typeset flyers/ads/statuses use the sharper, ~4× pricier quality (D-162). */
+export function creditsFor(cfg, designed) {
+  return designed && cfg.designQuality === 'high'
+    ? (cfg.creditsPerDesigned ?? cfg.creditsPerImage)
+    : cfg.creditsPerImage;
+}
+
+export async function assertCredits(ws, n = 1, preset = null) {
+  const { driver } = await imageDriver(ws);
   const cfg = await getSetting('content');
   const c = await credits(ws);
-  const need = n * cfg.creditsPerImage;
+  const designed =
+    !!PRESETS[preset]?.designed && cfg.designedText !== false && driver.rendersText !== false;
+  const need = n * creditsFor(cfg, designed);
   if (c.limit != null && c.used + need > c.limit)
     throw new AppError(
       'PLAN_LIMIT',
@@ -603,12 +612,13 @@ export async function generateImages(
   );
   const cfg = await getSetting('content');
   const { driver, keySource } = await imageDriver(ws);
-  await spend(ws, n * cfg.creditsPerImage);
-  const kit = brandKit(ws);
-  const facts = businessFacts(ws, kit);
   // Flyers, ads and statuses: the model sets the type (headline, offer, contact bar) itself.
   const designText =
     !!PRESETS[preset]?.designed && cfg.designedText !== false && driver.rendersText !== false;
+  const per = creditsFor(cfg, designText);
+  await spend(ws, n * per);
+  const kit = brandKit(ws);
+  const facts = businessFacts(ws, kit);
   const withContact = contact ?? !!PRESETS[preset]?.designed;
   let out;
   let brief;
@@ -668,10 +678,10 @@ export async function generateImages(
     if (refs.some((r) => r.kind === 'logo')) kit.applyLogo = false;
   } catch (err) {
     if (err instanceof AppError && err.status < 500) {
-      await bump(ws.id, monthKey(), 'image_credits', -n * cfg.creditsPerImage);
+      await bump(ws.id, monthKey(), 'image_credits', -n * per);
       throw err;
     }
-    await bump(ws.id, monthKey(), 'image_credits', -n * cfg.creditsPerImage);
+    await bump(ws.id, monthKey(), 'image_credits', -n * per);
     throw new AppError('IMAGE_FAILED', `The image service said: ${err.message}`, 502);
   }
   const logo = await readFile(kit.logoFileId);
@@ -705,7 +715,7 @@ export async function generateImages(
       }),
       provider: driver.name,
       model: driver.model,
-      credits: cfg.creditsPerImage,
+      credits: per,
       created_by: user?.id ?? null,
     });
     items.push(await db('content_items').where({ public_id: publicId }).first());

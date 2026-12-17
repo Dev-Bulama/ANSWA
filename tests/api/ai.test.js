@@ -255,10 +255,10 @@ describe('AI keys, key resolution, quotas and caps', () => {
   it('stops at the monthly message quota and at the workspace spend cap', async () => {
     fakeProviders([['/v1/messages', () => claudeReply('Open at 9am [1].')]]);
     await setSecret('ai.anthropic.apiKey', 'sk-ant-api03-platformplatformplatform');
-    await bump(owner.ws.id, monthKey(), 'global_messages', 10000); // Growth includes 10,000
+    await bump(owner.ws.id, monthKey(), 'global_messages', 5000); // Growth includes 5,000
     let r = await ask(a, ws, botId, 'What time do you open?');
     expect(r.error.code).toBe('AI_KEY_UNAVAILABLE');
-    expect(r.error.message).toMatch(/used all 10,000 AI messages/);
+    expect(r.error.message).toMatch(/used all 5,000 AI messages/);
     await db('usage_counters').where({ workspace_id: owner.ws.id }).delete();
     await bump(owner.ws.id, monthKey(), 'global_cost_micros', 100 * 1e6);
     r = await ask(a, ws, botId, 'What time do you open?');
@@ -338,7 +338,7 @@ describe('AI keys, key resolution, quotas and caps', () => {
     const u = await a.get(`/api/w/${ws}/ai/usage`);
     expect(u.body.series).toHaveLength(30);
     expect(u.body.totals.messages).toBeGreaterThan(0);
-    expect(u.body.platformKey.quota.messages.limit).toBe(10000);
+    expect(u.body.platformKey.quota.messages.limit).toBe(5000);
     const staff = await makeUser({ platformRole: 'admin', workspace: false, twoFactor: true });
     const adm = await loginAs(staff);
     const au = await adm.get('/api/admin/ai/usage');

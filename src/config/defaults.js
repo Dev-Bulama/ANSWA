@@ -60,9 +60,10 @@ export const SETTING_DEFAULTS = {
     // Per plan: may workspaces use the platform key, and the monthly spend cap on it.
     // The monthly message quota is the plan's `ai_messages` limit.
     plans: {
-      free: { allowGlobal: true, spendCapUsd: 2, models: [] },
-      starter: { allowGlobal: true, spendCapUsd: 25, models: [] },
-      growth: { allowGlobal: true, spendCapUsd: 100, models: [] },
+      // Safety nets under the plan's message allowance (D-162): about half the plan price.
+      free: { allowGlobal: true, spendCapUsd: 1, models: [] },
+      starter: { allowGlobal: true, spendCapUsd: 8, models: [] },
+      growth: { allowGlobal: true, spendCapUsd: 20, models: [] },
       pro: { allowGlobal: false, spendCapUsd: 0, models: [] },
       agency: { allowGlobal: false, spendCapUsd: 0, models: [] },
     },
@@ -233,9 +234,9 @@ export const SETTING_DEFAULTS = {
       credits: {
         enabled: true,
         packs: [
-          { units: 500, prices: { NGN: 275000, USD: 300 } },
-          { units: 2000, prices: { NGN: 1000000, USD: 1000 } },
-          { units: 10000, prices: { NGN: 4500000, USD: 4500 } },
+          { units: 500, prices: { NGN: 300000, USD: 400 } },
+          { units: 2000, prices: { NGN: 1100000, USD: 1400 } },
+          { units: 10000, prices: { NGN: 5000000, USD: 6000 } },
         ],
       },
     },
@@ -452,6 +453,8 @@ export const SETTING_DEFAULTS = {
     sizes: { '1:1': '1024x1024', '4:5': '1024x1536', '9:16': '1024x1536', '16:9': '1536x1024' },
     imageUsdEach: 0.042,
     creditsPerImage: 1,
+    // Typeset flyers/ads/statuses are made at "high" quality (~4× the cost), so they use more credits (D-162).
+    creditsPerDesigned: 4,
     // Workspaces without their own OpenAI key may use the platform key for images (counts against credits).
     allowGlobalImages: true,
     // Expand short prompts into a full art-directed brief with the chat model before generating (D-120).
@@ -493,33 +496,34 @@ export const SETTING_DEFAULTS = {
         recurring: true,
         limit: 'phone_numbers',
         amount: 1,
-        prices: { NGN: 500000, USD: 900 },
+        prices: { NGN: 750000, USD: 1200 },
       },
       ai_1000: {
         label: '1,000 AI messages',
         recurring: false,
         limit: 'ai_messages',
         amount: 1000,
-        prices: { NGN: 500000, USD: 900 },
+        prices: { NGN: 600000, USD: 900 },
       },
       voice_100: {
         label: '100 voice minutes',
         recurring: false,
         limit: 'voice_minutes',
         amount: 100,
-        prices: { NGN: 1500000, USD: 1500 },
+        prices: { NGN: 2500000, USD: 2000 },
       },
       images_50: {
         label: '50 image credits',
         recurring: false,
         limit: 'image_credits',
         amount: 50,
-        prices: { NGN: 300000, USD: 500 },
+        prices: { NGN: 500000, USD: 600 },
       },
     },
     // Pay-as-you-go voice minutes beyond the plan (only when the workspace turns overage on).
     // voiceMinuteNg: Nigerian lines with their own allowance (D-130; ~₦50/min cost on Voicebip).
-    overage: { voiceMinute: { NGN: 15000, USD: 15 }, voiceMinuteNg: { NGN: 10000, USD: 10 } },
+    // Costs (D-162): realtime AI + carrier ≈ $0.11/min; Voicebip ≈ ₦50/min.
+    overage: { voiceMinute: { NGN: 25000, USD: 20 }, voiceMinuteNg: { NGN: 10000, USD: 10 } },
     // Agencies pay this share of the list price for each client workspace.
     agencyWholesalePercent: 60,
     referral: {

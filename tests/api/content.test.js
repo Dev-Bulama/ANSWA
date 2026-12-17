@@ -36,7 +36,7 @@ describe('content studio', () => {
     const meta = (await a.get(W('/content/meta'))).body;
     expect(meta.imageSource).toBe('mock');
     expect(meta.languages.map((l) => l.key)).toEqual(['en', 'pcm', 'yo', 'ha', 'ig', 'fr', 'es']);
-    expect(meta.credits).toMatchObject({ used: 0, limit: 200 });
+    expect(meta.credits).toMatchObject({ used: 0, limit: 150 });
     await a
       .put(W('/content/brand-kit'))
       .send({ colors: ['#16a34a', '#14532d'], tone: 'playful', logoPosition: 'top-left' });
@@ -369,6 +369,7 @@ describe('content studio: references, sharing and art direction (D-120)', () => 
     await a
       .put(W('/content/brand-kit'))
       .send({ phone: '0803 111 2222', location: 'Wuse 2, Abuja' });
+    const creditsBefore = (await a.get(W('/content/meta'))).body.credits.used;
     const r = await a.post(W('/content/images')).send({
       prompt: 'Bridal makeup flyer',
       preset: 'flyer',
@@ -377,6 +378,8 @@ describe('content studio: references, sharing and art direction (D-120)', () => 
     });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body.items[0].designed).toBe(true);
+    // High-quality typeset designs cost 4 credits (D-162).
+    expect((await a.get(W('/content/meta'))).body.credits.used - creditsBefore).toBe(4);
     const edit = calls.find((c) => c.url.endsWith('/images/edits'));
     const prompt = edit.body.get('prompt');
     expect(edit.body.get('quality')).toBe('high');

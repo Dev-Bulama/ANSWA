@@ -31,7 +31,7 @@ describe('agency', () => {
     const first = (await a.get(W('/agency'))).body;
     expect(first.agency.name).toBe('Bright Agency Co');
     expect(first.clients).toEqual([]);
-    expect(first.plans.find((p) => p.code === 'growth').wholesale).toBe(2100000); // 60% of ₦35,000
+    expect(first.plans.find((p) => p.code === 'growth').wholesale).toBe(2340000); // 60% of ₦39,000
 
     const c1 = await a
       .post(W('/agency/clients'))
@@ -72,9 +72,9 @@ describe('agency', () => {
     const view = (await a.get(W('/agency'))).body;
     expect(view.clients.map((c) => c.name)).toEqual(['Iya Oge Foods', 'Mama Cass Kitchen']);
     expect(view.clients.find((c) => c.name === 'Mama Cass Kitchen')).toMatchObject({
-      wholesale: 2100000,
+      wholesale: 2340000,
       clientPrice: 4500000,
-      margin: 2400000,
+      margin: 2160000,
     });
 
     // Suspend one client: only active clients are billed.
@@ -95,10 +95,10 @@ describe('agency', () => {
     expect(lines.filter((l) => l.kind === 'client')).toEqual([
       expect.objectContaining({
         description: 'Client: Mama Cass Kitchen (Growth)',
-        amount: 2100000,
+        amount: 2340000,
       }),
     ]);
-    expect(renewal.total).toBe(15000000 + 2100000);
+    expect(renewal.total).toBe(16500000 + 2340000);
 
     // A client of another agency can't be touched.
     const other = await makeUser({ name: 'Other Agency', plan: 'agency' });
@@ -214,7 +214,7 @@ describe('referrals', () => {
       .send({ action: 'pay' });
     await pub.get(post.headers.location);
     const comm = await db('referral_commissions').where({ user_id: referrer.user.id }).first();
-    expect(comm).toMatchObject({ amount: 700000, currency: 'NGN', status: 'pending' });
+    expect(comm).toMatchObject({ amount: 780000, currency: 'NGN', status: 'pending' });
     expect((await db('referrals').where({ workspace_id: ws.id }).first()).status).toBe('converted');
 
     // Too early for a payout; after the hold it's available.

@@ -65,7 +65,7 @@ describe('billing', () => {
       quantity: 2,
     });
     const eff = await effectiveLimits(await ws());
-    expect(eff.limits.ai_messages).toBe(2000 + 1000);
+    expect(eff.limits.ai_messages).toBe(1500 + 1000);
     expect(eff.limits.seats).toBe(2 + 2);
   });
 
@@ -74,7 +74,7 @@ describe('billing', () => {
     const q = (await a.post(W('/billing/quote')).send({ planCode: 'growth', interval: 'monthly' }))
       .body.quote;
     expect(q.effective).toBe('now');
-    expect(q.total).toBe(3500000); // ₦35,000
+    expect(q.total).toBe(3900000); // ₦39,000
     expect(q.extendDays).toBeGreaterThanOrEqual(13);
     const r = await a.post(W('/billing/change')).send({ planCode: 'growth', interval: 'monthly' });
     expect(r.status).toBe(200);
@@ -92,7 +92,7 @@ describe('billing', () => {
     const o = (await a.get(W('/billing'))).body;
     expect(o.paymentMethods).toHaveLength(1);
     expect(o.paymentMethods[0]).toMatchObject({ last4: '4242', isDefault: true });
-    expect(o.invoices[0]).toMatchObject({ status: 'paid', total: 3500000 });
+    expect(o.invoices[0]).toMatchObject({ status: 'paid', total: 3900000 });
     const mail = await lastEmailTo(owner.email, 'billing_receipt');
     expect(mail).toBeTruthy();
     // Invoice PDF and hosted page.
@@ -149,7 +149,7 @@ describe('billing', () => {
     expect(credit.amount).toBeLessThan(0);
     expect(Math.abs(credit.amount)).toBeGreaterThan(600000); // ≈ half of ₦15,000
     expect(Math.abs(credit.amount)).toBeLessThan(900000);
-    expect(q.total).toBe(7500000 + credit.amount);
+    expect(q.total).toBe(8500000 + credit.amount);
     // Pay with the saved card: no redirect.
     const up = await a.post(W('/billing/change')).send({ planCode: 'pro', useSavedCard: true });
     expect(up.body.paid).toBe(true);
@@ -172,7 +172,7 @@ describe('billing', () => {
     const renewal = await db('invoices')
       .where({ workspace_id: owner.ws.id, kind: 'renewal' })
       .first();
-    expect(renewal).toMatchObject({ status: 'paid', total: 3500000 });
+    expect(renewal).toMatchObject({ status: 'paid', total: 3900000 });
     expect((await db('plans').where({ id: s.plan_id }).first()).code).toBe('growth');
   });
 
@@ -245,8 +245,8 @@ describe('billing', () => {
     expect(bad.body.error.details.fields.coupon).toBeTruthy();
     const q = (await a.post(W('/billing/quote')).send({ planCode: 'growth', coupon: 'launch20' }))
       .body.quote;
-    expect(q.discount).toBe(700000);
-    expect(q.total).toBe(2800000);
+    expect(q.discount).toBe(780000);
+    expect(q.total).toBe(3120000);
     await payDemo(
       (await a.post(W('/billing/change')).send({ planCode: 'growth', coupon: 'LAUNCH20' })).body
         .url,
@@ -304,7 +304,7 @@ describe('billing', () => {
     // Top-up: 1,000 AI messages for this month.
     const top = await a.post(W('/billing/addons')).send({ key: 'ai_1000', quantity: 1 });
     await payDemo(top.body.url);
-    expect((await a.get(W('/billing'))).body.limits.ai_messages).toBe(10000 + 1000);
+    expect((await a.get(W('/billing'))).body.limits.ai_messages).toBe(5000 + 1000);
     // Pay-as-you-go minutes: 310 minutes used of 300 → 10 billed on renewal.
     await a.put(W('/billing/overage')).send({ allow: true });
     const s = await sub();
@@ -329,7 +329,7 @@ describe('billing', () => {
     const lines = json(renewal.lines);
     expect(lines.find((l) => l.kind === 'addon')).toMatchObject({ quantity: 2 });
     const usageLine = lines.find((l) => l.kind === 'usage');
-    expect(usageLine).toMatchObject({ quantity: 10, unitAmount: 15000 });
+    expect(usageLine).toMatchObject({ quantity: 10, unitAmount: 25000 });
   });
 
   it('talks to Paystack: checkout, server-side verify with the saved authorization, renewals and signed webhooks', async () => {
@@ -344,7 +344,7 @@ describe('billing', () => {
       if (url.includes('/transaction/verify/'))
         return ok({
           status: verifyStatus,
-          amount: 3500000,
+          amount: 3900000,
           currency: 'NGN',
           customer: { email: 'owner@example.com' },
           authorization: {
@@ -365,7 +365,7 @@ describe('billing', () => {
     const r = await a.post(W('/billing/change')).send({ planCode: 'growth' });
     expect(r.body.url).toBe('https://checkout.paystack.test/abc');
     const init = calls.find((c) => c.url.includes('/initialize')).body;
-    expect(init).toMatchObject({ amount: 3500000, currency: 'NGN' });
+    expect(init).toMatchObject({ amount: 3900000, currency: 'NGN' });
     const payment = await db('billing_payments').where({ workspace_id: owner.ws.id }).first();
     // A forged webhook (bad signature) is rejected.
     const body = JSON.stringify({
@@ -426,7 +426,7 @@ describe('billing', () => {
     const charge = calls.find((c) => c.url.includes('/charge_authorization')).body;
     expect(charge).toMatchObject({
       authorization_code: 'AUTH_fake1',
-      amount: 3500000,
+      amount: 3900000,
       currency: 'NGN',
       email: 'owner@example.com',
     });

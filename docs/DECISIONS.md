@@ -1986,3 +1986,27 @@ none uses Voicebip's "platform default". Two fixes on our side:
 - **Speak plain words.** `forSpeech()` (`twiml.js`) runs on every BYOM reply and the greeting: no emoji,
   markdown, curly quotes or stray symbols that a speech engine may hand to another voice or language model;
   "₦1,500" is read as "1,500 naira"; long replies are cut at a sentence end.
+
+## D-162: Prices that keep a healthy margin
+
+Costs assumed (₦1,550/$, verify against current price lists): an AI chat reply on the default fast model
+≈ $0.002–0.003 (≈ ₦3–5), a plain image $0.042 (≈ ₦65), a typeset (high-quality) image $0.167 (≈ ₦260), a
+Nigerian Voicebip minute ≈ ₦50, a realtime-AI phone minute elsewhere ≈ $0.11 (≈ ₦170), a Termii SMS page
+≈ ₦4–5. Several allowances could cost more than the plan when fully used (Growth's 10,000 AI replies,
+Pro's 1,000 images, designed flyers at one credit, 100 overseas voice minutes for ₦15,000, the 10,000-SMS
+pack at ₦4.50). Changes (only values still at the old defaults are migrated; admin edits stay):
+
+- Plans (NGN/month): Free ₦0, Starter ₦15,000 (AI replies 2,000 → 1,500, images 50 → 40, 50 SMS),
+  Growth ₦35,000 → ₦39,000 (AI 10,000 → 5,000, images 200 → 150, 200 SMS), Pro ₦75,000 → ₦85,000
+  (images 1,000 → 400, 500 SMS; Pro/Agency already use the business's own AI key), Agency ₦150,000 →
+  ₦165,000 (Nigerian minutes 1,000 → 800, images 3,000 → 1,200, 1,500 SMS). Yearly stays 10× monthly.
+  Plans now carry `sms_messages` (Free 0 = pay with credits), so platform SMS no longer falls back to the
+  admin's 200/month cap for every plan.
+- Typeset flyers/ads/statuses cost `content.creditsPerDesigned` = 4 credits (their real cost is ~4×).
+- Add-ons: extra phone line ₦7,500, 1,000 AI replies ₦6,000, 100 voice minutes ₦25,000, 50 image credits
+  ₦5,000. Overseas voice overage ₦250/min (Nigerian stays ₦100/min).
+- SMS packs: 500 for ₦3,000, 2,000 for ₦11,000, 10,000 for ₦50,000 (₦6.00 / ₦5.50 / ₦5.00 per SMS).
+- Platform-key AI spend caps (safety net under the message allowance): Free $1, Starter $8, Growth $20.
+
+Existing subscribers renew at the plan's current price. All of this stays editable in Admin → Plans and
+Admin → Settings (billing, messaging, content).
