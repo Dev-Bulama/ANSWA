@@ -142,9 +142,10 @@ _Reach customers who don’t use WhatsApp or your website. About 5 minutes._
 
 1. **Telegram:** open Telegram, talk to @BotFather, send `/newbot`, follow the steps and copy the token. In **Channels → Telegram**, paste it and click **Connect**.
 2. **SMS (quickest):** in **Channels → SMS**, choose **Send SMS through us** and click **Turn on SMS**. No SMS account or API key: texts count against your plan’s SMS allowance. Type your business name (3–11 letters) to ask for your own sender name; until it is approved (usually 1–3 working days) customers see ours.
-3. **SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.
-4. **Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.
-5. **Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.
+3. **Ran out of plan SMS?** Open **Campaigns → Bulk SMS** and buy an **SMS credits** pack (owners and admins). Credits never expire and are used only after your monthly plan SMS run out.
+4. **SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.
+5. **Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.
+6. **Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.
 
 <a id="inbox"></a>
 
@@ -168,8 +169,10 @@ _Never miss a call: the AI answers, books, takes messages and texts back missed 
 1. Open **AI Receptionist** and click **Get your AI phone line**. Choose your country; we give you a number in one click.
 2. Or keep your existing number: follow the **Forward my calls** guide for your network (e.g. dial the forwarding code on your phone).
 3. Open **Settings**: set your opening hours, greeting, what the AI may do (book, take messages, transfer to you) and the number to transfer urgent calls to.
-4. Click **Test call** to talk to your receptionist from your browser before real customers do.
-5. After each call you get a summary, the recording (if enabled) and any booking or lead it captured, in **Calls**.
+4. On a Voicebip line, pick the **Phone voice** in **Settings** (Nigerian accents are listed first). Each line keeps one voice for every call; with **Default voice** we choose a Nigerian female voice for you.
+5. Click **Test call** to talk to your receptionist from your browser before real customers do.
+6. After each call you get a summary, the recording (if enabled) and any booking or lead it captured, in **Calls**.
+7. To return a call, open it in **Calls** and use the **Call back** card: **Connect me to them** rings your phone first and then the customer, from the same business number they called; **Let the assistant call** has the AI call them back for you.
 
 **Good to know**
 
@@ -223,6 +226,7 @@ _Customers send a meter or phone number in chat, pay, and get the token automati
 
 **Good to know**
 
+- After each delivery the customer gets a picture receipt in the chat. On the order page you can **View receipt** or **Send receipt again**; if the picture couldn’t be made, the order timeline says why and a PDF receipt link is sent instead.
 - Keep your VTpass wallet funded. If it runs low, orders wait for your team and you get an alert.
 - No VTpass yet? Choose **delivered by my team** and type the token on the order page yourself.
 - Want more later (a new network or TV plan)? Click **Fill my products from VTpass** again: products you already have are marked and skipped.
@@ -267,6 +271,7 @@ _Announce offers to the right customers and see how much they sold. About 8 minu
 
 **Good to know**
 
+- Just want to text a list of numbers? Open **Campaigns → Bulk SMS**: paste numbers, **Import a file (CSV or TXT)**, pick numbers **From the Growth Agent**, or send to a tag or all contacts. You see the number of texts and credits before you send, and **Wait for daytime** holds night-time sends until morning.
 - Only people who agreed to hear from you are messaged, and every message has an easy opt-out, as the law requires.
 
 <a id="reviews"></a>
@@ -290,8 +295,9 @@ _Create social posts, captions and a month of content in minutes._
 3. To use your own pictures, tap **Upload a photo** under _Your logo and photos_: add up to 4 product photos (or a picture whose style you like) and switch on **Put my logo in the design**. A logo you upload is recognised as a logo. The AI designs the flyer around them and takes its colours from your logo.
 4. Choose **Flyer**, **Ad creative** or **WhatsApp status** for a finished design with headline, services, call to action and your contact details, like the flyers professional designers make. Switch off **Put my contact details on it** if you don’t want them.
 5. Tap **Share** on any image: on a phone, **Status** posts the picture itself to your WhatsApp status, Instagram stories and more; or tap the WhatsApp, Facebook, X, LinkedIn, Telegram or Pinterest button to send a link with a preview.
-6. Use **Copy** to write captions in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, French or Spanish.
-7. Use **Calendar** to plan a whole month of posts, then download them.
+6. Image credits: a simple image uses 1 credit; a finished **Flyer**, **Ad creative** or **WhatsApp status** design uses 4, because it is made with the higher-quality model. Your plan’s credits refresh each month, and you can buy more under **Billing → Add-ons**.
+7. Use **Copy** to write captions in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, French or Spanish.
+8. Use **Calendar** to plan a whole month of posts, then download them.
 
 <a id="growth-agent"></a>
 
@@ -303,6 +309,7 @@ _It finds local businesses that need you and emails them politely for you. About
 2. Open **Growth Agent**, choose the kinds of businesses and the cities you want.
 3. Write or generate your offer. Keep **Autopilot** off while you get comfortable: every email then waits for your approval.
 4. Approve the first emails. Replies come to your inbox; interested people get follow-ups automatically.
+5. Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.
 
 <a id="business-email"></a>
 
@@ -373,9 +380,10 @@ _Upgrade, pay, download invoices and buy extra credits. About 3 minutes._
 
 1. Open **Billing** to see your plan, what you’ve used this month and your invoices.
 2. Click **Change plan** to upgrade or downgrade. You only pay the difference for the rest of the month.
-3. Need more messages, calls or images? Buy an **add-on** without changing plan.
-4. Pay by card, transfer or USSD. Invoices and receipts download as PDF.
-5. Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.
+3. Need more AI replies, call minutes, phone lines or images? Buy an **add-on** without changing plan. Extra SMS are bought as **SMS credits** in **Campaigns → Bulk SMS**.
+4. The **Pricing** page always shows the current prices and what each plan includes. If you go over your plan’s call minutes, the extra minutes are added to your next invoice.
+5. Pay by card, transfer or USSD. Invoices and receipts download as PDF.
+6. Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.
 
 <a id="developer-api"></a>
 

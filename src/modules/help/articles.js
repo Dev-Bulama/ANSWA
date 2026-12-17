@@ -116,6 +116,7 @@ export const ARTICLES = [
     steps: [
       '**Telegram:** open Telegram, talk to @BotFather, send `/newbot`, follow the steps and copy the token. In **Channels → Telegram**, paste it and click **Connect**.',
       '**SMS (quickest):** in **Channels → SMS**, choose **Send SMS through us** and click **Turn on SMS**. No SMS account or API key: texts count against your plan’s SMS allowance. Type your business name (3–11 letters) to ask for your own sender name; until it is approved (usually 1–3 working days) customers see ours.',
+      '**Ran out of plan SMS?** Open **Campaigns → Bulk SMS** and buy an **SMS credits** pack (owners and admins). Credits never expire and are used only after your monthly plan SMS run out.',
       '**SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.',
       '**Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.',
       '**Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.',
@@ -151,8 +152,10 @@ export const ARTICLES = [
       'Open **AI Receptionist** and click **Get your AI phone line**. Choose your country; we give you a number in one click.',
       'Or keep your existing number: follow the **Forward my calls** guide for your network (e.g. dial the forwarding code on your phone).',
       'Open **Settings**: set your opening hours, greeting, what the AI may do (book, take messages, transfer to you) and the number to transfer urgent calls to.',
+      'On a Voicebip line, pick the **Phone voice** in **Settings** (Nigerian accents are listed first). Each line keeps one voice for every call; with **Default voice** we choose a Nigerian female voice for you.',
       'Click **Test call** to talk to your receptionist from your browser before real customers do.',
       'After each call you get a summary, the recording (if enabled) and any booking or lead it captured, in **Calls**.',
+      'To return a call, open it in **Calls** and use the **Call back** card: **Connect me to them** rings your phone first and then the customer, from the same business number they called; **Let the assistant call** has the AI call them back for you.',
     ],
     tips: [
       'Turn on **Missed-call text-back** so anyone the AI couldn’t reach gets an SMS or WhatsApp right away.',
@@ -216,6 +219,7 @@ export const ARTICLES = [
       'Done. When a customer writes “I want ₦5,000 token for my meter”, the AI checks the meter name, sends a payment link, and delivers the token in the same chat as soon as they pay.',
     ],
     tips: [
+      'After each delivery the customer gets a picture receipt in the chat. On the order page you can **View receipt** or **Send receipt again**; if the picture couldn’t be made, the order timeline says why and a PDF receipt link is sent instead.',
       'Keep your VTpass wallet funded. If it runs low, orders wait for your team and you get an alert.',
       'No VTpass yet? Choose **delivered by my team** and type the token on the order page yourself.',
       'Want more later (a new network or TV plan)? Click **Fill my products from VTpass** again: products you already have are marked and skipped.',
@@ -254,6 +258,7 @@ export const ARTICLES = [
       'After sending, the report shows deliveries, replies, clicks and the sales that came from it.',
     ],
     tips: [
+      'Just want to text a list of numbers? Open **Campaigns → Bulk SMS**: paste numbers, **Import a file (CSV or TXT)**, pick numbers **From the Growth Agent**, or send to a tag or all contacts. You see the number of texts and credits before you send, and **Wait for daytime** holds night-time sends until morning.',
       'Only people who agreed to hear from you are messaged, and every message has an easy opt-out, as the law requires.',
     ],
   },
@@ -283,6 +288,7 @@ export const ARTICLES = [
       'To use your own pictures, tap **Upload a photo** under *Your logo and photos*: add up to 4 product photos (or a picture whose style you like) and switch on **Put my logo in the design**. A logo you upload is recognised as a logo. The AI designs the flyer around them and takes its colours from your logo.',
       'Choose **Flyer**, **Ad creative** or **WhatsApp status** for a finished design with headline, services, call to action and your contact details, like the flyers professional designers make. Switch off **Put my contact details on it** if you don’t want them.',
       'Tap **Share** on any image: on a phone, **Status** posts the picture itself to your WhatsApp status, Instagram stories and more; or tap the WhatsApp, Facebook, X, LinkedIn, Telegram or Pinterest button to send a link with a preview.',
+      'Image credits: a simple image uses 1 credit; a finished **Flyer**, **Ad creative** or **WhatsApp status** design uses 4, because it is made with the higher-quality model. Your plan’s credits refresh each month, and you can buy more under **Billing → Add-ons**.',
       'Use **Copy** to write captions in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, French or Spanish.',
       'Use **Calendar** to plan a whole month of posts, then download them.',
     ],
@@ -299,6 +305,7 @@ export const ARTICLES = [
       'Open **Growth Agent**, choose the kinds of businesses and the cities you want.',
       'Write or generate your offer. Keep **Autopilot** off while you get comfortable: every email then waits for your approval.',
       'Approve the first emails. Replies come to your inbox; interested people get follow-ups automatically.',
+      'Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.',
     ],
   },
   {
@@ -387,7 +394,8 @@ export const ARTICLES = [
     steps: [
       'Open **Billing** to see your plan, what you’ve used this month and your invoices.',
       'Click **Change plan** to upgrade or downgrade. You only pay the difference for the rest of the month.',
-      'Need more messages, calls or images? Buy an **add-on** without changing plan.',
+      'Need more AI replies, call minutes, phone lines or images? Buy an **add-on** without changing plan. Extra SMS are bought as **SMS credits** in **Campaigns → Bulk SMS**.',
+      'The **Pricing** page always shows the current prices and what each plan includes. If you go over your plan’s call minutes, the extra minutes are added to your next invoice.',
       'Pay by card, transfer or USSD. Invoices and receipts download as PDF.',
       'Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.',
     ],
