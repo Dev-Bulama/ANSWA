@@ -152,6 +152,11 @@ export async function buyNumber(
     currency,
     own_account: own,
   };
+  // Voicebip lines get an explicit voice from the start (D-161).
+  const pinned =
+    driver.provider === 'voicebip'
+      ? await (await import('./phone-voices.js')).wantedVoice(ws).catch(() => null)
+      : null;
   let bought;
   try {
     bought = await driver.buyNumber(number, {
@@ -160,7 +165,7 @@ export async function buyNumber(
       name: `${ws.name} · ${number}`,
       providerId: found?.providerId ?? null,
       greeting: `Hello, this is ${ws.name}.`,
-      voice: receptionistSettings(ws).phoneVoice || undefined,
+      voice: pinned || receptionistSettings(ws).phoneVoice || undefined,
     });
   } catch (err) {
     logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');
@@ -242,7 +247,7 @@ export async function buyNumber(
     // Voicebip can hand out a different number than the one listed (auto-provision).
     e164: finalE164,
     provider_sid: bought.sid,
-    provider_meta: JSON.stringify(bought.meta ?? {}),
+    provider_meta: JSON.stringify({ ...(bought.meta ?? {}), ...(pinned ? { voice: pinned } : {}) }),
     voice_channel_id: vc.id,
     sms_channel_id: sc?.id ?? null,
   });

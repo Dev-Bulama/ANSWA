@@ -79,6 +79,36 @@ export function markup(dialect = 'twiml', ivr = {}, language = 'en-US') {
 }
 
 /** Clean an AI answer for speech: no citations, markdown, links or emoji clutter. */
+const EMOJI = /\p{Extended_Pictographic}|\u{FE0F}|\u{200D}|\u{20E3}/gu;
+
+/**
+ * Text a speech engine reads in one steady voice (D-161): no emoji or symbols it might hand to another
+ * voice or language model; naira amounts read naturally; straight quotes; cut at a sentence end.
+ */
+export function forSpeech(text, max = 600) {
+  let s = speakable(text, 2000)
+    .replace(EMOJI, '')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, ', ')
+    .replace(/…/g, '...')
+    .replace(
+      /(?:₦|NGN\s?)\s?(\d[\d,]*(?:\.\d+)?)(k\b)?/gi,
+      (_, n, k) => `${n}${k ? ' thousand' : ''} naira`,
+    )
+    .replace(/\s*&\s*/g, ' and ')
+    .replace(/[|~^{}<>=*\\[\]]/g, ' ')
+    .replace(/\s+([,.!?])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length > max) {
+    const cut = s.slice(0, max);
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    s = end > max / 2 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '');
+  }
+  return s;
+}
+
 export function speakable(text, max = 600) {
   return String(text ?? '')
     .replace(/\s?(?:\[\d{1,2}\])+/g, '')

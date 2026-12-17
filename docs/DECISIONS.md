@@ -1972,3 +1972,17 @@ the error and the delivery text went alone, with no trace for the business. Now:
   to the order timeline and, whenever no image goes, adds `Receipt: <order link>/receipt.pdf` (pdfkit, pure JS).
 - Team actions on a delivered line: **View receipt** (`GET /orders/:orderId/lines/:lineId/receipt.jpg`) and
   **Send receipt again** (`POST …/receipt`, `resendReceipt`), which shows the exact rendering error if any.
+
+## D-161: One steady voice for the whole call
+
+Callers heard the receptionist change voice mid-call. Voicebip has no per-reply voice field (the BYOM reply is
+`{ text, end_call, transfer_to, dtmf }`); every turn is spoken with the agent's `tts_voice`, and an agent with
+none uses Voicebip's "platform default". Two fixes on our side:
+
+- **Pin a voice on every line.** `wantedVoice(ws)` (`phone-voices.js`) is the business's choice, else a fixed
+  pick (Nigerian female, African female, Voicebip default, any female, first). New lines are created with it
+  (`provider_meta.voice`); `ensureLineVoice` sets it on older lines after a call ends (`call.completed`),
+  never during a call. Choosing a voice records it the same way.
+- **Speak plain words.** `forSpeech()` (`twiml.js`) runs on every BYOM reply and the greeting: no emoji,
+  markdown, curly quotes or stray symbols that a speech engine may hand to another voice or language model;
+  "₦1,500" is read as "1,500 naira"; long replies are cut at a sentence end.

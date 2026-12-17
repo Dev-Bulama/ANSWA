@@ -27,6 +27,8 @@ import { sessionConfig } from './realtime.js';
 import * as T from './twiml.js';
 import { numberDriver, noteWebhook } from './voicebip.js';
 import { verifyVoicebipSignature } from '../../adapters/voice/voicebip.js';
+import { ensureLineVoice } from './phone-voices.js';
+import { forSpeech } from './twiml.js';
 import { screenCaller } from './guards.js';
 import { callbackOpening } from './callback.js';
 
@@ -455,7 +457,7 @@ async function screen(ws, number, call) {
   await patchCall(call, { engine: 'ivr' });
   const g = greeting(ws);
   await appendTranscript(call, 'ai', g);
-  return { text: g, end_call: false };
+  return { text: forSpeech(g), end_call: false };
 }
 
 /** Admin "Check webhook" (D-129): a request signed with the platform secret proves the URL and secret work. */
@@ -548,12 +550,14 @@ voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
             .where({ provider_sid: String(p.call_id), workspace_id: ws.id })
             .first()
         : null;
-      if (call && b.event_type === 'call.completed')
+      if (call && b.event_type === 'call.completed') {
         await finishCall(call, {
           durationS: p.duration_seconds != null ? Number(p.duration_seconds) : null,
           providerStatus: VOICEBIP_STATUS[p.status] ?? 'completed',
         });
-      else if (call && b.event_type === 'call.initiated' && call.direction === 'outbound')
+        // Between calls, never during one: pin the line's voice if it isn't set yet (D-161).
+        void ensureLineVoice(ws, number);
+      } else if (call && b.event_type === 'call.initiated' && call.direction === 'outbound')
         await patchCall(call, { answered_at: call.answered_at ?? new Date() });
       return res.sendStatus(204);
     }
@@ -593,10 +597,12 @@ voiceRouter.post('/byom/:number', byomJson, async (req, res) => {
       call = await patchCall(call, { answered_at: new Date() });
     const said = callerText(b);
     const turn = await timedTurn(ws, call, said);
+    // Plain words only: symbols, emoji and markdown can make the speech engine switch voice (D-161).
+    const text = forSpeech(turn.say);
     if (turn.action === 'transfer')
-      return res.json({ text: turn.say, end_call: false, transfer_to: turn.transferTo });
-    if (turn.action === 'hangup') return res.json({ text: turn.say, end_call: true });
-    return res.json({ text: turn.say, end_call: false });
+      return res.json({ text, end_call: false, transfer_to: turn.transferTo });
+    if (turn.action === 'hangup') return res.json({ text, end_call: true });
+    return res.json({ text, end_call: false });
   } catch (err) {
     logger.error({ err, path: req.path }, 'voicebip webhook failed');
     if (!res.headersSent)

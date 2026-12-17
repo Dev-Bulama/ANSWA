@@ -17,6 +17,7 @@ import { signVoicebip, verifyVoicebipSignature } from '../../src/adapters/voice/
 import { numberDriver } from '../../src/modules/receptionist/voicebip.js';
 import { clearVoiceCache, describeVoice } from '../../src/modules/receptionist/phone-voices.js';
 import { setTurnBudget } from '../../src/modules/receptionist/voice.routes.js';
+import { forSpeech } from '../../src/modules/receptionist/twiml.js';
 import {
   voiceMinutesUsed,
   voiceSplit,
@@ -292,6 +293,53 @@ describe('Voicebip', () => {
     });
     // Platform minutes count against the plan.
     expect(await voiceMinutesUsed(owner.ws.id)).toBeGreaterThan(0);
+    // New lines start with an explicit voice (Nigerian female when nothing is chosen), D-161.
+    const lineRow = await db('phone_numbers').where({ public_id: platformLine.id }).first();
+    const meta =
+      typeof lineRow.provider_meta === 'string'
+        ? JSON.parse(lineRow.provider_meta)
+        : lineRow.provider_meta;
+    expect(meta.voice).toBe('el_ng_f1');
+    // A line without one gets it after a call ends, never during the call.
+    await db('phone_numbers')
+      .where({ id: lineRow.id })
+      .update({ provider_meta: JSON.stringify({ ...meta, voice: undefined }) });
+    calls.splice(0);
+    await byom(pub, path, { ...screening, call_id: 'vb_call_pin' }, PLATFORM_SECRET);
+    await byom(
+      pub,
+      path,
+      {
+        ...screening,
+        call_id: 'vb_call_pin',
+        event: 'turn',
+        transcription: 'What time do you open?',
+      },
+      PLATFORM_SECRET,
+    );
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    await byom(
+      pub,
+      path,
+      {
+        event_id: 'evt_pin',
+        event_type: 'call.completed',
+        agent_id: 'agt_2',
+        payload: { call_id: 'vb_call_pin', status: 'completed', duration_seconds: 20 },
+      },
+      PLATFORM_SECRET,
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ tts_voice: 'el_ng_f1' });
+    expect(
+      ((m) => (typeof m === 'string' ? JSON.parse(m) : m))(
+        (await db('phone_numbers').where({ id: lineRow.id }).first()).provider_meta,
+      ).voice,
+    ).toBe('el_ng_f1');
+    // Spoken text is plain words.
+    expect(forSpeech('Done ✅ It’s ₦1,500 — **today** only [1]')).toBe(
+      "Done It's 1,500 naira, today only",
+    );
   });
 
   it('calls a customer back on the line they called: connect to a person, or the AI', async () => {

@@ -9,6 +9,7 @@ import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { numberDriver } from './voicebip.js';
 import { voiceDriver } from '../../adapters/voice/index.js';
+import { receptionistSettings } from './settings.js';
 
 // Deepgram Aura names (Aura 1 and 2); other providers usually say it in the display name.
 const FEMALE =
@@ -78,6 +79,53 @@ export async function phoneVoices(ws) {
   return { available: true, voices };
 }
 
+/**
+ * The voice a line must speak with (D-161): the business's choice, else a fixed pick from the catalogue
+ * (Nigerian female, African female, any female, Voicebip's default, first). Pinning it means Voicebip never
+ * falls back to its "platform default", which can differ between turns.
+ */
+export async function wantedVoice(ws) {
+  const chosen = receptionistSettings(ws).phoneVoice;
+  if (chosen) return chosen;
+  const { voices = [] } = await phoneVoices(ws).catch(() => ({ voices: [] }));
+  const female = voices.filter((v) => v.gender === 'female');
+  const pick =
+    female.find((v) => v.accent === 'nigerian') ??
+    female.find((v) => v.accent === 'african') ??
+    voices.find((v) => v.isDefault) ??
+    female[0] ??
+    voices[0];
+  return pick?.id ?? null;
+}
+
+const metaOf = (line) =>
+  typeof line.provider_meta === 'string'
+    ? JSON.parse(line.provider_meta)
+    : (line.provider_meta ?? {});
+
+/**
+ * Make sure a Voicebip line's agent has the wanted voice set explicitly. Runs after calls (never during
+ * one, so a call never changes voice halfway) and remembers what it set in `provider_meta.voice`.
+ * Never throws.
+ */
+export async function ensureLineVoice(ws, line) {
+  try {
+    if (line.provider !== 'voicebip' || line.status !== 'active') return false;
+    const want = await wantedVoice(ws);
+    const meta = metaOf(line);
+    if (!want || meta.voice === want) return false;
+    const driver = await numberDriver(line);
+    if (!driver?.setVoice || !(await driver.setVoice(line, want))) return false;
+    await db('phone_numbers')
+      .where({ id: line.id })
+      .update({ provider_meta: JSON.stringify({ ...meta, voice: want }) });
+    return true;
+  } catch (err) {
+    logger.warn({ err: err.message, line: line.public_id }, 'voicebip voice pin failed');
+    return false;
+  }
+}
+
 /** Tests: forget the cached catalogue. */
 export const clearVoiceCache = () => cache.clear();
 
@@ -89,7 +137,12 @@ export async function applyPhoneVoice(ws, voiceId) {
     const driver = await numberDriver(line);
     if (!driver?.setVoice) continue;
     try {
-      if (await driver.setVoice(line, voiceId)) updated++;
+      if (await driver.setVoice(line, voiceId)) {
+        updated++;
+        await db('phone_numbers')
+          .where({ id: line.id })
+          .update({ provider_meta: JSON.stringify({ ...metaOf(line), voice: voiceId || null }) });
+      }
     } catch (err) {
       logger.warn({ err: err.message, line: line.public_id }, 'voicebip voice change failed');
       throw new AppError(
