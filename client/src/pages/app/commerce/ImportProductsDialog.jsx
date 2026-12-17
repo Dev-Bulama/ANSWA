@@ -9,12 +9,16 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/form';
 import { Alert } from '@/components/ui/misc';
 import { Tabs } from '@/components/ui/tabs';
+import StoreSyncCard from './StoreSyncCard';
 
-/** Import from a CSV file or from a website (JSON-LD, Shopify, WooCommerce): preview, then save. */
-export default function ImportProductsDialog({ onClose }) {
+/**
+ * Import from a WordPress/WooCommerce shop (full sync, D-163), a CSV file or a website (JSON-LD,
+ * Shopify, WooCommerce public feed): preview, then save.
+ */
+export default function ImportProductsDialog({ onClose, initialTab = 'url' }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
-  const [tab, setTab] = useState('url');
+  const [tab, setTab] = useState(initialTab);
   const [url, setUrl] = useState(workspace.websiteUrl ?? '');
   const [csv, setCsv] = useState('');
   const [preview, setPreview] = useState(null);
@@ -53,7 +57,7 @@ export default function ImportProductsDialog({ onClose }) {
       size="lg"
       title="Import products"
       footer={
-        result ? (
+        result || tab === 'store' ? (
           <Button onClick={onClose}>Done</Button>
         ) : (
           <>
@@ -105,11 +109,14 @@ export default function ImportProductsDialog({ onClose }) {
               setPreview(null);
             }}
             tabs={[
+              { value: 'store', label: 'WordPress / WooCommerce' },
               { value: 'url', label: 'From my website' },
               { value: 'csv', label: 'CSV file' },
             ]}
           />
-          {tab === 'url' ? (
+          {tab === 'store' ? (
+            <StoreSyncCard />
+          ) : tab === 'url' ? (
             <Field
               label="Shop or product page"
               hint="Works with Shopify and WooCommerce stores and any site that lists products with schema.org data."

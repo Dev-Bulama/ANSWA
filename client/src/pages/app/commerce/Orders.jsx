@@ -143,6 +143,11 @@ export default function Orders() {
                         >
                           #{o.number}
                         </Link>
+                        {o.externalRef && (
+                          <span className="ml-1 text-xs text-muted-foreground">
+                            (WooCommerce #{o.externalRef})
+                          </span>
+                        )}
                         <div
                           className="text-xs text-muted-foreground"
                           title={formatDate(o.createdAt, { time: true })}
@@ -160,7 +165,9 @@ export default function Orders() {
                         <OrderStatus status={o.status} />
                       </TD>
                       <TD className="hidden md:table-cell">{PAYMENT[o.paymentStatus]}</TD>
-                      <TD className="hidden capitalize lg:table-cell">{o.channel}</TD>
+                      <TD className="hidden capitalize lg:table-cell">
+                        {o.channel === 'woocommerce' ? 'WooCommerce' : o.channel}
+                      </TD>
                       <TD className="text-right font-medium tabular-nums">{o.totalLabel}</TD>
                     </TR>
                   ))}

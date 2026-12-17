@@ -21,6 +21,7 @@ export const TASKS = {
   'reviews.places.tick': { every: 60, job: 'reviews.places.tick' },
   'inbox.autoclose': { every: 15, job: 'inbox.autoclose' },
   'payments.reconcile': { every: 5, job: 'payments.reconcile' },
+  'commerce.stores.tick': { every: 60, job: 'commerce.stores.tick' },
   // Unclaimed bank transfer requests past their time (D-114).
   'payments.transfers': { every: 15, job: 'payments.transfers.expire' },
   'domains.tick': { every: 15, job: 'domains.tick' },

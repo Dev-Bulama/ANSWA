@@ -189,14 +189,17 @@ _Add products once; the AI shows them, takes orders and sends payment links. Abo
 
 1. Open **Orders → Products** and click **Add product**. Add a name, price, photos and a short description.
 2. Sizes or colours? Add **Options** (e.g. Size: S, M, L) and set a price or stock for each.
-3. Have many products? Click **Import** and upload a spreadsheet (CSV), or paste your website / Shopify / WooCommerce address to copy them in.
-4. Open **Orders → Delivery & shop** to set delivery areas and fees, pickup, and whether you accept pay on delivery.
-5. That’s it: when a customer asks “do you have…?”, the AI shows product cards with **Buy** buttons and sends a checkout link.
-6. New orders appear in **Orders** and you get an alert. Change the status (Confirmed → Shipped → Delivered); the customer is told automatically.
+3. Have many products? Click **Import** and upload a spreadsheet (CSV), or paste your website or Shopify address to copy them in.
+4. Sell on WordPress (WooCommerce)? Click **Import → WordPress / WooCommerce**, type your website address and click **Connect with one click**, then **Approve** on the WooCommerce screen that opens (or paste a Read-only API key from WooCommerce → Settings → Advanced → REST API). Every product with its sizes, prices, stock and pictures, your customers (tagged _WooCommerce_ in Contacts) and your past orders are copied here, and kept in sync every 3 hours.
+5. Open **Orders → Delivery & shop** to set delivery areas and fees, pickup, and whether you accept pay on delivery.
+6. That’s it: when a customer asks “do you have…?”, the AI shows product cards with **Buy** buttons and sends a checkout link.
+7. New orders appear in **Orders** and you get an alert. Change the status (Confirmed → Shipped → Delivered); the customer is told automatically.
 
 **Good to know**
 
 - Your shop also has its own page (link in **Orders → Delivery & shop**) to share anywhere.
+- Copied WooCommerce orders show their store number (search for it in **Orders → All**). They are history only: customers get no messages about them, and they don’t count as sales made by the assistant.
+- WooCommerce stays your main shop: changes you make here are not sent back to your website. Products you delete here stay deleted on the next sync.
 
 <a id="payments"></a>
 

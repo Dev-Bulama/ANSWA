@@ -16,6 +16,7 @@ import { formatMoney } from '../../lib/money.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import * as catalog from './catalog.js';
 import * as imp from './import.js';
+import * as store from './store-sync.js';
 import * as cartSvc from './cart.js';
 import * as orders from './orders.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
@@ -313,6 +314,66 @@ export function registerCommerceRoutes(r) {
     },
   );
 
+  // ---------------- WooCommerce store sync (D-163) ----------------
+  r.get('/commerce/store', requirePermission('workspace.read'), async (req, res) => {
+    res.json(await store.storeStatus(req.ctx.workspace.id));
+  });
+  const storeLimit = rateLimit({
+    name: 'store-connect',
+    limit: 10,
+    windowSec: 600,
+    key: (req) => req.ctx.workspace.id,
+  });
+  r.post(
+    '/commerce/store/link',
+    requirePermission('commerce.manage'),
+    storeLimit,
+    validate({ params: WS, body: z.object({ url: z.string().trim().min(3).max(300) }) }),
+    async (req, res) => {
+      res.json(await store.connectLink(req.ctx.workspace, req.valid.body.url));
+    },
+  );
+  r.post(
+    '/commerce/store/connect',
+    requirePermission('commerce.manage'),
+    storeLimit,
+    validate({
+      params: WS,
+      body: z.object({
+        demo: z.boolean().optional(),
+        url: z.string().trim().max(300).optional(),
+        consumerKey: z.string().trim().max(100).optional(),
+        consumerSecret: z.string().trim().max(100).optional(),
+      }),
+    }),
+    async (req, res) => {
+      const status = await store.connectKeys(req.ctx.workspace, req.valid.body);
+      await audit(req, 'store.connect', { meta: { url: status.url } });
+      res.json(status);
+    },
+  );
+  r.post(
+    '/commerce/store/sync',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: z.object({ full: z.boolean().default(false) }) }),
+    async (req, res) => {
+      res.json(await store.syncNow(req.ctx.workspace.id, { full: req.valid.body.full }));
+    },
+  );
+  r.patch(
+    '/commerce/store',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: z.object({ autoSync: z.boolean() }) }),
+    async (req, res) => {
+      res.json(await store.setAutoSync(req.ctx.workspace.id, req.valid.body.autoSync));
+    },
+  );
+  r.delete('/commerce/store', requirePermission('commerce.manage'), async (req, res) => {
+    const status = await store.disconnectStore(req.ctx.workspace.id);
+    await audit(req, 'store.disconnect', {});
+    res.json(status);
+  });
+
   // ---------------- categories ----------------
   r.get('/product-categories', requirePermission('workspace.read'), async (req, res) => {
     const rows = await req.ctx.repo.table('product_categories').orderBy(['sort', 'name']);
@@ -601,6 +662,8 @@ export function registerCommerceRoutes(r) {
             .orWhere('customer_phone', 'like', `%${q}%`)
             .orWhere('customer_email', 'like', `%${q}%`);
           if (Number.isInteger(num)) w.orWhere('number', num);
+          // The order number from the online store (WooCommerce, D-163).
+          w.orWhere('external_ref', String(q).replace(/^#/, '').trim());
         });
       }
       const per = 25;

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { Package, Plus, Tv, Upload, Wifi, Zap, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -13,6 +14,7 @@ import { Pagination } from '@/components/ui/table';
 import { CommerceTabs } from './common';
 import ImportProductsDialog from './ImportProductsDialog';
 import UtilityImportDialog from './UtilityImportDialog';
+import StoreSyncCard from './StoreSyncCard';
 
 const UTILITY_TILES = [
   ['electricity', Zap, 'Electricity token', 'Prepaid/postpaid meters, any amount'],
@@ -29,6 +31,16 @@ export default function Products() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [importing, setImporting] = useState(false);
+  // Back from WooCommerce's Approve screen (one-click connect): show the store's sync progress.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const back = params.get('store');
+    if (!back) return;
+    if (params.get('success') === '0') toast.error('The store connection was cancelled.');
+    else toast.success('Store connected. We’re copying your products and orders now.');
+    setImporting('store');
+    setParams({}, { replace: true });
+  }, [params, setParams]);
   const [utilities, setUtilities] = useState(false);
   const [filling, setFilling] = useState(false);
   const list = useQuery({
@@ -61,6 +73,9 @@ export default function Products() {
         }
       />
       <CommerceTabs />
+      <div className="mb-4">
+        <StoreSyncCard compact />
+      </div>
       <div className="mb-4 flex flex-wrap gap-2">
         <Input
           className="w-full sm:w-64"
@@ -193,7 +208,12 @@ export default function Products() {
           </Card>
         </>
       )}
-      {importing && <ImportProductsDialog onClose={() => setImporting(false)} />}
+      {importing && (
+        <ImportProductsDialog
+          initialTab={importing === 'store' ? 'store' : 'url'}
+          onClose={() => setImporting(false)}
+        />
+      )}
       {filling && (
         <UtilityImportDialog
           workspace={workspace}

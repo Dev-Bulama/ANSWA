@@ -254,7 +254,7 @@ export default function OrderDetail() {
             Order #{o.number} <OrderStatus status={o.status} />
           </span>
         }
-        description={`${formatDate(o.createdAt, { time: true })} · ${o.channel} · ${PAYMENT[o.paymentStatus]}`}
+        description={`${formatDate(o.createdAt, { time: true })} · ${o.externalRef ? `WooCommerce order #${o.externalRef}` : o.channel} · ${PAYMENT[o.paymentStatus]}`}
         actions={
           <>
             <a

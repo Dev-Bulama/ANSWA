@@ -588,3 +588,13 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   with `setActionFetcher`. SPA `bots/Actions.jsx`. Tests `tests/api/ai-actions.test.js`.
 - Places reviews: `src/adapters/places/` (`setPlacesDriverFactory`), `src/modules/reviews/places.js`, routes
   `/reviews/places*`, SPA `reviews/GooglePlacesCard.jsx`. Tests `tests/api/google-places.test.js`.
+
+## Where things live (WooCommerce sync, D-163)
+
+- Adapter `src/adapters/stores/woocommerce.js` (`wooClient`, `resolveStore`, `authorizeUrl`, `demoStore`;
+  tests swap HTTP with `setStoreFetch`). Service `src/modules/commerce/store-sync.js` (`connectKeys`,
+  `connectLink`, `finishCallback`, `syncNow`, `runSync` job `commerce.store.sync`, `tickStores` job
+  `commerce.stores.tick`, `productInput`, `upsertProduct`/`upsertOrder`/`upsertStoreContact`: no events).
+  Callback `/webhooks/woocommerce/callback` (`store.webhooks.js`). Routes `/commerce/store*` in
+  `commerce/routes.js`. Columns `external_source`/`external_id` on products, variants, orders (+ `external_ref`).
+- SPA `commerce/StoreSyncCard.jsx` (Import dialog tab + compact card on Products). Tests `tests/api/woocommerce.test.js`.

@@ -2010,3 +2010,33 @@ pack at ₦4.50). Changes (only values still at the old defaults are migrated; a
 
 Existing subscribers renew at the plan's current price. All of this stays editable in Admin → Plans and
 Admin → Settings (billing, messaging, content).
+
+## D-163: Copy a WooCommerce shop (products, customers, order history) and keep it in sync
+
+WordPress businesses asked to bring everything over at once. The public Store API used by "import from my website" only
+gives the first page of products with no variations, customers or orders, so we use the WooCommerce
+REST API v3 with read-only keys (official docs: `woocommerce/woocommerce-rest-api-docs`, `wp-api-v3`).
+
+- **Connect:** one click opens WooCommerce's own `/wc-auth/v1/authorize` screen (scope `read`, `user_id`
+  = our signed state, `callback_url` = `/webhooks/woocommerce/callback`, which needs this app on HTTPS);
+  or the owner pastes a ck_/cs_ key pair. Keys go as HTTP Basic, falling back to query-string keys when
+  the host strips the Authorization header (both allowed by WooCommerce over HTTPS). The store must be on
+  HTTPS. Every call uses `safeFetch` with redirects off; the final address is found first without keys.
+- **Sync** (job `commerce.store.sync`): products (+ variations), customers, orders, 100 per page, in
+  steps that re-queue themselves before the job time limit; later syncs ask only for products and orders
+  modified since the last one (an hour of overlap). Auto-sync every 3 hours (`commerce.stores.tick`),
+  off switch on the card. Products, variants and orders store `external_source`/`external_id`
+  (orders also `external_ref` = the store's order number, searchable), so syncs update rather than copy;
+  a same-named product already here is adopted; products deleted here stay deleted; utilities are never
+  touched.
+- **History is not news:** orders and contacts are written directly, without events, so no receipts,
+  token deliveries, review requests, campaign triggers, payment alarms or speed-to-lead calls fire.
+  Imported orders have no conversation, so the earnings report doesn't credit them to the assistant, but
+  they do count in revenue analytics (they are real sales). Contacts get the `WooCommerce` tag and no
+  marketing consent is assumed.
+- **One way:** WooCommerce stays the source of truth; nothing is written back to the website.
+- Mapping: sale price → price with the regular price as "compare at"; stock tracked when WooCommerce
+  manages it (or an item is out of stock), untracked variants of a tracked product count as 999; drafts
+  stay drafts; grouped products are skipped; order statuses map pending/on-hold → awaiting payment,
+  processing → paid + processing, completed, cancelled, refunded, failed → cancelled.
+- Demo Mode: "Try a demo store" (keys `ck_demo`) reads a fixed pretend shop.

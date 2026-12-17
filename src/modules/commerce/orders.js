@@ -425,6 +425,8 @@ export function serializeOrder(o, { contact = null, itemCount = null } = {}) {
     paymentStatus: o.payment_status,
     fulfilment: o.fulfilment,
     channel: o.channel,
+    // Copied from an online store (D-163): the order number the customer saw there.
+    externalRef: o.external_ref ?? null,
     customer: {
       name: o.customer_name,
       phone: o.customer_phone,
