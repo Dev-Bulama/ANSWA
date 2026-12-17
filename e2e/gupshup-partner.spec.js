@@ -112,13 +112,17 @@ test('a business enters its number, finishes signup and its assistant answers', 
   // A customer messages the new number and the assistant answers.
   await page.getByRole('tab', { name: 'Simulator' }).click();
   const stamp = Date.now().toString(36);
-  await page.getByLabel('Customer number').fill('+2348035550177');
+  // A new customer each run: a known number keeps the contact's first name.
+  await page.getByLabel('Customer number').fill(`+234803${String(Date.now()).slice(-7)}`);
   await page.getByLabel('Customer name').fill(`Ifeoma ${stamp}`);
   await page.getByLabel('Message').fill('Do you make custom aso-ebi for weddings?');
   await page.getByRole('button', { name: 'Send as customer' }).click();
   await expect(page.getByText('Message sent as the customer')).toBeVisible();
   await page.getByRole('link', { name: 'Open inbox' }).click();
-  await page.getByText(`Ifeoma ${stamp}`).first().click();
+  await page
+    .getByRole('region', { name: 'Conversations' })
+    .getByRole('link', { name: new RegExp(`Ifeoma ${stamp}`) })
+    .click();
   const log = page.getByRole('log', { name: 'Messages' });
   await expect(log.getByText('AI assistant').first()).toBeVisible({ timeout: 20_000 });
 
