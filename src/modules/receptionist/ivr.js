@@ -11,6 +11,14 @@ import { receptionistSettings, fill } from './settings.js';
 import { speakable } from './twiml.js';
 import { callTimeUp } from './guards.js';
 import {
+  isGoodbye,
+  looksIncomplete,
+  nameFrom,
+  REASK,
+  searchTextFor,
+  wantsBooking,
+} from './understanding.js';
+import {
   bookSlot,
   findSlots,
   matchService,
@@ -20,10 +28,6 @@ import {
 } from './tools.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
-const BYE = /\b(bye|goodbye|that'?s (all|it)|no,? thanks?|nothing else|i'?m good|have a good)\b/i;
-const BOOK =
-  /\b(book|booking|appointment|schedule|come out|send someone|reserve|availability|available)\b/i;
-const NAME = /\b(?:my name is|this is|i am|i'm)\s+([A-Z][a-z'-]+(?:\s+[A-Z][a-z'-]+)?)/;
 const NEVERMIND = /\b(none|neither|never ?mind|other time|different time|not those|cancel)\b/i;
 
 export async function receptionistBot(ws) {
@@ -89,9 +93,23 @@ export async function ivrTurn(ws, call, text) {
     return out('Sorry, I didn’t catch that. How can I help?');
   }
   state.silence = 0;
+  // The caller paused mid-sentence ("I want to book for…"): the speech engine sent half of it.
+  // Wait for the rest (twice at most) instead of answering half a question (D-164).
+  if (!state.stage && looksIncomplete(text) && (state.partials ?? 0) < 2) {
+    state.partial = [state.partial, text].filter(Boolean).join(' ');
+    state.partials = (state.partials ?? 0) + 1;
+    await appendTranscript(call, 'caller', text);
+    return out('Okay, go on.', 'gather', { backchannel: true });
+  }
+  // The transcript keeps each piece as heard; the AI gets the whole sentence.
   await appendTranscript(call, 'caller', text);
+  if (state.partial) {
+    text = `${state.partial} ${text}`;
+    state.partial = null;
+  }
+  state.partials = 0;
   state.turns = (state.turns ?? 0) + 1;
-  const name = text.match(NAME)?.[1];
+  const name = nameFrom(text);
   if (name && !captured.name) captured.name = name;
   if (!captured.reason && state.turns === 1 && text.length > 8)
     captured.reason = text.slice(0, 200);
@@ -164,13 +182,13 @@ export async function ivrTurn(ws, call, text) {
     return out('Got it, I’ve passed that on and someone will call you back soon. Anything else?');
   }
 
-  if (BYE.test(text) && state.turns > 1) {
+  if (isGoodbye(text) && state.turns > 1) {
     state.stage = 'done';
     return out(`Thanks for calling ${ws.name}. Have a great day! Goodbye.`, 'hangup');
   }
 
   // 3. Booking intent.
-  if (BOOK.test(text)) {
+  if (wantsBooking(text)) {
     const svc = await matchService(ws, text);
     if (svc) return offerSlots(ws, call, state, svc, out);
     const services = await db('services')
@@ -199,6 +217,8 @@ export async function ivrTurn(ws, call, text) {
       bot,
       message: text,
       history: history(transcript.slice(0, -1)),
+      // A short follow-up ("how much is it?") is looked up together with the previous question.
+      searchText: searchTextFor(text, transcript.slice(0, -1)),
       channel: 'voice',
     });
   } catch {
@@ -209,12 +229,16 @@ export async function ivrTurn(ws, call, text) {
   const unsure = !r.answer || r.answerable === false || why === 'ai_unavailable';
   // A frustrated or big-ticket caller still gets the answer the AI found (D-154): asking them to
   // repeat themselves only makes it worse. The inbox flags the call for the team.
-  if (!unsure && why !== 'asked' && why !== 'abuse') return out(speakable(r.answer));
-  // Only a few words and no answer: probably misheard. Ask again, once per call.
+  if (!unsure && why !== 'asked' && why !== 'abuse') {
+    state.reasks = 0;
+    return out(speakable(r.answer));
+  }
+  // Only a few words and no answer: probably misheard. Ask again (twice in a row at most, worded
+  // differently) before falling back to a message or a person.
   const words = text.split(/\s+/).filter(Boolean).length;
-  if (unsure && why !== 'asked' && words < 3 && !state.rephrased) {
-    state.rephrased = true;
-    return out('Sorry, I didn’t quite get that. Could you say it another way?');
+  if (unsure && why !== 'asked' && words < 4 && (state.reasks ?? 0) < REASK.length) {
+    state.reasks = (state.reasks ?? 0) + 1;
+    return out(REASK[state.reasks - 1]);
   }
   if (s.transfer.enabled && s.transfer.number) {
     await markTransferred(call, s.transfer.number);

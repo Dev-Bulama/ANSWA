@@ -2040,3 +2040,35 @@ REST API v3 with read-only keys (official docs: `woocommerce/woocommerce-rest-ap
   stay drafts; grouped products are skipped; order statuses map pending/on-hold → awaiting payment,
   processing → paid + processing, completed, cancelled, refunded, failed → cancelled.
 - Demo Mode: "Try a demo store" (keys `ck_demo`) reads a fixed pretend shop.
+
+## D-164: Phone receptionist: understanding callers, not just speaking to them
+
+Callers reported that the Nigerian voice works but the AI "doesn't understand". Voicebip runs the speech-to-text itself
+and sends us only the words (no audio, no confidence score, no accent or vocabulary settings; its agent
+`language` field takes an unspecified code, so we leave it at `en`). The audit found the breakdowns on our
+side of the pipe:
+
+- **Answers one question late.** A turn not ready within Voicebip's 5 s got a holding line, and the
+  finished answer was spoken on the caller's *next* turn, whatever they said, so their new question was
+  dropped. Now (`timedTurn`) a new question asked while we're still working is kept and answered too,
+  in the same reply when time allows; only "okay / yes / hello / I dey" collects the held answer. The
+  holding line ends with "Are you still there?" so the caller answers and brings the next turn (Voicebip
+  only calls us when the caller speaks).
+- **Half sentences.** The provider ends a turn at every pause ("I want to book for…"). A turn that ends on
+  a dangling word (`looksIncomplete` in `receptionist/understanding.js`) gets "Okay, go on." and is joined
+  with the rest (twice at most); the AI answers the whole sentence.
+- **Transcript race.** The holding line and the caller's words were written at the same moment and one
+  overwrote the other; `appendTranscript` now queues writes per call.
+- **Follow-ups found nothing.** "How much is it?" was searched in the knowledge base alone. Short turns are
+  searched together with the previous question (`searchTextFor`, `respond({ searchText })`).
+- **Keyword traps.** "I'm good, how much is delivery?" hung up; "Is the iPhone available?" started a
+  booking; "I'm calling about…" set the caller's name to "Calling". `isGoodbye`, `wantsBooking` and
+  `nameFrom` are stricter.
+- **Prompt.** Phone turns tell the model the words come from speech recognition (work out the meaning,
+  Nigerian names/places/numbers), that callers may speak Nigerian English or Pidgin (reply in kind),
+  to use earlier turns and corrections, never re-ask, treat "I've paid" as an existing transaction
+  (never confirm a payment it can't see), give only prices/policies from the business information, and
+  ask one clarifying question when unsure. Unclear short turns are re-asked up to twice, worded
+  differently, before taking a message.
+- The voice itself is unchanged. The call transcript shows exactly what speech recognition heard: when it
+  is garbled the problem is the provider's recognition; when it is right and the answer is wrong, it's ours.

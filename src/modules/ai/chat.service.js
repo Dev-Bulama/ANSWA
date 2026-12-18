@@ -111,6 +111,9 @@ export async function respond({
   contactId = null,
   onEvent = () => {},
   signal,
+  // What to search the knowledge base with when it differs from the message (a phone follow-up
+  // like "how much is it?" is searched with the question before it, D-164).
+  searchText = null,
 }) {
   const started = Date.now();
   const ai = await getSetting('ai');
@@ -167,8 +170,12 @@ export async function respond({
   if (looksLikeInjection(text)) flags.push('injection_attempt');
 
   // 4. Retrieve, plus live facts from other modules (products, prices, stock: D-133).
-  const retrieval = await retrieve(workspace, bot, text);
-  const live = await liveContext(workspace, text, channel);
+  const query =
+    String(searchText ?? '')
+      .trim()
+      .slice(0, 2000) || text;
+  const retrieval = await retrieve(workspace, bot, query);
+  const live = await liveContext(workspace, query, channel);
   if (live.length) {
     retrieval.items = [...live, ...retrieval.items];
     retrieval.confidence = Math.max(retrieval.confidence ?? 0, 0.6);

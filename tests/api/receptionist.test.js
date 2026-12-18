@@ -11,6 +11,14 @@ import { quietUntil, recipientTimezone } from '../../src/modules/receptionist/co
 import { heuristicAnalysis } from '../../src/modules/receptionist/calls.js';
 import { pickSlot, shouldTransfer } from '../../src/modules/receptionist/tools.js';
 import { speakable } from '../../src/modules/receptionist/twiml.js';
+import {
+  isFiller,
+  isGoodbye,
+  looksIncomplete,
+  nameFrom,
+  searchTextFor,
+  wantsBooking,
+} from '../../src/modules/receptionist/understanding.js';
 import { env } from '../../src/config/env.js';
 
 const ALL_WEEK = Object.fromEntries(
@@ -164,6 +172,54 @@ describe('AI receptionist', () => {
     const call = await db('calls').where({ public_id: start.body.callId }).first();
     expect(call.outcome).toBe('transferred');
     expect(call.urgency).toBe('high');
+  });
+
+  it('reads callers the way people speak (D-164)', () => {
+    expect(looksIncomplete('Hi, I want to book a tune-up for the')).toBe(true);
+    expect(looksIncomplete('I wan ask about my order and')).toBe(true);
+    expect(looksIncomplete('What time do you open?')).toBe(false);
+    expect(looksIncomplete('Thank you')).toBe(false);
+    expect(isFiller('Okay.')).toBe(true);
+    expect(isFiller('yes please')).toBe(true);
+    expect(isFiller('I dey')).toBe(true);
+    expect(isFiller('how much is delivery')).toBe(false);
+    expect(isGoodbye('No thanks, bye')).toBe(true);
+    expect(isGoodbye('Okay, that’s all. Thank you so much')).toBe(true);
+    expect(isGoodbye('I’m good, how much is delivery to Ikeja?')).toBe(false);
+    expect(isGoodbye('I’m fine, I want to book for Saturday')).toBe(false);
+    expect(nameFrom('my name is chidi okafor')).toBe('Chidi Okafor');
+    expect(nameFrom('I’m calling about my order')).toBeNull();
+    expect(nameFrom('I am interested in the AC service')).toBeNull();
+    expect(wantsBooking('Is the iPhone 13 available?')).toBe(false);
+    expect(wantsBooking('Can I book something for tomorrow?')).toBe(true);
+    expect(wantsBooking('Are you free tomorrow morning? I want to come')).toBe(true);
+    expect(searchTextFor('How much is it?', [{ role: 'caller', text: 'Do you fix AC?' }])).toBe(
+      'Do you fix AC? How much is it?',
+    );
+    expect(searchTextFor('What are your opening hours on Saturday please?', [])).toBe(
+      'What are your opening hours on Saturday please?',
+    );
+  });
+
+  it('waits for the rest of a sentence cut by a pause, and doesn’t hang up on “I’m good, …”', async () => {
+    const start = await a.post(W('/receptionist/simulator')).send({ from: '+12145550125' });
+    const id = start.body.callId;
+    const say = async (text) =>
+      (await a.post(W(`/receptionist/simulator/${id}`)).send({ text })).body;
+    const half = await say('Hi, I want to book a tune-up for');
+    expect(half.say).toBe('Okay, go on.');
+    const offer = await say('tomorrow afternoon.');
+    expect(offer.say).toMatch(/I have .* or .*\?/);
+    const never = await say('None of those, never mind');
+    expect(never.action).toBe('gather');
+    // Demo mode has no answer, so it may go to a person; it must not hang up.
+    const good = await say('I’m good, what areas do you cover?');
+    expect(good.action).not.toBe('hangup');
+    const call = await db('calls').where({ public_id: id }).first();
+    const t = j(call.transcript);
+    expect(t.filter((x) => x.role === 'caller').map((x) => x.text)).toEqual(
+      expect.arrayContaining(['Hi, I want to book a tune-up for', 'tomorrow afternoon.']),
+    );
   });
 
   describe('Twilio webhooks', () => {

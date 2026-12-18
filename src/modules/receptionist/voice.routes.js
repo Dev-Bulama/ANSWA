@@ -12,6 +12,7 @@
  *   /voice/byom/:number          Voicebip: screening, caller turns and call events as JSON (D-128)
  */
 import express from 'express';
+import { isFiller } from './understanding.js';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../lib/logger.js';
@@ -477,38 +478,68 @@ voiceRouter.post('/byom-check', byomJson, async (req, res) => {
  * caller's next turn ("okay", silence or a repeat), so nothing is lost and nothing is asked twice.
  */
 let TURN_BUDGET_MS = 4200;
-const pendingTurns = new Map(); // call id → Promise<turn>
+const pendingTurns = new Map(); // call id → { turn: Promise, extra: string|null }
 /** Tests: a shorter budget. */
 export const setTurnBudget = (ms) => {
   TURN_BUDGET_MS = ms;
 };
 const HOLD = Symbol('hold');
-const withinBudget = (p) =>
-  Promise.race([p, new Promise((r) => setTimeout(() => r(HOLD), TURN_BUDGET_MS).unref?.())]);
+// The holding line ends with a question so the caller answers ("yes"), which brings the next
+// turn, and with it the finished answer. Voicebip only calls us when the caller speaks.
+const HOLD_LINE = 'One moment please, let me check that for you. Are you still there?';
+
+function startTurn(ws, call, said) {
+  const entry = { turn: ivrTurn(ws, call, said), extra: null };
+  pendingTurns.set(call.id, entry);
+  // A held answer nobody came back for (the caller hung up) is dropped after two minutes.
+  const forget = () =>
+    setTimeout(() => {
+      if (pendingTurns.get(call.id) === entry) pendingTurns.delete(call.id);
+    }, 120_000).unref?.();
+  entry.turn.then(forget, forget);
+  return entry;
+}
 
 async function timedTurn(ws, call, said) {
-  let turn = pendingTurns.get(call.id);
-  if (turn) {
-    // The caller spoke again while we were still working: note what they said, then answer.
-    if (said) await appendTranscript(call, 'caller', said);
-  } else {
-    turn = ivrTurn(ws, call, said);
-    pendingTurns.set(call.id, turn);
-    // A held answer nobody came back for (the caller hung up) is dropped after two minutes.
-    const forget = () =>
-      setTimeout(() => {
-        if (pendingTurns.get(call.id) === turn) pendingTurns.delete(call.id);
-      }, 120_000).unref?.();
-    turn.then(forget, forget);
-  }
-  const done = await withinBudget(turn.catch((err) => ({ error: err })));
+  const deadline = Date.now() + TURN_BUDGET_MS;
+  const within = (p) =>
+    Promise.race([
+      p.catch((err) => ({ error: err })),
+      new Promise((r) => setTimeout(() => r(HOLD), Math.max(0, deadline - Date.now())).unref?.()),
+    ]);
+  let entry = pendingTurns.get(call.id);
+  if (!entry) entry = startTurn(ws, call, said);
+  else if (said && !isFiller(said)) {
+    // A new question while we were still working on the last one: answer it too, never drop it
+    // (before D-164 the caller heard the old answer and the new question was lost).
+    entry.extra = [entry.extra, said].filter(Boolean).join(' ');
+  } else if (said) await appendTranscript(call, 'caller', said);
+
+  const done = await within(entry.turn);
   if (done === HOLD) {
     await appendTranscript(call, 'ai', 'One moment please.');
-    return { say: 'One moment please, I’m just checking that for you.', action: 'gather' };
+    return { say: HOLD_LINE, action: 'gather' };
   }
   pendingTurns.delete(call.id);
   if (done?.error) throw done.error;
-  return done;
+  if (entry.extra && done.action !== 'gather') {
+    // Being transferred or ending: keep what they said on record.
+    await appendTranscript(call, 'caller', entry.extra);
+    return done;
+  }
+  if (!entry.extra) return done;
+
+  const next = startTurn(ws, call, entry.extra);
+  const more = await within(next.turn);
+  if (more === HOLD) {
+    const line = 'And about your other question, give me a moment. Are you still there?';
+    await appendTranscript(call, 'ai', line);
+    return { ...done, say: `${done.say} ${line}` };
+  }
+  pendingTurns.delete(call.id);
+  if (more?.error) throw more.error;
+  // "Okay, go on." was only waiting for the rest of the sentence: the real answer replaces it.
+  return done.backchannel ? more : { ...more, say: `${done.say} ${more.say}` };
 }
 
 /** The caller's latest words: `transcription`, else the last caller line in `messages`. */

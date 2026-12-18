@@ -467,6 +467,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Phone voice + turn budget (D-154): `receptionist/phone-voices.js` (`phoneVoices`, `applyPhoneVoice`, setting
   `phoneVoice` → agent `tts_voice`), driver `listVoices`/`setVoice`; `timedTurn` in `voice.routes.js` keeps BYOM
   replies under Voicebip's 5 s limit (`setTurnBudget` in tests).
+- Understanding callers (D-164): `receptionist/understanding.js` (`looksIncomplete`, `isFiller`, `isGoodbye`, `nameFrom`,
+  `wantsBooking`, `searchTextFor`, `REASK`) used by `ivrTurn`; held answers + new questions in `timedTurn`; Nigerian/Pidgin
+  phone rules in `buildSystemPrompt({ channel: 'voice' })`. Transcript writes are queued per call (`appendTranscript`).
 - Call-backs (D-155): `receptionist/callback.js` (`callBack`, `callbackOpening`), route
   `POST /receptionist/calls/:callId/call-back` (`connect` | `ai`), card in `CallDetail.jsx`.
 

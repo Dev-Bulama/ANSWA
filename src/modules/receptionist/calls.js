@@ -53,13 +53,26 @@ export async function startCall(
   return db('calls').where({ public_id: publicId }).first();
 }
 
-export async function appendTranscript(call, role, text) {
-  if (!text) return;
-  const t = json((await db('calls').where({ id: call.id }).first('transcript')).transcript) ?? [];
-  t.push({ role, text: String(text).slice(0, 2000), at: new Date().toISOString() });
-  await db('calls')
-    .where({ id: call.id })
-    .update({ transcript: JSON.stringify(t.slice(-400)) });
+// Appends for one call run one after another: a holding line written while the turn is still
+// being worked out used to overwrite the caller's words (read-modify-write race, D-164).
+const appendChains = new Map();
+
+export function appendTranscript(call, role, text) {
+  if (!text) return Promise.resolve();
+  const write = async () => {
+    const t = json((await db('calls').where({ id: call.id }).first('transcript')).transcript) ?? [];
+    t.push({ role, text: String(text).slice(0, 2000), at: new Date().toISOString() });
+    await db('calls')
+      .where({ id: call.id })
+      .update({ transcript: JSON.stringify(t.slice(-400)) });
+  };
+  const next = (appendChains.get(call.id) ?? Promise.resolve()).catch(() => {}).then(write);
+  appendChains.set(call.id, next);
+  const clear = () => {
+    if (appendChains.get(call.id) === next) appendChains.delete(call.id);
+  };
+  next.then(clear, clear);
+  return next;
 }
 
 /** Mark a transfer without hiding a booking made earlier in the call (booked outranks transferred). */

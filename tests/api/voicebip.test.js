@@ -464,6 +464,48 @@ describe('Voicebip', () => {
     }
   });
 
+  it('a new question asked while we were still checking is answered too, not dropped (D-164)', async () => {
+    const path = `/voice/byom/${platformLine.id}`;
+    const start = {
+      event: 'call.screening',
+      call_id: 'vb_call_slow2',
+      from_number: '+2348091114444',
+      to_number: platformLine.e164,
+      messages: [],
+    };
+    await byom(pub, path, start, PLATFORM_SECRET);
+    setTurnBudget(1);
+    try {
+      const held = await byom(
+        pub,
+        path,
+        { ...start, event: 'turn', transcription: 'Good morning, I want to ask about the' },
+        PLATFORM_SECRET,
+      );
+      expect(held.body.text).toMatch(/still there\?/i);
+      setTurnBudget(4200);
+      await new Promise((r) => setTimeout(r, 300));
+      const next = await byom(
+        pub,
+        path,
+        { ...start, event: 'turn', transcription: 'opening hours on Saturday' },
+        PLATFORM_SECRET,
+      );
+      expect(next.body.end_call).toBe(false);
+      // The half sentence and the rest were answered as one question, without "Okay, go on.".
+      expect(next.body.text).not.toMatch(/still there|go on/i);
+      const call = await db('calls').where({ provider_sid: 'vb_call_slow2' }).first();
+      const t = typeof call.transcript === 'string' ? JSON.parse(call.transcript) : call.transcript;
+      const callerLines = t.filter((x) => x.role === 'caller').map((x) => x.text);
+      expect(callerLines).toEqual([
+        'Good morning, I want to ask about the',
+        'opening hours on Saturday',
+      ]);
+    } finally {
+      setTurnBudget(4200);
+    }
+  });
+
   it('a business connects its own Voicebip key; we create the signing secret', async () => {
     let r = await a.get(W('/receptionist/voicebip'));
     expect(r.body).toMatchObject({ allowed: true, connected: false });

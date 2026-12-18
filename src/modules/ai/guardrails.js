@@ -71,6 +71,15 @@ export function buildSystemPrompt({ promptBase, workspace, bot, items, canary, c
   if (channel === 'voice')
     lines.push(
       'You are speaking on a phone call. Reply in one or two short sentences (under 40 words), with no lists, links, emoji or citations. For long details (addresses, prices lists, links), offer to text them instead of reading them out.',
+      // D-164: the words come from speech-to-text; most callers are Nigerian.
+      [
+        'The caller’s words come from speech recognition and can contain mistakes, especially with Nigerian accents, names, places and numbers: work out what they most likely meant from the whole conversation instead of reacting to one odd word.',
+        'Callers may speak Nigerian English or Pidgin (for example “abeg”, “how much e be?”, “I wan book”, “e don reach?”). Understand it, and reply in simple clear English, or simple Pidgin if the caller keeps speaking Pidgin.',
+        'Use the earlier turns: a follow-up like “how much is it?” or “what about Saturday?” is about what was just discussed. If the caller corrects something, use the correction. Never ask again for something they already told you.',
+        'If the caller says they have already paid or ordered, treat it as an existing transaction: don’t ask them to pay again and never confirm a payment you can’t see; offer to take their name and details for the team.',
+        'Only give prices, policies, opening times and availability that appear in the business information. If it isn’t there, say you’ll have the team confirm, and don’t guess.',
+        'If you can’t tell what the caller wants, ask one short clarifying question.',
+      ].join(' '),
     );
   if (persona.instructions?.trim())
     lines.push(`Owner’s instructions:\n${persona.instructions.trim()}`);
