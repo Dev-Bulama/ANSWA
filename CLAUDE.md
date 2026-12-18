@@ -190,6 +190,7 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   (art director `BRIEF:`/`TEXT:` via `parseBrief`, `defaultCopy` fallback), `logoPalette()` + `designPalette()`
   (logo colours), `looksLikeLogo()` on reference upload, `businessFacts()`/`contactLine()` (brand kit
   `phone`/`location`). Settings `content.designedText`, `designQuality`, `imageUsdHigh`.
+- Designed presets are fitted with `extendToRatio()` (`compose({ keepAll })`), never cropped; photos are cropped (D-166).
 - Background generations (D-122): `content/generations.js` (`startGeneration`, job `content.images.generate`,
   `getGeneration`, `runGeneration`, `variationArgs`), table `content_generations`; routes take `?background=1`;
   SPA `runImageJob()` polls. Anything slow that the dashboard waits on should follow this pattern.

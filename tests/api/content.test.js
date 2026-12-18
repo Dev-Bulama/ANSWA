@@ -149,7 +149,8 @@ describe('content studio', () => {
     expect(statusPrompt).toContain(`"${owner.ws.name}"`);
     const { buf } = await fileOf(r.body.items[0].id);
     const m = await sharp(buf).metadata();
-    expect([m.width, m.height]).toEqual([864, 1536]);
+    // A typeset status design is extended to 9:16, never cropped (D-166).
+    expect([m.width, m.height]).toEqual([1024, 1820]);
     expect(
       await db('usage_events').where({ workspace_id: owner.ws.id, kind: 'image' }).first(),
     ).toBeTruthy();
@@ -332,6 +333,34 @@ describe('content studio: references, sharing and art direction (D-120)', () => 
     await setSecret('ai.openai.apiKey', '');
   });
 
+  it('fits typeset designs to the format without cutting anything off (D-166)', async () => {
+    const { extendToRatio, compose } = await import('../../src/modules/content/images.js');
+    // A 2:3 design with marks touching the left and right edges.
+    const design = await sharp({
+      create: { width: 400, height: 600, channels: 3, background: '#f4f0fa' },
+    })
+      .composite([
+        { input: await png(20, 20, '#ff0000'), top: 290, left: 0 },
+        { input: await png(20, 20, '#0000ff'), top: 290, left: 380 },
+      ])
+      .png()
+      .toBuffer();
+    const tall = await extendToRatio(design, 9, 16);
+    expect([tall.width, tall.height]).toEqual([400, 711]);
+    const wide = await extendToRatio(design, 4, 5);
+    expect([wide.width, wide.height]).toEqual([480, 600]);
+    // Both edge marks survive in the 9:16 version; a photo crop would have cut them.
+    const kit = { applyLogo: false };
+    const kept = await compose(design, { format: '9:16', kit, keepAll: true });
+    const px = async (buf, x, y) => [
+      ...(await sharp(buf).extract({ left: x, top: y, width: 1, height: 1 }).raw().toBuffer()),
+    ];
+    expect((await px(kept, 5, 345)).slice(0, 3)).toEqual([255, 0, 0]);
+    expect((await px(kept, 395, 345)).slice(0, 3)).toEqual([0, 0, 255]);
+    const cropped = await compose(design, { format: '9:16', kit });
+    expect((await sharp(cropped).metadata()).width).toBeLessThan(400);
+  });
+
   it('designs flyers around the logo: palette from the logo, logo pre-selected, AI copy (D-121)', async () => {
     await setSecret('ai.openai.apiKey', 'sk-test');
     // A transparent logo in a deep brown and cream: the design must use those colours.
@@ -387,6 +416,9 @@ describe('content studio: references, sharing and art direction (D-120)', () => 
     expect(prompt).toMatch(/#e[0-9a-f]{5}/i);
     expect(prompt).toMatch(/image 1 is the business logo.*Build the whole design around it/);
     expect(prompt).toMatch(/Typography: print exactly this text.*"GLOW BRIDAL"/);
+    // Nothing may run off the edge, and a logo that looks amateur may be left out (D-166).
+    expect(prompt).toMatch(/complete and fully visible inside the frame/);
+    expect(prompt).toMatch(/leave it out entirely/);
     // The art director was told the real contact details, never asked to invent them.
     const chat = calls.find((c) => !c.url.includes('/images/') && !c.url.endsWith('/moderations'));
     const chatBody = typeof chat?.body === 'string' ? chat.body : '';

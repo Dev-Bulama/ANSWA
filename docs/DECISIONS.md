@@ -2107,3 +2107,17 @@ on top of the existing discovery/qualify/send pipeline (nothing replaced; old pr
 - **Compliance**: `enrichSite` reads robots.txt first and skips disallowed pages, reads at most ~5 public pages,
   never logs in; opt-out, suppression and bounces are unchanged (D-100, D-132). Business size is a preference only
   (we can't verify headcount).
+
+## D-166: Typeset designs are extended to the format, never cropped
+
+The image model only makes 1024×1024, 1024×1536 and 1536×1024 (D-082). We used to smart-crop to the chosen
+format, which is fine for photos but cut typeset flyers: a 9:16 status lost ~16% of its width (logo, the first
+service card, the phone icon). Now:
+
+- `compose({ keepAll: true })` is used for designed presets (flyer, ad, status): `extendToRatio()` grows the
+  canvas on the short sides to the exact ratio and fills the new strips with a smooth blend of the design's own
+  edge colours (sampled, blurred; no stretched details). Photos without typeset text are still cropped.
+- The brief tells the model the design must be complete inside the frame, with every word, the logo, panels
+  and contact details at least 6% from every edge (the margins are plain background, so the fill blends).
+- Logos: a small clean mark straight on the design (no white card unless needed); if the logo would make the
+  design look cluttered or amateur, the model may leave it out. A professional result beats showing the logo.

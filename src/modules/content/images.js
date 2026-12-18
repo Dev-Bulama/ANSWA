@@ -92,7 +92,7 @@ const QUALITY = [
 
 /** What each kind of reference image is for, in the instructions to the model. */
 const REF_ROLES = {
-  logo: 'the business logo: place it unchanged (exact shapes, colours and proportions), clearly visible but tidy, as a brand mark; never redraw, restyle or distort it. Build the whole design around it: take the palette from the logo’s colours and match its personality (an elegant script or serif logo calls for an elegant, luxurious layout; a bold geometric logo for a bold modern one; a playful logo for a playful one)',
+  logo: 'the business logo: place it unchanged (exact shapes, colours and proportions), clearly visible but tidy, as a small, clean brand mark sitting directly on the design (no white box or card behind it unless the logo needs it to stay readable); never redraw, restyle or distort it. If the logo would make the design look cluttered or amateur, leave it out entirely: a professional result matters more than showing the logo. Build the whole design around it: take the palette from the logo’s colours and match its personality (an elegant script or serif logo calls for an elegant, luxurious layout; a bold geometric logo for a bold modern one; a playful logo for a playful one)',
   product:
     'the business’s own product or photo: keep it exactly as shown (shape, label, colours, details) and integrate it naturally into the scene with matching light, perspective and shadows',
   style:
@@ -407,6 +407,10 @@ export function buildPrompt({
     parts.push(
       `Typography: print exactly this text and no other words, spelled exactly, with a clear hierarchy (the first line is the headline): ${copy.map((w) => `"${w}"`).join(' / ')}. Use crisp, professional, perfectly kerned type with high contrast against its background; use simple phone and WhatsApp icons beside phone numbers`,
     );
+    if (designText)
+      parts.push(
+        'Composition: the whole design must be complete and fully visible inside the frame: keep every word, the logo, icons, panels and contact details at least 6% away from every edge, never touching or running off an edge, and never place a row of cards, tiles or panels that does not fit entirely within the width; the outer margins are plain background only',
+      );
   } else if (words.length) {
     parts.push(
       `Render only this text, spelled exactly, in clean modern professional typography: ${words.map((w) => `"${w}"`).join(', ')}. No other words or letters`,
@@ -425,14 +429,88 @@ export function buildPrompt({
 const esc = (s) =>
   String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
-/** Crop to the format, then draw the overlay (scrim + headline + subline) and the logo. */
-export async function compose(buffer, { format, overlay, kit, logo }) {
+/**
+ * Fit a finished design to the exact ratio without losing any of it: the canvas grows on the short
+ * sides and the new strips continue the design's own edge colours (its outer rows/columns
+ * stretched and softened). Typeset flyers carry text and logos right up to their margins, so cropping
+ * them (as we do for photos) cut words, logos and phone numbers off (D-166).
+ */
+export async function extendToRatio(buffer, rw, rh) {
+  const { width: w, height: h } = await sharp(buffer).metadata();
+  const tall = w / h > rw / rh; // too wide for the target: add height
+  const W = tall ? w : Math.round((h * rw) / rh);
+  const H = tall ? Math.round((w * rh) / rw) : h;
+  const extra = tall ? H - h : W - w;
+  if (extra <= 1) return { buffer, width: w, height: h };
+  const first = Math.floor(extra / 2);
+  const second = extra - first;
+  const band = Math.max(4, Math.round((tall ? h : w) * 0.02));
+  const strip = async (atStart, size) => {
+    if (size <= 0) return null;
+    const region = tall
+      ? { left: 0, top: atStart ? 0 : h - band, width: w, height: band }
+      : { left: atStart ? 0 : w - band, top: 0, width: band, height: h };
+    // Squeeze the edge into a few colour samples, then spread them out: a smooth band of the design's
+    // own background colours, with no stretched details.
+    const samples = await sharp(buffer)
+      .extract(region)
+      .resize(tall ? 6 : 1, tall ? 1 : 6, { fit: 'fill' })
+      .png()
+      .toBuffer();
+    return sharp(samples)
+      .resize(tall ? w : size, tall ? size : h, { fit: 'fill', kernel: 'cubic' })
+      .blur(Math.max(3, Math.round(Math.min(w, h) / 20)))
+      .png()
+      .toBuffer();
+  };
+  const edge = await sharp(buffer)
+    .extract(
+      tall
+        ? { left: 0, top: h - band, width: w, height: band }
+        : { left: 0, top: 0, width: band, height: h },
+    )
+    .stats();
+  const [r, g, b] = edge.channels.map((c) => Math.round(c.mean));
+  const layers = [];
+  const a1 = await strip(true, first);
+  const a2 = await strip(false, second);
+  if (a1) layers.push({ input: a1, left: 0, top: 0 });
+  layers.push({
+    input: await sharp(buffer).removeAlpha().png().toBuffer(),
+    left: tall ? 0 : first,
+    top: tall ? first : 0,
+  });
+  if (a2) layers.push({ input: a2, left: tall ? 0 : first + w, top: tall ? first + h : 0 });
+  const out = await sharp({
+    create: { width: W, height: H, channels: 3, background: { r, g, b } },
+  })
+    .composite(layers)
+    .png()
+    .toBuffer();
+  return { buffer: out, width: W, height: H };
+}
+
+/**
+ * Fit to the format, then draw the overlay (scrim + headline + subline) and the logo. Photos are
+ * cropped (smart crop); designs with text in them (`keepAll`) are extended instead, so nothing is cut.
+ */
+export async function compose(buffer, { format, overlay, kit, logo, keepAll = false }) {
   const [rw, rh] = FORMATS[format] ?? [1, 1];
-  const meta = await sharp(buffer).metadata();
-  const scale = Math.min(meta.width / rw, meta.height / rh);
-  const W = Math.round(rw * scale);
-  const H = Math.round(rh * scale);
-  let img = sharp(buffer).resize(W, H, { fit: 'cover', position: 'attention' });
+  let W;
+  let H;
+  let img;
+  if (keepAll) {
+    const fitted = await extendToRatio(buffer, rw, rh);
+    W = fitted.width;
+    H = fitted.height;
+    img = sharp(fitted.buffer);
+  } else {
+    const meta = await sharp(buffer).metadata();
+    const scale = Math.min(meta.width / rw, meta.height / rh);
+    W = Math.round(rw * scale);
+    H = Math.round(rh * scale);
+    img = sharp(buffer).resize(W, H, { fit: 'cover', position: 'attention' });
+  }
   const layers = [];
   const pad = Math.round(Math.min(W, H) * 0.06);
   if (overlay?.headline) {
@@ -691,7 +769,13 @@ export async function generateImages(
     const fileId = await save(
       ws,
       // A typeset design already carries its headline: no second text layer on top.
-      await compose(raw, { format, overlay: designText ? null : overlay, kit, logo }),
+      await compose(raw, {
+        format,
+        overlay: designText ? null : overlay,
+        kit,
+        logo,
+        keepAll: designText,
+      }),
       `${preset}.png`,
     );
     const publicId = newPublicId();
