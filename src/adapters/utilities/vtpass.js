@@ -55,6 +55,9 @@ const FRIENDLY = {
   '087': 'VTpass rejected the API keys.',
 };
 
+/** Refusals caused by the merchant's VTpass account (wallet, live access, IP, whitelist, keys). */
+export const ACCOUNT_CODES = new Set(['018', '023', '027', '028', '087']);
+
 /** True when VTpass refused the credentials (HTTP 401 / code 087). */
 export function isAuthError(err) {
   return err?.status === 401 || String(err?.body?.code ?? '') === '087';
@@ -63,8 +66,11 @@ export function isAuthError(err) {
 /** A clear message for a failed VTpass call (thrown by providerFetch). */
 export function vtpassError(err) {
   const code = String(err?.body?.code ?? '');
-  if (isAuthError(err)) return new Error(FRIENDLY['087']);
-  return new Error(FRIENDLY[code] ?? err?.body?.response_description ?? err.message);
+  const out = isAuthError(err)
+    ? new Error(FRIENDLY['087'])
+    : new Error(FRIENDLY[code] ?? err?.body?.response_description ?? err.message);
+  out.accountProblem = isAuthError(err) || ACCOUNT_CODES.has(code);
+  return out;
 }
 
 function result(json) {
@@ -85,6 +91,8 @@ function result(json) {
     units: units == null ? null : String(units),
     reference: tx.transactionId ?? json?.requestId ?? null,
     message: FRIENDLY[code] ?? json?.response_description ?? tx.product_name ?? null,
+    // Refused because of the merchant's account, not the customer's details: worth retrying once fixed.
+    accountProblem: ACCOUNT_CODES.has(code),
   };
 }
 

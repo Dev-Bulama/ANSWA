@@ -261,17 +261,19 @@ const WAITING = {
  * customer their payment arrived and the recharge is on its way, so nobody waits in silence.
  */
 async function waitForTeam(ws, order, item, reason) {
+  const prev = json(item.delivery) ?? {};
   await setItem(item, {
     fulfil_status: 'awaiting',
-    delivery: JSON.stringify({ waiting: reason, at: new Date() }),
+    delivery: JSON.stringify({ waiting: reason, at: new Date(), told: prev.told ?? false }),
   });
-  await needsTeam(ws, order, item, WAITING[reason]);
+  if (prev.waiting !== reason) await needsTeam(ws, order, item, WAITING[reason]);
   const d = json(item.details) ?? {};
-  await messageCustomer({
-    workspace: ws,
-    conversationId: order.conversation_id,
-    text: `Payment received ✅ We’re sending your ${item.name.split(' · ')[0]}${d.account ? ` to ${d.account}` : ''} now (order #${order.number}). It will arrive here shortly.`,
-  }).catch((err) => logger.warn({ err: err.message }, 'waiting message not sent'));
+  await tellCustomerOnce(
+    ws,
+    order,
+    item,
+    `Payment received ✅ We’re sending your ${item.name.split(' · ')[0]}${d.account ? ` to ${d.account}` : ''} now (order #${order.number}). It will arrive here shortly.`,
+  );
 }
 
 /** VTpass airtime service IDs by network, for airtime products saved without one. */
@@ -331,8 +333,9 @@ async function buy(ws, order, item, product = null) {
         .update({ last_error: vtpassError(err).message.slice(0, 500) });
     // The provider answered "no" (bad keys, bad request): nothing was bought, so it failed. Network
     // trouble or a server error: it may have gone through; re-check by request id.
+    const why = vtpassError(err);
     r = refused
-      ? { status: 'failed', message: vtpassError(err).message }
+      ? { status: 'failed', message: why.message, accountProblem: why.accountProblem }
       : { status: 'pending', message: err.message };
   }
   if (r.status === 'delivered' && account.id)
@@ -361,24 +364,60 @@ async function settle(ws, order, item, r, provider) {
       return;
     }
   }
+  const prev = json(item.delivery) ?? {};
+  const cfg = await getSetting('utilities');
+  const retries = Number(prev.autoRetries ?? 0);
+  // An account problem (low wallet, IP, keys): try again by itself until the owner fixes it (D-170).
+  const again = r.accountProblem && retries < (cfg.autoRetries ?? 24);
   await setItem(item, {
     fulfil_status: 'failed',
     delivery: JSON.stringify({
       error: r.message ?? 'The provider couldn’t complete it',
       at: new Date(),
+      told: prev.told ?? false,
+      autoRetries: retries,
+      retrying: again,
     }),
   });
-  await event(
+  if (again)
+    await enqueue(
+      'commerce.utility.autoretry',
+      { itemId: item.id },
+      { delayMs: (cfg.autoRetryMinutes ?? 5) * 60_000 },
+    );
+  // Alert the team once per line, with VTpass's reason, not on every automatic retry.
+  if (retries === 0) {
+    await event(
+      order,
+      'utility',
+      `Automatic delivery failed: ${item.name}${r.message ? ` (${r.message})` : ''}`,
+    );
+    await needsTeam(
+      ws,
+      order,
+      item,
+      `automatic delivery failed${r.message ? `: ${r.message}` : ''}${again ? ' (retrying every few minutes)' : ''}`,
+    );
+  }
+  await tellCustomerOnce(
+    ws,
     order,
-    'utility',
-    `Automatic delivery failed: ${item.name}${r.message ? ` (${r.message})` : ''}`,
+    item,
+    `We’re finishing your ${item.name.split(' · ')[0]} (order #${order.number}). It’s taking a little longer than usual; we’ll send it here shortly.`,
   );
-  await needsTeam(ws, order, item, 'automatic delivery failed');
-  await messageCustomer({
-    workspace: ws,
-    conversationId: order.conversation_id,
-    text: `We’re finishing your ${item.name.split(' · ')[0]} (order #${order.number}). It’s taking a little longer than usual; we’ll send it here shortly.`,
-  });
+}
+
+/** One "it's on its way" message per line, however many times it's retried (D-170). */
+async function tellCustomerOnce(ws, order, item, text) {
+  const fresh = await db('order_items').where({ id: item.id }).first('delivery');
+  const d = json(fresh?.delivery) ?? {};
+  if (d.told) return;
+  await db('order_items')
+    .where({ id: item.id })
+    .update({ delivery: JSON.stringify({ ...d, told: true }) });
+  await messageCustomer({ workspace: ws, conversationId: order.conversation_id, text }).catch(
+    (err) => logger.warn({ err: err.message }, 'customer update not sent'),
+  );
 }
 
 /**
@@ -518,6 +557,22 @@ on('order.paid', async ({ orderId }) => {
 });
 
 registerJob('commerce.utility.fulfil', async ({ orderId }) => fulfilOrder(orderId));
+
+// A purchase refused for an account problem, tried again on its own (D-170). Each try is a new
+// VTpass request: a refused one charged nothing.
+registerJob('commerce.utility.autoretry', async ({ itemId }) => {
+  const item = await db('order_items').where({ id: itemId }).first();
+  if (!item || item.fulfil_status !== 'failed') return;
+  const d = json(item.delivery) ?? {};
+  if (!d.retrying) return;
+  const { order, ws } = await load(item.order_id);
+  if (!order || order.payment_status !== 'paid') return;
+  await db('order_items')
+    .where({ id: item.id })
+    .update({ delivery: JSON.stringify({ ...d, autoRetries: Number(d.autoRetries ?? 0) + 1 }) });
+  const fresh = await setItem(item, { fulfil_status: 'pending', fulfil_ref: null });
+  await buy(ws, order, fresh);
+});
 
 registerJob('commerce.utility.requery', async ({ itemId }) => {
   const item = await db('order_items').where({ id: itemId }).first();

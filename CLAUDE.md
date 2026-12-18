@@ -356,6 +356,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   soft CANCEL/END/QUIT don't opt out while a step is open (`stepOpen` in `inbound.js`).
 - Paid lines the team must send go through `waitForTeam()` (reason in `delivery.waiting`, customer told); airtime
   service IDs from the network name via `serviceIdFor` (D-169).
+- VTpass account refusals (`accountProblem`) retry by themselves via job `commerce.utility.autoretry`; the customer
+  is messaged once per line (`delivery.told`, `tellCustomerOnce`) (D-170).
 - SPA: `commerce/UtilitySettings.jsx` (editor card + presets), `UtilityProviderCard.jsx`, `UtilityLine` in
   `OrderDetail.jsx`. Shop form in `shop.ejs` + `public/js/shop.js`. Tests: `tests/api/utility-products.test.js`.
 

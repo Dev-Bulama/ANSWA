@@ -609,7 +609,11 @@ describe('utility products (tokens, airtime, data)', () => {
     });
     // Codes: low wallet fails with a clear reason; anything unexpected is re-checked, never failed.
     replies.push({ code: '018', response_description: 'LOW WALLET BALANCE' });
-    expect(await buy()).toMatchObject({ status: 'failed', message: /wallet balance is too low/ });
+    expect(await buy()).toMatchObject({
+      status: 'failed',
+      message: /wallet balance is too low/,
+      accountProblem: true,
+    });
     replies.push({ code: '099' });
     expect((await buy()).status).toBe('pending');
     replies.push({ code: '777', response_description: 'SOMETHING NEW' });
@@ -646,8 +650,26 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(line.fulfil_status).toBe('failed');
     const delivery = typeof line.delivery === 'string' ? JSON.parse(line.delivery) : line.delivery;
     expect(delivery.error).toMatch(/rejected the API keys/);
+    expect(delivery.retrying).toBe(true);
     const status = (await a.get(W('/commerce/utility'))).body.provider;
     expect(status.lastError).toMatch(/rejected the API keys/);
+    // The owner fixes the keys: the automatic retry buys it with a new request, no tap needed (D-170).
+    fakeVtpass([
+      ['/balance', () => ok({ code: 1, contents: { balance: 900 } })],
+      ['/pay', () => ok({ code: '000', content: { transactions: { status: 'delivered' } } })],
+    ]);
+    const retry = await db('jobs')
+      .where({ name: 'commerce.utility.autoretry', status: 'pending' })
+      .orderBy('id', 'desc')
+      .first();
+    expect(retry).toBeTruthy();
+    await db('jobs')
+      .where({ id: retry.id })
+      .update({ run_at: new Date(Date.now() - 1000) });
+    await runJobs(2);
+    const done = await db('order_items').where({ id: line.id }).first();
+    expect(done.fulfil_status).toBe('delivered');
+    expect(done.fulfil_ref).not.toBe(line.fulfil_ref);
   });
 
   it('delivers automatically through the connected VTpass account (data plans, pending re-check)', async () => {

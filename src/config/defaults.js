@@ -424,6 +424,13 @@ export const SETTING_DEFAULTS = {
     /** Automatic delivery: re-check a pending provider transaction this many times, minutes apart. */
     requeryAttempts: 6,
     requeryMinutes: 2,
+    /**
+     * A purchase VTpass refused for an account problem (low wallet, keys, IP or product whitelist,
+     * live access) is tried again automatically this many times, minutes apart, so it goes out
+     * as soon as the owner fixes it (D-170).
+     */
+    autoRetries: 24,
+    autoRetryMinutes: 5,
   },
   /** Broadcasts and drips (D-068). Rates are estimates for the cost preview: check the providers' price lists. */
   campaigns: {

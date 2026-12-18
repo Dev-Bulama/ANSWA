@@ -2182,3 +2182,15 @@ but the customer was told nothing, and the order page didn't say why the line wa
 - Airtime products saved without a service ID get one from the network in their name (`serviceIdFor`:
   mtn, glo, airtel, etisalat/9mobile).
 - The product editor's Delivery field explains that "My team sends" makes customers wait.
+
+## D-170: Refused utility purchases retry by themselves; customers hear from us once
+
+- **Context:** a paid MTN airtime order failed instantly because VTpass refused it (account problem), and the
+  customer got two "please wait" messages while the airtime never came unless someone tapped retry.
+- **Decision:** when VTpass refuses for a merchant-account reason (codes 018 low wallet, 023 live access, 027 IP
+  whitelist, 028 product whitelist, 087/401 keys: `ACCOUNT_CODES`, `accountProblem` on the result/error), the line
+  is retried automatically with a new request id (a refused request charged nothing) by job
+  `commerce.utility.autoretry` every `utilities.autoRetryMinutes` (5) up to `utilities.autoRetries` (24, about two
+  hours). The team alert names VTpass's reason and is sent once per line. The customer gets one "on its way"
+  message per line (`delivery.told`), however many retries or waits happen.
+- **Why:** delivery becomes instant again as soon as the owner fixes the account, without anyone watching orders.
