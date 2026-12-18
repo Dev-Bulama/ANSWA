@@ -88,13 +88,18 @@ export function parseGupshupWebhook(body) {
       };
       ev.text = inner.caption ?? null;
     } else if (p.type === 'quick_reply' || p.type === 'button_reply' || p.type === 'list_reply') {
-      ev.text = inner.title ?? inner.text ?? '';
-      ev.buttonId = inner.postbackText ?? inner.id ?? null;
+      // Session quick replies: {text|title, postbackText}; some accounts send {title, id, reply}
+      // or no postback at all, so the title and the replied-to message also identify the tap (D-168).
+      ev.text = inner.title ?? inner.text ?? inner.reply ?? '';
+      ev.buttonId = inner.postbackText || inner.id || null;
+      ev.tapped = true;
     } else if (p.type === 'location') {
       ev.text = `📍 Location (${inner.latitude}, ${inner.longitude})`;
     } else {
       ev.type = 'unsupported';
     }
+    const ctxId = p.context?.gsId ?? p.context?.id ?? null;
+    if (ctxId) ev.contextId = String(ctxId);
     return [ev];
   }
   if (body?.type === 'message-event') {

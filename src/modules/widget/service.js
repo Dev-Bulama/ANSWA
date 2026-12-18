@@ -17,6 +17,8 @@ import { autoAssign, inboxRules, matchesKeyword } from '../inbox/assign.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { queueOutbound } from '../messaging/outbound.js';
 import { chatAction, numberedChoice, productCardsFor } from '../commerce/chat.js';
+import { commerceSettings } from '../commerce/settings.js';
+import { utilityStarters } from '../commerce/utility-chat.js';
 import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
 import { botConfig } from '../ai/guardrails.js';
@@ -635,7 +637,17 @@ export async function visitorMessage({
     .map((s) => ({ title: s.title, url: s.url }));
   // On messaging channels the first reply offers the bot's quick replies as buttons.
   const firstReply = !priorRows.some((m) => m.sender === 'bot');
-  const suggestions = channel !== 'widget' && firstReply ? quickReplyButtons(w.quickReplies) : null;
+  // A business that sells airtime, data or tokens offers "Buy airtime"-style buttons that start
+  // the purchase instead (D-168): buying is what most of its customers came for.
+  const starters =
+    channel !== 'widget' && channel !== 'voice' && firstReply && commerceSettings(workspace).enabled
+      ? await utilityStarters(workspace)
+      : [];
+  const suggestions = starters.length
+    ? { buttons: starters, text: '' }
+    : channel !== 'widget' && firstReply
+      ? quickReplyButtons(w.quickReplies)
+      : null;
   const buttons = suggestions?.buttons ?? null;
   // Shopping questions get matching product cards (widget) or a numbered list with buttons.
   const products = await productCardsFor(workspace, conv, ask, channel, result.answer);

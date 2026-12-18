@@ -4,8 +4,9 @@
  *   postpaid) → (amount) → confirm (with the meter owner's name when the provider can check it)
  *   → order placed + payment link → after payment the token arrives in the same chat.
  * The step lives in conversations.meta.utility for 30 minutes; "cancel" or an unrelated question
- * ends it. Buttons: shop:util:<product>[:<variant>], shop:uacct:self, shop:umeter:<type>,
- * shop:uamt:<minor>, shop:upay, shop:ucancel. Channels without buttons get numbered options.
+ * ends it. Buttons: shop:util:<product>[:<variant>], shop:usvc:<service> (the "Buy airtime"
+ * starters, D-168), shop:uacct:self, shop:umeter:<type>, shop:uamt:<minor>, shop:upay,
+ * shop:ucancel. Channels without buttons get numbered options.
  */
 import { db } from '../../db/knex.js';
 import { AppError } from '../../lib/errors.js';
@@ -33,7 +34,68 @@ const RE = {
   yes: /^\s*(yes|yeah|yep|ok(ay)?|sure|pay( now)?|confirm|go ahead|proceed)\b/i,
   intent:
     /\b(buy|recharge|top[ -]?up|load|purchase|send( me)?|pay( for)?|renew|subscribe|get( me)?|need|want)\b.{0,40}\b(airtime|credit|recharge card|data|bundle|token|electricity|light|nepa|prepaid|postpaid|meter|dstv|gotv|startimes|showmax|cable|tv subscription)\b/i,
+  // "I want to buy from here", "can I buy?", "recharge": wants to buy, hasn't said what (D-168).
+  buyAny:
+    /^\s*(?:(?:hi|hello|hey)[,!. ]*)?(?:please\s+)?(?:i\s*(?:want|wanna|would like|'?d like|need)\s*(?:to\s*)?|can i\s*|how (?:do|can) i\s*|let me\s*)?(?:buy|purchase|recharge|top[ -]?up|make (?:a )?purchase)(?:\s+(?:something|it|now|here|from here|from you|in here|on whatsapp|here on whatsapp|please|directly|in this chat))*\s*[.!?]*\s*$/i,
+  buyWord: /\b(buy|want|wanna|need|recharge|top[ -]?up|load|get|send|purchase)\b/i,
 };
+
+const GENERIC = new Set([
+  'buy',
+  'want',
+  'need',
+  'data',
+  'airtime',
+  'token',
+  'electricity',
+  'bundle',
+  'bundles',
+  'plan',
+  'plans',
+  'naira',
+  'the',
+  'and',
+  'for',
+  'recharge',
+  'subscription',
+  'prepaid',
+  'postpaid',
+  'top',
+  'card',
+  'credit',
+  'please',
+  'from',
+  'with',
+  'this',
+  'that',
+  'here',
+  'meter',
+  'pay',
+  'bill',
+]);
+
+const STARTER = {
+  airtime: 'Buy airtime',
+  data: 'Buy data',
+  electricity: 'Pay electricity',
+  cable: 'Pay for TV',
+};
+
+/**
+ * Buttons that start a purchase, one per kind of utility the business sells ("Buy airtime",
+ * "Buy data", "Pay electricity"): the first reply's suggestions on messaging channels (D-168).
+ */
+export async function utilityStarters(ws, limit = 3) {
+  const rows = await db('products')
+    .where({ workspace_id: ws.id, kind: 'utility', status: 'active' })
+    .whereNull('deleted_at')
+    .limit(100);
+  const have = new Set(rows.map((p) => utilityOf(p).service));
+  return Object.keys(STARTER)
+    .filter((s) => have.has(s))
+    .slice(0, limit)
+    .map((s) => ({ id: `shop:usvc:${s}`, title: STARTER[s] }));
+}
 
 const SERVICE_WORDS = [
   ['airtime', /\b(airtime|credit|recharge card)\b/i],
@@ -69,30 +131,51 @@ async function productFor(ws, publicId) {
   return { row: p, full, u: utilityOf(p) };
 }
 
-/** Utility products a message asks for ("buy MTN airtime" → the MTN airtime product). */
-async function matchProducts(ws, text) {
+/**
+ * Utility products a message asks for ("buy MTN airtime" → the MTN airtime product).
+ * `named`: whether a word of a product's own name ("Glo", "Ikeja", "DStv") picked them.
+ */
+async function matchProducts(ws, text, services = servicesIn(text)) {
   const rows = await db('products')
     .where({ workspace_id: ws.id, kind: 'utility', status: 'active' })
     .whereNull('deleted_at')
     .orderBy('name')
     .limit(50);
-  if (!rows.length) return [];
-  const services = SERVICE_WORDS.filter(([, re]) => re.test(text)).map(([s]) => s);
-  let list = rows.filter((p) => !services.length || services.includes(utilityOf(p).service));
-  // "MTN", "Ikeja", "DStv"…: narrow by a word of the product's name when one matches.
-  const words =
+  const list = rows.filter((p) => !services.length || services.includes(utilityOf(p).service));
+  const words = (
     String(text)
       .toLowerCase()
-      .match(/[a-z0-9]{3,}/g) ?? [];
-  const named = list.filter((p) =>
-    words.some(
-      (w) =>
-        !['buy', 'want', 'need', 'data', 'airtime', 'token', 'electricity', 'bundle'].includes(w) &&
-        p.name.toLowerCase().includes(w),
-    ),
-  );
-  if (named.length) list = named;
-  return list;
+      .match(/[a-z0-9]{2,}/g) ?? []
+  ).filter((w) => !GENERIC.has(w) && !/^\d+$/.test(w));
+  const named = list.filter((p) => {
+    const own = p.name.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
+    return words.some((w) => own.some((o) => o === w || (w.length >= 4 && o.startsWith(w))));
+  });
+  if (named.length) return Object.assign(named, { named: true });
+  return Object.assign(list, { named: false });
+}
+
+const servicesIn = (text) => SERVICE_WORDS.filter(([, re]) => re.test(text)).map(([s]) => s);
+
+/** One product: start it (with what the message already says); several: ask which. */
+async function startFrom(ctx, matches, t = '') {
+  const { ws, channel, reply } = ctx;
+  if (matches.length === 1) {
+    const p = await productFor(ws, matches[0].public_id);
+    const state = { p: p.full.id, v: null };
+    // "Buy ₦2000 airtime for 08031234567": take what they already told us.
+    const account = extractAccount(p.u, t);
+    if (account && account.length >= 7) state.account = account;
+    const amount = p.u.amountMode === 'custom' ? parseAmount(t.replace(account ?? '', '')) : null;
+    if (amount && amount >= p.u.min && amount <= p.u.max) state.amount = amount;
+    return ask(ctx, p, state);
+  }
+  return reply(channel, 'Sure! Which one would you like?', {
+    buttons: matches.slice(0, 10).map((p) => ({
+      id: `shop:util:${p.public_id}`,
+      title: short(p.name, channel === 'widget' ? 40 : 20),
+    })),
+  });
 }
 
 function nextStep(state, p) {
@@ -277,6 +360,13 @@ export async function utilityChat(ctx) {
     const [, , pid, vid] = id.split(':');
     return start(ctx, await productFor(ws, pid), vid ?? null);
   }
+  if (id?.startsWith('shop:usvc:')) {
+    const service = id.split(':')[2];
+    const list = await matchProducts(ws, '', [service]);
+    if (!list.length) return start(ctx, null);
+    await saveState(conv, null);
+    return startFrom(ctx, list);
+  }
   const state = await getState(conv);
   if (id === 'shop:ucancel' || (state && !id && RE.cancel.test(text ?? ''))) {
     await saveState(conv, null);
@@ -335,23 +425,62 @@ export async function utilityChat(ctx) {
     return null;
   }
 
-  if (!RE.intent.test(t)) return null;
-  const matches = await matchProducts(ws, t);
-  if (!matches.length) return null;
-  if (matches.length === 1) {
-    const p = await productFor(ws, matches[0].public_id);
-    const state = { p: p.full.id, v: null };
-    // "Buy ₦2000 airtime for 08031234567": take what they already told us.
-    const account = extractAccount(p.u, t);
-    if (account && account.length >= 7) state.account = account;
-    const amount = p.u.amountMode === 'custom' ? parseAmount(t.replace(account ?? '', '')) : null;
-    if (amount && amount >= p.u.min && amount <= p.u.max) state.amount = amount;
-    return ask(ctx, p, state);
+  // "I want to buy from here": show what can be bought (D-168).
+  if (RE.buyAny.test(t)) {
+    const starters = await utilityStarters(ws, 10);
+    if (!starters.length) return null;
+    return reply(channel, 'Sure! What would you like to buy?', { buttons: starters });
   }
-  return reply(channel, 'Sure! Which one would you like?', {
-    buttons: matches.slice(0, 10).map((p) => ({
-      id: `shop:util:${p.public_id}`,
-      title: short(p.name, channel === 'widget' ? 40 : 20),
-    })),
-  });
+  const services = servicesIn(t);
+  const matches = await matchProducts(ws, t, services);
+  if (!matches.length) return null;
+  const words = t.trim().split(/\s+/).length;
+  // "How much is MTN airtime?" is a question: the assistant answers it with the product card.
+  const question = /\?|^\s*(how|what|which|when|where|why|do|does|is|are|can|could)\b/i.test(t);
+  const wants =
+    RE.intent.test(t) ||
+    // "500 glo airtime", "glo airtime", "I want to glo", "mtn 1000": a product's own name with a
+    // kind of utility, an amount or a buying word (D-168).
+    (!question &&
+      matches.named &&
+      (services.length > 0 || /\d/.test(t) || RE.buyWord.test(t)) &&
+      words <= 12) ||
+    // "airtime", "data please"
+    (!question && services.length > 0 && words <= 3);
+  if (!wants) return null;
+  return startFrom(ctx, matches, t);
+}
+
+const ABOUT_BUYING =
+  /\b(buy|purchase|recharge|top[ -]?up|load|airtime|credit|data|bundle|token|electricity|light|nepa|meter|dstv|gotv|startimes|cable|subscription|price|how much|pay|order|sell|link|website|app|login|log in)\b/i;
+
+/**
+ * Prompt facts for a business that sells utilities in the chat (D-168): the AI must never send
+ * the customer to a website or login to buy, or collect the details itself; the purchase steps
+ * run here when the customer taps Buy now or types what they want.
+ */
+export async function utilitySalesContext({ workspace, text, channel }) {
+  if (channel === 'voice' || !ABOUT_BUYING.test(String(text ?? ''))) return [];
+  const starters = await utilityStarters(workspace, 10);
+  if (!starters.length) return [];
+  const kinds = starters.map((b) => b.title.replace(/^(Buy|Pay for|Pay) /, '')).join(', ');
+  return [
+    {
+      key: 'live:utility-sales',
+      kind: 'live',
+      id: 0,
+      title: 'Buying in this chat',
+      url: null,
+      sourceType: 'catalog',
+      text:
+        `Customers buy ${kinds} right here in this chat, and it is delivered instantly after payment. ` +
+        'To buy, the customer taps "Buy now" under a product, or types what they want in one message, ' +
+        'for example: "buy 500 Glo airtime for 08012345678". The chat then asks for anything missing ' +
+        'and sends a secure payment link. Never tell the customer to buy on a website, in an app or ' +
+        'by logging in somewhere, and never say purchases can’t be made in this chat. Don’t collect ' +
+        'their phone number, meter number or amount yourself; ask them to type their request like the example.',
+      score: 1,
+      cos: null,
+    },
+  ];
 }

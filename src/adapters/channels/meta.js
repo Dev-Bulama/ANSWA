@@ -81,10 +81,12 @@ export function parseWhatsAppWebhook(body) {
           ev.type = 'text';
           ev.text = r.title ?? '';
           ev.buttonId = r.id ?? null;
+          ev.tapped = true;
         } else if (m.type === 'button') {
           ev.type = 'text';
           ev.text = m.button?.text ?? '';
           ev.buttonId = m.button?.payload ?? null;
+          ev.tapped = true;
         } else if (m.type === 'location') {
           ev.text = `📍 ${m.location?.name ?? 'Location'} (${m.location?.latitude}, ${m.location?.longitude})`;
           ev.type = 'text';
@@ -92,6 +94,10 @@ export function parseWhatsAppWebhook(body) {
           ev.type = 'unsupported';
           ev.text = null;
         }
+        // The message a button tap answers (Gupshup's Meta format adds its own id as gs_id), so
+        // a tap whose id was lost can still be matched to the buttons we sent (D-168).
+        const ctxId = m.context?.gs_id ?? m.context?.id ?? null;
+        if (ctxId) ev.contextId = String(ctxId);
         out.push(ev);
       }
       for (const s of v.statuses ?? []) {

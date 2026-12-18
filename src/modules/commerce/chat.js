@@ -16,7 +16,7 @@ import { commerceSettings, bookingSettings } from './settings.js';
 import { nextSlots } from '../bookings/availability.js';
 import { cancelBooking, createBooking, manageUrl } from '../bookings/service.js';
 import { formatWhen } from '../bookings/time.js';
-import { utilityChat } from './utility-chat.js';
+import { utilityChat, utilitySalesContext } from './utility-chat.js';
 import { registerContextProvider } from '../ai/chat.service.js';
 import { cardImagePath } from './card-image.js';
 
@@ -633,3 +633,6 @@ async function catalogueOverview(workspace) {
 }
 
 registerContextProvider(liveProductContext);
+registerContextProvider(async (ctx) =>
+  commerceSettings(ctx.workspace).enabled ? utilitySalesContext(ctx) : [],
+);

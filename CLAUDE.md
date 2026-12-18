@@ -351,6 +351,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - API: `/commerce/utility` (+ `/provider`, `/plans`), `/orders/:orderId/lines/:lineId/{deliver,retry}`.
 - VTpass auth (D-138): API keys only; calls go out over IPv4 only (`ipv4: true`, D-147) (`isAuthError`, `vtpassError`, `FAILED_CODES` in `vtpass.js`), connect
   hints in `connectHelp()` (utility-fulfil.js). Unknown response codes are pending, never failed.
+- WhatsApp taps and typed buys (D-168): `messaging/taps.js` `resolveTap` (title + `contextId` when a provider loses
+  our button id), `utilityStarters` (`shop:usvc:<service>`, first-reply buttons), `utilitySalesContext` (AI rule),
+  soft CANCEL/END/QUIT don't opt out while a step is open (`stepOpen` in `inbound.js`).
 - SPA: `commerce/UtilitySettings.jsx` (editor card + presets), `UtilityProviderCard.jsx`, `UtilityLine` in
   `OrderDetail.jsx`. Shop form in `shop.ejs` + `public/js/shop.js`. Tests: `tests/api/utility-products.test.js`.
 

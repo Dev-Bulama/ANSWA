@@ -2135,3 +2135,33 @@ is how it looks:
   colour when it's dark enough for white text, and the footer's unsubscribe address as an "Unsubscribe" link.
 - The plain-text part (`render()`) is unchanged and keeps the full addresses for mail apps without HTML.
 - The approval preview draws the button in place of the address. Setting: "Words on the email's button".
+
+## D-168: Buying airtime and data in WhatsApp works however the customer asks
+
+A utility seller connected WhatsApp through Gupshup. A customer's "Buy now" taps fell through to the AI. Typed
+requests like "I want to glo" and "500 glo airtime" also went to the AI. The AI collected the details itself,
+then sent the customer to the business's website login. The first reply also offered generic suggestions
+("How do I book a session?") that the setup wizard had written from the website.
+
+- **Taps** (`messaging/taps.js` `resolveTap`, called in `inbound.js`):
+  - We keep any id we made (`shop:`, `book:`, `qr_N`).
+  - Otherwise, when Gupshup sends no postback, its own id, or the Meta format, the tap is matched by the
+    button's title. The message it answers (`contextId`: Gupshup `context.gsId`/`id`, Meta `context.gs_id`/`id`)
+    is checked first, then our latest messages with buttons.
+  - The parsers mark taps with `tapped`.
+  - Typed button words count only when they name a single button.
+- **Typed requests** (`utilityChat`):
+  - A word of a product's own name ("glo", "mtn", "ikeja"), together with a kind of utility, an amount or a
+    buying word, starts the purchase. Questions ("How much is MTN airtime?") are left to the assistant.
+  - A short "airtime" / "data please" also starts it.
+  - "I want to buy from here" shows the starters.
+  - The amount and number in the message are kept.
+- **Starters**: new button `shop:usvc:<service>`. `utilityStarters()` builds "Buy airtime", "Buy data",
+  "Pay electricity" and "Pay for TV". On messaging channels they replace the bot's quick replies on the first
+  reply when the business sells utilities. The onboarding prompt now asks for questions about what the business
+  actually offers.
+- **AI rule**: the context provider `utilitySalesContext` applies when the message is about buying. It tells the
+  AI that purchases happen in this chat; never send customers to a website, app or login; and don't collect
+  numbers or amounts itself.
+- **"Cancel" mid-purchase**: it no longer unsubscribes the customer. CANCEL, END and QUIT opt out only when no
+  purchase step is open and no Cancel button was offered in the last 30 minutes. STOP always opts out.

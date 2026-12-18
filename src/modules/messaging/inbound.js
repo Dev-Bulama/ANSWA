@@ -20,6 +20,7 @@ import { channelDriver } from '../../adapters/channels/index.js';
 import { addMessage, visitorMessage } from '../widget/service.js';
 import { ratingReply } from '../widget/csat.js';
 import { updateStatus, retryFailedCard, WINDOW_HOURS } from './outbound.js';
+import { buttonsOf, resolveTap } from './taps.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const PHONE_CHANNELS = ['whatsapp', 'sms'];
@@ -137,6 +138,23 @@ async function resolveConversation(channel, contact) {
 }
 
 /** STOP / START / HELP (SMS and WhatsApp). Returns true when handled (no AI reply). */
+const SOFT_STOP = new Set(['CANCEL', 'END', 'QUIT']);
+
+/** A purchase step, or a bot message from the last 30 minutes that offered a Cancel button. */
+async function stepOpen(conv) {
+  const { getState } = await import('../commerce/utility-chat.js');
+  if (await getState(conv)) return true;
+  const rows = await db('messages')
+    .where({ conversation_id: conv.id, direction: 'out', sender: 'bot' })
+    .where('created_at', '>', new Date(Date.now() - 30 * 60_000))
+    .orderBy('id', 'desc')
+    .limit(3)
+    .select('payload');
+  return rows.some((r) =>
+    buttonsOf(json(r.payload)).some((b) => /cancel/i.test(`${b.id} ${b.title}`)),
+  );
+}
+
 async function keywords(channel, conv, contact, address, text) {
   if (!PHONE_CHANNELS.includes(channel.type) || !text) return false;
   const word = text
@@ -156,6 +174,9 @@ async function keywords(channel, conv, contact, address, text) {
       source: `${word} reply`,
       wording: text.slice(0, 200),
     });
+  // "Cancel" / "end" / "quit" while a purchase or booking is open cancels that, not the
+  // customer's subscription (D-168): our own steps say "type cancel". STOP always opts out.
+  if (cfg.stop.includes(word) && SOFT_STOP.has(word) && (await stepOpen(conv))) return false;
   if (cfg.stop.includes(word)) {
     await db('contact_channels')
       .where({ workspace_id: channel.workspace_id, type: channel.type, address })
@@ -264,7 +285,9 @@ export async function processEvent(eventRow) {
   let text = ev.text ?? null;
   const fileIds = [];
   const payload = { channel: channel.type };
-  if (ev.buttonId) payload.buttonId = ev.buttonId;
+  // Our button id, even when the provider only told us the button's title (D-168).
+  const buttonId = await resolveTap(conv, { ...ev, text });
+  if (buttonId) payload.buttonId = buttonId;
   if (ev.media?.ref) {
     const media = await saveMedia(channel, driver, ev);
     if (media) {
@@ -344,7 +367,7 @@ export async function processEvent(eventRow) {
     channel: channel.type,
     inbound,
     fileIds,
-    buttonId: ev.buttonId ?? null,
+    buttonId,
   });
 }
 

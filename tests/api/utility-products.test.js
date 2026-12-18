@@ -121,6 +121,198 @@ describe('utility products (tokens, airtime, data)', () => {
     expect(step.text).toMatch(/phone number/i);
   });
 
+  it('Gupshup WhatsApp: greeting, typed requests, Buy now taps (any payload) to paid order (D-168)', async () => {
+    const airtime = await product({
+      name: 'Glo airtime',
+      utility: {
+        service: 'airtime',
+        amountMode: 'custom',
+        min: 10000,
+        max: 5000000,
+        delivery: 'manual',
+      },
+    });
+    const data = await product({
+      name: 'Glo data bundle',
+      price: 5000,
+      options: [{ name: 'Plan', values: ['50MB 1 day', '1GB 30 days'] }],
+      variants: [
+        { name: '50MB 1 day', sku: 'glo-50mb', price: 5000 },
+        { name: '1GB 30 days', sku: 'glo-1gb', price: 30000 },
+      ],
+      utility: { service: 'data', amountMode: 'fixed', delivery: 'manual' },
+    });
+    // Gupshup: every send gets its own message id; we read what went out from the form bodies.
+    const run = crypto.randomBytes(4).toString('hex');
+    let n = 0;
+    const out = [];
+    setProviderFetch(async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/template')) return ok({ status: 'success', templates: [] });
+      if (u.endsWith('/wa/api/v1/msg')) {
+        const form = Object.fromEntries(new URLSearchParams(String(init.body)));
+        const messageId = `gs-out-${run}-${++n}`;
+        out.push({ messageId, ...JSON.parse(form.message) });
+        return ok({ status: 'submitted', messageId });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    const res = await a.post(W('/channels/connect')).send({
+      provider: 'gupshup',
+      type: 'whatsapp',
+      credentials: { appName: 'NineApp', apiKey: 'gs-key', source: '08030000001' },
+      botId,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const ch = res.body.channel;
+    const row = await db('channels').where({ public_id: ch.id }).first();
+    const hook = `/webhooks/gupshup/${ch.id}/${row.webhook_secret}`;
+    let k = 0;
+    const post = async (type, inner, context) => {
+      const before = out.length;
+      const r = await pub.post(hook).send({
+        app: 'NineApp',
+        timestamp: Date.now(),
+        version: 2,
+        type: 'message',
+        payload: {
+          id: `gs-in-${run}-${++k}`,
+          source: '2348119281144',
+          type,
+          payload: inner,
+          sender: { phone: '2348119281144', name: 'Ada' },
+          ...(context ? { context: { id: context, gsId: context } } : {}),
+        },
+      });
+      expect(r.status).toBe(200);
+      // Replies go out from jobs: wait until this message's reply has been sent.
+      for (let i = 0; i < 5 && out.length === before; i++) await runJobs(2);
+      await runJobs(1);
+      return out.slice(before);
+    };
+    const say = (text) => post('text', { text });
+    const textOf = (m) => m.text ?? m.content?.text ?? '';
+    const titles = (m) => (m.options ?? []).map((o) => o.title);
+
+    // "Hi": the suggestions are what the business sells, not generic questions.
+    const [hi] = await say('Hi');
+    expect(hi.type).toBe('quick_reply');
+    expect(titles(hi)).toEqual(['Buy airtime', 'Buy data']);
+    // "Buy airtime" tapped (postback present) → the purchase starts.
+    const [step] = await post(
+      'quick_reply',
+      { text: 'Buy airtime', type: 'button', postbackText: 'shop:usvc:airtime' },
+      hi.messageId,
+    );
+    expect(textOf(step)).toMatch(/Glo airtime/);
+    expect(textOf(step)).toMatch(/phone number/i);
+    // "cancel" mid-purchase cancels the purchase; it doesn't unsubscribe the customer.
+    const [cancelled] = await say('cancel');
+    expect(textOf(cancelled)).toMatch(/cancelled that/);
+
+    // "I want to glo": which one?
+    const [which] = await say('I want to glo');
+    expect(titles(which)).toEqual(['Glo airtime', 'Glo data bundle']);
+    // Tapped with no postback at all (Gupshup's {title, id, reply} shape): matched by its title.
+    const [tapped] = await post(
+      'button_reply',
+      { title: 'Glo airtime', id: 'gs-internal-77', reply: 'Glo airtime 1' },
+      which.messageId,
+    );
+    expect(textOf(tapped)).toMatch(/phone number/i);
+    await say('cancel');
+
+    // "500 glo airtime": amount taken from the message, then the number, then Yes → payment link.
+    const [num] = await say('500 glo airtime');
+    expect(textOf(num)).toMatch(/phone number/i);
+    const [confirm] = await say('08119281144');
+    expect(textOf(confirm)).toMatch(/08119281144/);
+    expect(textOf(confirm)).toMatch(/₦500/);
+    const payMsgs = await say('Yes');
+    const payText = payMsgs.map(textOf).join('\n');
+    expect(payText).toMatch(/\/pay\/demo\//);
+    expect(payText).not.toMatch(/log in|website/i);
+    const conv = await db('conversations').where({ channel_id: row.id }).first();
+    const order = await db('orders').where({ conversation_id: conv.id }).first();
+    expect(order).toMatchObject({ total: 50000, status: 'pending_payment' });
+    await payDemo(/https?:\/\/\S+\/pay\/demo\/\S+/.exec(payText)[0]);
+    await runJobs();
+    const line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('awaiting');
+
+    // A card's "Buy now" tapped in Meta format (Gupshup v3) whose id isn't ours: the replied-to card decides.
+    const { recordInbound } = await import('../../src/modules/messaging/inbound.js');
+    const cardOut = out.length;
+    // Product cards are stored like this when they go out after an AI answer (sendCards).
+    for (const [i, p] of [airtime, data].entries())
+      await db('messages').insert({
+        public_id: `01CARD${i}${crypto.randomBytes(8).toString('hex')}`.slice(0, 26).toUpperCase(),
+        workspace_id: owner.ws.id,
+        conversation_id: conv.id,
+        direction: 'out',
+        sender: 'bot',
+        type: 'text',
+        body: `*${p.name}*`,
+        payload: JSON.stringify({
+          productCard: { id: p.id, buttons: [{ id: `shop:util:${p.id}`, title: 'Buy now' }] },
+        }),
+        status: 'sent',
+        external_id: `gs-card-${i}`,
+      });
+    const { parseGupshupWebhook } = await import('../../src/adapters/channels/gupshup.js');
+    const [ev] = parseGupshupWebhook({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                metadata: { display_phone_number: '2348030000001' },
+                contacts: [{ wa_id: '2348119281144', profile: { name: 'Ada' } }],
+                messages: [
+                  {
+                    from: '2348119281144',
+                    id: `wamid.tap-${run}`,
+                    timestamp: String(Math.floor(Date.now() / 1000)),
+                    type: 'interactive',
+                    context: { id: 'wamid.card', gs_id: 'gs-card-1' },
+                    interactive: {
+                      type: 'button_reply',
+                      button_reply: { id: 'qr-xyz', title: 'Buy now' },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(ev).toMatchObject({ buttonId: 'qr-xyz', contextId: 'gs-card-1', tapped: true });
+    await recordInbound('gupshup', row.id, ev);
+    await runJobs(3);
+    const plan = out.slice(cardOut)[0];
+    // The data card (the one replied to), not the airtime card: pick a plan.
+    expect(textOf(plan)).toMatch(/Glo data bundle/);
+    expect(titles(plan).join(' ')).toMatch(/50MB/);
+    await say('cancel');
+
+    // "I want to buy from here": what can be bought. The AI is told to sell here, never elsewhere.
+    const [menu] = await say('I want to buy from here');
+    expect(titles(menu)).toEqual(['Buy airtime', 'Buy data']);
+    const { utilitySalesContext } = await import('../../src/modules/commerce/utility-chat.js');
+    const facts = await utilitySalesContext({
+      workspace: owner.ws,
+      text: 'how do I pay for airtime?',
+      channel: 'whatsapp',
+    });
+    expect(facts[0].text).toMatch(/Never tell the customer to buy on a website/);
+    expect(
+      await utilitySalesContext({ workspace: owner.ws, text: 'hello', channel: 'whatsapp' }),
+    ).toEqual([]);
+    await a.delete(W(`/channels/${ch.id}`));
+  });
+
   it('WhatsApp: typing the number of a listed option picks it', async () => {
     for (const n of ['Glo', 'Airtel', '9mobile', 'Etisalat'])
       await product({
