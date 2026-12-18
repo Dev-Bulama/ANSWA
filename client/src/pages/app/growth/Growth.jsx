@@ -536,9 +536,20 @@ function Draft({ base, m }) {
           )}
         </Field>
         {showPreview && (
-          <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 font-sans text-sm">
-            {m.preview}
-          </pre>
+          <div className="min-w-0 whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-sm">
+            {m.button
+              ? m.preview.split(m.button.url).map((part, i) => (
+                  <span key={i}>
+                    {i > 0 && (
+                      <span className="my-2 inline-block rounded-lg bg-foreground px-4 py-2 font-semibold text-background">
+                        {m.button.label}
+                      </span>
+                    )}
+                    {part}
+                  </span>
+                ))
+              : m.preview}
+          </div>
         )}
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => send.mutate()} loading={send.isPending}>
@@ -1150,6 +1161,7 @@ function Setup({ base, data }) {
         senderName: s.senderName,
         signature: s.signature,
         reason: s.reason,
+        buttonText: s.buttonText,
         approval: s.approval,
         dailyCap: s.dailyCap,
         steps: s.steps,
@@ -1510,9 +1522,24 @@ function Setup({ base, data }) {
             )}
           </Field>
           <Field
+            label="Words on the email’s button"
+            optional
+            hint="Your link appears as a button, e.g. “See our menu” or “Book a tasting”. Leave empty for “See what we offer”."
+          >
+            {(p) => (
+              <Input
+                {...p}
+                maxLength={40}
+                placeholder="See what we offer"
+                value={s.buttonText ?? ''}
+                onChange={(e) => set({ buttonText: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field
             label="Why they’re getting the email"
             optional
-            hint="Shown next to the unsubscribe link."
+            hint="Shown next to the unsubscribe link, after “You’re getting this because…”. E.g. “your business is listed on Google Maps”."
           >
             {(p) => (
               <Input

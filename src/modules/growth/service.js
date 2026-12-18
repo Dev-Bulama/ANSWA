@@ -30,7 +30,16 @@ import { suppress, suppressed } from '../email/deliverability.js';
 import { zonedParts } from '../bookings/time.js';
 import { enrichSite, hostOf, notBusinessEmail } from './enrich.js';
 import { CATEGORY_KEYS, categoryBy } from './catalog.js';
-import { writeEmail, writeNurtureEmail, writeReply, render, nurtureTheme } from './compose.js';
+import {
+  writeEmail,
+  writeNurtureEmail,
+  writeReply,
+  render,
+  renderHtml,
+  buttonLabel,
+  nurtureTheme,
+} from './compose.js';
+import { brandKit } from '../content/brandkit.js';
 import { isHouse, pitchOf } from './business.js';
 import { formatMoney } from '../../lib/money.js';
 import { normalizePhone } from '../../lib/phone.js';
@@ -59,6 +68,7 @@ export const settingsSchema = z.object({
   senderName: z.string().trim().max(80).optional(),
   signature: z.string().trim().max(300).optional(),
   reason: z.string().trim().max(200).optional(),
+  buttonText: z.string().trim().max(40).optional(), // words on the email's button (D-167)
   approval: z.boolean().optional(),
   dailyCap: z.coerce.number().int().min(1).max(500).optional(),
   steps: z.coerce.number().int().min(1).max(4).optional(),
@@ -93,6 +103,7 @@ const DEFAULTS = {
   senderName: '',
   signature: '',
   reason: '',
+  buttonText: '',
   approval: true, // new agents start in approve-before-send mode
   dailyCap: 50,
   steps: 4,
@@ -1094,15 +1105,23 @@ export async function sendMessage(ws, agent, p, msg) {
     });
     thread = await repo.table('email_threads').where({ id }).first();
   }
-  const text = render(msg, {
+  const parts = {
     ...links(p, msg.step, msg.kind),
     settings: settingsOf(agent),
     business: ws.name,
+  };
+  const text = render(msg, parts);
+  // The link is a button with words on it in the HTML part (D-167).
+  const html = renderHtml(msg, {
+    ...parts,
+    label: buttonLabel(parts.settings, await isHouse(ws)),
+    color: brandKit(ws).colors?.[0],
   });
   const em = await createOutgoing(ws, domain, address, {
     to: [{ address: p.email, name: p.name }],
     subject: msg.kind === 'reply' ? reSubject(thread.subject) : msg.subject,
     text,
+    html,
     thread,
     status: 'draft',
     aiGenerated: Boolean(msg.ai_written),
@@ -2039,6 +2058,7 @@ export async function listMessages(ws, { status = 'pending_approval' }) {
       'p.token',
     );
   const agent = await getAgent(ws);
+  const house = await isHouse(ws);
   return rows.map((m) => ({
     id: m.public_id,
     step: m.step,
@@ -2051,6 +2071,11 @@ export async function listMessages(ws, { status = 'pending_approval' }) {
       settings: settingsOf(agent),
       business: ws.name,
     }),
+    // Shown as a button in the email (D-167); the preview draws it in place of this address.
+    button: {
+      label: buttonLabel(settingsOf(agent), house),
+      url: links(m, m.step, m.kind).clickUrl,
+    },
     aiWritten: Boolean(m.ai_written),
     status: m.status,
     error: m.error,

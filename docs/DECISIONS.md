@@ -2121,3 +2121,17 @@ service card, the phone icon). Now:
   and contact details at least 6% from every edge (the margins are plain background, so the fill blends).
 - Logos: a small clean mark straight on the design (no white card unless needed); if the logo would make the
   design look cluttered or amateur, the model may leave it out. A professional result beats showing the logo.
+
+## D-167: Growth emails show the link as a button
+
+Owners testing the agent saw the long tracked address (`/g/<token>/1` on the platform domain) in the email
+and asked why it is "masked". It has to stay: that hop records the click, which starts the follow-ups,
+moves the lead to "clicked" and feeds the stats, then forwards to the business's own link. What changes
+is how it looks:
+
+- Every Growth email (outreach, follow-ups, replies) is sent with an HTML part from `renderHtml()` in
+  `growth/compose.js`: plain paragraphs, the tracked link as a button with words on it (`buttonLabel()`:
+  the agent's `buttonText`, else "See what we offer" / "See how it works" by pitch), in the brand kit's first
+  colour when it's dark enough for white text, and the footer's unsubscribe address as an "Unsubscribe" link.
+- The plain-text part (`render()`) is unchanged and keeps the full addresses for mail apps without HTML.
+- The approval preview draws the button in place of the address. Setting: "Words on the email's button".

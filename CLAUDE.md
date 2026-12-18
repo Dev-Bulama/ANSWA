@@ -379,6 +379,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   header-row CSV/TSV and phone-only lines (saved to Contacts, never cold-texted), `MAX_ADD` per request.
 - What the emails pitch (D-152): `growth/business.js` (`pitchOf` engagement|offer, `isHouse`, `businessContext`:
   products, services, knowledge-base passages). Only `engagement` agents talk about chat/enquiries.
+- Email body: `render()` (plain text) + `renderHtml()` (tracked link as a button, `buttonLabel()`, setting
+  `buttonText`), both sent by `sendMessage` (D-167).
 - Growth intelligence (D-165): `icp.js` (`buildIcp`, `icpOf`, `THEMES`), `plan.js` (`planSearch` for
   `POST /growth/plan`), `signals.js` (`detectSignals`, `evidenceLevel`, `intentFromResult`), `people.js`
   (`peopleOnPage`, `bestContact`: published names/emails only), `verify.js` (`checkEmail`, `checkPhone`, tests

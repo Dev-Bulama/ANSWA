@@ -670,6 +670,60 @@ export async function writeReply(ws, p, settings, { transcript, pricing }) {
 }
 
 /** Final text: tracked link, signature, why they got it, unsubscribe. */
+/** The words on the email's button: the owner's own, else one that fits what the agent sells. */
+export function buttonLabel(settings, house = false) {
+  const own = String(settings?.buttonText ?? '').trim();
+  if (own) return own;
+  return pitchOf(settings, house) === 'engagement' ? 'See how it works' : 'See what we offer';
+}
+
+const escHtml = (t) =>
+  String(t ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+
+/** A safe brand colour for the button (dark enough for white text), else a neutral dark. */
+function buttonColor(color) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(color ?? ''));
+  if (!m) return '#1f2937';
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum < 0.6 ? `#${m[1]}` : '#1f2937';
+}
+
+/**
+ * The HTML version (D-167): the tracked link is a button with words on it ("See what we offer")
+ * instead of a long address, and the unsubscribe address is a short "Unsubscribe" link. The
+ * plain-text part (render) keeps the full addresses for mail apps that don't show HTML.
+ */
+export function renderHtml(
+  message,
+  { clickUrl, unsubscribeUrl, settings, business, label, color },
+) {
+  const button = `</p><p style="margin:18px 0"><a href="${escHtml(clickUrl)}" style="display:inline-block;background:${buttonColor(color)};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;font-size:15px">${escHtml(label || buttonLabel(settings))}</a></p><p style="margin:0 0 14px">`;
+  const paragraphs = String(message.body ?? '')
+    .split(/\n{2,}/)
+    .map((para) =>
+      escHtml(para)
+        // A link the writer put in by hand still works, shown as it is.
+        .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1">$1</a>')
+        .replace(/\n/g, '<br>')
+        // "…here: {{link}}" reads naturally with the button right under it.
+        .split(LINK)
+        .join(button),
+    )
+    .map((para) => `<p style="margin:0 0 14px">${para}</p>`)
+    .join('')
+    .replace(/<p style="margin:0 0 14px">\s*<\/p>/g, '');
+  const signature = escHtml(settings.signature?.trim() || business).replace(/\n/g, '<br>');
+  const reason = escHtml(
+    settings.reason?.trim() || 'your business contact details are published online',
+  );
+  const footer = `<p style="margin:24px 0 0;color:#6b7280;font-size:12px;line-height:1.5">${signature}<br>You're getting this because ${reason}. Not interested? <a href="${escHtml(unsubscribeUrl)}" style="color:#6b7280">Unsubscribe</a>.</p>`;
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827">${paragraphs}${footer}</div>`;
+}
+
 export function render(message, { clickUrl, unsubscribeUrl, settings, business }) {
   const signature = settings.signature?.trim();
   const footer = [

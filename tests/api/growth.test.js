@@ -362,6 +362,14 @@ describe('growth agent', () => {
     expect(mail, 'follow-up email').toBeTruthy();
     expect(mail.text).toMatch(new RegExp(`/g/${suya.token}/n1`));
     expect(mail.text).toMatch(/unsubscribe/i);
+    // The HTML part shows the tracked link as a button with words on it (D-167).
+    expect(mail.html).toMatch(
+      new RegExp(
+        `<a href="[^"]*/g/${suya.token}/n1"[^>]*>(See what we offer|See how it works)</a>`,
+      ),
+    );
+    expect(mail.html).toMatch(/>Unsubscribe<\/a>/);
+    expect(mail.html).not.toMatch(new RegExp(`>[^<]*/g/${suya.token}/n1`));
     let after = await prospect('Suya Corner');
     expect(after).toMatchObject({ status: 'clicked', nurture_step: 1 });
     expect(new Date(after.nurture_next_at).getTime()).toBeGreaterThan(Date.now() + 19 * 3_600_000);
