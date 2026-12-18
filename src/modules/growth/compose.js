@@ -8,6 +8,7 @@ import { aiText } from '../toolkit/ai.js';
 import { contentSpamScore } from '../email/sanitize.js';
 import { categoryBy } from './catalog.js';
 import { businessContext, pitchOf } from './business.js';
+import { sayingOf } from './signals.js';
 
 export const LINK = '{{link}}';
 
@@ -15,15 +16,39 @@ const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 const manual = (p) => p.source === 'manual';
 const who = (p) => (manual(p) && !json(p.signals).named ? 'you' : p.name);
 // Contacts the user added are people (maybe without a business name): greet them, not a "team".
+// A decision-maker the business published (D-165) is greeted by first name.
+const firstName = (n) =>
+  String(n ?? '')
+    .replace(/^(mr|mrs|ms|miss|dr|engr|prof|chief|alhaji|alhaja|pastor|barr)\.?\s+/i, '')
+    .split(/\s+/)[0];
 const greet = (p) =>
-  manual(p) ? (json(p.signals).named ? `Hi ${p.name},` : 'Hi there,') : `Hi ${p.name} team,`;
+  manual(p)
+    ? json(p.signals).named
+      ? `Hi ${p.name},`
+      : 'Hi there,'
+    : p.contact_name
+      ? `Hi ${firstName(p.contact_name)},`
+      : `Hi ${p.name} team,`;
+const evidenceOf = (p) => (Array.isArray(json(p.evidence)) ? json(p.evidence) : []);
+
+/** The first line from what we actually saw (D-165), worded by evidence level; null when nothing. */
+function evidenceLine(p) {
+  const top = evidenceOf(p)[0];
+  const said = top && sayingOf(top);
+  if (!said) return null;
+  if (top.key === 'tender' || top.key === 'request') return `I saw that ${said}`;
+  if (top.kind === 'intent') return `I noticed ${said}`;
+  return `I had a look at your website and noticed ${said}`;
+}
 
 const listNames = (names) =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
 function observation(p, pitch = 'engagement') {
   const s = json(p.signals);
+  const seen = evidenceLine(p);
   if (pitch !== 'engagement') {
+    if (seen) return seen;
     if (manual(p) && !p.website)
       return `I wanted to reach out personally about something that could be useful for you`;
     return `I came across ${p.name}${p.city ? ` in ${p.city}` : ''} and thought what we do could be useful for a business like yours`;
@@ -34,6 +59,7 @@ function observation(p, pitch = 'engagement') {
   const ai = s.aiVisibility;
   if (ai && !ai.mentioned && ai.names?.length)
     return `I asked an AI assistant "${ai.question}" and it suggested ${listNames(ai.names)}, but not ${p.name}. More customers search like this every month, and the businesses it names get the call`;
+  if (seen) return seen;
   if (s.hasChat === false)
     return `I had a look at your website and noticed there's no quick way for customers to chat with you or get an answer outside opening hours`;
   if (s.hasBooking === false && ['clinic', 'salon', 'gym', 'hotel'].includes(p.category))
@@ -181,11 +207,49 @@ function prompt(p, settings, step, previous, biz = {}) {
         : `We asked an AI assistant "${s.aiVisibility.question}" and it suggested ${listNames(s.aiVisibility.names)}, not them. Open with this real finding (quote the question), then show how answering every enquiry fast helps them win the customers who do find them.`
       : '',
     p.fit_reason && engagement ? `Why they might need us: ${p.fit_reason}` : '',
+    ...evidencePrompt(p, settings),
     previous ? `Previous email subject: ${previous.subject}` : '',
     `Sign off as: ${settings.senderName || 'the team'} (just the first name line, no signature block).`,
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+/**
+ * D-165: who we write to, what we saw and how sure we are. The model may state what was seen; a need
+ * that is only likely must be asked about, never asserted.
+ */
+function evidencePrompt(p, settings) {
+  const ev = evidenceOf(p);
+  const level = p.evidence_level ?? 'none';
+  const role = String(p.contact_title ?? '').toLowerCase();
+  const angle = /ict|it |it$|cto|technolog/.test(role)
+    ? 'They are technical: focus on reliability, setup effort and how it fits what they already use.'
+    : /procure|purchas/.test(role)
+      ? 'They buy for the organisation: be clear about scope, what is included and how to get a quote.'
+      : /operat|admin|registrar|bursar|front desk|practice/.test(role)
+        ? 'They run day-to-day operations: focus on time saved and fewer manual tasks.'
+        : /market|brand/.test(role)
+          ? 'They run marketing: focus on reaching and keeping more customers.'
+          : role
+            ? 'They lead the organisation: focus on growth, revenue and what it means for their customers.'
+            : '';
+  return [
+    settings.service ? `The service to promote in this email: ${settings.service}` : '',
+    p.contact_name
+      ? `Write to ${p.contact_name}${p.contact_title ? `, ${p.contact_title}` : ''} (named on their own website). Greet them by first name.`
+      : '',
+    angle,
+    ev.length
+      ? `What we saw on their public pages (true; you may mention it):\n${ev
+          .slice(0, 4)
+          .map((x) => `- ${x.label}: ${x.evidence}`)
+          .join('\n')}`
+      : '',
+    level === 'confirmed'
+      ? 'They publicly asked for this kind of service: you may refer to their request directly.'
+      : 'Only state what was seen. Any need beyond that is a possibility: ask about it, never claim they have the problem.',
+  ].filter(Boolean);
 }
 
 function parse(text) {

@@ -107,7 +107,7 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
     'desktop',
     'Setup: offer, link, categories, area, sender',
   );
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save' }).first().click();
   await page.getByText('Growth Agent settings saved').waitFor();
   const raw = (await agentRow()).settings;
   const saved = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -171,9 +171,11 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
     `email sent to ${p1.email}`,
   );
   assert(/\/g\/[\w-]+\/unsubscribe/.test(sentMail.text), 'sent email carries the unsubscribe link');
+  // D-151: prospects go to Contacts tagged as prospects (setting addToContacts, on by default).
+  const asContact = await db('contacts').where({ workspace_id: ws.id, email: p1.email }).first();
   assert(
-    !(await db('contacts').where({ workspace_id: ws.id, email: p1.email }).first()),
-    'cold prospect is not a CRM contact yet',
+    !asContact || asContact.source === 'growth_agent',
+    'prospect is in Contacts only as a Growth Agent prospect',
   );
 
   // 6. "Don't contact" one, approve the rest.
@@ -195,7 +197,7 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
   // 7. Approval off; a follow-up is due for the first business: it goes out by itself, same thread.
   await page.getByRole('tab', { name: 'Setup' }).click();
   await page.getByRole('switch', { name: 'Approve each email' }).click();
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save' }).first().click();
   await page.getByText('Growth Agent settings saved').waitFor();
   await db('growth_prospects')
     .where({ id: p1.id })

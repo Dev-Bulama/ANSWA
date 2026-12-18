@@ -48,6 +48,46 @@ const STATUS = {
   skipped: ['Skipped', 'outline'],
 };
 
+// D-165: lead temperature and how sure we are of the need.
+const TEMP = {
+  hot: ['Hot', 'danger'],
+  warm: ['Warm', 'warning'],
+  cold: ['Cold', 'secondary'],
+  unqualified: ['Unqualified', 'outline'],
+};
+const LEVEL = {
+  confirmed: 'Confirmed demand: they publicly asked for this',
+  strong: 'Strong buying signals',
+  potential: 'Potential opportunity: the need isn’t established yet',
+  none: 'No buying signal seen yet: a relevant business only',
+};
+const FACTOR = {
+  relevance: ['Service relevance', 25],
+  need: ['Evidence of need', 25],
+  intent: ['Buying intent', 20],
+  access: ['Decision-maker reachable', 15],
+  fit: ['Business suitability', 10],
+  contact: ['Contact quality', 5],
+};
+const EMAIL_STATUS = {
+  verified: ['Verified', 'success'],
+  unverified: ['Not verified', 'secondary'],
+  invalid: ['Invalid', 'danger'],
+};
+const STAGE = {
+  discovered: 'Discovered',
+  outreach_ready: 'Outreach ready',
+  contacted: 'Contacted',
+  responded: 'Responded',
+  follow_up: 'Following up',
+  meeting: 'Meeting',
+  negotiating: 'Negotiating',
+  converted: 'Customer',
+  lost: 'Lost',
+  stopped: 'Stopped',
+  skipped: 'Skipped',
+};
+
 const AGENT = {
   setup: ['Not started', 'secondary'],
   running: ['Running', 'success'],
@@ -363,6 +403,36 @@ export default function Growth() {
         />
       </div>
 
+      {stats.leads && (
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <Stat
+            label="Hot leads"
+            value={stats.leads.hot}
+            hint={`${stats.leads.warm} warm · ${stats.leads.cold} cold`}
+          />
+          <Stat
+            label="Decision-makers found"
+            value={stats.leads.decisionMakers}
+            hint="named on their own websites"
+          />
+          <Stat
+            label="Emails checked"
+            value={stats.leads.verifiedEmails + stats.leads.unverifiedEmails}
+            hint={`${stats.leads.verifiedEmails} verified · ${stats.leads.invalidEmails} invalid`}
+          />
+          <Stat
+            label="Meetings"
+            value={stats.outcomes.meetings}
+            hint={`${stats.outcomes.replies} replies · ${stats.outcomes.lost} lost`}
+          />
+          <Stat
+            label="Conversion rate"
+            value={`${stats.outcomes.conversionRate}%`}
+            hint={`${stats.outcomes.bounceRate}% bounced`}
+          />
+        </div>
+      )}
+
       {agent.status !== 'setup' && <HowItWorks base={base} agent={agent} stats={stats} />}
 
       <Tabs
@@ -612,28 +682,36 @@ function Prospects({ base }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const [status, setStatus] = useState('');
+  const [temperature, setTemperature] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(null);
   const params = new URLSearchParams({ page: String(page) });
   if (status) params.set('status', status);
+  if (temperature) params.set('temperature', temperature);
   if (search.trim()) params.set('q', search.trim());
   const q = useQuery({
-    queryKey: ['growth', workspace.id, 'prospects', status, search, page],
+    queryKey: ['growth', workspace.id, 'prospects', status, temperature, search, page],
     queryFn: () => api.get(`${base}/prospects?${params}`),
     placeholderData: (prev) => prev,
   });
   const act = useMutation({
     mutationFn: ({ id, action }) => api.patch(`${base}/prospects/${id}`, { action }),
-    onSuccess: (_, { action }) => {
+    onSuccess: (r, { action }) => {
       toast.success(
         {
           exclude: 'Removed from the list',
           converted: 'Marked as a customer',
           stop: 'Follow-ups stopped',
           resume: 'Follow-ups resumed',
+          meeting: 'Marked: meeting or enquiry',
+          negotiating: 'Marked: negotiating',
+          lost: 'Marked as lost; follow-ups stopped',
+          reopen: 'Deal reopened',
         }[action],
       );
+      if (r?.prospect && open?.id === r.prospect.id) setOpen(r.prospect);
       qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
     },
     onError: errorToast,
@@ -644,7 +722,7 @@ function Prospects({ base }) {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             aria-label="Search prospects"
-            placeholder="Search by name or email"
+            placeholder="Search by name, email or contact person"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -668,11 +746,35 @@ function Prospects({ base }) {
               </option>
             ))}
           </Select>
+          <Select
+            aria-label="Lead temperature"
+            className="sm:w-40"
+            value={temperature}
+            onChange={(e) => {
+              setTemperature(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Any lead</option>
+            {Object.entries(TEMP).map(([k, [l]]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </Select>
           <Button variant="outline" className="shrink-0" onClick={() => setAdding(true)}>
             <UserPlus className="size-4" /> Add contacts
           </Button>
         </div>
         {adding && <AddContacts base={base} onClose={() => setAdding(false)} />}
+        {open && (
+          <ProspectDetail
+            p={open}
+            busy={act.isPending}
+            onAction={(action) => act.mutate({ id: open.id, action })}
+            onClose={() => setOpen(null)}
+          />
+        )}
         {q.error ? (
           <ErrorState error={q.error} onRetry={q.refetch} />
         ) : !q.data ? (
@@ -694,7 +796,7 @@ function Prospects({ base }) {
               <THead>
                 <TR>
                   <TH>Business</TH>
-                  <TH>Fit</TH>
+                  <TH>Lead</TH>
                   <TH>Status</TH>
                   <TH>Emails</TH>
                   <TH className="text-right">Actions</TH>
@@ -710,11 +812,50 @@ function Prospects({ base }) {
                         <p className="truncate text-xs text-muted-foreground">
                           {[p.categoryLabel, p.city, p.email, p.phone].filter(Boolean).join(' · ')}
                         </p>
-                        <Badge variant={v} className="mt-1 sm:hidden">
-                          {l}
-                        </Badge>
+                        {p.decisionMaker && (
+                          <p className="truncate text-xs">
+                            {p.decisionMaker.name}
+                            {p.decisionMaker.title ? `, ${p.decisionMaker.title}` : ''}
+                          </p>
+                        )}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">
+                          <Badge variant={v}>{l}</Badge>
+                          {p.temperature && (
+                            <Badge variant={TEMP[p.temperature]?.[1] ?? 'outline'}>
+                              {TEMP[p.temperature]?.[0]}
+                            </Badge>
+                          )}
+                          <button
+                            type="button"
+                            className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                            onClick={() => setOpen(p)}
+                          >
+                            Why?
+                          </button>
+                        </div>
                       </TD>
-                      <TD title={p.fitReason ?? ''}>{p.fitScore ?? '—'}</TD>
+                      <TD className="min-w-0 max-w-[14rem]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {p.temperature && (
+                            <Badge variant={TEMP[p.temperature]?.[1] ?? 'outline'}>
+                              {TEMP[p.temperature]?.[0] ?? p.temperature}
+                            </Badge>
+                          )}
+                          <span className="text-sm tabular-nums">{p.fitScore ?? '—'}</span>
+                        </div>
+                        {p.fitReason && (
+                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                            {p.fitReason}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          className="mt-1 text-xs font-medium text-primary underline-offset-2 hover:underline"
+                          onClick={() => setOpen(p)}
+                        >
+                          Why this lead?
+                        </button>
+                      </TD>
                       <TD>
                         <Badge variant={v} title={p.skipReason ?? undefined}>
                           {l}
@@ -793,6 +934,192 @@ function Prospects({ base }) {
   );
 }
 
+/** Why the agent picked this prospect, who decides there, and the deal stage (D-165). */
+function ProspectDetail({ p, onClose, onAction, busy }) {
+  const responded = ['replied', 'clicked', 'signed_up', 'contacting'].includes(p.status);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title={p.name}
+      description={[p.categoryLabel, p.city, STAGE[p.stage]].filter(Boolean).join(' · ')}
+      footer={
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-5 text-sm">
+        <section>
+          <div className="flex flex-wrap items-center gap-2">
+            {p.temperature && (
+              <Badge variant={TEMP[p.temperature]?.[1] ?? 'outline'}>
+                {TEMP[p.temperature]?.[0]} lead
+              </Badge>
+            )}
+            <span className="tabular-nums text-muted-foreground">
+              Score {p.fitScore ?? '—'}/100
+            </span>
+          </div>
+          <p className="mt-2 font-medium">{LEVEL[p.evidenceLevel ?? 'none']}</p>
+          {p.need && <p className="mt-1 text-muted-foreground">{p.need}</p>}
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-medium">What we saw</h3>
+          {p.evidence?.length ? (
+            <ul className="space-y-2">
+              {p.evidence.map((e) => (
+                <li key={e.key} className="rounded-md border p-2">
+                  <p className="font-medium">{e.label}</p>
+                  <p className="text-xs break-words text-muted-foreground">{e.evidence}</p>
+                  {e.url && (
+                    <a
+                      className="text-xs break-all text-primary underline"
+                      href={e.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      {e.url}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">
+              Nothing specific on their public pages. The agent treats this as a relevant business,
+              not a confirmed need.
+            </p>
+          )}
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-medium">Who to talk to</h3>
+          {p.decisionMaker ? (
+            <p>
+              {p.decisionMaker.name}
+              {p.decisionMaker.title ? `, ${p.decisionMaker.title}` : ''}
+              <span className="block text-xs text-muted-foreground">
+                {p.decisionMaker.email
+                  ? `Their own address, published on the website: ${p.decisionMaker.email}`
+                  : 'No personal email published, so the agent writes to the business address.'}
+              </span>
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              No decision-maker named on their website. The agent writes to the business address.
+            </p>
+          )}
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            {p.email && (
+              <>
+                <dt className="text-muted-foreground">Email</dt>
+                <dd className="flex min-w-0 flex-wrap items-center gap-1.5 break-all">
+                  {p.email}
+                  {p.emailStatus && (
+                    <Badge variant={EMAIL_STATUS[p.emailStatus]?.[1] ?? 'outline'}>
+                      {EMAIL_STATUS[p.emailStatus]?.[0] ?? p.emailStatus}
+                    </Badge>
+                  )}
+                </dd>
+              </>
+            )}
+            {(p.phoneE164 || p.phone) && (
+              <>
+                <dt className="text-muted-foreground">Phone</dt>
+                <dd>{p.phoneE164 ?? p.phone}</dd>
+              </>
+            )}
+            {p.website && (
+              <>
+                <dt className="text-muted-foreground">Website</dt>
+                <dd className="break-all">{p.website}</dd>
+              </>
+            )}
+            {p.socials?.linkedin && (
+              <>
+                <dt className="text-muted-foreground">LinkedIn</dt>
+                <dd className="break-all">{p.socials.linkedin}</dd>
+              </>
+            )}
+            {p.sourceUrl && p.sourceUrl !== p.website && (
+              <>
+                <dt className="text-muted-foreground">Found at</dt>
+                <dd className="break-all">{p.sourceUrl}</dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">Found</dt>
+            <dd>
+              {when(p.createdAt)} ({p.source}){p.checkedAt ? `, checked ${when(p.checkedAt)}` : ''}
+            </dd>
+          </dl>
+        </section>
+
+        {p.scoreBreakdown && (
+          <section>
+            <h3 className="mb-2 font-medium">Score</h3>
+            <ul className="grid gap-1 text-xs sm:grid-cols-2">
+              {Object.entries(FACTOR).map(([k, [label]]) => (
+                <li key={k} className="flex justify-between gap-2 rounded border px-2 py-1">
+                  <span className="min-w-0 truncate">{label}</span>
+                  <span className="shrink-0 tabular-nums">{p.scoreBreakdown[k] ?? 0}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {(responded || p.dealStage) && p.status !== 'converted' && (
+          <section>
+            <h3 className="mb-2 font-medium">Deal</h3>
+            <div className="flex flex-wrap gap-2">
+              {p.dealStage !== 'meeting' && p.dealStage !== 'lost' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => onAction('meeting')}
+                >
+                  Meeting or enquiry
+                </Button>
+              )}
+              {p.dealStage !== 'negotiating' && p.dealStage !== 'lost' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => onAction('negotiating')}
+                >
+                  Negotiating
+                </Button>
+              )}
+              {p.dealStage !== 'lost' ? (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction('lost')}>
+                  Lost
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => onAction('reopen')}
+                >
+                  Reopen
+                </Button>
+              )}
+              <Button size="sm" disabled={busy} onClick={() => onAction('converted')}>
+                Mark customer
+              </Button>
+            </div>
+          </section>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 function Setup({ base, data }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
@@ -804,6 +1131,7 @@ function Setup({ base, data }) {
   const [s, setS] = useState(null);
   const [places, setPlaces] = useState('');
   const [errors, setErrors] = useState({});
+  const [describe, setDescribe] = useState('');
   useEffect(() => {
     setS(data.agent.settings);
     setPlaces(data.agent.settings.places.join('\n'));
@@ -834,6 +1162,12 @@ function Setup({ base, data }) {
         pricing: s.pricing,
         incentive: s.incentive,
         addToContacts: s.addToContacts,
+        service: s.service,
+        roles: (s.roles ?? []).map((x) => x.trim()).filter((x) => x.length >= 2),
+        quality: s.quality,
+        prospectTarget: s.prospectTarget || null,
+        followUpDays: (s.followUpDays ?? []).filter((n) => Number(n) > 0).map(Number),
+        intentSearch: s.intentSearch,
       }),
     onSuccess: (r) => {
       setErrors({});
@@ -864,8 +1198,34 @@ function Setup({ base, data }) {
     },
     onError: errorToast,
   });
+  const plan = useMutation({
+    mutationFn: () => api.post(`${base}/plan`, { text: describe }),
+    onSuccess: ({ plan: x }) => {
+      setS((cur) => ({
+        ...cur,
+        categories: x.categories.length ? x.categories : cur.categories,
+        idealCustomer: x.idealCustomer || cur.idealCustomer,
+        service: x.service || cur.service,
+        roles: x.roles.length ? x.roles : cur.roles,
+        quality: x.quality ?? cur.quality,
+        prospectTarget: x.prospectTarget ?? cur.prospectTarget,
+      }));
+      if (x.places.length) setPlaces(x.places.join('\n'));
+      toast.success('Settings filled in from your description. Check them, then Save.');
+    },
+    onError: errorToast,
+  });
+  const rebuild = useMutation({
+    mutationFn: () => api.post(`${base}/icp`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['growth', workspace.id] });
+      toast.success('The agent re-read your business');
+    },
+    onError: errorToast,
+  });
   if (!s) return null;
   const set = (p) => setS({ ...s, ...p });
+  const icp = data.agent.icp;
   const toggleCat = (k) =>
     set({
       categories: s.categories.includes(k)
@@ -874,6 +1234,80 @@ function Setup({ base, data }) {
     });
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <Card className="min-w-0 lg:col-span-2">
+        <CardHeader>
+          <CardTitle>Describe who you want</CardTitle>
+          <CardDescription>
+            Say it in your own words. The agent fills in the settings below for you to check.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Textarea
+            aria-label="Describe who you want"
+            rows={3}
+            value={describe}
+            placeholder="E.g. Find private secondary schools in Accra, Ghana that may need school management software. Prioritise schools without student portals and find their proprietors or ICT managers."
+            onChange={(e) => setDescribe(e.target.value)}
+          />
+          <Button
+            variant="outline"
+            onClick={() => plan.mutate()}
+            loading={plan.isPending}
+            disabled={describe.trim().length < 10}
+          >
+            <Sparkles className="size-4" /> Fill in settings
+          </Button>
+        </CardContent>
+      </Card>
+
+      {icp && (
+        <Card className="min-w-0 lg:col-span-2">
+          <CardHeader>
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <CardTitle>What the agent understood</CardTitle>
+                <CardDescription>
+                  Built from what you offer, your products, services and knowledge base. It decides
+                  which signs of need to look for and who to write to.
+                </CardDescription>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => rebuild.mutate()}
+                loading={rebuild.isPending}
+              >
+                <Repeat className="size-4" /> Read my business again
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
+            {[
+              ['You sell', icp.services],
+              ['Problems you solve', icp.problems],
+              ['Who decides', icp.roles],
+              ['Search phrases for buyers with intent', icp.phrases],
+            ].map(([label, list]) => (
+              <div key={label} className="min-w-0">
+                <p className="mb-1 font-medium">{label}</p>
+                {list?.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {list.map((x) => (
+                      <Badge key={x} variant="secondary" className="max-w-full truncate">
+                        {x}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">Add more about what you offer.</p>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="min-w-0">
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
@@ -935,6 +1369,40 @@ function Setup({ base, data }) {
                 {...p}
                 value={s.idealCustomer}
                 onChange={(e) => set({ idealCustomer: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field
+            label="Service to promote"
+            optional
+            hint="If you sell several things, the one these emails are about."
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={s.service ?? ''}
+                onChange={(e) => set({ service: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field
+            label="Decision-makers to look for"
+            optional
+            hint="Job titles, separated by commas, e.g. “proprietor, principal, ICT manager”."
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={(s.roles ?? []).join(', ')}
+                onChange={(e) =>
+                  set({
+                    roles: e.target.value
+                      .split(',')
+                      .map((x) => x.trimStart())
+                      .filter((x, i, a) => x || i === a.length - 1)
+                      .slice(0, 8),
+                  })
+                }
               />
             )}
           </Field>
@@ -1089,6 +1557,81 @@ function Setup({ base, data }) {
               </Select>
             )}
           </Field>
+          <Field
+            label="Which leads get emails"
+            hint="Hot: they asked for it or show buying intent. Warm: clear signs of need. Cold: the right kind of business, no sign yet."
+          >
+            {(p) => (
+              <Select
+                {...p}
+                value={s.quality ?? 'all'}
+                onChange={(e) => set({ quality: e.target.value })}
+              >
+                <option value="all">Hot, warm and cold</option>
+                <option value="warm">Hot and warm only</option>
+                <option value="hot">Hot only</option>
+              </Select>
+            )}
+          </Field>
+          <Field
+            label="Stop finding new businesses after"
+            optional
+            hint="Leave empty to keep finding them within your plan’s monthly limit."
+          >
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min={10}
+                max={5000}
+                value={s.prospectTarget ?? ''}
+                onChange={(e) =>
+                  set({ prospectTarget: e.target.value ? Number(e.target.value) : null })
+                }
+              />
+            )}
+          </Field>
+          {s.steps > 1 && (
+            <fieldset className="min-w-0">
+              <legend className="mb-1 text-sm font-medium">Days between reminders</legend>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Empty uses the default (3, 4 and 7 days). Reminders stop when they reply,
+                unsubscribe or bounce.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {Array.from({ length: s.steps - 1 }, (_, i) => (
+                  <Input
+                    key={i}
+                    type="number"
+                    min={1}
+                    max={30}
+                    aria-label={`Days before reminder ${i + 1}`}
+                    placeholder={String([3, 4, 7][i])}
+                    value={s.followUpDays?.[i] ?? ''}
+                    onChange={(e) => {
+                      const next = [...(s.followUpDays ?? [])];
+                      next[i] = e.target.value ? Number(e.target.value) : undefined;
+                      set({ followUpDays: next });
+                    }}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Also look for organisations asking for it</p>
+              <p className="text-xs text-muted-foreground">
+                Searches the web for tenders, job posts and requests that match what you sell (when
+                web search is set up on the platform).
+              </p>
+            </div>
+            <Switch
+              label="Also look for organisations asking for it"
+              checked={s.intentSearch !== false}
+              onChange={(v) => set({ intentSearch: v })}
+            />
+          </div>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm font-medium">Autopilot</p>

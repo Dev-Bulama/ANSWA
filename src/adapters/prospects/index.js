@@ -284,6 +284,51 @@ async function braveFind({ categories, place, limit }, cfg) {
   return out.slice(0, limit);
 }
 
+// ---------------------------------------------------------------- intent search (D-165)
+
+let intentOverride = null;
+/** Tests: replace the web search used for intent signals (fn({ query, count }) → results). */
+export function setIntentSource(fn) {
+  intentOverride = fn;
+}
+
+// Job boards, social networks and encyclopaedias: a result there is about a company, not its own site.
+const NOT_A_COMPANY_SITE =
+  /linkedin\.|indeed\.|jobberman|myjobmag|hotnigerianjobs|ngcareers|glassdoor|brightermonday|careers24|jobzilla|jobberman|facebook\.|instagram\.|twitter\.|\bx\.com|youtube\.|tiktok\.|wikipedia\.|nairaland|reddit\.|quora\.|medium\.com|google\.|bing\.|yelp\.|tripadvisor\.|publicprocurement|etenders|tendersinfo|globaltenders|tendersontime|dgmarket/i;
+
+/**
+ * Web results for one intent query (a tender, a job post, a request) as { title, url, description }.
+ * Brave Search only (admin key); nothing without it. Demo Mode returns one fixed example.
+ */
+export async function searchIntent({ query, count = 8 }) {
+  if (intentOverride) return intentOverride({ query, count });
+  if (env.DEMO_MODE === 'on')
+    return [
+      {
+        title: 'Greenfield College | Request for proposals: school management software',
+        url: 'https://greenfield-college.example/news/rfp-school-portal',
+        description:
+          'Greenfield College invites proposals for a school management software and student portal to replace manual records.',
+      },
+    ];
+  const cfg = await getSetting('growth');
+  const key = await getSecret('growth.brave.apiKey');
+  if (!cfg.brave.enabled || !key || cfg.intentSearch?.enabled === false) return [];
+  const q = new URLSearchParams({ q: query, count: String(Math.min(20, count)) });
+  const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
+    headers: { 'x-subscription-token': key, accept: 'application/json' },
+  });
+  return (json?.web?.results ?? [])
+    .filter((r) => r.url && !NOT_A_COMPANY_SITE.test(r.url))
+    .map((r) => ({
+      title: String(r.title ?? '').slice(0, 200),
+      url: String(r.url).slice(0, 500),
+      description: String(r.description ?? '')
+        .replace(/<[^>]+>/g, '')
+        .slice(0, 400),
+    }));
+}
+
 /**
  * Find businesses. Returns { listings, placeLabel, country }.
  * @param {{categories: {key:string,label:string,osm:string[]}[], place: string, limit: number}} q

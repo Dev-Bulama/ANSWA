@@ -22,6 +22,20 @@ const SETTINGS = z.object({
   discoveryBatch: z.coerce.number().int().min(1).max(200).optional(),
   discoveryEveryHours: z.coerce.number().int().min(1).max(720).optional(),
   minFitScore: z.coerce.number().int().min(0).max(100).optional(),
+  minLeadScore: z.coerce.number().int().min(0).max(100).optional(),
+  scoreWeights: z
+    .object({
+      relevance: z.coerce.number().min(0).max(100),
+      need: z.coerce.number().min(0).max(100),
+      intent: z.coerce.number().min(0).max(100),
+      access: z.coerce.number().min(0).max(100),
+      fit: z.coerce.number().min(0).max(100),
+      contact: z.coerce.number().min(0).max(100),
+    })
+    .optional(),
+  intentSearch: z
+    .object({ enabled: z.boolean(), perPlace: z.coerce.number().int().min(1).max(20) })
+    .optional(),
   visibilityBait: z.boolean().optional(),
   maxSteps: z.coerce.number().int().min(1).max(4).optional(),
   stepDays: z.array(z.coerce.number().int().min(0).max(60)).length(4).optional(),

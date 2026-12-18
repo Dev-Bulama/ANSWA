@@ -664,6 +664,12 @@ export const SETTING_DEFAULTS = {
     discoveryEveryHours: 24,
     retryAfterErrorMinutes: 60, // a place that failed is tried again this soon
     minFitScore: 50,
+    // D-165: weighted lead score (normalised to 100) and the lowest score worth a "cold" label.
+    scoreWeights: { relevance: 25, need: 25, intent: 20, access: 15, fit: 10, contact: 5 },
+    minLeadScore: 40,
+    // Intent search (Brave, when an admin key is saved): tenders, job posts and requests that match the
+    // agent's service, each run, in each place. Results from job boards and social sites are skipped.
+    intentSearch: { enabled: true, perPlace: 8 },
     // D-135: ask the AI one local question per qualified prospect and mention the answer in the email.
     visibilityBait: true,
     // Unsolicited marketing email needs prior consent there (GDPR/PECR, CASL, Spam Act, POPIA).

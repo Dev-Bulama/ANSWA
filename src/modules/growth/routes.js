@@ -7,6 +7,7 @@ import { audit as auditLog } from '../../lib/audit.js';
 import { enqueue } from '../../jobs/queue.js';
 import { CATEGORIES } from './catalog.js';
 import { suggestSetup } from './suggest.js';
+import { planSearch } from './plan.js';
 import {
   addManualProspects,
   assertProspectRoom,
@@ -28,6 +29,7 @@ import {
   settingsSchema,
   stats,
   updateProspect,
+  refreshIcp,
   updateSettings,
 } from './service.js';
 
@@ -94,6 +96,21 @@ export function registerGrowthRoutes(r) {
     },
   );
 
+  // D-165: "Describe who you want" → suggested settings (nothing saved until the owner presses Save).
+  r.post(
+    '/growth/plan',
+    MANAGE,
+    validate({ params: WS, body: z.object({ text: z.string().trim().min(10).max(1500) }) }),
+    async (req, res) => {
+      res.json({ plan: await planSearch(req.ctx.workspace, req.valid.body.text) });
+    },
+  );
+
+  // D-165: re-read the business (products, services, knowledge) and rebuild who buys from it.
+  r.post('/growth/icp', MANAGE, validate({ params: WS }), async (req, res) => {
+    res.json({ icp: await refreshIcp(req.ctx.workspace) });
+  });
+
   r.get('/growth', MANAGE, validate({ params: WS }), async (req, res) => {
     res.json(await overview(req.ctx.workspace));
   });
@@ -153,6 +170,7 @@ export function registerGrowthRoutes(r) {
       params: WS,
       query: z.object({
         status: z.enum(STATUSES).optional(),
+        temperature: z.enum(['hot', 'warm', 'cold', 'unqualified']).optional(),
         q: z.string().trim().max(100).optional(),
         page: z.coerce.number().int().min(1).max(1000).optional(),
       }),
@@ -191,7 +209,18 @@ export function registerGrowthRoutes(r) {
     MANAGE,
     validate({
       params: z.object({ ws: ULID, prospectId: ULID }),
-      body: z.object({ action: z.enum(['exclude', 'converted', 'stop', 'resume']) }),
+      body: z.object({
+        action: z.enum([
+          'exclude',
+          'converted',
+          'stop',
+          'resume',
+          'meeting',
+          'negotiating',
+          'lost',
+          'reopen',
+        ]),
+      }),
     }),
     async (req, res) => {
       const p = await updateProspect(

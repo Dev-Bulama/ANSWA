@@ -1,9 +1,12 @@
 /**
  * Look at a prospect's own website (through the SSRF-safe web driver): the contact email it publishes,
  * its social profiles, and what's already there (a chat widget, online booking). Only public pages,
- * at most two requests per business (home page, then a contact page when the home page has no email).
+ * at most four requests per business: the home page, a contact page when the home page has no email or
+ * phone, and (D-165) one team/about page for decision-makers and one careers or procurement page for
+ * buying signals. Nothing behind a login, and nothing the site's robots.txt asks robots not to read.
  */
 import { webDriver } from '../../adapters/web/index.js';
+import { peopleOnPage, visibleLines } from './people.js';
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}/gi;
 const CHAT_MARKERS =
@@ -102,7 +105,28 @@ export function readPage(html, siteHost) {
     text.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{1,300})/i)?.[1] ?? null;
   const contactLink =
     text.match(/href=["']([^"']*(?:contact|get-in-touch|reach-us)[^"']*)["']/i)?.[1] ?? null;
+  const link = (re) =>
+    text.match(new RegExp(`href=["']([^"'#]*(?:${re})[^"'#]*)["']`, 'i'))?.[1] ?? null;
+  // D-165: page facts for buying signals (the year in the footer, phone-ready, a form, app links).
+  const years = [
+    ...text.matchAll(/(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?((?:19|20)\d{2})/gi),
+  ].map((m) => Number(m[1]));
   return {
+    facts: {
+      copyrightYear: years.length ? Math.max(...years) : null,
+      viewport: /<meta[^>]+name=["']?viewport\b/i.test(text),
+      hasForm: /<form\b/i.test(text),
+      appLinks: /play\.google\.com\/store\/apps|apps\.apple\.com\//i.test(text),
+      portal: /\b(portal|student login|parent login|result checker|e-?learning|moodle)\b/i.test(
+        text,
+      ),
+      generator:
+        text.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']{1,80})/i)?.[1] ?? null,
+    },
+    links: {
+      people: link('team|about|leadership|management|our-people|staff|who-we-are|founder'),
+      careers: link('career|jobs|vacanc|recruit|tender|procurement|opportunit'),
+    },
     emails: pickEmails(text, siteHost),
     phones: pickPhones(text),
     socials,
@@ -114,6 +138,39 @@ export function readPage(html, siteHost) {
     },
     contactLink,
   };
+}
+
+/** The `*` group's Disallow/Allow rules of a robots.txt (same reading as the SEO audit's). */
+export function robotsRules(text) {
+  const rules = [];
+  let applies = false;
+  let sawAgent = false;
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const m = raw
+      .replace(/#.*/, '')
+      .trim()
+      .match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    if (key === 'user-agent') {
+      if (!sawAgent) applies = false;
+      sawAgent = true;
+      if (m[2].trim() === '*') applies = true;
+    } else {
+      sawAgent = false;
+      if (applies && (key === 'disallow' || key === 'allow'))
+        rules.push({ allow: key === 'allow', path: m[2].trim() });
+    }
+  }
+  return rules;
+}
+
+export function robotsAllow(rules, path) {
+  let best = null;
+  for (const r of rules)
+    if (r.path && path.startsWith(r.path.replace(/\*.*$/, '').replace(/\$$/, '')))
+      if (!best || r.path.length > best.path.length) best = r;
+  return !best || best.allow;
 }
 
 /** Fetch and read a site. Never throws: an unreachable site returns { reachable: false }. */
@@ -128,22 +185,63 @@ export async function enrichSite(website, { userAgent } = {}) {
     });
     return res.status >= 200 && res.status < 400 ? res.text() : null;
   };
+  let rules = [];
+  const allowed = (url) => robotsAllow(rules, new URL(url).pathname);
   try {
+    // robots.txt first: pages it asks robots not to read are skipped (only the listing's data is used).
+    const robots = await get(new URL('/robots.txt', base).href).catch(() => null);
+    rules = robots && !/<html/i.test(robots) ? robotsRules(robots) : [];
+    if (!allowed(base))
+      return {
+        reachable: true,
+        host,
+        robotsBlocked: true,
+        emails: [],
+        phones: [],
+        socials: {},
+        people: [],
+      };
     const html = await get(base);
     if (!html) return { reachable: false, host };
     const page = readPage(html, host);
+    page.text = visibleLines(html).join('\n').slice(0, 20_000);
+    page.people = peopleOnPage(html);
+    page.facts.https = !/^http:/i.test(base);
+    let hasForm = page.facts.hasForm;
     if ((!page.emails.length || !page.phones.length) && page.contactLink) {
       const next = new URL(page.contactLink, base);
-      if (hostOf(next.href) === host) {
+      if (hostOf(next.href) === host && allowed(next.href)) {
         const more = await get(next.href).catch(() => null);
         if (more) {
           const p2 = readPage(more, host);
           if (!page.emails.length) page.emails = p2.emails;
           if (!page.phones.length) page.phones = p2.phones;
           page.socials = { ...p2.socials, ...page.socials };
+          hasForm = hasForm || p2.facts.hasForm;
+          page.people.push(...peopleOnPage(more));
         }
       }
     }
+    page.facts.hasForm = hasForm;
+    // One team/about page (decision-makers) and one careers/procurement page (buying signals).
+    const extra = async (href) => {
+      if (!href) return null;
+      const u = new URL(href, base);
+      if (hostOf(u.href) !== host || u.href === base || !allowed(u.href)) return null;
+      return get(u.href).catch(() => null);
+    };
+    const team = await extra(page.links.people);
+    if (team) {
+      page.people.push(...peopleOnPage(team));
+      page.emails = [...new Set([...page.emails, ...readPage(team, host).emails])];
+    }
+    const jobs =
+      page.links.careers && page.links.careers !== page.links.people
+        ? await extra(page.links.careers)
+        : null;
+    page.careersText = jobs ? visibleLines(jobs).join('\n').slice(0, 12_000) : '';
+    const seen = new Set();
+    page.people = page.people.filter((x) => !seen.has(x.name) && seen.add(x.name)).slice(0, 12);
     return { reachable: true, host, ...page };
   } catch {
     return { reachable: false, host };

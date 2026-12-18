@@ -2049,7 +2049,7 @@ and sends us only the words (no audio, no confidence score, no accent or vocabul
 side of the pipe:
 
 - **Answers one question late.** A turn not ready within Voicebip's 5 s got a holding line, and the
-  finished answer was spoken on the caller's *next* turn, whatever they said, so their new question was
+  finished answer was spoken on the caller's _next_ turn, whatever they said, so their new question was
   dropped. Now (`timedTurn`) a new question asked while we're still working is kept and answered too,
   in the same reply when time allows; only "okay / yes / hello / I dey" collects the held answer. The
   holding line ends with "Are you still there?" so the caller answers and brings the next turn (Voicebip
@@ -2072,3 +2072,38 @@ side of the pipe:
   differently, before taking a message.
 - The voice itself is unchanged. The call transcript shows exactly what speech recognition heard: when it
   is garbled the problem is the provider's recognition; when it is right and the answer is wrong, it's ours.
+
+## D-165: Growth intelligence (ICP, evidence, decision-makers, lead temperature)
+
+The Growth Agent found relevant businesses but treated every one alike. It now researches before it writes,
+on top of the existing discovery/qualify/send pipeline (nothing replaced; old prospects keep working).
+
+- **ICP** (`growth/icp.js`): built from the offer, ideal customer, products, services and knowledge base
+  (`businessContext`) with an AI JSON pass merged over rule themes (`THEMES`; demo uses the rules). It lists
+  services, problems, buyer roles, industries, the signals worth looking for and intent search phrases. Stored in
+  agent settings (`icp`), rebuilt when the offer/categories/roles change or via `POST /growth/icp`.
+- **Search in plain words** (`growth/plan.js`): `POST /growth/plan` turns "private schools in Accra that need a
+  portal, find the proprietor" into categories, places, service, roles, quality and a target. The SPA fills the
+  form; the user saves.
+- **Signals with evidence** (`growth/signals.js`): only signals the ICP cares about, each with the text or page
+  that shows it. Levels: `confirmed` (tender/request matching what they sell), `strong` (hiring for it, several
+  needs), `potential` (one weak need), `none`. Intent comes from web search (`searchIntent`, Brave only;
+  `setIntentSource` in tests) for tenders, job posts and requests, when `intentSearch` is on (admin + agent).
+- **Decision-makers** (`growth/people.js`): only names and roles published on the business's own pages (JSON-LD
+  Person, "Name, Role" lines, team/contact pages). Their email is used only when that exact address is published
+  next to them; we never guess `firstname@domain`. LinkedIn is linked, never scraped.
+- **Verification** (`growth/verify.js`): syntax, disposable/placeholder domains, MX (else A) lookup cached 1 h. A
+  "domain doesn't exist" answer is believed only when a known domain resolves (sandboxed DNS fails everything).
+  No SMTP probing (it's unreliable and looks like abuse). Phones normalised to E.164. Tests use `setMxLookup`.
+- **Scoring** (`growth/scoring.js`): relevance 25, need 25, intent 20, decision-maker reachable 15, suitability 10,
+  contact quality 5 (`growth.scoreWeights`). Hot needs score ≥ 70 _and_ confirmed demand or strong intent, so a
+  complete contact record alone is never hot. Under `growth.minLeadScore` → skipped "Low fit". The agent's
+  `quality` (all/warm/hot) decides which temperatures get emails.
+- **Outreach** cites the evidence ("I saw that you published a request for…", "I noticed…") and greets the named
+  person; the AI prompt forbids claiming needs that weren't seen.
+- **Pipeline**: `deal_stage` (meeting, negotiating, lost) plus the existing statuses give `stage`
+  (discovered → outreach ready → contacted → responded → follow-up → meeting → negotiating → customer/lost).
+  Stats add lead quality and outcomes (reply, meeting, bounce, conversion rates). `followUpDays` sets the gaps.
+- **Compliance**: `enrichSite` reads robots.txt first and skips disallowed pages, reads at most ~5 public pages,
+  never logs in; opt-out, suppression and bounces are unchanged (D-100, D-132). Business size is a preference only
+  (we can't verify headcount).

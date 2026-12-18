@@ -378,6 +378,12 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   header-row CSV/TSV and phone-only lines (saved to Contacts, never cold-texted), `MAX_ADD` per request.
 - What the emails pitch (D-152): `growth/business.js` (`pitchOf` engagement|offer, `isHouse`, `businessContext`:
   products, services, knowledge-base passages). Only `engagement` agents talk about chat/enquiries.
+- Growth intelligence (D-165): `icp.js` (`buildIcp`, `icpOf`, `THEMES`), `plan.js` (`planSearch` for
+  `POST /growth/plan`), `signals.js` (`detectSignals`, `evidenceLevel`, `intentFromResult`), `people.js`
+  (`peopleOnPage`, `bestContact`: published names/emails only), `verify.js` (`checkEmail`, `checkPhone`, tests
+  `setMxLookup`), `scoring.js` (`leadScore` → score/temperature/breakdown); intent search `searchIntent` /
+  `setIntentSource` in `adapters/prospects`. Columns `temperature`, `evidence`, `contact_*`, `email_status`,
+  `deal_stage` on `growth_prospects`; `POST /growth/icp` rebuilds the ICP. Tests `tests/api/growth-intelligence.test.js`.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

@@ -41,7 +41,7 @@ public website at `/guide`.
 - [Send WhatsApp, SMS and email campaigns](#campaigns) (8 min)
 - [Get more Google reviews](#reviews) (4 min)
 - [Make posts and flyers with Content Studio](#content-studio) (5 min)
-- [Find new customers with the Growth Agent](#growth-agent) (8 min)
+- [Find new customers with the Growth Agent](#growth-agent) (10 min)
 - [Get email at your own domain (info@yourbusiness.com)](#business-email) (15 min)
 - [Buy a domain and hosting (yourbusiness.com)](#domains) (5 min)
 - [Keep your website healthy (SEO, uptime, security)](#website-health) (5 min)
@@ -306,13 +306,16 @@ _Create social posts, captions and a month of content in minutes._
 
 ### Find new customers with the Growth Agent
 
-_It finds local businesses that need you and emails them politely for you. About 8 minutes._
+_It finds businesses that show signs of needing you, explains why, and emails the right person politely. About 10 minutes._
 
 1. Set up **Business email** first (the agent sends from your own address).
-2. Open **Growth Agent**, choose the kinds of businesses and the cities you want.
-3. Write or generate your offer. Keep **Autopilot** off while you get comfortable: every email then waits for your approval.
-4. Approve the first emails. Replies come to your inbox; interested people get follow-ups automatically.
-5. Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.
+2. Open **Growth Agent → Setup**. Type who you want in your own words (e.g. “private schools in Abuja that may need school software; find the proprietor”) and click **Fill in settings**, or choose the kinds of businesses and cities yourself.
+3. Write or generate your offer. **What the agent understood** shows the problems you solve, who decides and which signs of need it looks for; click **Read my business again** after you change your products or knowledge base.
+4. Choose **Which leads get emails** (hot, warm, cold) and the days between reminders. Keep **Autopilot** off while you get comfortable: every email then waits for your approval.
+5. In **Prospects**, click **Why this lead?** to see the evidence the agent found on their public pages (with links), the person to contact, whether the email was checked and the score. Hot means they asked for it or show buying intent; a good contact alone is never hot.
+6. Approve the first emails. Replies come to your inbox; interested people get follow-ups automatically. Mark deals as **Meeting**, **Negotiating**, **Lost** or **Customer** to keep the numbers right.
+7. The agent only reads public pages, respects robots.txt, never guesses email addresses and stops at the first unsubscribe.
+8. Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.
 
 <a id="business-email"></a>
 

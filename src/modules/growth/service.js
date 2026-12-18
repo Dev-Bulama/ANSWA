@@ -23,7 +23,7 @@ import { lightCheck } from '../toolkit/visibility.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { effectiveLimits } from '../billing/limits.js';
 import { limitError } from '../../lib/planLimits.js';
-import { findBusinesses, osmProblem } from '../../adapters/prospects/index.js';
+import { findBusinesses, osmProblem, searchIntent } from '../../adapters/prospects/index.js';
 import { createOutgoing, queueSend, reSubject } from '../email/send.js';
 import { contactForEmail } from '../email/threads.js';
 import { suppress, suppressed } from '../email/deliverability.js';
@@ -35,6 +35,12 @@ import { isHouse, pitchOf } from './business.js';
 import { formatMoney } from '../../lib/money.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { stripQuoted } from '../email/sanitize.js';
+import { buildIcp, icpOf } from './icp.js';
+import { detectSignals, intentFromResult } from './signals.js';
+import { categoryOf } from './plan.js';
+import { bestContact } from './people.js';
+import { checkEmail, checkPhone } from './verify.js';
+import { leadScore, needOf, reasonOf } from './scoring.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const DAY = 86_400_000;
@@ -68,6 +74,14 @@ export const settingsSchema = z.object({
   sendHours: z.enum(['business', 'daily', 'any']).optional(),
   // D-151: every prospect worth keeping goes straight into Contacts (tagged), with its phone.
   addToContacts: z.boolean().optional(),
+  // D-165: who to look for and how hard to filter.
+  service: z.string().trim().max(200).optional(), // the service to promote (defaults to the offer)
+  roles: z.array(z.string().trim().min(2).max(60)).max(8).optional(), // decision-makers to look for
+  businessSize: z.enum(['any', 'small', 'medium', 'large']).optional(),
+  quality: z.enum(['all', 'warm', 'hot']).optional(), // lowest temperature that gets an email
+  prospectTarget: z.coerce.number().int().min(10).max(5000).nullable().optional(), // stop discovering after this many
+  followUpDays: z.array(z.coerce.number().int().min(1).max(30)).max(3).optional(), // days between emails
+  intentSearch: z.boolean().optional(), // also search for tenders, job posts and requests
 });
 
 const DEFAULTS = {
@@ -90,6 +104,13 @@ const DEFAULTS = {
   incentive: '',
   sendHours: 'business',
   addToContacts: true,
+  service: '',
+  roles: [],
+  businessSize: 'any',
+  quality: 'all',
+  prospectTarget: null,
+  followUpDays: [],
+  intentSearch: true,
 };
 
 export const settingsOf = (agent) => ({ ...DEFAULTS, ...(json(agent.settings) ?? {}) });
@@ -157,6 +178,8 @@ export async function serializeAgent(agent) {
       ...s,
       addressId: sender?.address.public_id ?? null,
     },
+    // D-165: what the agent understood about the business and its buyers.
+    icp: icpOf(s),
     sender: sender ? `${sender.address.local_part}@${sender.domain.domain}` : null,
     missing: await readiness(agent),
     lastDiscoveryAt: agent.last_discovery_at,
@@ -165,10 +188,41 @@ export async function serializeAgent(agent) {
   };
 }
 
+/** The ICP for these settings (AI when available); never fails a save. */
+async function rebuildIcp(ws, s) {
+  const offer = [s.service, s.offer].filter(Boolean).join('. ');
+  try {
+    return await buildIcp(ws, { ...s, offer });
+  } catch (err) {
+    logger.warn({ err: err.message, workspaceId: ws.id }, 'growth: ICP build failed');
+    return icpOf({ ...s, offer, icp: null });
+  }
+}
+
+/** "Understand my business again": rebuild and save the ICP now. */
+export async function refreshIcp(ws) {
+  const agent = await getAgent(ws);
+  const s = settingsOf(agent);
+  const icp = await rebuildIcp(ws, s);
+  await db('growth_agents')
+    .where({ id: agent.id })
+    .update({ settings: JSON.stringify({ ...s, icp }) });
+  return icp;
+}
+
 export async function updateSettings(ws, input) {
   const agent = await getAgent(ws);
   const { addressId, ...rest } = input;
-  const patch = { settings: JSON.stringify({ ...settingsOf(agent), ...rest }) };
+  const before = settingsOf(agent);
+  const next = { ...before, ...rest };
+  // D-165: re-read the business when what it sells or who it wants changes.
+  const ICP_INPUTS = ['offer', 'idealCustomer', 'service', 'categories', 'roles'];
+  if (
+    !before.icp ||
+    ICP_INPUTS.some((k) => k in rest && JSON.stringify(rest[k]) !== JSON.stringify(before[k]))
+  )
+    next.icp = await rebuildIcp(ws, next);
+  const patch = { settings: JSON.stringify(next) };
   if (addressId !== undefined) {
     if (addressId === null) patch.address_id = null;
     else {
@@ -313,7 +367,19 @@ export async function discover(agentId) {
     return { found: 0 };
   }
   const categories = s.categories.map(categoryBy).filter(Boolean);
-  const limit = Math.min(room, cfg.discoveryBatch);
+  // The owner's own target (D-165): stop adding once the list is that long.
+  let target = Infinity;
+  if (s.prospectTarget) {
+    const [{ n }] = await db('growth_prospects').where({ agent_id: agent.id }).count({ n: '*' });
+    target = Math.max(0, s.prospectTarget - Number(n));
+  }
+  const limit = Math.min(room, cfg.discoveryBatch, target);
+  if (limit <= 0) {
+    await db('growth_agents')
+      .where({ id: agent.id })
+      .update({ last_discovery_at: new Date(), next_discovery_at: next, last_error: null });
+    return { found: 0 };
+  }
   // Every place each run (fairly: the starting place rotates), within a time budget.
   const start = (s.placeIndex ?? 0) % s.places.length;
   const order = s.places.map((_, i) => s.places[(start + i) % s.places.length]);
@@ -363,6 +429,12 @@ export async function discover(agentId) {
       problems.push(`Couldn’t search ${place} right now (${osmProblem(err)}).`);
     }
   }
+  // D-165: organisations publicly asking for what we sell (tenders, job posts, requests).
+  if (found < limit && searched.length)
+    found += await discoverIntent(agent, ws, s, searched, limit - found).catch((err) => {
+      logger.warn({ err: err.message, agentId }, 'growth intent search failed');
+      return 0;
+    });
   const failedAll = problems.length && !searched.length;
   const soon = new Date(Date.now() + (cfg.retryAfterErrorMinutes ?? 60) * 60_000);
   // Long lists: the next run starts after the last place tried, and comes back soon when the time
@@ -387,6 +459,63 @@ export async function discover(agentId) {
         : null,
     });
   return { found, searched, problems };
+}
+
+/**
+ * Intent search (D-165): the ICP's search phrases in each searched place (three places, two phrases a
+ * run). A result only becomes a prospect when it shows intent about what we sell; the result is kept
+ * as the evidence and the business's own site is then read like any other prospect.
+ */
+async function discoverIntent(agent, ws, s, places, limit) {
+  const icp = icpOf(s);
+  if (s.intentSearch === false || !icp.phrases?.length || limit <= 0) return 0;
+  const cfg = await getSetting('growth');
+  if (cfg.intentSearch?.enabled === false) return 0;
+  let found = 0;
+  for (const place of places.slice(0, 3))
+    for (const phrase of icp.phrases.slice(0, 2)) {
+      if (found >= limit) return found;
+      const results = await searchIntent({
+        query: `${phrase} ${place}`,
+        count: cfg.intentSearch?.perPlace ?? 8,
+      }).catch(() => []);
+      for (const r of results) {
+        if (found >= limit) break;
+        const signal = intentFromResult(r, icp);
+        if (!signal) continue;
+        let origin;
+        try {
+          origin = new URL(r.url).origin;
+        } catch {
+          continue;
+        }
+        const name =
+          String(r.title)
+            .split(/\s[|–—:-]\s/)[0]
+            .trim()
+            .slice(0, 200) || hostOf(origin);
+        const id = await insertProspect(agent, {
+          name,
+          category: categoryOf(`${r.title} ${r.description}`),
+          website: origin,
+          email: null,
+          city: place.split(',')[0].trim(),
+          country: null,
+          source: 'web',
+          sourceRef: r.url.slice(0, 120),
+          sourceUrl: r.url,
+          signals: { intent: [signal] },
+        });
+        if (!id) continue;
+        found += 1;
+        await enqueue(
+          'growth.qualify',
+          { prospectId: id },
+          { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
+        );
+      }
+    }
+  return found;
 }
 
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
@@ -591,6 +720,7 @@ async function insertProspect(agent, l) {
       signals: JSON.stringify(l.signals ?? {}),
       source: l.source ?? 'osm',
       source_ref: l.sourceRef ? String(l.sourceRef).slice(0, 120) : null,
+      source_url: l.sourceUrl ? String(l.sourceUrl).slice(0, 500) : null,
       token: crypto.randomBytes(18).toString('base64url'),
     });
     return id;
@@ -668,8 +798,9 @@ export async function qualify(prospectId) {
   const agent = await db('growth_agents').where({ id: p.agent_id }).first();
   const cfg = await getSetting('growth');
   const signals = json(p.signals) ?? {};
+  let site = null;
   if (!signals.enriched && p.website) {
-    const site = await enrichSite(p.website, { userAgent: cfg.userAgent });
+    site = await enrichSite(p.website, { userAgent: cfg.userAgent });
     const email = p.email ?? site.emails?.[0] ?? null;
     const patch = {
       signals: JSON.stringify({
@@ -679,6 +810,9 @@ export async function qualify(prospectId) {
         enriched: true,
         // Other addresses on the site: tried next if the first one bounces (D-132).
         emails: (site.emails ?? []).slice(0, 5),
+        // D-165: page facts and the people the business publishes (names and titles only).
+        facts: site.facts ?? null,
+        people: (site.people ?? []).slice(0, 8),
       }),
       socials: JSON.stringify({ ...(json(p.socials) ?? {}), ...(site.socials ?? {}) }),
       email: email ? email.toLowerCase().slice(0, 254) : null,
@@ -711,12 +845,19 @@ export async function qualify(prospectId) {
     return skip(p, `Cold email needs prior consent in ${p.country}`);
   if ((await suppressed(p.workspace_id, [p.email])).size)
     return skip(p, 'Unsubscribed or bounced before');
+  // D-165: check the address (and the site's other addresses when it fails) before writing to it.
+  const check = await verifiedEmail(p);
+  if (!check) return skip(p, 'Email address can’t receive mail');
+  p = check.prospect;
   if (p.source === 'manual') {
     // Added by the user (someone they know): no fit score or CRM check, the safety rules above still apply.
     await db('growth_prospects').where({ id: p.id }).update({
       status: 'qualified',
       fit_score: 100,
       fit_reason: 'Added by you',
+      temperature: 'warm',
+      email_status: check.status,
+      checked_at: new Date(),
       next_send_at: new Date(),
     });
     await saveProspectContact(p, agent).catch(warnContact(p));
@@ -728,12 +869,73 @@ export async function qualify(prospectId) {
     .first('id');
   if (known) return skip(p, 'Already in your CRM');
   const ws = await db('workspaces').where({ id: p.workspace_id }).first();
-  const pitch = pitchOf(settingsOf(agent), await isHouse(ws));
-  const { score, reason } = scoreProspect(p, agent, pitch);
-  if (score < cfg.minFitScore)
+  const settings = settingsOf(agent);
+  const pitch = pitchOf(settings, await isHouse(ws));
+  // D-165: why they might buy (evidence), who decides there, and a weighted score with a temperature.
+  const icp = icpOf(settings);
+  if (settings.roles?.length) icp.roles = [...settings.roles, ...(icp.roles ?? [])];
+  const sig = json(p.signals) ?? {};
+  const evidence = detectSignals({ site, prospect: p, icp });
+  const contact = bestContact(site?.people ?? sig.people ?? [], {
+    roles: icp.roles,
+    emails: sig.emails ?? [],
+  });
+  const lead = leadScore({
+    prospect: p,
+    icp,
+    categories: settings.categories,
+    evidence,
+    contact,
+    emailStatus: check.status,
+    reachable: sig.reachable,
+    weights: cfg.scoreWeights,
+    minScore: cfg.minLeadScore ?? 40,
+  });
+  const reason = reasonOf(evidence, icp, p);
+  const intel = {
+    fit_score: lead.score,
+    fit_reason: reason.slice(0, 500),
+    temperature: lead.temperature,
+    score_breakdown: JSON.stringify(lead.breakdown),
+    need: needOf(evidence, icp),
+    evidence: JSON.stringify(evidence.list.slice(0, 8)),
+    evidence_level: evidence.level,
+    contact_name: contact?.name ?? null,
+    contact_title: contact?.title ?? null,
+    contact_email: contact?.email ?? null,
+    contact_source: contact ? (p.website ?? null) : null,
+    email_status: check.status,
+    checked_at: new Date(),
+    source_url: p.source_url ?? p.website ?? null,
+  };
+  if (lead.temperature === 'unqualified')
     return db('growth_prospects')
       .where({ id: p.id })
-      .update({ status: 'skipped', fit_score: score, fit_reason: reason, skip_reason: 'Low fit' });
+      .update({ ...intel, status: 'skipped', skip_reason: 'Low fit' });
+  // The owner asked for warm or hot leads only: keep the rest on the list without writing to them.
+  const rank = { cold: 0, warm: 1, hot: 2 };
+  const floor = { all: 0, warm: 1, hot: 2 }[settings.quality ?? 'all'] ?? 0;
+  if (rank[lead.temperature] < floor)
+    return db('growth_prospects')
+      .where({ id: p.id })
+      .update({
+        ...intel,
+        status: 'skipped',
+        skip_reason: `Below your lead filter (${lead.temperature})`,
+      });
+  // A decision-maker whose own address the business published gets the email.
+  if (contact?.email && contact.email !== p.email) {
+    const theirs = await checkEmail(contact.email, { siteHost: p.domain });
+    if (theirs.status !== 'invalid')
+      try {
+        await db('growth_prospects').where({ id: p.id }).update({ email: contact.email });
+        p = { ...p, email: contact.email };
+        intel.email_status = theirs.status;
+      } catch (err) {
+        if (err.code !== 'ER_DUP_ENTRY') throw err;
+      }
+  }
+  const score = lead.score;
   // "An AI assistant didn't name you" only fits a pitch about being found and answering customers.
   const aiVisibility = pitch === 'engagement' ? await visibilityHook(p, cfg) : null;
   await db('growth_prospects')
@@ -742,13 +944,36 @@ export async function qualify(prospectId) {
       ...(aiVisibility
         ? { signals: JSON.stringify({ ...(json(p.signals) ?? {}), aiVisibility }) }
         : {}),
+      ...intel,
       status: 'qualified',
-      fit_score: score,
-      fit_reason: reason.slice(0, 500),
       next_send_at: new Date(),
     });
   await saveProspectContact(p, agent).catch(warnContact(p));
-  return { status: 'qualified', score };
+  return { status: 'qualified', score, temperature: lead.temperature };
+}
+
+/**
+ * The prospect's address checked (D-165); an invalid one is swapped for another address the site
+ * published. Returns { prospect, status } or null when none can receive mail.
+ */
+async function verifiedEmail(p) {
+  const sig = json(p.signals) ?? {};
+  const candidates = [p.email, ...(sig.emails ?? [])].filter((e, i, a) => e && a.indexOf(e) === i);
+  for (const email of candidates) {
+    const r = await checkEmail(email, { siteHost: p.domain });
+    if (r.status === 'invalid') continue;
+    if (email !== p.email) {
+      try {
+        await db('growth_prospects').where({ id: p.id }).update({ email });
+      } catch (err) {
+        if (err.code === 'ER_DUP_ENTRY') continue;
+        throw err;
+      }
+      p = { ...p, email };
+    }
+    return { prospect: p, status: r.status };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- contacts (D-151)
@@ -901,8 +1126,12 @@ export async function sendMessage(ws, agent, p, msg) {
   const s = settingsOf(agent);
   const gcfg = await getSetting('growth');
   const steps = Math.min(s.steps, gcfg.maxSteps);
+  // The owner's own spacing (D-165), else the platform's.
+  const own = s.followUpDays?.[msg.step - 1];
   const gap =
-    msg.step < steps ? (gcfg.stepDays[msg.step] ?? 7) - (gcfg.stepDays[msg.step - 1] ?? 0) : 7;
+    msg.step < steps
+      ? (own ?? (gcfg.stepDays[msg.step] ?? 7) - (gcfg.stepDays[msg.step - 1] ?? 0))
+      : 7;
   await db('growth_prospects')
     .where({ id: p.id })
     .whereIn('status', ACTIVE)
@@ -1671,6 +1900,26 @@ export function serializeProspect(p) {
     source: p.source,
     fitScore: p.fit_score,
     fitReason: p.fit_reason,
+    // D-165
+    temperature: p.temperature ?? null,
+    scoreBreakdown: json(p.score_breakdown) ?? null,
+    need: p.need ?? null,
+    evidence: json(p.evidence) ?? [],
+    evidenceLevel: p.evidence_level ?? null,
+    decisionMaker: p.contact_name
+      ? {
+          name: p.contact_name,
+          title: p.contact_title,
+          email: p.contact_email,
+          source: p.contact_source,
+        }
+      : null,
+    emailStatus: p.email_status ?? null,
+    phoneE164: p.phone ? checkPhone(p.phone, p.country) : null,
+    checkedAt: p.checked_at ?? null,
+    sourceUrl: p.source_url ?? null,
+    dealStage: p.deal_stage ?? null,
+    stage: pipelineStage(p),
     status: p.status,
     skipReason: p.skip_reason,
     step: p.step,
@@ -1687,15 +1936,39 @@ export function serializeProspect(p) {
   };
 }
 
-export async function listProspects(ws, { status, q, page = 1 }) {
+/**
+ * Where a prospect is in the pipeline (D-165), from the fields we already keep:
+ * discovered → qualified → outreach_ready → contacted → responded → follow_up → meeting → negotiating
+ * → converted | lost (or skipped / stopped).
+ */
+export function pipelineStage(p) {
+  if (p.status === 'converted') return 'converted';
+  if (p.deal_stage === 'lost') return 'lost';
+  if (p.deal_stage === 'negotiating') return 'negotiating';
+  if (p.deal_stage === 'meeting') return 'meeting';
+  if (['unsubscribed', 'bounced'].includes(p.status)) return 'stopped';
+  if (p.status === 'skipped') return 'skipped';
+  if (RESPONDED.includes(p.status)) return p.nurture_step > 0 ? 'follow_up' : 'responded';
+  if (p.status === 'contacting' || p.status === 'finished') return 'contacted';
+  if (p.status === 'qualified') return p.step > 0 ? 'contacted' : 'outreach_ready';
+  return 'discovered';
+}
+
+export async function listProspects(ws, { status, q, page = 1, temperature = null }) {
   const query = db('growth_prospects as p')
     .leftJoin('email_threads as t', 't.id', 'p.thread_id')
     .leftJoin('contacts as c', 'c.id', 'p.contact_id')
     .where('p.workspace_id', ws.id);
   if (status === 'responded') query.whereIn('p.status', RESPONDED);
   else if (status) query.where('p.status', status);
+  if (temperature) query.where('p.temperature', temperature);
   if (q)
-    query.where((w) => w.where('p.name', 'like', `%${q}%`).orWhere('p.email', 'like', `%${q}%`));
+    query.where((w) =>
+      w
+        .where('p.name', 'like', `%${q}%`)
+        .orWhere('p.email', 'like', `%${q}%`)
+        .orWhere('p.contact_name', 'like', `%${q}%`),
+    );
   const [{ n }] = await query.clone().count({ n: '*' });
   const rows = await query
     .select('p.*', 't.public_id as thread_public_id', 'c.public_id as contact_public_id')
@@ -1731,6 +2004,17 @@ export async function updateProspect(ws, publicId, { action }) {
       nurture_next_at: null,
       skip_reason: 'Follow-ups stopped by you',
     });
+  } else if (['meeting', 'negotiating', 'lost'].includes(action)) {
+    // D-165: the deal after a response. Lost stops every follow-up.
+    if (action === 'lost') await discardPending(p);
+    await db('growth_prospects')
+      .where({ id: p.id })
+      .update({
+        deal_stage: action,
+        ...(action === 'lost' ? { next_send_at: null, nurture_next_at: null } : {}),
+      });
+  } else if (action === 'reopen') {
+    await db('growth_prospects').where({ id: p.id }).update({ deal_stage: null });
   } else if (action === 'resume' && INTERESTED.includes(p.status)) {
     await db('growth_prospects')
       .where({ id: p.id })
@@ -1803,7 +2087,68 @@ export async function stats(agentOrWs) {
     0,
   );
   const responded = RESPONDED.reduce((a, k) => a + (byStatus[k] ?? 0), 0);
+  // D-165: lead quality and outcomes.
+  const count = (rows, key) =>
+    Object.fromEntries(rows.filter((r) => r[key]).map((r) => [r[key], Number(r.n)]));
+  const temps = count(
+    await db('growth_prospects')
+      .where(where)
+      .select('temperature')
+      .count({ n: '*' })
+      .groupBy('temperature'),
+    'temperature',
+  );
+  const emailChecks = count(
+    await db('growth_prospects')
+      .where(where)
+      .select('email_status')
+      .count({ n: '*' })
+      .groupBy('email_status'),
+    'email_status',
+  );
+  const deals = count(
+    await db('growth_prospects')
+      .where(where)
+      .select('deal_stage')
+      .count({ n: '*' })
+      .groupBy('deal_stage'),
+    'deal_stage',
+  );
+  const [{ withPerson }] = await db('growth_prospects')
+    .where(where)
+    .whereNotNull('contact_name')
+    .count({ withPerson: '*' });
+  const [{ replies }] = await db('growth_prospects')
+    .where(where)
+    .whereIn('status', ['replied', 'signed_up', 'converted'])
+    .count({ replies: '*' });
+  const bounced = byStatus.bounced ?? 0;
+  const customers = byStatus.converted ?? 0;
+  const qualifiedEver = Object.entries(byStatus)
+    .filter(([k]) => !['found', 'skipped'].includes(k))
+    .reduce((a, [, n]) => a + n, 0);
   return {
+    leads: {
+      qualified: qualifiedEver,
+      hot: temps.hot ?? 0,
+      warm: temps.warm ?? 0,
+      cold: temps.cold ?? 0,
+      unqualified: temps.unqualified ?? 0,
+      verifiedEmails: emailChecks.verified ?? 0,
+      unverifiedEmails: emailChecks.unverified ?? 0,
+      invalidEmails: emailChecks.invalid ?? 0,
+      decisionMakers: Number(withPerson),
+    },
+    outcomes: {
+      replies: Number(replies),
+      positive: responded,
+      meetings: (deals.meeting ?? 0) + (deals.negotiating ?? 0),
+      negotiating: deals.negotiating ?? 0,
+      lost: deals.lost ?? 0,
+      bounceRate: contacted ? Math.round((bounced / contacted) * 1000) / 10 : 0,
+      deliveryRate: contacted ? Math.round(((contacted - bounced) / contacted) * 1000) / 10 : 0,
+      conversionRate: contacted ? Math.round((customers / contacted) * 1000) / 10 : 0,
+    },
     byStatus,
     found: Object.values(byStatus).reduce((a, b) => a + b, 0),
     contacted,
