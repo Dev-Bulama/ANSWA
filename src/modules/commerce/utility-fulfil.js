@@ -243,26 +243,61 @@ export async function fulfilOrder(orderId) {
       : null;
     const u = utilityOf(product) ?? { delivery: 'manual' };
     if (u.delivery !== 'auto') {
-      await setItem(item, { fulfil_status: 'awaiting' });
-      await needsTeam(ws, order, item, null);
+      await waitForTeam(ws, order, item, 'manual');
       continue;
     }
-    await buy(ws, order, item);
+    await buy(ws, order, item, product);
   }
 }
 
+const WAITING = {
+  manual: 'product set to “My team sends”',
+  no_provider: 'no VTU provider connected',
+  no_service_id: 'no provider service ID on the product',
+};
+
+/**
+ * A paid line the team has to send (D-169): say why on the order, alert the team, and tell the
+ * customer their payment arrived and the recharge is on its way, so nobody waits in silence.
+ */
+async function waitForTeam(ws, order, item, reason) {
+  await setItem(item, {
+    fulfil_status: 'awaiting',
+    delivery: JSON.stringify({ waiting: reason, at: new Date() }),
+  });
+  await needsTeam(ws, order, item, WAITING[reason]);
+  const d = json(item.details) ?? {};
+  await messageCustomer({
+    workspace: ws,
+    conversationId: order.conversation_id,
+    text: `Payment received ✅ We’re sending your ${item.name.split(' · ')[0]}${d.account ? ` to ${d.account}` : ''} now (order #${order.number}). It will arrive here shortly.`,
+  }).catch((err) => logger.warn({ err: err.message }, 'waiting message not sent'));
+}
+
+/** VTpass airtime service IDs by network, for airtime products saved without one. */
+const AIRTIME_IDS = [
+  [/\bmtn\b/i, 'mtn'],
+  [/\bglo\b/i, 'glo'],
+  [/\bairtel\b/i, 'airtel'],
+  [/\b(9 ?mobile|etisalat|t2)\b/i, 'etisalat'],
+];
+export function serviceIdFor(d, product) {
+  if (d?.serviceId) return d.serviceId;
+  if (d?.service !== 'airtime') return null;
+  const name = `${product?.name ?? ''} ${d?.plan ?? ''}`;
+  return AIRTIME_IDS.find(([re]) => re.test(name))?.[1] ?? null;
+}
+
 /** Buy one line from the provider (or re-check it if we already asked). */
-async function buy(ws, order, item) {
+async function buy(ws, order, item, product = null) {
   const d = json(item.details);
   const account = await deliveringAccount(ws.id);
-  if (!account || !d.serviceId) {
-    await setItem(item, { fulfil_status: 'awaiting' });
-    await needsTeam(
-      ws,
-      order,
-      item,
-      !account ? 'no VTU provider connected' : 'no provider service ID on the product',
-    );
+  const prod =
+    product ??
+    (item.product_id ? await db('products').where({ id: item.product_id }).first() : null);
+  const serviceId = serviceIdFor(d, prod ?? { name: item.name });
+  if (!account || !serviceId) {
+    await waitForTeam(ws, order, item, !account ? 'no_provider' : 'no_service_id');
     return;
   }
   const driver = await utilityDriver(account);
@@ -278,7 +313,7 @@ async function buy(ws, order, item) {
       });
       r = await driver.purchase({
         requestId: fresh.fulfil_ref,
-        serviceId: d.serviceId,
+        serviceId,
         service: d.service,
         account: d.account,
         meterType: d.meterType,

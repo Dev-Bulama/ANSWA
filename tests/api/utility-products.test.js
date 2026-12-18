@@ -313,6 +313,37 @@ describe('utility products (tokens, airtime, data)', () => {
     await a.delete(W(`/channels/${ch.id}`));
   });
 
+  it('a paid line set to "My team sends" tells the customer and can be bought from VTpass in one tap (D-169)', async () => {
+    await product({
+      name: 'MTN airtime',
+      utility: { service: 'airtime', amountMode: 'custom', min: 5000, max: 5000000 },
+    });
+    const { send, conv } = await widget();
+    await send('buy 500 mtn airtime for 08031112222');
+    const confirm = await send('yes');
+    const payNow = confirm.link ? confirm : await send('Pay', 'shop:upay');
+    expect(payNow.link.url).toMatch(/\/pay\/demo\//);
+    await payDemo(payNow.link.url);
+    await runJobs();
+    const order = await db('orders').where({ conversation_id: conv.id }).first();
+    let line = await db('order_items').where({ order_id: order.id }).first();
+    expect(line.fulfil_status).toBe('awaiting');
+    const msgs = await db('messages').where({ conversation_id: conv.id }).orderBy('id');
+    expect(msgs.map((m) => m.body).join('\n')).toMatch(
+      /Payment received ✅ We’re sending your MTN airtime to 08031112222 now/,
+    );
+    const detail = (await a.get(W(`/orders/${order.public_id}`))).body.order;
+    expect(detail.items[0].delivery).toMatchObject({ waiting: 'manual' });
+    // "Buy it now from VTpass": the network's service ID comes from the product name.
+    const r = await a.post(W(`/orders/${order.public_id}/lines/${detail.items[0].id}/retry`));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    line = await db('order_items').where({ id: line.id }).first();
+    expect(line.fulfil_status).toBe('delivered');
+    const { serviceIdFor } = await import('../../src/modules/commerce/utility-fulfil.js');
+    expect(serviceIdFor({ service: 'airtime' }, { name: '9mobile Airtime' })).toBe('etisalat');
+    expect(serviceIdFor({ service: 'data' }, { name: 'Glo data' })).toBeNull();
+  });
+
   it('WhatsApp: typing the number of a listed option picks it', async () => {
     for (const n of ['Glo', 'Airtel', '9mobile', 'Etisalat'])
       await product({

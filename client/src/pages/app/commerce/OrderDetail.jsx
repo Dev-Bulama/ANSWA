@@ -24,6 +24,16 @@ const FULFIL = {
 };
 
 /** Token / airtime / data line (D-110): what the customer entered, what was sent, and the send form. */
+/** Why a paid line is waiting for the team (D-169). */
+const WAITING = {
+  manual:
+    'Waiting for your team: this product is set to “My team sends”. Send it below, or buy it now from VTpass. To make it automatic, edit the product and choose Delivery → Automatic from my VTpass wallet.',
+  no_provider:
+    'Waiting for your team: no VTpass account is connected, so it couldn’t be bought automatically. Connect VTpass under Commerce → Utilities, then tap “Buy it now from VTpass”.',
+  no_service_id:
+    'Waiting for your team: the product has no VTpass service ID (e.g. mtn, glo, ikeja-electric). Add it on the product, then tap “Buy it now from VTpass”.',
+};
+
 function UtilityLine({ order, item, canAct, onDone }) {
   const { workspace } = useWorkspace();
   const d = item.utility ?? {};
@@ -111,6 +121,11 @@ function UtilityLine({ order, item, canAct, onDone }) {
           )}
         </div>
       )}
+      {item.fulfilStatus === 'awaiting' && WAITING[item.delivery?.waiting] && (
+        <p className="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-foreground">
+          {WAITING[item.delivery.waiting]}
+        </p>
+      )}
       {item.fulfilStatus === 'failed' && item.delivery?.error && (
         <p className="text-xs text-danger">{item.delivery.error}</p>
       )}
@@ -153,7 +168,7 @@ function UtilityLine({ order, item, canAct, onDone }) {
             <Button type="submit" size="sm" loading={busy}>
               Send to customer
             </Button>
-            {['failed', 'processing'].includes(item.fulfilStatus) && (
+            {['failed', 'processing', 'awaiting'].includes(item.fulfilStatus) && (
               <Button
                 type="button"
                 size="sm"
@@ -161,7 +176,9 @@ function UtilityLine({ order, item, canAct, onDone }) {
                 disabled={busy}
                 onClick={() => call('retry')}
               >
-                Try automatic delivery again
+                {item.fulfilStatus === 'awaiting'
+                  ? 'Buy it now from VTpass'
+                  : 'Try automatic delivery again'}
               </Button>
             )}
           </div>

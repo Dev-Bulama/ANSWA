@@ -210,7 +210,14 @@ export function UtilityCard({ workspace, value, onChange, errors, onPlans, hasPl
             {(a) => <Input {...a} inputMode="decimal" value={value.fee} onChange={set('fee')} />}
           </Field>
         </div>
-        <Field label="Delivery">
+        <Field
+          label="Delivery"
+          hint={
+            value.delivery === 'manual'
+              ? 'Customers wait until someone on your team sends it. Choose Automatic to deliver instantly, day and night.'
+              : undefined
+          }
+        >
           {(a) => (
             <Select {...a} value={value.delivery} onChange={set('delivery')}>
               <option value="manual">

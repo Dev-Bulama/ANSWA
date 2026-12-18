@@ -2165,3 +2165,20 @@ then sent the customer to the business's website login. The first reply also off
   numbers or amounts itself.
 - **"Cancel" mid-purchase**: it no longer unsubscribes the customer. CANCEL, END and QUIT opt out only when no
   purchase step is open and no Cancel button was offered in the last 30 minutes. STOP always opts out.
+
+## D-169: Paid utility lines never wait in silence
+
+A customer paid for airtime on WhatsApp and nothing came. Utility products made by hand default to
+"My team sends" (`delivery: 'manual'`), so a paid line waited for someone to press Send. The team got an alert,
+but the customer was told nothing, and the order page didn't say why the line was waiting.
+
+- `waitForTeam()` in `utility-fulfil.js` handles every paid line the team has to send. A line goes there when
+  the product is set to manual, when no VTpass account is connected, or when the product has no service ID. It:
+  - stores `delivery.waiting` (`manual` | `no_provider` | `no_service_id`);
+  - alerts the team with the reason;
+  - messages the customer: "Payment received ✅ We're sending your … to … now".
+- The order page explains the reason and offers "Buy it now from VTpass" on waiting lines. This uses
+  `retryItem`, which always tries the provider: the owner chose to.
+- Airtime products saved without a service ID get one from the network in their name (`serviceIdFor`:
+  mtn, glo, airtel, etisalat/9mobile).
+- The product editor's Delivery field explains that "My team sends" makes customers wait.

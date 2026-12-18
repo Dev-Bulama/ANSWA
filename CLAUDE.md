@@ -354,6 +354,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - WhatsApp taps and typed buys (D-168): `messaging/taps.js` `resolveTap` (title + `contextId` when a provider loses
   our button id), `utilityStarters` (`shop:usvc:<service>`, first-reply buttons), `utilitySalesContext` (AI rule),
   soft CANCEL/END/QUIT don't opt out while a step is open (`stepOpen` in `inbound.js`).
+- Paid lines the team must send go through `waitForTeam()` (reason in `delivery.waiting`, customer told); airtime
+  service IDs from the network name via `serviceIdFor` (D-169).
 - SPA: `commerce/UtilitySettings.jsx` (editor card + presets), `UtilityProviderCard.jsx`, `UtilityLine` in
   `OrderDetail.jsx`. Shop form in `shop.ejs` + `public/js/shop.js`. Tests: `tests/api/utility-products.test.js`.
 
