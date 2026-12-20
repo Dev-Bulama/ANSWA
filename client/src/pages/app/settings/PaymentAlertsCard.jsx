@@ -92,6 +92,13 @@ export default function PaymentAlertsCard({ canManage }) {
               onChange={(v) => set({ emailAttempts: v })}
             />
             <Row
+              label="“Payment received” pop-up"
+              hint="Every payment opens a pop-up with Dismiss and “I’ll attend to this customer”. Payments that came in while you were away pop up when you next open the dashboard. Off: a small notice instead."
+              checked={s.popup !== false}
+              disabled={!canManage}
+              onChange={(v) => set({ popup: v })}
+            />
+            <Row
               label="Loud alarm in the dashboard"
               hint="Rings on every open dashboard of your team until someone takes the customer. Attempts and failures get a short chime."
               checked={s.sound}

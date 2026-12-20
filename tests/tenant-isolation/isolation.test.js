@@ -1169,6 +1169,7 @@ describe('tenant isolation', () => {
       ['get', `/orders/${b.orderId}/receipt.pdf`],
       ['post', `/orders/${b.orderId}/payment-link`],
       ['post', `/payments/${b.paymentId}/attend`],
+      ['post', `/payments/${b.paymentId}/dismiss`],
       ['get', `/transfers/${b.transferId}`],
       ['post', `/transfers/${b.transferId}/confirm`],
       ['post', `/transfers/${b.transferId}/reject`, { reason: 'Not received' }],

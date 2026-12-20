@@ -36,6 +36,21 @@ export function PaymentAlarm({ workspace }) {
     };
   }, []);
 
+  // Payments that came in while the dashboard was closed pop up when it opens (D-175).
+  useEffect(() => {
+    let live = true;
+    api
+      .get(`/w/${workspace.id}/payments/missed`)
+      .then((r) => {
+        if (!live || !r?.payments?.length) return;
+        setQueue((q) => [...q, ...r.payments.filter((p) => !q.some((x) => x.id === p.id))]);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [workspace.id]);
+
   useEffect(() => {
     const s = getSocket();
     const onAlert = (a) => {
@@ -79,9 +94,12 @@ export function PaymentAlarm({ workspace }) {
     };
   }, [currentId, currentSound, currentTitle]);
 
+  // Hidden for me only; teammates still see it until someone attends.
   const dismiss = () => {
+    const a = current;
     stopRef.current?.();
     setQueue((q) => q.slice(1));
+    if (a && !a.test) api.post(`/w/${workspace.id}/payments/${a.id}/dismiss`).catch(() => {});
   };
   // Claim the customer: everyone else's alarm stops and no more calls go out.
   const attend = async () => {
@@ -138,6 +156,11 @@ export function PaymentAlarm({ workspace }) {
           <p className="text-xs text-muted-foreground">
             The first person to attend stops the alarm and the phone calls for everyone.
           </p>
+          {current.missed && (
+            <p className="text-xs text-muted-foreground">
+              This came in while you were away and nobody has attended to it yet.
+            </p>
+          )}
           {queue.length > 1 && (
             <p className="text-xs text-muted-foreground">{queue.length - 1} more after this one</p>
           )}

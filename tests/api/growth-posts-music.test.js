@@ -14,6 +14,7 @@ import { platformOf, postQueries, ruleCheck } from '../../src/modules/growth/pos
 import { artistTemplate, groundedIn, writeEmail } from '../../src/modules/growth/compose.js';
 import { isArtist, isArtistText } from '../../src/modules/growth/music.js';
 import { heuristicIcp } from '../../src/modules/growth/icp.js';
+import { looksLikePerson, partyOf, wanted } from '../../src/modules/growth/party.js';
 
 const runJobs = async () => {
   await db('jobs')
@@ -49,7 +50,7 @@ describe('buyer posts and strict emails (D-171)', () => {
       icp: { keywords: ['caterer'] },
       places: ['Lagos'],
       platforms: ['facebook', 'web'],
-      offset: 4,
+      offset: 6, // after the six ways of asking on Facebook
       max: 2,
     });
     expect(later.every((q) => !q.query.includes('site:'))).toBe(true);
@@ -183,7 +184,17 @@ describe('buyer posts and strict emails (D-171)', () => {
       const p = await db('growth_prospects')
         .where({ workspace_id: owner.ws.id, email: 'bride.lekki@example.com' })
         .first();
-      expect(p).toMatchObject({ source: 'social', evidence_level: 'confirmed' });
+      expect(p).toMatchObject({
+        source: 'social',
+        evidence_level: 'confirmed',
+        party: 'individual',
+      });
+      // The Individuals filter finds the person asking (D-176).
+      const people = await a.get(W('/growth/prospects?party=individual'));
+      expect(people.status, JSON.stringify(people.body)).toBe(200);
+      expect(people.body.prospects.map((x) => x.email)).toContain('bride.lekki@example.com');
+      expect(people.body.prospects.every((x) => x.party === 'individual')).toBe(true);
+      expect(people.body.parties.individual).toBeGreaterThanOrEqual(1);
 
       const reply = await a.post(W(`/growth/posts/${post.id}/reply`));
       expect(reply.status).toBe(200);
@@ -192,6 +203,27 @@ describe('buyer posts and strict emails (D-171)', () => {
       expect(won.body.post.status).toBe('won');
       expect((await a.get(W('/growth/posts?status=won'))).body.posts).toHaveLength(1);
     });
+  });
+});
+
+describe('individuals and businesses (D-176)', () => {
+  it('tells people from businesses', () => {
+    expect(looksLikePerson('Ngozi Okafor')).toBe(true);
+    expect(looksLikePerson('Dr. Tunde Bakare')).toBe(true);
+    expect(looksLikePerson('Tasty Bites Kitchen')).toBe(false);
+    expect(looksLikePerson('Ade Ventures Ltd')).toBe(false);
+    expect(looksLikePerson('Madonna')).toBe(false);
+    expect(partyOf({ source: 'social', name: 'Bride in Lekki' })).toBe('individual');
+    expect(partyOf({ source: 'social', name: 'Lekki Events Hub' })).toBe('business');
+    expect(partyOf({ source: 'osm', category: 'tutor', name: 'Ngozi Okafor' })).toBe('individual');
+    expect(partyOf({ source: 'osm', category: 'restaurant', name: 'Ngozi Okafor' })).toBe(
+      'business',
+    );
+    expect(partyOf({ source: 'manual', name: 'Chidi Eze' })).toBe('individual');
+    expect(partyOf({ source: 'osm', name: 'X', party: 'individual' })).toBe('individual');
+    expect(wanted('both', 'business')).toBe(true);
+    expect(wanted('individuals', 'business')).toBe(false);
+    expect(wanted('businesses', 'individual')).toBe(false);
   });
 });
 

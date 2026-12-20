@@ -112,7 +112,8 @@ export function termsFor(icp, s = {}, { strict = false } = {}) {
 }
 
 // How buyers ask. Each query pairs one of these with one thing the business sells.
-const ASKS = ['"looking for"', '"need a"', '"recommend"', '"who can"'];
+// "I need" / "anyone know" are how individuals ask for themselves (D-176).
+const ASKS = ['"looking for"', '"need a"', '"I need"', '"recommend"', '"who can"', '"anyone know"'];
 
 /**
  * The searches for one run: what we sell × how buyers ask × where they post, in the chosen places. Runs

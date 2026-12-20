@@ -701,6 +701,7 @@ function Prospects({ base }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState('');
   const [temperature, setTemperature] = useState('');
+  const [party, setParty] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
@@ -708,9 +709,10 @@ function Prospects({ base }) {
   const params = new URLSearchParams({ page: String(page) });
   if (status) params.set('status', status);
   if (temperature) params.set('temperature', temperature);
+  if (party) params.set('party', party);
   if (search.trim()) params.set('q', search.trim());
   const q = useQuery({
-    queryKey: ['growth', workspace.id, 'prospects', status, temperature, search, page],
+    queryKey: ['growth', workspace.id, 'prospects', status, temperature, party, search, page],
     queryFn: () => api.get(`${base}/prospects?${params}`),
     placeholderData: (prev) => prev,
   });
@@ -737,6 +739,27 @@ function Prospects({ base }) {
   return (
     <Card>
       <CardContent className="space-y-4 pt-6">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Individuals or businesses">
+          {[
+            ['', 'Everyone', null],
+            ['individual', 'Individuals', q.data?.parties?.individual],
+            ['business', 'Businesses', q.data?.parties?.business],
+          ].map(([k, label, n]) => (
+            <Button
+              key={k || 'all'}
+              size="sm"
+              variant={party === k ? 'default' : 'outline'}
+              aria-pressed={party === k}
+              onClick={() => {
+                setParty(k);
+                setPage(1);
+              }}
+            >
+              {label}
+              {n != null && <span className="tabular-nums opacity-75">{n}</span>}
+            </Button>
+          ))}
+        </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             aria-label="Search prospects"
@@ -801,7 +824,7 @@ function Prospects({ base }) {
           <EmptyState
             icon={Search}
             title="No prospects yet"
-            description="Once the agent is running, businesses it finds show up here. You can also add people you know with “Add contacts”."
+            description="Once the agent is running, the people and businesses it finds show up here. You can also add people you know with “Add contacts”."
             action={
               <Button variant="outline" onClick={() => setAdding(true)}>
                 <UserPlus className="size-4" /> Add contacts
@@ -813,7 +836,7 @@ function Prospects({ base }) {
             <Table>
               <THead>
                 <TR>
-                  <TH>Business</TH>
+                  <TH>Prospect</TH>
                   <TH>Lead</TH>
                   <TH>Status</TH>
                   <TH>Emails</TH>
@@ -826,7 +849,12 @@ function Prospects({ base }) {
                   return (
                     <TR key={p.id}>
                       <TD className="min-w-0 max-w-xs">
-                        <p className="truncate font-medium">{p.name}</p>
+                        <p className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium">{p.name}</span>
+                          <Badge variant="outline" className="shrink-0">
+                            {p.party === 'individual' ? 'Individual' : 'Business'}
+                          </Badge>
+                        </p>
                         <p className="truncate text-xs text-muted-foreground">
                           {[p.categoryLabel, p.city, p.email, p.phone].filter(Boolean).join(' · ')}
                         </p>
@@ -1189,6 +1217,7 @@ function Setup({ base, data }) {
         intentSearch: s.intentSearch,
         buyerPosts: s.buyerPosts,
         platforms: s.platforms ?? [],
+        audience: s.audience ?? 'both',
       }),
     onSuccess: (r) => {
       setErrors({});
@@ -1590,6 +1619,22 @@ function Setup({ base, data }) {
                     {n}
                   </option>
                 ))}
+              </Select>
+            )}
+          </Field>
+          <Field
+            label="Who to find"
+            hint="Individuals: people who post that they need what you sell, and freelancers known by their own name. Businesses: shops, offices, churches, venues and other organisations."
+          >
+            {(p) => (
+              <Select
+                {...p}
+                value={s.audience ?? 'both'}
+                onChange={(e) => set({ audience: e.target.value })}
+              >
+                <option value="both">Individuals and businesses</option>
+                <option value="individuals">Individuals only</option>
+                <option value="businesses">Businesses only</option>
               </Select>
             )}
           </Field>

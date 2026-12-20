@@ -62,6 +62,7 @@ describe('payment alerts', () => {
     expect(r.body.settings).toEqual({
       email: true,
       emailAttempts: true,
+      popup: true,
       sound: true,
       call: false,
       callMinAmount: 0,
@@ -115,6 +116,54 @@ describe('payment alerts', () => {
       { verified: true },
     );
     expect(await emailsTo(owner.email)).toHaveLength(2);
+  });
+
+  it('shows missed payment pop-ups until attended or dismissed, and can be switched off (D-175)', async () => {
+    const ref = await checkout('Data bundle');
+    await pub.post(`/pay/demo/${ref}`).type('form').send({ action: 'pay' });
+    await drainJobs();
+    const payment = await db('payments').where({ reference: ref }).first();
+    expect(payment.status).toBe('succeeded');
+    const missed = await a.get(W('/payments/missed'));
+    expect(missed.status).toBe(200);
+    const mine = missed.body.payments.find((x) => x.id === payment.public_id);
+    expect(mine).toMatchObject({
+      loud: true,
+      missed: true,
+      customer: 'Kemi Bello',
+      amount: '₦30,000',
+    });
+
+    // A teammate dismissing hides it only for them.
+    const agent = await makeUser({ name: 'Shop Agent', workspace: false });
+    await db('workspace_members').insert({
+      workspace_id: owner.ws.id,
+      user_id: agent.user.id,
+      role: 'agent',
+    });
+    const b = await loginAs(agent);
+    expect((await b.post(W(`/payments/${payment.public_id}/dismiss`))).status).toBe(200);
+    const theirs = (await b.get(W('/payments/missed'))).body.payments;
+    expect(theirs.some((x) => x.id === payment.public_id)).toBe(false);
+    expect(
+      (await a.get(W('/payments/missed'))).body.payments.some((x) => x.id === payment.public_id),
+    ).toBe(true);
+
+    // Attending clears it for everyone.
+    await a.post(W(`/payments/${payment.public_id}/attend`));
+    expect(
+      (await a.get(W('/payments/missed'))).body.payments.some((x) => x.id === payment.public_id),
+    ).toBe(false);
+
+    // Switched off: a toast instead of the pop-up, and nothing waits for the next visit.
+    await a.put(W('/payments/alerts')).send({ popup: false });
+    events = [];
+    const ref2 = await checkout('Airtime');
+    await pub.post(`/pay/demo/${ref2}`).type('form').send({ action: 'pay' });
+    await drainJobs();
+    expect(events.find((e) => e.payload.kind === 'succeeded').payload.loud).toBe(false);
+    expect((await a.get(W('/payments/missed'))).body.payments).toEqual([]);
+    await a.put(W('/payments/alerts')).send({ popup: true });
   });
 
   it('emails when a payment fails, and respects the owner’s switches', async () => {

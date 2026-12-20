@@ -188,6 +188,7 @@ export function registerGrowthRoutes(r) {
       query: z.object({
         status: z.enum(STATUSES).optional(),
         temperature: z.enum(['hot', 'warm', 'cold', 'unqualified']).optional(),
+        party: z.enum(['individual', 'business']).optional(),
         q: z.string().trim().max(100).optional(),
         page: z.coerce.number().int().min(1).max(1000).optional(),
       }),

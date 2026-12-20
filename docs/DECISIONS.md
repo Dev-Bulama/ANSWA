@@ -2248,3 +2248,26 @@ but the customer was told nothing, and the order page didn't say why the line wa
   Flutterwave needs one key and one webhook hash.
 - Also: business type `music_artist` ("Music Artist") always shows the Music tab (`isArtist`), and the artist
   email opening uses `artistIntro()`.
+
+## D-175: "Payment received" pop-up for every successful payment, with a switch
+
+- **What:** the dashboard pop-up (`PaymentAlarm`, Dismiss / "I’ll attend to this customer") now also shows
+  payments that came in while nobody was looking. `missedPayments(ws, user)` in `payments/alerts.js` returns
+  successful payments from the last 48 h (`POPUP_WINDOW_HOURS`) that nobody attended and this person hasn't
+  dismissed; the SPA loads them from `GET /payments/missed` on start. Dismiss is per person
+  (`POST /payments/:id/dismiss` → `payments.alerts.dismissed`); attending clears it for everyone.
+- Setting `paymentAlerts.popup` (default on; Settings → Payment alerts). Off: no pop-up, no missed list.
+- **Why:** businesses selling airtime/data want to see every sale even if the tab was closed when it landed.
+
+## D-176: Growth Agent finds individuals as well as businesses
+
+- **What:** `growth_prospects.party` (`business` | `individual`), set by `partyOf()` in `growth/party.js`:
+  public posts are people unless they name an organisation; added/imported person-like names are people;
+  listings in solo trades (`SOLO_CATEGORIES`) under a personal name are people; the rest are businesses.
+- Agent setting `audience` (`both` | `individuals` | `businesses`, "Who to find"): `insertProspect` skips
+  the other kind (manual adds always kept); `individuals` searches only solo categories plus buyer posts,
+  skips intent search, and needs no categories to start. More ways of asking in post searches (`ASKS`).
+- Prospects list: `?party=` filter and `parties` counts; SPA "Everyone / Individuals / Businesses" buttons and
+  a badge on each row.
+- **Why:** owners selling to consumers want the people asking, not only shops. We only use names and
+  contact details people published themselves (D-165).

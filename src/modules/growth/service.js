@@ -48,6 +48,7 @@ import { buildIcp, icpOf } from './icp.js';
 import { detectSignals, intentFromResult } from './signals.js';
 import { PLATFORM_KEYS, discoverPosts } from './posts.js';
 import { featuredTrack, featuredTrackUrl, isArtist } from './music.js';
+import { AUDIENCES, SOLO_CATEGORIES, partyOf, wanted } from './party.js';
 import { categoryOf } from './plan.js';
 import { bestContact } from './people.js';
 import { checkEmail, checkPhone } from './verify.js';
@@ -98,6 +99,8 @@ export const settingsSchema = z.object({
   buyerPosts: z.boolean().optional(),
   platforms: z.array(z.enum(PLATFORM_KEYS)).max(PLATFORM_KEYS.length).optional(),
   postMinScore: z.coerce.number().int().min(40).max(95).optional(),
+  // D-176: who to find: people, businesses or both.
+  audience: z.enum(AUDIENCES).optional(),
 });
 
 const DEFAULTS = {
@@ -132,6 +135,7 @@ const DEFAULTS = {
   buyerPosts: true,
   platforms: [],
   postMinScore: 60,
+  audience: 'both',
 };
 
 export const settingsOf = (agent) => ({ ...DEFAULTS, ...(json(agent.settings) ?? {}) });
@@ -176,7 +180,8 @@ export async function readiness(agent) {
   const missing = [];
   if (!s.offer) missing.push('Describe what you offer');
   if (!s.link) missing.push('Add the link people should visit');
-  if (!s.categories.length) missing.push('Pick the kinds of businesses to find');
+  if (!s.categories.length && s.audience !== 'individuals')
+    missing.push('Pick the kinds of businesses to find');
   if (!s.places.length) missing.push('Add at least one city or area');
   const sender = await senderFor(agent);
   if (!sender) missing.push('Choose the Business Email address to send from');
@@ -387,7 +392,12 @@ export async function discover(agentId) {
     });
     return { found: 0 };
   }
-  const categories = s.categories.map(categoryBy).filter(Boolean);
+  // People only (D-176): listings are searched just in trades where people work under their own name;
+  // public posts (and solo listings) supply the individuals.
+  const categories = s.categories
+    .map(categoryBy)
+    .filter(Boolean)
+    .filter((c) => s.audience !== 'individuals' || SOLO_CATEGORIES.has(c.key));
   // The owner's own target (D-165): stop adding once the list is that long.
   let target = Infinity;
   if (s.prospectTarget) {
@@ -413,6 +423,10 @@ export async function discover(agentId) {
     // Share the batch between the places still to search.
     const left = order.length - searched.length - problems.length;
     const share = Math.max(5, Math.ceil((limit - found) / Math.max(1, left)));
+    if (!categories.length) {
+      searched.push(place);
+      continue;
+    }
     try {
       const { listings, country, notFound } = await findBusinesses({
         categories,
@@ -523,7 +537,14 @@ export async function discover(agentId) {
  */
 async function discoverIntent(agent, ws, s, places, limit) {
   const icp = icpOf(s);
-  if (s.intentSearch === false || !icp.phrases?.length || limit <= 0) return 0;
+  // Intent results are organisations' pages (tenders, job posts): none for a people-only agent.
+  if (
+    s.intentSearch === false ||
+    s.audience === 'individuals' ||
+    !icp.phrases?.length ||
+    limit <= 0
+  )
+    return 0;
   const cfg = await getSetting('growth');
   if (cfg.intentSearch?.enabled === false) return 0;
   let found = 0;
@@ -758,6 +779,9 @@ async function insertProspect(agent, l) {
     })
     .first('id');
   if (dupe || (!domain && !email)) return null;
+  // D-176: only the kind of prospect the owner wants (people they add themselves always count).
+  const party = partyOf(l);
+  if (l.source !== 'manual' && !wanted(settingsOf(agent).audience, party)) return null;
   try {
     const [id] = await db('growth_prospects').insert({
       public_id: newPublicId(),
@@ -774,6 +798,7 @@ async function insertProspect(agent, l) {
       socials: JSON.stringify(l.socials ?? {}),
       signals: JSON.stringify(l.signals ?? {}),
       source: l.source ?? 'osm',
+      party,
       source_ref: l.sourceRef ? String(l.sourceRef).slice(0, 120) : null,
       source_url: l.sourceUrl ? String(l.sourceUrl).slice(0, 500) : null,
       token: crypto.randomBytes(18).toString('base64url'),
@@ -1963,6 +1988,7 @@ export function serializeProspect(p) {
     name: p.name,
     category: p.category,
     categoryLabel: categoryBy(p.category)?.label ?? p.category,
+    party: p.party ?? 'business',
     website: p.website,
     email: p.email,
     phone: p.phone,
@@ -2027,7 +2053,7 @@ export function pipelineStage(p) {
   return 'discovered';
 }
 
-export async function listProspects(ws, { status, q, page = 1, temperature = null }) {
+export async function listProspects(ws, { status, q, page = 1, temperature = null, party = null }) {
   const query = db('growth_prospects as p')
     .leftJoin('email_threads as t', 't.id', 'p.thread_id')
     .leftJoin('contacts as c', 'c.id', 'p.contact_id')
@@ -2035,6 +2061,14 @@ export async function listProspects(ws, { status, q, page = 1, temperature = nul
   if (status === 'responded') query.whereIn('p.status', RESPONDED);
   else if (status) query.where('p.status', status);
   if (temperature) query.where('p.temperature', temperature);
+  // Counts per kind for the Individuals / Businesses filter (before that filter applies).
+  const kinds = await query
+    .clone()
+    .clearSelect()
+    .select('p.party')
+    .count({ n: '*' })
+    .groupBy('p.party');
+  if (party) query.where('p.party', party);
   if (q)
     query.where((w) =>
       w
@@ -2048,7 +2082,9 @@ export async function listProspects(ws, { status, q, page = 1, temperature = nul
     .orderBy('p.id', 'desc')
     .limit(50)
     .offset((page - 1) * 50);
-  return { prospects: rows.map(serializeProspect), total: Number(n), page };
+  const parties = { individual: 0, business: 0 };
+  for (const k of kinds) parties[k.party] = Number(k.n);
+  return { prospects: rows.map(serializeProspect), total: Number(n), page, parties };
 }
 
 export async function prospectFor(ws, publicId) {

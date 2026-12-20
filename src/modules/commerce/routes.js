@@ -1106,6 +1106,24 @@ export function registerCommerceRoutes(r) {
       res.json(await alerts.alertsView(req.ctx.workspace, req.ctx.user));
     },
   );
+  // Pop-ups for payments that came in while the dashboard was closed (D-175).
+  r.get('/payments/missed', requirePermission('inbox.reply'), async (req, res) => {
+    res.json({ payments: await alerts.missedPayments(req.ctx.workspace, req.ctx.user) });
+  });
+  r.post(
+    '/payments/:paymentId/dismiss',
+    requirePermission('inbox.reply'),
+    validate({ params: z.object({ ws: ULID, paymentId: ULID }) }),
+    async (req, res) => {
+      const r2 = await alerts.dismissPayment(
+        req.ctx.workspace,
+        req.valid.params.paymentId,
+        req.ctx.user,
+      );
+      if (!r2) throw notFound('Payment');
+      res.json(r2);
+    },
+  );
   // "Attend to customer" in the dashboard: stops the alarms and the call chain for everyone.
   r.post(
     '/payments/:paymentId/attend',

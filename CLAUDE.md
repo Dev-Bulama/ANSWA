@@ -336,6 +336,8 @@ kind)` (email `payment_alert`, Socket.IO `payment.alert`, job `payments.alert.ca
   in `payments/alerts.js` (jobs `payments.alert.call`, `.call.next`, `.call.watchdog`); per-call dialing and
   the press-1 script are `placePaymentCall()` + `paymentCallTurn` in `billing/outreach.js` (reason
   `payment_received`). Who wants calls: `workspace_members.payment_calls`. Attend: `POST /payments/:id/attend`.
+- Pop-up (D-175): setting `popup`, `missedPayments` (48 h, unattended, not dismissed by this person) via
+  `GET /payments/missed`, `dismissPayment` (`POST /payments/:id/dismiss`); `PaymentAlarm` loads them on start.
 - API `/api/w/:ws/payments/alerts` (+ `/test`) in `commerce/routes.js`. SPA: `settings/PaymentAlertsCard.jsx`,
   `components/layout/PaymentAlarm.jsx`, sounds in `lib/alarm.js`.
 
@@ -394,6 +396,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `setMxLookup`), `scoring.js` (`leadScore` → score/temperature/breakdown); intent search `searchIntent` /
   `setIntentSource` in `adapters/prospects`. Columns `temperature`, `evidence`, `contact_*`, `email_status`,
   `deal_stage` on `growth_prospects`; `POST /growth/icp` rebuilds the ICP. Tests `tests/api/growth-intelligence.test.js`.
+- Individuals vs businesses (D-176): `party.js` (`partyOf`, `looksLikePerson`, `SOLO_CATEGORIES`, `wanted`),
+  column `growth_prospects.party`, agent setting `audience`, prospects `?party=` + `parties` counts.
 - Buyer posts (D-171): `posts.js` (`postQueries`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,
   `listPosts`, `draftReply`), `searchPosts` / `setPostSource` / `searchReady` in `adapters/prospects`, table `growth_posts`.
   Offer emails must pass `groundedIn()` (compose.js). SPA `growth/BuyerPosts.jsx` (tab `?tab=posts`).

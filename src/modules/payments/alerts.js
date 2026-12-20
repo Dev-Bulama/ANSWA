@@ -24,6 +24,9 @@ export const DEFAULT_PAYMENT_ALERTS = {
   email: true,
   // ...and when a customer opens a payment page or a payment fails.
   emailAttempts: true,
+  // "Payment received" pop-up (Dismiss / I'll attend) on every payment; shown again on the next
+  // visit if the dashboard was closed when the money came in (D-175).
+  popup: true,
   // Loud alarm in the dashboard (every open tab of the team).
   sound: true,
   // AI calls when money comes in: the team members who opted in, in turn, until one confirms.
@@ -40,6 +43,7 @@ export const paymentAlertsSchema = z
   .object({
     email: z.boolean(),
     emailAttempts: z.boolean(),
+    popup: z.boolean(),
     sound: z.boolean(),
     call: z.boolean(),
     callMinAmount: z.number().int().min(0).max(1e13),
@@ -342,18 +346,12 @@ export async function paymentAlert(payment, kind, { test = false } = {}) {
   }
 
   emitter(ws.id, 'payment.alert', {
+    ...popupView(c, kind),
     id: test ? `test-${Date.now()}` : payment.public_id,
-    kind,
     test,
-    title: HEADLINE[kind](c),
-    body: kind === 'succeeded' ? `For ${c.what}` : INTRO[kind](c),
-    amount: c.amount,
-    customer: c.customer,
-    customerPhone: c.customerPhone,
-    what: c.what,
-    link: c.link,
     sound: Boolean(s.sound),
-    loud: kind === 'succeeded',
+    // Money received: the pop-up (unless switched off, then a toast).
+    loud: kind === 'succeeded' && s.popup !== false,
   });
   out.realtime = true;
 
@@ -534,6 +532,65 @@ export async function markAttending(ws, paymentId, user) {
     byId: user.public_id ?? null,
   });
   return { already: false, byName: user.name };
+}
+
+function popupView(c, kind) {
+  return {
+    kind,
+    title: HEADLINE[kind](c),
+    body: kind === 'succeeded' ? `For ${c.what}` : INTRO[kind](c),
+    amount: c.amount,
+    customer: c.customer,
+    customerPhone: c.customerPhone,
+    what: c.what,
+    link: c.link,
+  };
+}
+
+/** How long a missed payment keeps popping up on the next visit. */
+export const POPUP_WINDOW_HOURS = 48;
+
+/**
+ * Payments received in the last two days that nobody attended to and this person hasn't dismissed:
+ * the dashboard shows their pop-ups when it opens, so a payment that came in while it was closed
+ * isn't missed (D-175).
+ */
+export async function missedPayments(ws, user) {
+  if (paymentAlertSettings(ws).popup === false) return [];
+  const rows = await db('payments')
+    .where({ workspace_id: ws.id, status: 'succeeded' })
+    .whereNull('attended_at')
+    .where('created_at', '>=', new Date(Date.now() - POPUP_WINDOW_HOURS * 3600_000))
+    .whereRaw("JSON_EXTRACT(COALESCE(alerts, '{}'), '$.succeeded') IS NOT NULL")
+    .orderBy('id')
+    .limit(30);
+  const out = [];
+  for (const p of rows) {
+    const dismissed = json(p.alerts, {}).dismissed ?? [];
+    if (dismissed.includes(user.id)) continue;
+    out.push({
+      ...popupView(await paymentContext(p, ws), 'succeeded'),
+      id: p.public_id,
+      test: false,
+      sound: false,
+      loud: true,
+      missed: true,
+    });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+/** "Dismiss" on the pop-up: hidden for this person only; teammates still see it. */
+export async function dismissPayment(ws, paymentPublicId, user) {
+  const p = await db('payments').where({ public_id: paymentPublicId, workspace_id: ws.id }).first();
+  if (!p) return null;
+  const alerts = json(p.alerts, {});
+  alerts.dismissed = [...new Set([...(alerts.dismissed ?? []), user.id])].slice(-50);
+  await db('payments')
+    .where({ id: p.id })
+    .update({ alerts: JSON.stringify(alerts) });
+  return { ok: true };
 }
 
 /** Dashboard "Attend to customer". */
