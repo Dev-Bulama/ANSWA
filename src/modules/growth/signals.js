@@ -178,8 +178,8 @@ export function detectSignals({ site = null, prospect, icp, now = new Date() }) 
   const stored =
     typeof prospect.signals === 'string' ? JSON.parse(prospect.signals) : (prospect.signals ?? {});
   const list = [];
-  const add = (key, evidence, extra = {}) => {
-    if (!wanted.has(key) || list.some((x) => x.key === key)) return;
+  const add = (key, evidence, extra = {}, force = false) => {
+    if ((!force && !wanted.has(key)) || list.some((x) => x.key === key)) return;
     list.push({
       key,
       kind: SIGNALS[key].kind,
@@ -247,9 +247,10 @@ export function detectSignals({ site = null, prospect, icp, now = new Date() }) 
   const grow = around(text, EXPANSION_RE);
   if (grow) add('expansion', grow, { topic: EXPANSION_RE.exec(grow)[0].toLowerCase() });
 
-  // Signals found by an intent search (the search result itself, D-165).
+  // Signals found by an intent search or a buyer post (the result itself, D-165/D-171). They were already
+  // checked against what we sell when found, so they count whatever the ICP's signal list says.
   for (const s of stored.intent ?? [])
-    if (SIGNALS[s.key]) add(s.key, s.evidence, { url: s.url, topic: s.topic });
+    if (SIGNALS[s.key]) add(s.key, s.evidence, { url: s.url, topic: s.topic }, true);
 
   // Strongest first: a published request, then other intent, then gaps.
   const weight = (x) =>

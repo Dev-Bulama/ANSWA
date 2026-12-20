@@ -125,6 +125,18 @@ export const CATEGORIES = [
     osm: ['["amenity"~"^(events_venue|conference_centre)$"]', '["craft"="caterer"]'],
     pitch: 'quotes and date availability questions',
   },
+  {
+    key: 'church',
+    label: 'Churches & ministries',
+    osm: ['["amenity"="place_of_worship"]["religion"="christian"]'],
+    pitch: 'programmes, crusades, conventions and special services',
+  },
+  {
+    key: 'nightlife',
+    label: 'Lounges, clubs & bars',
+    osm: ['["amenity"~"^(nightclub|pub|bar)$"]'],
+    pitch: 'weekend shows, live nights and special events',
+  },
 ];
 
 export const CATEGORY_KEYS = CATEGORIES.map((c) => c.key);

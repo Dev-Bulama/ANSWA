@@ -2194,3 +2194,44 @@ but the customer was told nothing, and the order page didn't say why the line wa
   hours). The team alert names VTpass's reason and is sent once per line. The customer gets one "on its way"
   message per line (`delivery.told`), however many retries or waits happen.
 - **Why:** delivery becomes instant again as soon as the owner fixes the account, without anyone watching orders.
+
+## D-171: Buyer posts from social networks and the web; emails only about what the business sells
+
+- **Context:** the owner wanted the Growth Agent to find people who will actually pay, by checking posts
+  everywhere the service is asked for, and to write emails based strictly on the business's own description,
+  services and products.
+- **Decision:** `growth/posts.js` runs search queries like `"looking for" <offer term> <city> site:<platform>` over
+  Facebook, Instagram, X, LinkedIn, Reddit, Nairaland, TikTok, Quora, Threads and the open web. It uses Brave
+  `searchPosts` with `freshness`, and the admin key `growth.brave.apiKey`. One AI call per batch keeps only real
+  buyers (score, need, urgency, why). The rule fallback needs a request phrase and no advert phrase. Posts older
+  than a month and duplicates are skipped. Posts go to `growth_posts`. The owner gets a drafted reply to paste
+  and marks the post replied, won or dismissed. A post that shares an email becomes a `social` prospect. Its
+  stored intent signal always counts (`force` in `detectSignals`), so it is confirmed evidence. Very good posts
+  notify the team (`new_lead`).
+- Offer emails must name an actual product or service from the facts and must not offer anything else.
+  `groundedIn()` rejects AI text that names nothing the business sells; the template is used instead. The
+  default lead quality for new agents is `warm`.
+- **Why:** we see only public posts that search engines index. We never log in, scrape private groups or post
+  as the business. Replies come from the owner, which also keeps their accounts safe. Agents and settings:
+  `buyerPosts`, `platforms`, `postMinScore`; platform settings `growth.buyerPosts`.
+
+## D-172: Artist promos: a song preview linked from booking emails, shown only to artists
+
+- **Context:** artists and music producers want bookings from churches, events, concerts and conferences, with a
+  part of their song in the email that prospects can play and download.
+- **Decision:** a Music tab (`growth/music.js`, table `growth_tracks`) appears only when `isArtist()` matches
+  the workspace's industry, profile or offer against the ICP theme `music` (makeup, nail, tattoo and graphic
+  artists excluded). The browser decodes the song, picks the loudest sustained window (usually the chorus, skipping
+  intro and outro), lets the artist move it, and encodes a mono 128 kbps MP3 with lamejs. Only that clip is
+  uploaded unless the artist allows full downloads. Email apps can't play audio, so the email's button reads
+  "▶ Listen to “Song”" and the click (`/g/:token/1`) opens the public `/m/:token` page (player with Range support,
+  download, Book button). Plays and downloads are counted. New prospect categories `church` and `nightlife`; the
+  artist email prompt pitches ministrations, events, concerts and conferences.
+- **Why:** browser-side picking needs no audio tooling on shared hosting and uploads ≤ 1 MB per preview.
+
+## D-173: Utilities marketing says we automate the business's own sales
+
+- The marketing feature, spoken intro and help article now say that businesses connect their own VTpass account
+  and we automate their sales. We don't sell airtime, data or bills ourselves.
+- The platform's own Growth Agent no longer pitches the house workspace's shop products (`businessContext`
+  uses empty facts for the house workspace).

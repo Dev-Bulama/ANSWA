@@ -19,7 +19,7 @@ export function defaultIntro(brand, marketing = {}) {
     hero ? `${hero.replace(/[.!]?$/, '.')}` : '',
     sub ? `${sub.replace(/[.!]?$/, '.')}` : '',
     `${brand} gives your business an AI assistant that answers customers day and night, on your website, WhatsApp, Instagram, Facebook, SMS and even phone calls.`,
-    'It learns your prices, products and opening hours from your website and documents, then answers questions, takes orders and payments, books appointments, and sells airtime, data and electricity tokens right inside the chat.',
+    'It learns your prices, products and opening hours from your website and documents, then answers questions, takes orders and payments, books appointments, and, for businesses that already sell airtime, data or electricity tokens, automates those sales from their own account right inside the chat.',
     'Every conversation lands in one shared inbox and a simple customer list, so you and your team never miss a lead.',
     'You can also send WhatsApp and SMS campaigns, collect reviews, create social media posts, check your website, and use a professional business email.',
     'Setting up takes about five minutes, and you don’t need to be technical: our step by step guide walks you through everything.',

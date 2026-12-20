@@ -650,6 +650,16 @@ export const SETTING_DEFAULTS = {
       maxSpanDeg: 0.6,
     },
     brave: { enabled: false, apiBase: 'https://api.search.brave.com/res/v1/web/search' },
+    // D-171: public posts where people ask for what a business sells, found through Brave's index of
+    // public pages (needs the Brave key). Each run spends `queriesPerRun` searches per agent.
+    buyerPosts: {
+      enabled: true,
+      queriesPerRun: 6,
+      perQuery: 10,
+      freshness: 'pm', // pd = past day, pw = past week, pm = past month, py = past year
+      minScore: 60, // AI score (0–100) a post needs to be kept
+      alertScore: 80, // the owner gets a notification from this score
+    },
     // Google Places API (New) Text Search: used first when an admin saves a key (reliable, paid after
     // Google's monthly free usage). OpenStreetMap tops up and is the fallback.
     google: { enabled: true, apiBase: 'https://places.googleapis.com/v1/places:searchText' },

@@ -8,6 +8,19 @@ import { enqueue } from '../../jobs/queue.js';
 import { CATEGORIES } from './catalog.js';
 import { suggestSetup } from './suggest.js';
 import { planSearch } from './plan.js';
+import { PLATFORMS, draftReply, listPosts, updatePost } from './posts.js';
+import {
+  MAX_TRACKS,
+  createTrack,
+  deleteTrack,
+  isArtist,
+  listTracks,
+  trackSchema,
+  updateTrack,
+  uploadTrackFile,
+} from './music.js';
+import express from 'express';
+import { searchReady } from '../../adapters/prospects/index.js';
 import {
   addManualProspects,
   assertProspectRoom,
@@ -67,6 +80,10 @@ async function overview(ws) {
     sending: { open: win.open, nextAt: win.nextAt, timezone: win.timezone },
     queue: await sendQueue(agent),
     plan: await planAllowance(ws),
+    // D-172: the Music tab only shows for artists and music producers.
+    artist: await isArtist(ws, settingsOf(agent)),
+    searchReady: await searchReady(),
+    platforms: Object.entries(PLATFORMS).map(([key, p]) => ({ key, label: p.label })),
     addresses: addresses.map((a) => ({
       id: a.public_id,
       address: `${a.local_part}@${a.domain}`,
@@ -267,6 +284,90 @@ export function registerGrowthRoutes(r) {
     async (req, res) => {
       await approveMessage(req.ctx.workspace, req.valid.params.messageId, req.valid.body ?? {});
       res.json({ ok: true });
+    },
+  );
+
+  // D-171: buyer posts (people publicly asking for what we sell).
+  const POST = z.object({ ws: ULID, buyerPostId: ULID });
+  r.get(
+    '/growth/posts',
+    MANAGE,
+    validate({
+      params: WS,
+      query: z.object({
+        status: z.enum(['new', 'replied', 'won', 'dismissed']).optional(),
+        page: z.coerce.number().int().min(1).max(200).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.json(await listPosts(req.ctx.workspace, req.valid.query));
+    },
+  );
+  r.patch(
+    '/growth/posts/:buyerPostId',
+    MANAGE,
+    validate({
+      params: POST,
+      body: z.object({ status: z.enum(['new', 'replied', 'won', 'dismissed']) }),
+    }),
+    async (req, res) => {
+      res.json({
+        post: await updatePost(req.ctx.workspace, req.valid.params.buyerPostId, req.valid.body),
+      });
+    },
+  );
+  r.post(
+    '/growth/posts/:buyerPostId/reply',
+    MANAGE,
+    validate({ params: POST }),
+    async (req, res) => {
+      res.json(await draftReply(req.ctx.workspace, req.valid.params.buyerPostId));
+    },
+  );
+
+  // D-172: artists' songs (preview page linked from the emails).
+  const TRACK = z.object({ ws: ULID, trackId: ULID });
+  r.get('/growth/tracks', MANAGE, validate({ params: WS }), async (req, res) => {
+    res.json({ tracks: await listTracks(req.ctx.workspace), max: MAX_TRACKS });
+  });
+  r.post(
+    '/growth/tracks',
+    MANAGE,
+    validate({ params: WS, body: trackSchema }),
+    async (req, res) => {
+      res.status(201).json({ track: await createTrack(req.ctx.workspace, req.valid.body) });
+    },
+  );
+  r.patch(
+    '/growth/tracks/:trackId',
+    MANAGE,
+    validate({ params: TRACK, body: trackSchema.partial() }),
+    async (req, res) => {
+      res.json({
+        track: await updateTrack(req.ctx.workspace, req.valid.params.trackId, req.valid.body),
+      });
+    },
+  );
+  r.delete('/growth/tracks/:trackId', MANAGE, validate({ params: TRACK }), async (req, res) => {
+    await deleteTrack(req.ctx.workspace, req.valid.params.trackId);
+    res.json({ ok: true });
+  });
+  r.put(
+    '/growth/tracks/:trackId/:kind',
+    MANAGE,
+    express.raw({ type: () => true, limit: '31mb' }),
+    validate({
+      params: z.object({ ws: ULID, trackId: ULID, kind: z.enum(['preview', 'song', 'cover']) }),
+    }),
+    async (req, res) => {
+      const track = await uploadTrackFile(
+        req.ctx.workspace,
+        req.ctx.user,
+        req.valid.params.trackId,
+        req.valid.params.kind,
+        { buffer: req.body, filename: String(req.get('x-filename') ?? '').slice(0, 200) },
+      );
+      res.json({ track });
     },
   );
 

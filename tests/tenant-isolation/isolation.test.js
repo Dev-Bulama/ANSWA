@@ -74,6 +74,9 @@ const FILLERS = {
   ruleId: (b) => b.ruleId,
   prospectId: (b) => b.prospectId,
   messageId: (b) => b.growthMessageId,
+  buyerPostId: (b) => b.buyerPostId,
+  trackId: (b) => b.trackId,
+  kind: () => 'cover',
   lineId: () => '1',
   ticketId: (b) => b.ticketId,
   feature: () => 'domains',
@@ -90,6 +93,9 @@ const BODIES = {
   'PUT /growth': { offer: 'Pwned' },
   'PATCH /growth/prospects/:prospectId': { action: 'exclude' },
   'PATCH /growth/messages/:messageId': { subject: 'Pwned subject' },
+  'PATCH /growth/posts/:buyerPostId': { status: 'won' },
+  'POST /growth/tracks': { title: 'Pwned' },
+  'PATCH /growth/tracks/:trackId': { title: 'Pwned' },
   'POST /toolkit/sites': { url: 'pwned-site.example.org' },
   'PATCH /toolkit/sites/:siteId': { seoSchedule: 'off' },
   'POST /toolkit/sites/:siteId/verify': { method: 'dns' },
@@ -1016,6 +1022,22 @@ describe('tenant isolation', () => {
       subject: 'B secret pitch',
       body: 'secret',
     });
+    await db('growth_posts').insert({
+      public_id: (b.buyerPostId = newPublicId()),
+      workspace_id: b.ws.id,
+      agent_id: gaId,
+      url_hash: 'b'.repeat(40),
+      url: 'https://www.facebook.com/b-secret-post',
+      platform: 'facebook',
+      title: 'B secret buyer post',
+      score: 80,
+    });
+    await db('growth_tracks').insert({
+      public_id: (b.trackId = newPublicId()),
+      workspace_id: b.ws.id,
+      title: 'B secret song',
+      share_token: 'b-secret-track-token-01',
+    });
     const [saId] = await db('social_accounts').insert({
       public_id: (b.socialAccountId = newPublicId()),
       workspace_id: b.ws.id,
@@ -1187,6 +1209,10 @@ describe('tenant isolation', () => {
       ['patch', `/growth/messages/${b.growthMessageId}`, { subject: 'Pwned subject' }],
       ['post', `/growth/messages/${b.growthMessageId}/approve`],
       ['post', `/growth/messages/${b.growthMessageId}/discard`],
+      ['patch', `/growth/posts/${b.buyerPostId}`, { status: 'won' }],
+      ['post', `/growth/posts/${b.buyerPostId}/reply`],
+      ['patch', `/growth/tracks/${b.trackId}`, { title: 'Pwned' }],
+      ['delete', `/growth/tracks/${b.trackId}`],
       ['patch', `/social/accounts/${b.socialAccountId}`, { commentMode: 'off' }],
       ['delete', `/social/accounts/${b.socialAccountId}`],
       ['post', `/social/accounts/${b.socialAccountId}/test-comment`, { text: 'pwned' }],

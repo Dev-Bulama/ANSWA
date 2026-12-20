@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<main class="wrap mu">
+  <div class="card mu-card">
+    <% if (coverUrl) { %><img class="mu-cover" src="<%= coverUrl %>" alt="<%= track.title %> cover"><% } else { %><div class="mu-cover mu-blank" aria-hidden="true">♪</div><% } %>
+    <div class="mu-body">
+      <p class="muted small mu-kicker"><%= track.genre ? track.genre + ' · ' : '' %>Preview</p>
+      <h1 class="mu-title"><%= track.title %></h1>
+      <p class="mu-artist"><%= artist %></p>
+      <audio id="mu-audio" class="mu-audio" controls preload="metadata" src="<%= audioUrl %>" data-play="<%= playUrl %>"></audio>
+      <% if (track.description) { %><p class="muted mu-desc"><%= track.description %></p><% } %>
+      <div class="mu-actions">
+        <% if (bookUrl) { %><a class="btn" href="<%= bookUrl %>" rel="noopener">Book <%= artist %></a><% } %>
+        <% if (downloadUrl) { %><a class="btn ghost" href="<%= downloadUrl %>" download><%= downloadLabel %></a><% } %>
+      </div>
+      <p class="muted small u9">To book <%= artist %> for a church programme, event, concert or conference, reply to the email you received<%= bookUrl ? ' or use the button above' : '' %>.</p>
+    </div>
+  </div>
+</main>
+<script src="/js/music.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

@@ -33,6 +33,8 @@ import {
 } from '@/components/ui/misc';
 import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
+import BuyerPosts from './BuyerPosts';
+import Music from './Music';
 
 const STATUS = {
   found: ['Checking', 'secondary'],
@@ -184,7 +186,7 @@ export default function Growth() {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const base = `/w/${workspace.id}/growth`;
-  const [tab, setTab] = useState(null);
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('tab'));
   const q = useQuery({ queryKey: ['growth', workspace.id], queryFn: () => api.get(base) });
   const toggle = useMutation({
     mutationFn: (action) => api.post(`${base}/${action}`),
@@ -232,8 +234,20 @@ export default function Growth() {
   const { agent, stats, sending, queue, plan } = q.data;
   const notIncluded = plan && !plan.included;
   const due = (queue?.ready ?? 0) + (queue?.followUps ?? 0);
-  const current =
-    tab ?? (agent.status === 'setup' ? 'setup' : stats.pendingApproval ? 'approvals' : 'prospects');
+  const tabs = [
+    { value: 'approvals', label: 'To approve', count: stats.pendingApproval },
+    { value: 'prospects', label: 'Prospects', count: stats.found },
+    { value: 'posts', label: 'Buyer posts' },
+    ...(q.data.artist ? [{ value: 'music', label: 'Music' }] : []),
+    { value: 'setup', label: 'Setup' },
+  ];
+  const current = tabs.some((t) => t.value === tab)
+    ? tab
+    : agent.status === 'setup'
+      ? 'setup'
+      : stats.pendingApproval
+        ? 'approvals'
+        : 'prospects';
   const [label, variant] = AGENT[agent.status];
 
   return (
@@ -435,18 +449,11 @@ export default function Growth() {
 
       {agent.status !== 'setup' && <HowItWorks base={base} agent={agent} stats={stats} />}
 
-      <Tabs
-        className="mb-4"
-        value={current}
-        onChange={setTab}
-        tabs={[
-          { value: 'approvals', label: 'To approve', count: stats.pendingApproval },
-          { value: 'prospects', label: 'Prospects', count: stats.found },
-          { value: 'setup', label: 'Setup' },
-        ]}
-      />
+      <Tabs className="mb-4" value={current} onChange={setTab} tabs={tabs} />
       {current === 'approvals' && <Approvals base={base} />}
       {current === 'prospects' && <Prospects base={base} />}
+      {current === 'posts' && <BuyerPosts base={base} searchReady={q.data.searchReady} />}
+      {current === 'music' && <Music base={base} />}
       {current === 'setup' && <Setup base={base} data={q.data} />}
     </div>
   );
@@ -1180,6 +1187,8 @@ function Setup({ base, data }) {
         prospectTarget: s.prospectTarget || null,
         followUpDays: (s.followUpDays ?? []).filter((n) => Number(n) > 0).map(Number),
         intentSearch: s.intentSearch,
+        buyerPosts: s.buyerPosts,
+        platforms: s.platforms ?? [],
       }),
     onSuccess: (r) => {
       setErrors({});
@@ -1591,7 +1600,7 @@ function Setup({ base, data }) {
             {(p) => (
               <Select
                 {...p}
-                value={s.quality ?? 'all'}
+                value={s.quality ?? 'warm'}
                 onChange={(e) => set({ quality: e.target.value })}
               >
                 <option value="all">Hot, warm and cold</option>
@@ -1659,6 +1668,47 @@ function Setup({ base, data }) {
               onChange={(v) => set({ intentSearch: v })}
             />
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Find people posting that they need it</p>
+              <p className="text-xs text-muted-foreground">
+                Checks public posts on social networks, forums and the web for people asking for
+                what you sell. Each one is checked by AI and listed in “Buyer posts” with a reply
+                you can paste.
+              </p>
+            </div>
+            <Switch
+              label="Find people posting that they need it"
+              checked={s.buyerPosts !== false}
+              onChange={(v) => set({ buyerPosts: v })}
+            />
+          </div>
+          {s.buyerPosts !== false && (data.platforms ?? []).length > 0 && (
+            <fieldset className="min-w-0">
+              <legend className="mb-1 text-sm font-medium">Where to look</legend>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Leave all unticked to look everywhere.
+              </p>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {data.platforms.map((pl) => (
+                  <label key={pl.key} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={(s.platforms ?? []).includes(pl.key)}
+                      onChange={(e) =>
+                        set({
+                          platforms: e.target.checked
+                            ? [...(s.platforms ?? []), pl.key]
+                            : (s.platforms ?? []).filter((k) => k !== pl.key),
+                        })
+                      }
+                    />
+                    {pl.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm font-medium">Autopilot</p>

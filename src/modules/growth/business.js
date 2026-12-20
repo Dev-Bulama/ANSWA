@@ -99,12 +99,10 @@ async function knowledge(ws, query, k = 3) {
 export async function businessContext(ws, settings, query = '') {
   const house = await isHouse(ws);
   const pitch = pitchOf(settings, house);
-  const facts = await cached(`f:${ws.id}`, () => profileFacts(ws)).catch(() => ({
-    about: null,
-    products: [],
-    services: [],
-    productNames: [],
-  }));
+  const none = { about: null, products: [], services: [], productNames: [] };
+  // The house workspace sells the platform: whatever it lists in its own shop (e.g. a test airtime
+  // product) is never pitched as something the platform sells (D-173).
+  const facts = house ? none : await cached(`f:${ws.id}`, () => profileFacts(ws)).catch(() => none);
   const kb = await cached(`k:${ws.id}:${query}`, () =>
     knowledge(ws, `${settings?.offer ?? ''} ${query}`),
   ).catch(() => []);

@@ -21,6 +21,37 @@ import { SIGNALS } from './signals.js';
 
 export const THEMES = [
   {
+    // D-172: artists and music producers looking for shows and bookings.
+    key: 'music',
+    label: 'Live music & ministrations',
+    match:
+      /\b(gospel (artist|singer|minister)|music (minister|ministration|producer)|(?<!(make-?up|nail|tattoo|graphic|visual|lash|henna) )artist|singer|musician|songwriter|\bband\b|instrumentalist|saxophonist|keyboardist|drummer|\bdj\b|disc jockey|rapper|hip ?hop|afrobeats?|choir|praise (and|&) worship|worship leader|live (music|performance|band)|music producer|beat ?maker)/i,
+    problems: [
+      'finding a reliable act for a programme, crusade or convention',
+      'live music for weddings, birthdays and corporate events',
+      'guest ministers and performers for concerts and conferences',
+    ],
+    roles: ['pastor', 'events coordinator', 'programme director', 'event planner', 'owner'],
+    industries: ['church', 'events', 'nightlife', 'hotel', 'school'],
+    signals: [],
+    keywords: [
+      'gospel artist',
+      'live band',
+      'music ministration',
+      'guest minister',
+      'singer for event',
+      'performer',
+      'DJ',
+    ],
+    phrases: [
+      'looking for gospel artist to minister',
+      'need live band for wedding',
+      'guest minister music ministration conference',
+      'concert lineup call for artists',
+      'need a singer for event',
+    ],
+  },
+  {
     key: 'website',
     label: 'Websites',
     match:

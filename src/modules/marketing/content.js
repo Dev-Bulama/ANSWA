@@ -148,11 +148,11 @@ export const FEATURES = [
   {
     slug: 'airtime-data-bills',
     icon: 'zap',
-    title: 'Sell airtime, data, electricity and TV bills',
+    title: 'Automate your airtime, data and bills business',
     short:
-      'Customers buy airtime, data bundles, prepaid electricity tokens and DStv/GOtv renewals in the chat, and get them instantly.',
+      'Already sell airtime, data, electricity tokens or TV renewals? Your customers order and pay in your chat, and your own VTpass wallet delivers instantly. We don’t sell recharge ourselves: we automate your sales.',
     points: [
-      'Connect VTpass once: every network, DisCo and TV plan is filled in for you to review',
+      'Connect your own VTpass account once: every network, DisCo and TV plan is filled in for you to review',
       'Set your own service charge on every sale',
       'Meter and smart-card numbers checked before payment',
       'Tokens delivered in the chat, by SMS and on the receipt, with automatic retries',

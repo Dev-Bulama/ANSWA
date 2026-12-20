@@ -422,3 +422,64 @@ export function demoFind({ categories, place, limit }) {
   }
   return { listings: out.slice(0, limit), placeLabel: city, country: 'NG' };
 }
+
+// ---------------------------------------------------------------- buyer posts (D-171)
+
+let postOverride = null;
+/** Tests: replace the search used for public buyer posts (fn({ query, count, freshness }) → results). */
+export function setPostSource(fn) {
+  postOverride = fn;
+}
+
+/**
+ * Public posts and pages for one query (social networks, forums, classifieds, the open web) as
+ * { title, url, description, age }. Uses the search engine's index of public pages (Brave Search, admin
+ * key), so it only sees what anyone could see without logging in, and never scrapes a network directly.
+ * Demo Mode returns two fixed examples.
+ */
+export async function searchPosts({ query, count = 10, freshness = 'pm' }) {
+  if (postOverride) return postOverride({ query, count, freshness });
+  if (env.DEMO_MODE === 'on')
+    return [
+      {
+        title: 'Please who can recommend a good caterer for my sister’s wedding in Lekki?',
+        url: 'https://www.facebook.com/groups/lagosweddings/posts/demo-1',
+        description:
+          'We need a caterer for about 200 guests on the 14th of next month in Lekki. Budget is flexible. Please drop contacts. Email bride.demo@example.com',
+        age: '2 days ago',
+      },
+      {
+        title: 'We offer catering services for all occasions',
+        url: 'https://www.instagram.com/p/demo-2',
+        description: 'Book us for your weddings and parties. Call 0800 000 0000.',
+        age: '1 week ago',
+      },
+    ];
+  const cfg = await getSetting('growth');
+  const key = await getSecret('growth.brave.apiKey');
+  if (!cfg.brave.enabled || !key) return [];
+  const q = new URLSearchParams({ q: query, count: String(Math.min(20, count)) });
+  if (freshness) q.set('freshness', freshness);
+  const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
+    headers: { 'x-subscription-token': key, accept: 'application/json' },
+  });
+  return (json?.web?.results ?? [])
+    .filter((r) => r.url)
+    .map((r) => ({
+      title: String(r.title ?? '')
+        .replace(/<[^>]+>/g, '')
+        .slice(0, 300),
+      url: String(r.url).slice(0, 500),
+      description: String(r.description ?? '')
+        .replace(/<[^>]+>/g, '')
+        .slice(0, 600),
+      age: r.age ? String(r.age).slice(0, 40) : (r.page_age ?? null),
+    }));
+}
+
+/** True when web and social-post search can run (demo, or Brave switched on with a key). */
+export async function searchReady() {
+  if (env.DEMO_MODE === 'on') return true;
+  const cfg = await getSetting('growth');
+  return Boolean(cfg.brave?.enabled && (await getSecret('growth.brave.apiKey')));
+}

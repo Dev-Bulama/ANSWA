@@ -9,6 +9,7 @@ import { contentSpamScore } from '../email/sanitize.js';
 import { categoryBy } from './catalog.js';
 import { businessContext, pitchOf } from './business.js';
 import { sayingOf } from './signals.js';
+import { featuredTrack, isArtistText } from './music.js';
 
 export const LINK = '{{link}}';
 
@@ -176,10 +177,63 @@ missed enquiries or answering customers unless that is what we sell.
 Rules: plain text, no markdown, 60-120 words, warm, confident and specific, one clear question, no
 invented numbers, prices, statistics, customers or deadlines (quote prices only from the facts given), no
 exclamation marks, never use the phrases "click here", "act now", "100% free", "guaranteed".
+Name at least one of our actual products or services, using the name given in the facts. If the recipient
+publicly asked for something (see "What we saw"), open by referring to their request and say exactly which of
+our products or services answers it. Never offer anything that is not in the facts.
 Include the placeholder {{link}} exactly once where the reader can see the offer or order.
 Do not add a signature, an unsubscribe line or a postal address (they are added after you).
 Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, curious and
 specific to them, no emojis, not salesy.`;
+
+// D-172: an artist, band, DJ, minister or producer looking for bookings.
+const SYSTEM_ARTIST = `You write short, warm booking emails for a music artist (or their manager) to an organisation that
+hosts music: a church, an event venue or planner, a concert or festival organiser, a conference, a hotel or lounge.
+Goal: the reader plays the preview and thinks of a date to book the artist.
+How: open with one real detail about them (their programmes, events or venue), suggest one specific occasion where
+the artist fits (a crusade, convention, praise night, wedding, gala, concert, conference opening, live night),
+describe the sound in a few vivid words using only the facts given, and invite them to listen to the short preview.
+Write as the artist or their team. For a church use respectful church language (ministration, programme); for
+events, business language (performance, guests, atmosphere).
+Rules: plain text, no markdown, 60-110 words, one clear question about a date or their next event, no invented
+awards, streams, numbers, venues or famous names, no exclamation marks, never use "click here" or "guaranteed".
+Include the placeholder {{link}} exactly once, right after inviting them to listen (it opens the preview).
+Do not add a signature, an unsubscribe line or a postal address (they are added after you).
+Answer only with JSON: {"subject": "...", "body": "..."}. Subject: under 60 characters, specific to them, no emojis.`;
+
+const STOP = new Set(
+  'the and for with our your you are that this from have has will can all any more most into about their them they what when where which who how its not but only also just very per each other some such than then there these those been being were was get gets got make makes made like a an of to in on at by or is it be as we us'.split(
+    ' ',
+  ),
+);
+const wordsOf = (t) =>
+  String(t ?? '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 3 && !STOP.has(w));
+
+/**
+ * D-171: an AI email must talk about what this business actually sells. True when the body names one of
+ * its products or services, or shares at least two of the offer's own words. Nothing to check against
+ * (no offer, products or services written yet): accepted.
+ */
+export function groundedIn(body, settings, facts = {}) {
+  const text = ` ${String(body ?? '').toLowerCase()} `;
+  const names = [...(facts.productNames ?? []), ...(facts.services ?? [])]
+    .map((n) =>
+      String(n)
+        .replace(/\s*\([^)]*\)$/, '')
+        .toLowerCase()
+        .trim(),
+    )
+    .filter((n) => n.length > 2);
+  if (names.some((n) => text.includes(n))) return true;
+  const offer = [...new Set(wordsOf(`${settings?.offer ?? ''} ${settings?.service ?? ''}`))];
+  if (!offer.length && !names.length) return true;
+  const nameWords = [...new Set(names.flatMap(wordsOf))];
+  const hits = [...offer, ...nameWords].filter((w) => text.includes(w));
+  return new Set(hits).size >= Math.min(2, offer.length + nameWords.length);
+}
 
 function prompt(p, settings, step, previous, biz = {}) {
   const s = json(p.signals);
@@ -273,23 +327,76 @@ async function bizFor(ws, settings, query) {
   }
 }
 
+/** The artist's featured song (D-172), when this workspace is an artist with a preview uploaded. */
+async function artistTrack(ws, settings) {
+  if (!isArtistText(ws.industry, settings?.offer, settings?.service)) return null;
+  return featuredTrack(ws.id).catch(() => null);
+}
+
+/** D-172: the booking email for an artist, without AI. */
+export function artistTemplate(p, settings, step, track) {
+  // "Pastor Daniel Ade" → "Pastor Daniel"; "Ngozi Obi" → "Ngozi".
+  const parts = String(p.contact_name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const titled =
+    /^(pastor|rev(erend)?\.?|bishop|apostle|evangelist|prophet|dr\.?|mr\.?|mrs\.?|ms\.?|chief)$/i;
+  const first = parts.length
+    ? titled.test(parts[0]) && parts[1]
+      ? `${parts[0]} ${parts[1]}`
+      : parts[0]
+    : null;
+  const hi = first ? `Hi ${first},` : 'Hello,';
+  const church = p.category === 'church';
+  const song = track ? `“${track.title}”` : 'my music';
+  const sign = settings.senderName || track?.artist || '';
+  const occasion = church
+    ? 'your next programme, convention or praise night'
+    : 'your next event, concert or conference';
+  const bodies = {
+    1: `${hi}\n\nI’m ${track?.artist || sign || 'a performing artist'}${track?.genre ? `, a ${track.genre} artist` : ''}. ${settings.offer || ''}\n\nI’d love to ${church ? 'minister' : 'perform'} at ${occasion}. Here is a short preview of ${song}: ${LINK}\n\nDo you have a date coming up where live music would fit?\n\n${sign}`,
+    2: `${hi}\n\nFollowing up on my note: if you’re planning ${occasion}, I’d be glad to bring live music to it. The preview of ${song} is here: ${LINK}\n\nShould I send my availability?\n\n${sign}`,
+    3: `${hi}\n\nOne more from me. Many organisers plan their line-up a few weeks ahead, so I wanted to share ${song} again in case it suits ${occasion}: ${LINK}\n\n${sign}`,
+    4: `${hi}\n\nI won’t write again. If you ever need ${church ? 'a minister of music' : 'a performer'} for an occasion, just reply here.\n\n${sign}`,
+  };
+  const subjects = {
+    1: church ? `Music ministration for ${p.name}` : `Live music for ${p.name}`,
+    2: 'Re: a short preview for you',
+    3: 'Re: a short preview for you',
+    4: 'Re: one last note',
+  };
+  return { subject: subjects[step] ?? subjects[4], body: (bodies[step] ?? bodies[4]).trim() };
+}
+
 export async function writeEmail(ws, p, settings, step, previous = null) {
   let out = null;
   const biz = await bizFor(ws, settings, categoryBy(p.category)?.label ?? p.category ?? '');
+  const track = await artistTrack(ws, settings);
   if (env.DEMO_MODE !== 'on') {
     const text = await aiText(ws, {
-      system: biz.pitch === 'engagement' ? SYSTEM_ENGAGEMENT : SYSTEM_OFFER,
-      prompt: prompt(p, settings, step, previous, biz),
+      system: track ? SYSTEM_ARTIST : biz.pitch === 'engagement' ? SYSTEM_ENGAGEMENT : SYSTEM_OFFER,
+      prompt: [
+        prompt(p, settings, step, previous, biz),
+        track
+          ? `The song they will hear: “${track.title}”${track.artist ? ` by ${track.artist}` : ''}${track.genre ? ` (${track.genre})` : ''}.${track.description ? ` About it: ${track.description}` : ''}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
       maxTokens: 500,
     }).catch(() => null);
     out = text ? parse(text) : null;
   }
   if (out) {
-    if (!out.body.includes(LINK)) out.body += `\n\nMore here: ${LINK}`;
+    if (!out.body.includes(LINK)) out.body += `\n\n${track ? 'Listen here' : 'More here'}: ${LINK}`;
     if (step > 1 && previous && !/^re:/i.test(out.subject)) out.subject = `Re: ${previous.subject}`;
-    if (contentSpamScore({ subject: out.subject, text: out.body }) < 3)
+    const onOffer =
+      track || biz.pitch === 'engagement' || groundedIn(out.body, settings, biz.facts);
+    if (onOffer && contentSpamScore({ subject: out.subject, text: out.body }) < 3)
       return { ...out, aiWritten: true };
   }
+  if (track) return { ...artistTemplate(p, settings, step, track), aiWritten: false };
   return { ...templateEmail(p, settings, step, biz), aiWritten: false };
 }
 

@@ -394,6 +394,13 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `setMxLookup`), `scoring.js` (`leadScore` → score/temperature/breakdown); intent search `searchIntent` /
   `setIntentSource` in `adapters/prospects`. Columns `temperature`, `evidence`, `contact_*`, `email_status`,
   `deal_stage` on `growth_prospects`; `POST /growth/icp` rebuilds the ICP. Tests `tests/api/growth-intelligence.test.js`.
+- Buyer posts (D-171): `posts.js` (`postQueries`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,
+  `listPosts`, `draftReply`), `searchPosts` / `setPostSource` / `searchReady` in `adapters/prospects`, table `growth_posts`.
+  Offer emails must pass `groundedIn()` (compose.js). SPA `growth/BuyerPosts.jsx` (tab `?tab=posts`).
+- Artist promos (D-172): `music.js` (`isArtist`, tracks CRUD + `uploadTrackFile`, `featuredTrackUrl` used by
+  `recordClick`), public `/m/:token` (+ `/audio`, `/cover`, `/download`, `/play`) in `growth/public.js`, view
+  `pages/music.ejs`. SPA `growth/Music.jsx` (preview picked + MP3-encoded in the browser, shown only when
+  `overview.artist`). Tests `tests/api/growth-posts-music.test.js`.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

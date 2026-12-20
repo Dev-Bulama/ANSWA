@@ -46,6 +46,8 @@ import { normalizePhone } from '../../lib/phone.js';
 import { stripQuoted } from '../email/sanitize.js';
 import { buildIcp, icpOf } from './icp.js';
 import { detectSignals, intentFromResult } from './signals.js';
+import { PLATFORM_KEYS, discoverPosts } from './posts.js';
+import { featuredTrack, featuredTrackUrl, isArtist } from './music.js';
 import { categoryOf } from './plan.js';
 import { bestContact } from './people.js';
 import { checkEmail, checkPhone } from './verify.js';
@@ -92,6 +94,10 @@ export const settingsSchema = z.object({
   prospectTarget: z.coerce.number().int().min(10).max(5000).nullable().optional(), // stop discovering after this many
   followUpDays: z.array(z.coerce.number().int().min(1).max(30)).max(3).optional(), // days between emails
   intentSearch: z.boolean().optional(), // also search for tenders, job posts and requests
+  // D-171: public posts where people ask for what we sell (social networks, forums, the web).
+  buyerPosts: z.boolean().optional(),
+  platforms: z.array(z.enum(PLATFORM_KEYS)).max(PLATFORM_KEYS.length).optional(),
+  postMinScore: z.coerce.number().int().min(40).max(95).optional(),
 });
 
 const DEFAULTS = {
@@ -118,10 +124,14 @@ const DEFAULTS = {
   service: '',
   roles: [],
   businessSize: 'any',
-  quality: 'all',
+  // D-171: only businesses with a real sign of need get emails unless the owner widens it.
+  quality: 'warm',
   prospectTarget: null,
   followUpDays: [],
   intentSearch: true,
+  buyerPosts: true,
+  platforms: [],
+  postMinScore: 60,
 };
 
 export const settingsOf = (agent) => ({ ...DEFAULTS, ...(json(agent.settings) ?? {}) });
@@ -446,6 +456,40 @@ export async function discover(agentId) {
       logger.warn({ err: err.message, agentId }, 'growth intent search failed');
       return 0;
     });
+  // D-171: people publicly asking for what we sell. A post with a published email becomes a prospect.
+  if (searched.length)
+    await discoverPosts(agent, ws, s, searched, {
+      onEmail: async (post) => {
+        if (found >= limit) return;
+        const id = await insertProspect(agent, {
+          name: post.title?.split(/[?.!]/)[0]?.slice(0, 120) || post.email,
+          email: post.email,
+          phone: post.phone,
+          city: post.place,
+          source: 'social',
+          sourceRef: `post:${post.url_hash.slice(0, 32)}`,
+          sourceUrl: post.url,
+          signals: {
+            intent: [
+              {
+                key: 'request',
+                evidence: String(post.need || post.title || '').slice(0, 220),
+                url: post.url,
+                topic: post.match || 'this',
+              },
+            ],
+          },
+        });
+        if (!id) return;
+        found += 1;
+        await db('growth_posts').where({ id: post.id }).update({ prospect_id: id });
+        await enqueue(
+          'growth.qualify',
+          { prospectId: id },
+          { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
+        );
+      },
+    }).catch((err) => logger.warn({ err: err.message, agentId }, 'growth buyer posts failed'));
   const failedAll = problems.length && !searched.length;
   const soon = new Date(Date.now() + (cfg.retryAfterErrorMinutes ?? 60) * 60_000);
   // Long lists: the next run starts after the last place tried, and comes back soon when the time
@@ -1081,6 +1125,14 @@ const links = (p, step, kind = 'outreach') => ({
   unsubscribeUrl: `${env.APP_URL}/g/${p.token}/unsubscribe`,
 });
 
+/** Artists (D-172): the button says what it does ("▶ Listen to “Song”"), unless the owner set their own words. */
+async function songButton(ws, settings) {
+  if (String(settings.buttonText ?? '').trim()) return null;
+  const t = await featuredTrack(ws.id).catch(() => null);
+  if (!t || !(await isArtist(ws, settings))) return null;
+  return `▶ Listen to “${t.title.slice(0, 40)}”`;
+}
+
 /** Send one approved message. Throws the Business Email error (caps, pause, spam) on refusal. */
 export async function sendMessage(ws, agent, p, msg) {
   const sender = await senderFor(agent);
@@ -1114,7 +1166,7 @@ export async function sendMessage(ws, agent, p, msg) {
   // The link is a button with words on it in the HTML part (D-167).
   const html = renderHtml(msg, {
     ...parts,
-    label: buttonLabel(parts.settings, await isHouse(ws)),
+    label: (await songButton(ws, parts.settings)) || buttonLabel(parts.settings, await isHouse(ws)),
     color: brandKit(ws).colors?.[0],
   });
   const em = await createOutgoing(ws, domain, address, {
@@ -1845,7 +1897,9 @@ export async function recordClick(p, step) {
     .whereNull('clicked_at')
     .update({ clicked_at: new Date() });
   if (['contacting', 'qualified'].includes(p.status)) await markResponded(p, 'clicked');
-  return settingsOf(agent).link || env.APP_URL;
+  // Artists (D-172): the email's button opens the song preview page.
+  const track = await featuredTrackUrl(p.workspace_id, p.token).catch(() => null);
+  return track || settingsOf(agent).link || env.APP_URL;
 }
 
 export async function unsubscribeProspect(p) {

@@ -207,9 +207,9 @@ export const ARTICLES = [
   {
     slug: 'tokens-airtime',
     category: 'sell',
-    title: 'Sell electricity tokens, airtime, data and TV',
+    title: 'Automate your token, airtime, data and TV sales',
     summary:
-      'Customers send a meter or phone number in chat, pay, and get the token automatically.',
+      'For businesses that sell recharge: customers send a meter or phone number in chat, pay you, and your own VTpass account delivers automatically. {brand} doesn’t sell recharge itself.',
     minutes: 5,
     video: 'tokens-airtime',
     app: 'orders/settings',
