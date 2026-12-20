@@ -1,0 +1,47 @@
+[
+  {
+    "file": "alerts-01-payment-popup-mobile.png",
+    "area": "alerts",
+    "caption": "A payment came in while the dashboard was closed: Dismiss or “I’ll attend to this customer” (mobile)"
+  },
+  {
+    "file": "alerts-01-payment-popup-desktop.png",
+    "area": "alerts",
+    "caption": "A payment came in while the dashboard was closed: Dismiss or “I’ll attend to this customer” (desktop)"
+  },
+  {
+    "file": "alerts-02-popup-switch-desktop.png",
+    "area": "alerts",
+    "caption": "Settings → Payments → Payment alerts: turn the pop-up on or off (desktop)"
+  },
+  {
+    "file": "alerts-03-prospects-everyone-desktop.png",
+    "area": "alerts",
+    "caption": "Growth Agent → Prospects: everyone, each marked Individual or Business (desktop)"
+  },
+  {
+    "file": "alerts-04-prospects-individuals-desktop.png",
+    "area": "alerts",
+    "caption": "Only individuals: people who asked publicly, sole traders, people you added (desktop)"
+  },
+  {
+    "file": "alerts-05-prospects-businesses-desktop.png",
+    "area": "alerts",
+    "caption": "Only businesses (desktop)"
+  },
+  {
+    "file": "alerts-06-who-to-find-desktop.png",
+    "area": "alerts",
+    "caption": "Setup → “Who to find”: people and businesses, only people, or only businesses (desktop)"
+  },
+  {
+    "file": "alerts-03-prospects-everyone-mobile.png",
+    "area": "alerts",
+    "caption": "Growth Agent → Prospects: everyone, each marked Individual or Business (mobile)"
+  },
+  {
+    "file": "alerts-04-prospects-individuals-mobile.png",
+    "area": "alerts",
+    "caption": "Only individuals: people who asked publicly, sole traders, people you added (mobile)"
+  }
+]

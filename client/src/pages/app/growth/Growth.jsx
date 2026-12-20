@@ -254,7 +254,7 @@ export default function Growth() {
     <div>
       <PageHeader
         title="Growth Agent"
-        description="Finds businesses that need what you sell, writes to them personally, follows up, and hands you the ones who respond."
+        description="Finds people and businesses that need what you sell, writes to them personally, follows up, and hands you the ones who respond."
         actions={
           <>
             <Badge variant={variant} className="self-center">
@@ -272,7 +272,7 @@ export default function Growth() {
                   <Send className="size-4" /> Send now{due ? ` (${due})` : ''}
                 </Button>
                 <Button variant="outline" onClick={() => find.mutate()} loading={find.isPending}>
-                  <Search className="size-4" /> Find businesses now
+                  <Search className="size-4" /> Find prospects now
                 </Button>
                 <Button
                   variant="outline"
@@ -317,8 +317,8 @@ export default function Growth() {
             <p className="text-sm text-muted-foreground" data-testid="growth-plan">
               Your {plan.plan} plan:{' '}
               {plan.prospects == null
-                ? `unlimited new businesses a month (${plan.prospectsUsed} found this month)`
-                : `${plan.prospectsUsed.toLocaleString()} of ${plan.prospects.toLocaleString()} new businesses found this month`}
+                ? `unlimited new prospects a month (${plan.prospectsUsed} found this month)`
+                : `${plan.prospectsUsed.toLocaleString()} of ${plan.prospects.toLocaleString()} new prospects found this month`}
               {plan.dailyEmails != null &&
                 ` · up to ${plan.dailyEmails.toLocaleString()} agent emails a day`}
               .
