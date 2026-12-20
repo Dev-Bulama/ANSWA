@@ -2235,3 +2235,16 @@ but the customer was told nothing, and the order page didn't say why the line wa
   and we automate their sales. We don't sell airtime, data or bills ourselves.
 - The platform's own Growth Agent no longer pitches the house workspace's shop products (`businessContext`
   uses empty facts for the house workspace).
+
+## D-174: US dollar subscriptions through Flutterwave, settled to a Nigerian bank
+
+- **Context:** the platform owner wants to charge in US dollars and be paid into a Nigerian bank, with easy setup.
+- **Decision:** no new provider. Flutterwave already powers platform billing. Its Standard checkout charges in
+  `USD`, and settlements go to a USD domiciliary account or the Flutterwave wallet, where they can be converted
+  to naira and withdrawn (Flutterwave docs, Settlements). The default `billing.gatewayOrder.USD` is now
+  flutterwave → stripe → paystack. Admin → Billing → Gateways has a "Which gateway takes each currency" card
+  (saves `gatewayOrder`, with the others as fallbacks) and a five-step Flutterwave setup guide.
+- **Why:** Stripe doesn't offer standard accounts in Nigeria (docs.stripe.com/connect/cross-border-payouts).
+  Flutterwave needs one key and one webhook hash.
+- Also: business type `music_artist` ("Music Artist") always shows the Music tab (`isArtist`), and the artist
+  email opening uses `artistIntro()`.

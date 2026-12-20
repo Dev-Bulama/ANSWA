@@ -41,6 +41,8 @@ export function isArtistText(...texts) {
 }
 
 export async function isArtist(ws, settings = null) {
+  // Business type “Music Artist” (artists, producers, bands, DJs) always counts (D-172).
+  if (ws.industry === 'music_artist') return true;
   const onboarding = json(ws.onboarding) ?? {};
   const profile = onboarding.profile ?? onboarding.site ?? {};
   let s = settings;

@@ -1,0 +1,77 @@
+[
+  {
+    "file": "artist-01-sign-up-desktop.png",
+    "area": "artist",
+    "caption": "Step 1: create an account (desktop)"
+  },
+  {
+    "file": "artist-02-business-type-desktop.png",
+    "area": "artist",
+    "caption": "Step 2: choose “Music Artist” and describe your music (desktop)"
+  },
+  {
+    "file": "artist-03-music-tab-desktop.png",
+    "area": "artist",
+    "caption": "Step 3: Growth Agent → Music tab (desktop)"
+  },
+  {
+    "file": "artist-04-add-song-desktop.png",
+    "area": "artist",
+    "caption": "Step 4: upload the song; the strongest 30 seconds are picked for you (drag to change) (desktop)"
+  },
+  {
+    "file": "artist-05-song-saved-desktop.png",
+    "area": "artist",
+    "caption": "Step 5: the song is saved; the starred one is used in your emails (desktop)"
+  },
+  {
+    "file": "artist-06-listen-page-desktop.png",
+    "area": "artist",
+    "caption": "The page the email button opens: play, download, book (desktop)"
+  },
+  {
+    "file": "artist-06-listen-page-mobile.png",
+    "area": "artist",
+    "caption": "The page the email button opens: play, download, book (mobile)"
+  },
+  {
+    "file": "artist-07-booking-email-desktop.png",
+    "area": "artist",
+    "caption": "The booking email a church receives (desktop)"
+  },
+  {
+    "file": "agency-01-plans-desktop.png",
+    "area": "agency",
+    "caption": "Step 1: pick the Agency plan (Billing → Plans) (desktop)"
+  },
+  {
+    "file": "agency-02-clients-desktop.png",
+    "area": "agency",
+    "caption": "Step 2: Billing → Agency: clients, what they pay you, your margin (desktop)"
+  },
+  {
+    "file": "agency-03-add-client-desktop.png",
+    "area": "agency",
+    "caption": "Step 3: add a client: plan, your price, copy a setup (desktop)"
+  },
+  {
+    "file": "agency-04-white-label-desktop.png",
+    "area": "agency",
+    "caption": "Step 4: white-label: your logo, colours, domain and email server (desktop)"
+  },
+  {
+    "file": "agency-05-open-client-desktop.png",
+    "area": "agency",
+    "caption": "Step 5: open a client’s dashboard to set it up for them (desktop)"
+  },
+  {
+    "file": "agency-02-clients-mobile.png",
+    "area": "agency",
+    "caption": "Step 2: Billing → Agency: clients, what they pay you, your margin (mobile)"
+  },
+  {
+    "file": "admin-usd-gateway-desktop.png",
+    "area": "admin",
+    "caption": "Admin → Billing → Gateways: Flutterwave for US dollars, settled to your Nigerian bank (desktop)"
+  }
+]

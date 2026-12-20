@@ -497,6 +497,30 @@ describe('billing', () => {
     await db('platform_settings').where({ key: 'billing.stripe.secretKey' }).delete();
   });
 
+  it('charges USD workspaces through Flutterwave in dollars when it has a key (D-174)', async () => {
+    await setSecret('billing.stripe.secretKey', 'sk_test_stripefake00000002');
+    await setSecret('billing.flutterwave.secretKey', 'FLWSECK_TEST-fake0000000001-X');
+    const sent = [];
+    setProviderFetch(async (url, init) => {
+      sent.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+      if (url.endsWith('/payments'))
+        return new Response(
+          JSON.stringify({ status: 'success', data: { link: 'https://checkout.flw.test/usd' } }),
+          { status: 200 },
+        );
+      return new Response('{}', { status: 404 });
+    });
+    const { a, W, owner } = await setup('growth', 'Dollar Studio');
+    await db('workspaces').where({ id: owner.ws.id }).update({ currency: 'USD', country: 'US' });
+    const r = await a.post(W('/billing/change')).send({ planCode: 'growth' });
+    expect(r.body.url).toBe('https://checkout.flw.test/usd');
+    const call = sent.find((x) => x.url.includes('flutterwave') && x.url.endsWith('/payments'));
+    expect(call.body.currency).toBe('USD');
+    await db('platform_settings')
+      .whereIn('key', ['billing.stripe.secretKey', 'billing.flutterwave.secretKey'])
+      .delete();
+  });
+
   it('keeps billing to owners and isolates invoices between workspaces', async () => {
     const one = await setup('growth', 'Owner One');
     const two = await setup('growth', 'Owner Two');

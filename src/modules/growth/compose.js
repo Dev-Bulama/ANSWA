@@ -334,6 +334,22 @@ async function artistTrack(ws, settings) {
 }
 
 /** D-172: the booking email for an artist, without AI. */
+/**
+ * "I’m Grace Melody: gospel artist and worship leader." A short offer joins the name; a longer one
+ * follows as its own sentence; without an offer the genre says what they do.
+ */
+export function artistIntro(name, genre, offer) {
+  const who = name || 'a performing artist';
+  const about = String(offer ?? '')
+    .trim()
+    .replace(/[.!]+$/, '');
+  if (about && about.length <= 80 && !/[.!?]/.test(about))
+    return `I’m ${who}: ${about.charAt(0).toLowerCase()}${about.slice(1)}.`;
+  if (about) return `I’m ${who}. ${about}.`;
+  const g = String(genre ?? '').trim();
+  return `I’m ${who}${g ? `, ${/^[aeiou]/i.test(g) ? 'an' : 'a'} ${g} artist` : ''}.`;
+}
+
 export function artistTemplate(p, settings, step, track) {
   // "Pastor Daniel Ade" → "Pastor Daniel"; "Ngozi Obi" → "Ngozi".
   const parts = String(p.contact_name ?? '')
@@ -355,7 +371,7 @@ export function artistTemplate(p, settings, step, track) {
     ? 'your next programme, convention or praise night'
     : 'your next event, concert or conference';
   const bodies = {
-    1: `${hi}\n\nI’m ${track?.artist || sign || 'a performing artist'}${track?.genre ? `, a ${track.genre} artist` : ''}. ${settings.offer || ''}\n\nI’d love to ${church ? 'minister' : 'perform'} at ${occasion}. Here is a short preview of ${song}: ${LINK}\n\nDo you have a date coming up where live music would fit?\n\n${sign}`,
+    1: `${hi}\n\n${artistIntro(track?.artist || sign, track?.genre, settings.offer)}\n\nI’d love to ${church ? 'minister' : 'perform'} at ${occasion}. Here is a short preview of ${song}: ${LINK}\n\nDo you have a date coming up where live music would fit?\n\n${sign}`,
     2: `${hi}\n\nFollowing up on my note: if you’re planning ${occasion}, I’d be glad to bring live music to it. The preview of ${song} is here: ${LINK}\n\nShould I send my availability?\n\n${sign}`,
     3: `${hi}\n\nOne more from me. Many organisers plan their line-up a few weeks ahead, so I wanted to share ${song} again in case it suits ${occasion}: ${LINK}\n\n${sign}`,
     4: `${hi}\n\nI won’t write again. If you ever need ${church ? 'a minister of music' : 'a performer'} for an occasion, just reply here.\n\n${sign}`,

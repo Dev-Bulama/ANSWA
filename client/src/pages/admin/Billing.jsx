@@ -495,6 +495,58 @@ function Payouts() {
   );
 }
 
+const ALL_GATEWAYS = ['paystack', 'flutterwave', 'stripe'];
+
+/** Which gateway takes each currency first; the others stay as fallbacks. */
+function CurrencyRouting({ settings, secrets }) {
+  const g = useGroup('billing', settings.billing);
+  const order = g.values.gatewayOrder ?? {};
+  const first = (c) => order[c]?.[0] ?? '';
+  const choose = (c, gw) =>
+    g.setValues((v) => ({
+      ...v,
+      gatewayOrder: { ...v.gatewayOrder, [c]: [gw, ...ALL_GATEWAYS.filter((x) => x !== gw)] },
+    }));
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>Which gateway takes each currency</CardTitle>
+        <CardDescription>
+          A workspace pays in its billing currency. If the chosen gateway has no key yet, the next
+          one with a key is used.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => g.save(e, (v) => ({ gatewayOrder: v.gatewayOrder }))}
+        >
+          {[
+            ['USD', 'US dollar payments'],
+            ['NGN', 'Naira payments'],
+          ].map(([c, label]) => (
+            <Field key={c} label={label}>
+              {(p) => (
+                <Select {...p} value={first(c)} onChange={(e) => choose(c, e.target.value)}>
+                  {ALL_GATEWAYS.map((gw) => (
+                    <option key={gw} value={gw}>
+                      {GATEWAY[gw]}
+                      {secrets[`billing.${gw}.secretKey`]?.set ? '' : ' (no key yet)'}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          ))}
+          <Button type="submit" loading={g.saving}>
+            Save
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Gateways({ settings, secrets }) {
   const initial = settings.billing;
   const g = useGroup('billing', initial);
@@ -506,6 +558,40 @@ function Gateways({ settings, secrets }) {
   const origin = window.location.origin;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <CurrencyRouting settings={settings} secrets={secrets} />
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle>Get paid in dollars, settled to your Nigerian bank</CardTitle>
+          <CardDescription>
+            Flutterwave: about 10 minutes once your account is approved.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+            <li>
+              Open a Flutterwave business account at app.flutterwave.com and finish the business
+              verification (needed before live payments and settlements).
+            </li>
+            <li>
+              In Flutterwave → Settings → Settlement, add your bank account: a USD domiciliary
+              account to receive dollars, or keep USD in your Flutterwave wallet and convert it to
+              naira and withdraw to your naira account.
+            </li>
+            <li>
+              Copy your live Secret key from Settings → API keys and paste it in the Flutterwave
+              card below.
+            </li>
+            <li>
+              In Settings → Webhooks, paste the Webhook URL shown below and choose a secret hash;
+              enter the same hash below.
+            </li>
+            <li>
+              Press Test connection, then set “US dollar payments” to Flutterwave above. Workspaces
+              billed in USD now pay by card in dollars.
+            </li>
+          </ol>
+        </CardContent>
+      </Card>
       {['paystack', 'flutterwave', 'stripe'].map((gw) => (
         <Card key={gw} className="min-w-0">
           <CardHeader>
@@ -515,7 +601,7 @@ function Gateways({ settings, secrets }) {
                 ? 'USD cards worldwide.'
                 : gw === 'paystack'
                   ? 'NGN cards, bank transfer and USSD.'
-                  : 'NGN and other African currencies, cards.'}
+                  : 'NGN and USD cards. USD settles to a domiciliary account or your wallet.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">

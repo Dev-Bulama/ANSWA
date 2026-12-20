@@ -12,7 +12,7 @@ import { SETTING_DEFAULTS } from '../../src/config/defaults.js';
 import { setProspectSource, setPostSource } from '../../src/adapters/prospects/index.js';
 import { platformOf, postQueries, ruleCheck } from '../../src/modules/growth/posts.js';
 import { artistTemplate, groundedIn, writeEmail } from '../../src/modules/growth/compose.js';
-import { isArtistText } from '../../src/modules/growth/music.js';
+import { isArtist, isArtistText } from '../../src/modules/growth/music.js';
 import { heuristicIcp } from '../../src/modules/growth/icp.js';
 
 const runJobs = async () => {
@@ -201,7 +201,8 @@ describe('artist song previews (D-172)', () => {
   let track;
   const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
 
-  it('recognises artists, not makeup artists', () => {
+  it('recognises artists, not makeup artists', async () => {
+    expect(await isArtist({ industry: 'music_artist' }, {})).toBe(true);
     expect(isArtistText('Gospel artist and worship leader')).toBe(true);
     expect(isArtistText('Afrobeats singer and songwriter')).toBe(true);
     expect(isArtistText('Music producer and beat maker')).toBe(true);

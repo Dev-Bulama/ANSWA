@@ -80,5 +80,6 @@ export const INDUSTRIES = [
   'home_services',
   'law_firm',
   'auto_repair',
+  'music_artist',
   'other',
 ];

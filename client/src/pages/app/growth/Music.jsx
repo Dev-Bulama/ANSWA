@@ -398,11 +398,14 @@ function AddSong({ base, onClose, onDone }) {
     >
       <div className="space-y-4">
         <Field label="Song file">
-          <Input
-            type="file"
-            accept="audio/*"
-            onChange={(e) => choose(e.target.files?.[0] ?? null)}
-          />
+          {(a) => (
+            <Input
+              {...a}
+              type="file"
+              accept="audio/*"
+              onChange={(e) => choose(e.target.files?.[0] ?? null)}
+            />
+          )}
         </Field>
         {busy && <p className="text-sm text-muted-foreground">{busy}</p>}
         {decoded && info && (
@@ -462,33 +465,48 @@ function AddSong({ base, onClose, onDone }) {
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Song title">
-            <Input
-              value={form.title}
-              maxLength={160}
-              onChange={(e) => set({ title: e.target.value })}
-            />
+            {(a) => (
+              <Input
+                {...a}
+                value={form.title}
+                maxLength={160}
+                onChange={(e) => set({ title: e.target.value })}
+              />
+            )}
           </Field>
           <Field label="Artist name">
-            <Input
-              value={form.artist}
-              maxLength={120}
-              onChange={(e) => set({ artist: e.target.value })}
-            />
+            {(a) => (
+              <Input
+                {...a}
+                value={form.artist}
+                maxLength={120}
+                onChange={(e) => set({ artist: e.target.value })}
+              />
+            )}
           </Field>
           <Field label="Genre" optional>
-            <Input
-              value={form.genre}
-              maxLength={60}
-              placeholder="Gospel, Afrobeats, Highlife…"
-              onChange={(e) => set({ genre: e.target.value })}
-            />
+            {(a) => (
+              <Input
+                {...a}
+                value={form.genre}
+                maxLength={60}
+                placeholder="Gospel, Afrobeats, Highlife…"
+                onChange={(e) => set({ genre: e.target.value })}
+              />
+            )}
           </Field>
           <Field label="Downloads">
-            <Select value={form.downloads} onChange={(e) => set({ downloads: e.target.value })}>
-              <option value="preview">They can download the preview</option>
-              <option value="full">They can download the full song</option>
-              <option value="none">Listen only, no downloads</option>
-            </Select>
+            {(a) => (
+              <Select
+                {...a}
+                value={form.downloads}
+                onChange={(e) => set({ downloads: e.target.value })}
+              >
+                <option value="preview">They can download the preview</option>
+                <option value="full">They can download the full song</option>
+                <option value="none">Listen only, no downloads</option>
+              </Select>
+            )}
           </Field>
         </div>
         <Field
@@ -496,19 +514,25 @@ function AddSong({ base, onClose, onDone }) {
           optional
           hint="One or two lines for organisers: the mood, the occasion it fits."
         >
-          <Textarea
-            rows={2}
-            maxLength={600}
-            value={form.description}
-            onChange={(e) => set({ description: e.target.value })}
-          />
+          {(a) => (
+            <Textarea
+              {...a}
+              rows={2}
+              maxLength={600}
+              value={form.description}
+              onChange={(e) => set({ description: e.target.value })}
+            />
+          )}
         </Field>
         <Field label="Cover picture" optional>
-          <Input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => setCover(e.target.files?.[0] ?? null)}
-          />
+          {(a) => (
+            <Input
+              {...a}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => setCover(e.target.files?.[0] ?? null)}
+            />
+          )}
         </Field>
       </div>
     </Dialog>

@@ -477,7 +477,8 @@ export const SETTING_DEFAULTS = {
   /** Platform billing (D-071..D-074). Prices in minor units (kobo / cents). */
   billing: {
     // Gateways tried in order for each currency; a gateway is used only once its secret key is saved.
-    gatewayOrder: { NGN: ['paystack', 'flutterwave'], USD: ['stripe', 'paystack'] },
+    // USD: Flutterwave first: it charges cards in USD and settles to a Nigerian bank (D-174).
+    gatewayOrder: { NGN: ['paystack', 'flutterwave'], USD: ['flutterwave', 'stripe', 'paystack'] },
     paystack: { baseUrl: 'https://api.paystack.co' },
     flutterwave: { baseUrl: 'https://api.flutterwave.com/v3' },
     stripe: { baseUrl: 'https://api.stripe.com/v1' },
