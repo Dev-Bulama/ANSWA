@@ -101,6 +101,13 @@ const CATALOGUE = [
     to: 'settings/payments',
   },
   {
+    key: 'paypal',
+    name: 'PayPal',
+    category: 'Payments',
+    description: 'PayPal and card payments in US dollars, pounds, euros and more.',
+    to: 'settings/payments',
+  },
+  {
     key: 'google_calendar',
     name: 'Google Calendar',
     category: 'Scheduling',
@@ -130,6 +137,7 @@ export function registerIntegrationRoutes(r) {
       paystack: payments.includes('paystack'),
       flutterwave: payments.includes('flutterwave'),
       stripe: payments.includes('stripe'),
+      paypal: payments.includes('paypal'),
       google_calendar: Number(calendars.n) > 0,
     };
     res.json({

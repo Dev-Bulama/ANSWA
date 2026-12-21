@@ -1005,11 +1005,17 @@ const GROUP_SCHEMAS = {
   payments: z
     .object({
       providers: z
-        .object({ paystack: z.boolean(), flutterwave: z.boolean(), stripe: z.boolean() })
+        .object({
+          paystack: z.boolean(),
+          flutterwave: z.boolean(),
+          stripe: z.boolean(),
+          paypal: z.boolean(),
+        })
         .partial(),
       paystack: z.object({ baseUrl: httpsBase }).partial(),
       flutterwave: z.object({ baseUrl: httpsBase }).partial(),
       stripe: z.object({ baseUrl: httpsBase }).partial(),
+      paypal: z.object({ liveUrl: httpsBase, sandboxUrl: httpsBase }).partial(),
       depositHoldMinutes: z.number().int().min(5).max(1440),
     })
     .partial(),

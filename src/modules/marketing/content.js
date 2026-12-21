@@ -137,7 +137,7 @@ export const FEATURES = [
     short: 'Customers browse, order and pay without leaving WhatsApp or your website chat.',
     points: [
       'Catalogue with variants and stock',
-      'Paystack, Flutterwave and Stripe payment links',
+      'Paystack, Flutterwave, Stripe and PayPal payment links',
       '“Where is my order?” answered automatically',
       'Abandoned-inquiry follow-ups',
       'Product cards with photos and “Add to cart” buttons in WhatsApp and chat',

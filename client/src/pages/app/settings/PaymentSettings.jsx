@@ -7,7 +7,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '@/pages/app/channels/common';
 import PaymentAlertsCard from './PaymentAlertsCard';
@@ -39,7 +39,25 @@ const PROVIDERS = {
     where: 'Stripe dashboard → Developers → API keys',
     webhookStep: null, // we create the webhook for them
   },
+  // D-177: a PayPal REST app (Client ID + Secret). No naira: for USD, GBP, EUR and other currencies.
+  paypal: {
+    name: 'PayPal',
+    blurb:
+      'PayPal balance and cards, in US dollars, pounds, euros and other currencies (not naira).',
+    where: 'developer.paypal.com → Apps & Credentials → your app',
+    webhookStep: null, // we create the webhook for them
+    fields: [
+      { key: 'clientId', label: 'Client ID', placeholder: 'AXy…', secret: false },
+      { key: 'clientSecret', label: 'Secret', placeholder: 'EL…', secret: true },
+    ],
+    modes: true,
+  },
 };
+
+const fieldsOf = (meta) =>
+  meta.fields ?? [
+    { key: 'secretKey', label: meta.keyLabel, placeholder: meta.placeholder, secret: true },
+  ];
 
 export default function PaymentSettings() {
   const { workspace } = useWorkspace();
@@ -53,8 +71,8 @@ export default function PaymentSettings() {
   const { accounts, providers, demo } = q.data;
   const order =
     workspace.currency === 'USD'
-      ? ['stripe', 'paystack', 'flutterwave']
-      : ['paystack', 'flutterwave', 'stripe'];
+      ? ['stripe', 'paypal', 'paystack', 'flutterwave']
+      : ['paystack', 'flutterwave', 'stripe', 'paypal'];
   return (
     <div className="space-y-4">
       <div>
@@ -94,7 +112,10 @@ function ProviderCard({ provider, account, canManage, multiple }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const meta = PROVIDERS[provider];
-  const [key, setKey] = useState('');
+  const [vals, setVals] = useState({});
+  const [mode, setMode] = useState('live');
+  const fields = fieldsOf(meta);
+  const filled = fields.every((f) => String(vals[f.key] ?? '').trim());
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -104,15 +125,15 @@ function ProviderCard({ provider, account, canManage, multiple }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.put(`/w/${workspace.id}/payments/accounts/${provider}`, {
-        secretKey: key.trim(),
-      });
+      const body = Object.fromEntries(fields.map((f) => [f.key, String(vals[f.key]).trim()]));
+      if (meta.modes) body.mode = mode;
+      const r = await api.put(`/w/${workspace.id}/payments/accounts/${provider}`, body);
       toast.success(`${meta.name} connected${r.account.testMode ? ' (test mode)' : ''}`);
-      setKey('');
+      setVals({});
       setEditing(false);
       refresh();
     } catch (err) {
-      setError(err.fields?.secretKey ?? err.message);
+      setError(fields.map((f) => err.fields?.[f.key]).find(Boolean) ?? err.message);
     } finally {
       setBusy(false);
     }
@@ -191,25 +212,45 @@ function ProviderCard({ provider, account, canManage, multiple }) {
         ) : (
           canManage && (
             <div className="space-y-3">
-              <Field
-                label={meta.keyLabel}
-                hint={`Find it in ${meta.where}. Use a test key first if you like.`}
-                error={error}
-              >
-                {(a) => (
-                  <Input
-                    {...a}
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder={meta.placeholder}
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                  />
-                )}
-              </Field>
+              {fields.map((f, i) => (
+                <Field
+                  key={f.key}
+                  label={f.label}
+                  hint={
+                    i === fields.length - 1
+                      ? `Find it in ${meta.where}. Use a test key first if you like.`
+                      : undefined
+                  }
+                  error={i === fields.length - 1 ? error : undefined}
+                >
+                  {(a) => (
+                    <Input
+                      {...a}
+                      type={f.secret ? 'password' : 'text'}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={f.placeholder}
+                      value={vals[f.key] ?? ''}
+                      onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
+                    />
+                  )}
+                </Field>
+              ))}
+              {meta.modes && (
+                <Field
+                  label="Which credentials"
+                  hint="Sandbox keys are for testing with PayPal’s test accounts; no real money moves."
+                >
+                  {(a) => (
+                    <Select {...a} value={mode} onChange={(e) => setMode(e.target.value)}>
+                      <option value="live">Live (real payments)</option>
+                      <option value="sandbox">Sandbox (testing)</option>
+                    </Select>
+                  )}
+                </Field>
+              )}
               <div className="flex flex-wrap gap-2">
-                <Button onClick={connect} loading={busy} disabled={!key.trim()}>
+                <Button onClick={connect} loading={busy} disabled={!filled}>
                   {account ? 'Save new key' : `Connect ${meta.name}`}
                 </Button>
                 {account && (

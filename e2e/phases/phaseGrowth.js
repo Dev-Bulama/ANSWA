@@ -95,6 +95,8 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
   await page.getByRole('button', { name: /Hotel/ }).first().click();
   await page.getByRole('button', { name: /Event/ }).first().click();
   await page.getByLabel('Where to look').fill('Lekki, Lagos');
+  // Demo listings show no buying signal yet (cold, D-165): include cold leads for this walkthrough.
+  await page.getByLabel('Which leads get emails').selectOption('all');
   await page.getByLabel('Send from').selectOption({ label: 'hello@iyabisiskitchen.ng' });
   await page.getByLabel('Sign emails as').fill('Bisi from Iya Bisi’s Kitchen');
   await page
@@ -196,7 +198,8 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
 
   // 7. Approval off; a follow-up is due for the first business: it goes out by itself, same thread.
   await page.getByRole('tab', { name: 'Setup' }).click();
-  await page.getByRole('switch', { name: 'Approve each email' }).click();
+  // Autopilot on in Setup (the header has its own Autopilot switch too).
+  await page.getByRole('switch', { name: 'Autopilot' }).last().click();
   await page.getByRole('button', { name: 'Save' }).first().click();
   await page.getByText('Growth Agent settings saved').waitFor();
   await db('growth_prospects')
@@ -218,7 +221,8 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
   );
   const thread = await db('email_threads').where({ id: p1.thread_id }).first();
   await page.goto(`${K}/email/t/${thread.public_id}`);
-  await page.getByText('Just following up').first().waitFor();
+  // Both emails show in the thread (each card reads “to <business>”).
+  await page.getByText(`to ${firstName}`, { exact: true }).nth(1).waitFor();
   await shot(
     page,
     'growth',
@@ -335,7 +339,7 @@ export default async function phaseGrowth({ BASE, env, newContext, track, shot, 
   // 11. Dashboard after the run.
   await page.goto(`${K}/growth`);
   await page.getByRole('tab', { name: /Prospects/ }).click();
-  await page.getByRole('columnheader', { name: 'Business' }).waitFor();
+  await page.getByRole('columnheader', { name: 'Prospect' }).waitFor();
   await shot(
     page,
     'growth',

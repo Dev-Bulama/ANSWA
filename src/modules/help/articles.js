@@ -189,7 +189,7 @@ export const ARTICLES = [
   {
     slug: 'payments',
     category: 'sell',
-    title: 'Get paid online (Paystack, Flutterwave, Stripe)',
+    title: 'Get paid online (Paystack, Flutterwave, Stripe, PayPal)',
     summary:
       'Connect your payment account so customers pay by card, transfer or USSD from the chat.',
     minutes: 5,
@@ -197,7 +197,8 @@ export const ARTICLES = [
     app: 'settings/payments',
     steps: [
       'Open **Settings → Payments**.',
-      'Pick your provider: **Paystack** or **Flutterwave** (Africa) or **Stripe** (USA, UK, Canada, Europe).',
+      'Pick your provider: **Paystack** or **Flutterwave** (Africa), **Stripe** (USA, UK, Canada, Europe) or **PayPal** (dollars, pounds, euros and other foreign currencies; PayPal doesn’t take naira).',
+      'For **PayPal**: you need a PayPal Business account that can receive payments. Sign in at developer.paypal.com → **Apps & Credentials** → create an app, then paste its **Client ID** and **Secret** here and pick **Live** (or **Sandbox** to test). We set up payment notifications for you.',
       'In your provider’s dashboard go to **Settings → API Keys** and copy the **secret key** (and public key if asked). Paste them here and click **Connect**.',
       'Copy the **webhook URL** we show and paste it in your provider’s webhook settings, so payments are confirmed instantly.',
       'Want to try first? Use your provider’s **test keys** (the page shows **Test mode**), place an order on your shop, then switch to live keys. Money goes straight to your own account; we never hold it.',

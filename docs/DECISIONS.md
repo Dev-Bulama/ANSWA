@@ -2271,3 +2271,22 @@ but the customer was told nothing, and the order page didn't say why the line wa
   a badge on each row.
 - **Why:** owners selling to consumers want the people asking, not only shops. We only use names and
   contact details people published themselves (D-165).
+
+## D-177: PayPal as a payment gateway for businesses
+
+- **What:** businesses connect their own PayPal REST app (Client ID + Secret, live or sandbox) in Settings →
+  Payments. Adapter `src/adapters/payments/paypal.js`: OAuth client-credentials token (cached), Orders v2
+  `intent: CAPTURE` with `custom_id` = our reference and `payment_source.paypal.experience_context`
+  (return/cancel URLs, `PAY_NOW`, `NO_SHIPPING`); the buyer approves at the `payer-action` link.
+- **Capture:** an approved order is captured when we verify it (`verify()`: buyer back on the order page, the
+  reconcile job, or the `CHECKOUT.ORDER.APPROVED` webhook), with `PayPal-Request-Id: capture-<reference>` so
+  a second capture is a no-op; `ORDER_ALREADY_CAPTURED` is read back. `PAYMENT.CAPTURE.*` events settle too.
+- **Webhooks:** created in the business's app on connect (`setupWebhook`, id kept as `webhookId` and
+  `external_id`), deleted on disconnect, and every delivery is checked with
+  `POST /v1/notifications/verify-webhook-signature` (the webhook route now awaits `verifySignature`).
+- **Currencies:** PayPal has no NGN (developer.paypal.com/reference/currency-codes). `chargingAccount(ws,
+currency)` skips gateways that can't take the order's currency; with only PayPal connected a naira checkout
+  gets `CURRENCY_NOT_SUPPORTED`. HUF/JPY/TWD are sent without decimals (rounded up).
+- **Why:** businesses selling abroad (exports, artists, freelancers) asked for PayPal. Whether a PayPal
+  account can _receive_ depends on its country: a Nigerian personal account may be send-only, so the
+  guide says to use a PayPal Business account that can receive payments.

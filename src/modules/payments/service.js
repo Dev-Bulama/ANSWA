@@ -1,6 +1,6 @@
 /**
  * Payments for orders and booking deposits through the business's own
- * Paystack / Flutterwave / Stripe account, or the demo gateway (D-059).
+ * Paystack / Flutterwave / Stripe / PayPal account, or the demo gateway (D-059).
  * A payment is confirmed only after its webhook is verified AND (for real
  * gateways) the transaction is re-checked with the provider's API.
  */
@@ -49,7 +49,20 @@ export const credentialSchemas = {
       .trim()
       .regex(/^(sk|rk)_(test|live)_\w{10,}$/, 'Stripe secret keys start with sk_test_ or sk_live_'),
   }),
+  // PayPal REST app (D-177): Client ID + Secret from developer.paypal.com → Apps & Credentials.
+  paypal: z.object({
+    clientId: z.string().trim().min(20, 'Paste the Client ID of your PayPal app').max(200),
+    clientSecret: z.string().trim().min(20, 'Paste the Secret of your PayPal app').max(200),
+    mode: z.enum(['live', 'sandbox']).default('live'),
+  }),
 };
+
+/** Gateways with a currency list (PayPal has no NGN); the rest take what the business sells in. */
+async function takesCurrency(account, currency) {
+  if (!account || account.provider !== 'paypal') return true;
+  const { paypalTakes } = await import('../../adapters/payments/paypal.js');
+  return paypalTakes(currency);
+}
 
 export function webhookUrl(account) {
   return `${base()}/webhooks/payments/${account.provider}/${account.public_id}`;
@@ -67,7 +80,7 @@ export function serializeAccount(a) {
       url: a.provider === 'demo' ? null : webhookUrl(a),
       // Flutterwave: the business pastes this as the "Secret hash".
       secretHash: a.provider === 'flutterwave' ? a.webhook_secret : null,
-      automatic: a.provider === 'stripe' && Boolean(a.external_id),
+      automatic: ['stripe', 'paypal'].includes(a.provider) && Boolean(a.external_id),
     },
     createdAt: a.created_at,
   };
@@ -111,21 +124,26 @@ export async function connectAccount(ws, provider, input) {
   if (existing) await db('payment_accounts').where({ id: existing.id }).update(row);
   else await db('payment_accounts').insert({ ...row, public_id: publicId, workspace_id: ws.id });
   let account = await db('payment_accounts').where({ public_id: publicId }).first();
-  if (provider === 'stripe') {
+  // Stripe and PayPal: we create the webhook in the business's account (nothing to copy).
+  if (provider === 'stripe' || provider === 'paypal') {
     try {
       const d = await paymentDriver(account);
       if (account.external_id) await d.deleteWebhook(account.external_id);
       const hook = await d.setupWebhook(webhookUrl(account));
+      const extra = provider === 'stripe' ? { webhookSecret: hook.secret } : { webhookId: hook.id };
       await db('payment_accounts')
         .where({ id: account.id })
         .update({
           external_id: hook.id,
-          credentials_enc: encrypt(JSON.stringify({ ...creds, webhookSecret: hook.secret })),
+          credentials_enc: encrypt(JSON.stringify({ ...creds, ...extra })),
         });
     } catch (err) {
+      const name = provider === 'stripe' ? 'Stripe' : 'PayPal';
       await db('payment_accounts')
         .where({ id: account.id })
-        .update({ last_error: `Couldn’t create the Stripe webhook: ${err.message}`.slice(0, 500) });
+        .update({
+          last_error: `Couldn’t create the ${name} webhook: ${err.message}`.slice(0, 500),
+        });
     }
     account = await db('payment_accounts').where({ id: account.id }).first();
   }
@@ -133,7 +151,7 @@ export async function connectAccount(ws, provider, input) {
 }
 
 export async function disconnectAccount(account) {
-  if (account.provider === 'stripe' && account.external_id) {
+  if (['stripe', 'paypal'].includes(account.provider) && account.external_id) {
     const d = await paymentDriver(account);
     await d.deleteWebhook(account.external_id);
   }
@@ -145,14 +163,21 @@ export async function disconnectAccount(account) {
     await db('payment_accounts').where({ id: next.id }).update({ is_default: true });
 }
 
-/** The gateway a workspace charges with: its default account, any active one, or the demo gateway. */
-export async function chargingAccount(workspaceId) {
-  const a =
-    (await db('payment_accounts')
-      .where({ workspace_id: workspaceId, status: 'active', is_default: true })
-      .first()) ??
-    (await db('payment_accounts').where({ workspace_id: workspaceId, status: 'active' }).first());
-  if (a) return a;
+/**
+ * The gateway a workspace charges with: its default account, any active one, or the demo gateway.
+ * With a currency, skips gateways that can't take it (PayPal for NGN, D-177).
+ */
+export async function chargingAccount(workspaceId, currency = null) {
+  const rows = await db('payment_accounts')
+    .where({ workspace_id: workspaceId, status: 'active' })
+    .orderBy([{ column: 'is_default', order: 'desc' }, 'id']);
+  for (const a of rows) if (!currency || (await takesCurrency(a, currency))) return a;
+  if (rows.length && currency)
+    throw new AppError(
+      'CURRENCY_NOT_SUPPORTED',
+      `The connected payment provider doesn’t accept ${currency}. PayPal takes USD, GBP, EUR and other foreign currencies, not naira: connect Paystack or Flutterwave for ${currency}.`,
+      409,
+    );
   if (demoPaymentsAllowed()) return { id: null, provider: 'demo', workspace_id: workspaceId };
   return null;
 }
@@ -167,12 +192,12 @@ export async function startPayment(ws, p) {
   // Bank transfer (D-114): when asked for, or when it's the only way this business takes money.
   const { startTransfer, transferAvailable } = await import('./transfer.js');
   if (p.method === 'transfer') return startTransfer(ws, p);
-  const account = await chargingAccount(ws.id);
+  const account = await chargingAccount(ws.id, p.currency);
   if (!account && transferAvailable(ws)) return startTransfer(ws, p);
   if (!account)
     throw new AppError(
       'NO_PAYMENTS',
-      'Online payment isn’t set up yet. The business can connect Paystack, Flutterwave or Stripe in Settings → Payments.',
+      'Online payment isn’t set up yet. The business can connect Paystack, Flutterwave, Stripe or PayPal in Settings → Payments.',
       409,
     );
   const reference = `${p.purpose === 'order' ? 'ORD' : 'DEP'}-${newPublicId()}`;

@@ -27,7 +27,8 @@ paymentWebhooksRouter.post(
       const headers = Object.fromEntries(
         Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]),
       );
-      if (!driver.verifySignature(raw, headers)) return res.sendStatus(401);
+      // PayPal checks with an API call (async); the others answer at once.
+      if (!(await driver.verifySignature(raw, headers))) return res.sendStatus(401);
       await handleWebhook(account.provider, account, JSON.parse(raw.toString('utf8') || '{}'));
       res.sendStatus(200);
     } catch (err) {

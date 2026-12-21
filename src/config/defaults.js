@@ -407,10 +407,12 @@ export const SETTING_DEFAULTS = {
   },
   /** Payment gateways businesses connect with their own keys (D-059). */
   payments: {
-    providers: { paystack: true, flutterwave: true, stripe: true },
+    providers: { paystack: true, flutterwave: true, stripe: true, paypal: true },
     paystack: { baseUrl: 'https://api.paystack.co' },
     flutterwave: { baseUrl: 'https://api.flutterwave.com/v3', verify: true },
     stripe: { baseUrl: 'https://api.stripe.com/v1' },
+    /** PayPal REST (D-177): the business's app is sandbox or live (developer.paypal.com/api/rest). */
+    paypal: { liveUrl: 'https://api-m.paypal.com', sandboxUrl: 'https://api-m.sandbox.paypal.com' },
     /** Minutes a booking slot is held while the deposit is paid. */
     depositHoldMinutes: 30,
   },

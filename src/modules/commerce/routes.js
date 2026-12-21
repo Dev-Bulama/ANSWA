@@ -48,7 +48,10 @@ const CAT = z.object({ ws: ULID, categoryId: ULID });
 const CP = z.object({ ws: ULID, couponId: ULID });
 const ZP = z.object({ ws: ULID, zoneId: ULID });
 const OP = z.object({ ws: ULID, orderId: ULID });
-const PROV = z.object({ ws: ULID, provider: z.enum(['paystack', 'flutterwave', 'stripe']) });
+const PROV = z.object({
+  ws: ULID,
+  provider: z.enum(['paystack', 'flutterwave', 'stripe', 'paypal']),
+});
 const minor = z.number().int().min(0).max(1e13);
 
 const couponSchema = z.object({

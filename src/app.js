@@ -43,7 +43,7 @@ import { billingVoiceRouter } from './modules/billing/outreach.voice.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPA_INDEX = path.join(root, 'public/app/index.html');
 
-/** Hosted checkout pages of the payment gateways we redirect to (Paystack, Flutterwave, Stripe). */
+/** Hosted checkout pages of the payment gateways we redirect to (Paystack, Flutterwave, Stripe, PayPal). */
 export const PAYMENT_CHECKOUT_ORIGINS = [
   'https://checkout.paystack.com',
   'https://*.paystack.com',
@@ -51,6 +51,8 @@ export const PAYMENT_CHECKOUT_ORIGINS = [
   'https://*.flutterwave.com',
   'https://checkout.stripe.com',
   'https://*.stripe.com',
+  'https://www.paypal.com',
+  'https://www.sandbox.paypal.com',
 ];
 
 const baseDirectives = {

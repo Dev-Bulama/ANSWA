@@ -31,8 +31,8 @@ public website at `/guide`.
 **Sell and get paid**
 
 - [Sell products in the chat](#products) (10 min)
-- [Get paid online (Paystack, Flutterwave, Stripe)](#payments) (5 min)
-- [Sell electricity tokens, airtime, data and TV](#tokens-airtime) (5 min)
+- [Get paid online (Paystack, Flutterwave, Stripe, PayPal)](#payments) (5 min)
+- [Automate your token, airtime, data and TV sales](#tokens-airtime) (5 min)
 - [Take bookings and appointments](#bookings) (10 min)
 - [Take payments by bank transfer](#bank-transfers) (3 min)
 
@@ -203,22 +203,23 @@ _Add products once; the AI shows them, takes orders and sends payment links. Abo
 
 <a id="payments"></a>
 
-### Get paid online (Paystack, Flutterwave, Stripe)
+### Get paid online (Paystack, Flutterwave, Stripe, PayPal)
 
 _Connect your payment account so customers pay by card, transfer or USSD from the chat. About 5 minutes._
 
 1. Open **Settings → Payments**.
-2. Pick your provider: **Paystack** or **Flutterwave** (Africa) or **Stripe** (USA, UK, Canada, Europe).
-3. In your provider’s dashboard go to **Settings → API Keys** and copy the **secret key** (and public key if asked). Paste them here and click **Connect**.
-4. Copy the **webhook URL** we show and paste it in your provider’s webhook settings, so payments are confirmed instantly.
-5. Want to try first? Use your provider’s **test keys** (the page shows **Test mode**), place an order on your shop, then switch to live keys. Money goes straight to your own account; we never hold it.
-6. Optional: turn on **Payment alerts** so your phone rings or beeps the moment a customer pays.
+2. Pick your provider: **Paystack** or **Flutterwave** (Africa), **Stripe** (USA, UK, Canada, Europe) or **PayPal** (dollars, pounds, euros and other foreign currencies; PayPal doesn’t take naira).
+3. For **PayPal**: you need a PayPal Business account that can receive payments. Sign in at developer.paypal.com → **Apps & Credentials** → create an app, then paste its **Client ID** and **Secret** here and pick **Live** (or **Sandbox** to test). We set up payment notifications for you.
+4. In your provider’s dashboard go to **Settings → API Keys** and copy the **secret key** (and public key if asked). Paste them here and click **Connect**.
+5. Copy the **webhook URL** we show and paste it in your provider’s webhook settings, so payments are confirmed instantly.
+6. Want to try first? Use your provider’s **test keys** (the page shows **Test mode**), place an order on your shop, then switch to live keys. Money goes straight to your own account; we never hold it.
+7. Optional: turn on **Payment alerts** so your phone rings or beeps the moment a customer pays.
 
 <a id="tokens-airtime"></a>
 
-### Sell electricity tokens, airtime, data and TV
+### Automate your token, airtime, data and TV sales
 
-_Customers send a meter or phone number in chat, pay, and get the token automatically. About 5 minutes._
+_For businesses that sell recharge: customers send a meter or phone number in chat, pay you, and your own VTpass account delivers automatically. The app doesn’t sell recharge itself. About 5 minutes._
 
 1. Create a free account at VTpass and fund your wallet (this is what tokens are bought from).
 2. In VTpass go to **Profile → API Keys** and copy the **API key**, **public key** and **secret key**.

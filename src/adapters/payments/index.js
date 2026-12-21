@@ -4,6 +4,7 @@ import { getSetting } from '../../modules/platform/settings.service.js';
 import { paystackDriver } from './paystack.js';
 import { flutterwaveDriver } from './flutterwave.js';
 import { stripeDriver } from './stripe.js';
+import { paypalDriver } from './paypal.js';
 import { mockPaymentDriver } from './mock.js';
 
 let override = null;
@@ -32,6 +33,8 @@ export async function paymentDriver(account) {
       return flutterwaveDriver(creds, cfg.flutterwave, account);
     case 'stripe':
       return stripeDriver(creds, cfg.stripe);
+    case 'paypal':
+      return paypalDriver(creds, cfg.paypal);
     default:
       return mockPaymentDriver();
   }

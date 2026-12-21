@@ -138,7 +138,9 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `resolveCustomer`/`messageCustomer`, `chat.js` deterministic chat actions + product cards, `jobs.js`
   follow-ups/restock/KB sync, `settings.js` commerce + booking settings in `workspaces.settings`,
   `public.js` hosted pages, `routes.js`).
-- Payments: adapters `src/adapters/payments/{paystack,flutterwave,stripe,mock}.js` (`paymentDriver(account)`,
+- Payments: adapters `src/adapters/payments/{paystack,flutterwave,stripe,paypal,mock}.js` (PayPal D-177: Orders v2,
+  capture on verify, webhook created on connect + checked via `verify-webhook-signature`, no NGN →
+  `chargingAccount(ws, currency)` skips it) (`paymentDriver(account)`,
   tests swap with `setPaymentDriverFactory` or `setProviderFetch`); `src/modules/payments/service.js`
   (`connectAccount`, `startPayment`, `settlePayment`, `registerPaymentHandler(purpose, fn)`), webhooks at
   `/webhooks/payments/:provider/:account`.

@@ -81,7 +81,7 @@ export const WORKSPACE_NAV = [
 
     flag: 'commerce',
     blurb:
-      'Your catalogue, in-chat checkout and payment links with Paystack, Flutterwave and Stripe.',
+      'Your catalogue, in-chat checkout and payment links with Paystack, Flutterwave, Stripe and PayPal.',
   },
   {
     key: 'bookings',
