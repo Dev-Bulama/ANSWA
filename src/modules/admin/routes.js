@@ -524,6 +524,8 @@ const GROUP_SCHEMAS = {
             .object({ twilio: z.boolean(), termii: z.boolean(), africastalking: z.boolean() })
             .partial(),
           telegram: z.boolean(),
+          line: z.boolean(),
+          viber: z.boolean(),
           messenger: z.boolean(),
           instagram: z.boolean(),
         })
@@ -615,6 +617,8 @@ const GROUP_SCHEMAS = {
         .partial(),
       africastalking: z.object({ baseUrl: httpsBase }).partial(),
       telegram: z.object({ apiBase: httpsBase }).partial(),
+      line: z.object({ apiBase: httpsBase, dataBase: httpsBase }).partial(),
+      viber: z.object({ apiBase: httpsBase }).partial(),
       feeRates: z
         .object({
           updatedAt: z.string().max(20),
@@ -949,6 +953,15 @@ const GROUP_SCHEMAS = {
             z.literal(''),
           ]),
           projectId: z.union([z.string().regex(/^prj_[0-9a-f-]{36}$/), z.literal('')]),
+        })
+        .partial(),
+      whatsappCalling: z
+        .object({
+          enabled: z.boolean(),
+          metaAppId: z.union([
+            z.string().regex(/^\d{6,20}$/, 'A Meta app ID (digits)'),
+            z.literal(''),
+          ]),
         })
         .partial(),
       costGuards: z
@@ -2051,7 +2064,7 @@ adminRouter.get(
     const https = base.startsWith('https://');
     const counts = await db('channels')
       .whereNot({ status: 'disconnected' })
-      .whereIn('type', ['whatsapp', 'sms', 'telegram', 'messenger', 'instagram'])
+      .whereIn('type', ['whatsapp', 'sms', 'telegram', 'line', 'viber', 'messenger', 'instagram'])
       .select('type', 'provider')
       .count({ n: '*' })
       .groupBy('type', 'provider');

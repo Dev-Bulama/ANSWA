@@ -317,7 +317,10 @@ export async function runTool(ws, call, name, args) {
             .updateCall(
               call.provider_sid,
               T.response(
-                T.dial(s.transfer.number, { callerId: number?.e164, timeout: s.ringSeconds }),
+                T.dial(s.transfer.number, {
+                  callerId: number?.line_kind === 'whatsapp' ? undefined : number?.e164,
+                  timeout: s.ringSeconds,
+                }),
               ),
             )
             .catch((err) => logger.warn({ err: err.message }, 'transfer failed'));

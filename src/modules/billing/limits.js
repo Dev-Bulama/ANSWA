@@ -19,6 +19,7 @@ export const MONTHLY = [
 
 export const LIMIT_LABELS = {
   bots: ['AI assistant', 'AI assistants'],
+  site_pages: ['web page', 'web pages'],
   seats: ['team seat', 'team seats'],
   ai_messages: ['AI message', 'AI messages'],
   kb_pages: ['knowledge page', 'knowledge pages'],
@@ -183,7 +184,15 @@ export async function usage(workspace) {
         .whereNotIn('type', ['web', 'voice', 'email']),
     ),
     // Lines on the business's own provider account don't count (D-128).
-    count(db('phone_numbers').where({ workspace_id: ws, status: 'active', own_account: false })),
+    // WhatsApp calling lines (D-178) are the business's WhatsApp number, not a line we provide.
+    count(
+      db('phone_numbers').where({
+        workspace_id: ws,
+        status: 'active',
+        own_account: false,
+        line_kind: 'phone',
+      }),
+    ),
     count(
       db('kb_sources')
         .where({ workspace_id: ws })

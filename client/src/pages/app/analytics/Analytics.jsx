@@ -44,6 +44,8 @@ const CHANNEL_LABEL = {
   whatsapp: 'WhatsApp',
   sms: 'SMS',
   telegram: 'Telegram',
+  line: 'LINE',
+  viber: 'Viber',
   messenger: 'Messenger',
   instagram: 'Instagram',
   voice: 'Phone',

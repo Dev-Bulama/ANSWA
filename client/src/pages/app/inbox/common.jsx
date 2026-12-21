@@ -16,6 +16,8 @@ export const CHANNELS = {
   sms: { label: 'SMS', icon: MessageSquare },
   voice: { label: 'Phone', icon: PhoneCall },
   telegram: { label: 'Telegram', icon: Send },
+  line: { label: 'LINE', icon: MessageCircle },
+  viber: { label: 'Viber', icon: MessageCircle },
   messenger: { label: 'Messenger', icon: MessagesSquare },
   instagram: { label: 'Instagram', icon: Camera },
   email: { label: 'Email', icon: Mail },

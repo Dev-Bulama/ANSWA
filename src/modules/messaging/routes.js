@@ -94,6 +94,32 @@ const connectSchema = z.discriminatedUnion('provider', [
     }),
   }),
   z.object({
+    provider: z.literal('line'),
+    type: z.literal('line'),
+    credentials: z.object({
+      accessToken: z.string().trim().min(20, 'Paste the long-lived channel access token').max(400),
+      channelSecret: z
+        .string()
+        .trim()
+        .regex(
+          /^[0-9a-f]{32}$/i,
+          'The channel secret is 32 letters and numbers (Basic settings tab)',
+        ),
+    }),
+  }),
+  z.object({
+    provider: z.literal('viber'),
+    type: z.literal('viber'),
+    credentials: z.object({
+      authToken: z
+        .string()
+        .trim()
+        .min(20, 'Paste the bot’s token from the Viber Admin Panel')
+        .max(200),
+      senderName: z.string().trim().max(28).optional(),
+    }),
+  }),
+  z.object({
     provider: z.literal('meta'),
     type: z.enum(['messenger', 'instagram']),
     credentials: z.object({ pageToken: cred, pageId: cred }),

@@ -86,6 +86,8 @@ const FILLERS = {
   triggerId: (b) => b.triggerId,
   formId: (b) => b.formId,
   actionId: (b) => b.actionId,
+  docId: (b) => b.docId,
+  sitePageId: (b) => b.sitePageId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -706,6 +708,29 @@ describe('tenant isolation', () => {
       accounts: JSON.stringify([]),
       status: 'claimed',
     });
+    b.sitePageId = newPublicId();
+    await db('site_pages').insert({
+      public_id: b.sitePageId,
+      workspace_id: b.ws.id,
+      slug: 'b-co-page',
+      title: 'B page',
+      sections: JSON.stringify([{ id: 'abcd1234', type: 'text', heading: 'B', body: 'B' }]),
+    });
+    b.docId = newPublicId();
+    await db('sales_documents').insert({
+      public_id: b.docId,
+      workspace_id: b.ws.id,
+      kind: 'invoice',
+      number: 1,
+      customer_name: 'B client',
+      currency: 'NGN',
+      lines: JSON.stringify([{ name: 'Work', qty: 1, unitPrice: 1000 }]),
+      subtotal: 1000,
+      total: 1000,
+      status: 'draft',
+      issue_date: '2027-01-01',
+      token: `dtok${b.docId}`.slice(0, 40),
+    });
     await db('order_items').insert({
       workspace_id: b.ws.id,
       order_id: orderRow,
@@ -1171,6 +1196,15 @@ describe('tenant isolation', () => {
       ['post', `/payments/${b.paymentId}/attend`],
       ['post', `/payments/${b.paymentId}/dismiss`],
       ['get', `/transfers/${b.transferId}`],
+      ['get', `/documents/${b.docId}`],
+      ['get', `/sites/pages/${b.sitePageId}`],
+      ['patch', `/sites/pages/${b.sitePageId}`, { title: 'Pwned' }],
+      ['post', `/sites/pages/${b.sitePageId}/publish`, { published: true }],
+      ['post', `/sites/pages/${b.sitePageId}/duplicate`],
+      ['delete', `/sites/pages/${b.sitePageId}`],
+      ['patch', `/documents/${b.docId}`, { title: 'Pwned' }],
+      ['post', `/documents/${b.docId}/void`],
+      ['delete', `/documents/${b.docId}`],
       ['post', `/transfers/${b.transferId}/confirm`],
       ['post', `/transfers/${b.transferId}/reject`, { reason: 'Not received' }],
       ['get', `/email/domains/${b.domainId}`],

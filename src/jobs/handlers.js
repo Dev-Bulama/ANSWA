@@ -33,6 +33,8 @@ import '../modules/bookings/service.js';
 import '../modules/receptionist/calls.js';
 import '../modules/receptionist/leads.js';
 import '../modules/receptionist/numbers.js';
+import '../modules/receptionist/whatsapp-calls.js';
+import '../modules/invoicing/service.js';
 import '../modules/campaigns/jobs.js';
 import '../modules/billing/jobs.js';
 import '../modules/billing/owner-alerts.js';

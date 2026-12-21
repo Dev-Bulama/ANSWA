@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head', { noindex: true }) %></head>
+<body>
+<%- include('../partials/store-top') %>
+<main class="u14 wrap" id="doc" data-token="<%= token %>">
+  <p class="u12 muted small"><%= doc.kind === 'quote' ? 'Quote' : 'Invoice' %> from <%= business %></p>
+  <h1 class="u13"><%= doc.number %><% if (doc.title) { %> · <%= doc.title %><% } %></h1>
+  <p>
+    <% var tone = { paid: 'ok', accepted: 'ok', overdue: 'bad', declined: 'bad', void: 'bad', expired: 'bad' }[doc.status] || 'warn'; %>
+    <span class="tag <%= tone %>"><%= { draft: 'Draft', sent: doc.kind === 'quote' ? 'Awaiting your answer' : 'Payment due', viewed: doc.kind === 'quote' ? 'Awaiting your answer' : 'Payment due', accepted: 'Accepted', declined: 'Declined', paid: 'Paid', void: 'Cancelled', expired: 'Expired', overdue: 'Overdue' }[doc.status] %></span>
+    <% if (doc.signedAt) { %> <span class="tag ok">Signed by <%= doc.signerName %></span><% } %>
+  </p>
+  <% if (error) { %><div class="notice bad" role="alert"><%= error %></div><% } %>
+  <% if (justPaid && doc.status === 'paid') { %><div class="notice ok" role="status">Payment received. Thank you!</div><% } %>
+  <% if (justPaid && doc.status !== 'paid') { %><div class="notice info" role="status">We’re confirming your payment. This page updates by itself. Please don’t pay again.</div><% } %>
+  <div id="doc-done" class="notice ok hidden" role="status"></div>
+
+  <section class="card">
+    <div class="doc-parties">
+      <div><div class="muted small"><%= doc.kind === 'quote' ? 'Prepared for' : 'Billed to' %></div>
+        <b><%= doc.customer.name || 'Customer' %></b>
+        <% [doc.customer.email, doc.customer.phone, doc.customer.address].filter(Boolean).forEach(function (x) { %><div class="small"><%= x %></div><% }) %></div>
+      <div class="u15"><div class="muted small">Date</div><b><%= doc.issueDate %></b>
+        <% if (doc.dueDate) { %><div class="muted small u10">Due</div><b><%= doc.dueDate %></b><% } %>
+        <% if (doc.validUntil) { %><div class="muted small u10">Valid until</div><b><%= doc.validUntil %></b><% } %></div>
+    </div>
+    <div class="u9">
+      <% doc.lines.forEach(function (l) { %>
+      <div class="line"><span class="name"><%= l.qty %> × <%= l.name %><% if (l.description) { %><br><span class="muted small"><%= l.description %></span><% } %></span><span><%= money(Math.round(l.qty * l.unitPrice)) %></span></div>
+      <% }) %>
+      <div class="u10">
+        <div class="sum"><span>Subtotal</span><span><%= money(doc.subtotal) %></span></div>
+        <% if (doc.discount) { %><div class="sum"><span>Discount</span><span>−<%= money(doc.discount) %></span></div><% } %>
+        <% if (doc.tax) { %><div class="sum"><span>Tax</span><span><%= money(doc.tax) %></span></div><% } %>
+      </div>
+      <div class="sum total"><span>Total</span><span><%= money(doc.total) %></span></div>
+      <% if (doc.amountPaid && doc.status !== 'paid') { %>
+        <div class="sum"><span>Paid so far</span><span>−<%= money(doc.amountPaid) %></span></div>
+        <div class="sum total"><span>Balance</span><span><%= money(doc.balance) %></span></div>
+      <% } %>
+    </div>
+    <% if (doc.notes) { %><p class="small u9"><%= doc.notes %></p><% } %>
+    <% if (doc.terms) { %><details class="u10"><summary class="small">Terms</summary><p class="small muted doc-terms"><%= doc.terms %></p></details><% } %>
+  </section>
+
+  <% if (canAccept || needsSignature) { %>
+  <section class="card u9" id="doc-sign">
+    <h2><%= canAccept ? 'Accept this quote' : 'Sign this invoice' %></h2>
+    <form id="doc-form" novalidate data-action="<%= canAccept ? 'accept' : 'sign' %>">
+      <div class="field"><label for="doc-name">Your full name</label>
+        <input id="doc-name" name="name" autocomplete="name" required maxlength="160" value="<%= doc.customer.name || '' %>"></div>
+      <div class="field"><label for="doc-pad">Signature<%= needsSignature ? '' : ' (optional)' %></label>
+        <canvas id="doc-pad" class="doc-pad" width="560" height="160" aria-label="Draw your signature here"></canvas>
+        <button type="button" class="btn ghost sm u10" id="doc-clear">Clear</button></div>
+      <label class="u1 small"><input type="checkbox" id="doc-agree" class="u2"> I agree to this <%= doc.kind %> and that my typed name and drawn signature are my electronic signature.</label>
+      <p class="notice bad hidden" id="doc-err" role="alert"></p>
+      <button class="btn block u4" id="doc-submit"><%= canAccept ? 'Accept ' + money(doc.total) : 'Sign' %></button>
+      <% if (canAccept) { %><button type="button" class="btn ghost block u10" id="doc-decline">Decline</button><% } %>
+    </form>
+  </section>
+  <% } %>
+
+  <% if (canPay && !needsSignature) { %>
+  <form method="post" action="/d/<%= token %>/pay" class="u7 card">
+    <div class="u8"><b>Pay <%= money(doc.balance) %></b><div class="muted small">Securely, to <%= business %>.</div></div>
+    <% if (gatewayOn || !transferOn) { %><button class="btn">Pay now</button><% } %>
+    <% if (transferOn) { %><button class="btn <%= gatewayOn ? 'ghost' : '' %>" formaction="/d/<%= token %>/pay?method=transfer">Pay by bank transfer</button><% } %>
+  </form>
+  <% } %>
+
+  <p class="u9"><a class="btn ghost sm" href="/d/<%= token %>/pdf">Download PDF</a>
+    <% if (chatUrl) { %> <a class="btn ghost sm" href="<%= chatUrl %>">Questions? Chat with us</a><% } %></p>
+</main>
+<footer class="foot"><%= business %></footer>
+<script src="/js/document.js?v=<%= assetVersion %>" defer></script>
+<% if (justPaid && doc.status !== 'paid') { %><script src="/js/reload.js?v=<%= assetVersion %>" data-max="24" data-every="5000" defer></script><% } %>
+</body>
+</html>

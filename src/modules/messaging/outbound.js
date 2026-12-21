@@ -121,7 +121,7 @@ export function cardCapable(channel) {
   if (!channel) return false;
   if (channel.type === 'whatsapp')
     return ['meta', 'dialog360', 'gupshup', 'gupshup_partner', 'demo'].includes(channel.provider);
-  return ['messenger', 'instagram', 'telegram'].includes(channel.type);
+  return ['messenger', 'instagram', 'telegram', 'line', 'viber'].includes(channel.type);
 }
 
 /**

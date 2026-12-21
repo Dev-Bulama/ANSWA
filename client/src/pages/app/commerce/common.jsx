@@ -9,6 +9,7 @@ export function CommerceTabs() {
         ['orders', 'Orders', true],
         ['orders/products', 'Products'],
         ['orders/coupons', 'Discounts'],
+        ['orders/documents', 'Quotes & invoices'],
         ['orders/transfers', 'Bank transfers'],
         ['orders/settings', 'Delivery & shop'],
       ]}
@@ -46,3 +47,20 @@ export const toMinor = (v) => {
   const n = Number(String(v).replace(/[^\d.]/g, ''));
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 };
+
+export const DOC_STATUS = {
+  draft: ['secondary', 'Draft'],
+  sent: ['default', 'Sent'],
+  viewed: ['default', 'Viewed'],
+  accepted: ['success', 'Accepted'],
+  declined: ['danger', 'Declined'],
+  paid: ['success', 'Paid'],
+  void: ['secondary', 'Void'],
+  expired: ['secondary', 'Expired'],
+  overdue: ['danger', 'Overdue'],
+};
+
+export function DocStatus({ status }) {
+  const [v, l] = DOC_STATUS[status] ?? ['secondary', status];
+  return <Badge variant={v}>{l}</Badge>;
+}

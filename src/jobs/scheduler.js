@@ -56,6 +56,10 @@ export const TASKS = {
   'analytics.earnings': { every: 60, job: 'analytics.earnings' },
   // Owner alerts (D-131): own Voicebip accounts with a rejected key or a low balance.
   'owner.alerts.voicebip': { every: 360, job: 'owner.alerts.voicebip' },
+  // WhatsApp calls waiting for the provider to finish provisioning the number (D-178).
+  'voice.whatsapp.resume': { every: 30, job: 'voice.whatsapp.resume' },
+  // Overdue invoice reminders + expired quotes (D-179).
+  'invoicing.tick': { every: 60, job: 'invoicing.tick' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

@@ -85,6 +85,7 @@ export async function logoFromUrl(url) {
  *   lines: { description: string, qty: string, unit: string, amount: string }[],
  *   totals: { label: string, value: string, total?: boolean, color?: string }[],
  *   note?: { title: string, text?: string, link?: string } | null,
+ *   signature?: { title?: string, image?: Buffer|null, lines?: string[] } | null,
  *   footer: string, meta?: { title?: string }
  * }} d
  */
@@ -278,6 +279,36 @@ export async function brandedPdf(d) {
         color: primary,
         opts: { link: d.note.link, underline: true, width: R - L },
       });
+  }
+
+  // E-signature (quotes/invoices, D-179): the drawn signature, the signer and when.
+  if (d.signature) {
+    y = Math.max(y, doc.y) + 22;
+    if (y > 690) {
+      doc.addPage();
+      y = 50;
+    }
+    text(d.signature.title ?? 'Signed', L, y, { bold: true, size: 10.5 });
+    y = doc.y + 4;
+    if (d.signature.image) {
+      try {
+        doc.image(d.signature.image, L, y, { fit: [200, 60] });
+        y += 64;
+      } catch {
+        // a broken image never stops the PDF
+      }
+    }
+    doc
+      .moveTo(L, y)
+      .lineTo(L + 220, y)
+      .lineWidth(0.75)
+      .strokeColor(LINE)
+      .stroke();
+    y += 5;
+    for (const line of d.signature.lines ?? []) {
+      text(line, L, y, { size: 8.5, color: SOFT, opts: { width: R - L } });
+      y = doc.y + 2;
+    }
   }
 
   // Footer on every page.

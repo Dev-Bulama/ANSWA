@@ -35,7 +35,18 @@ export const filterSchema = z.object({
   owner: ULID.optional(),
   scoreMin: z.coerce.number().int().min(0).max(100).optional(),
   channel: z
-    .enum(['web', 'whatsapp', 'sms', 'telegram', 'messenger', 'instagram', 'voice', 'email'])
+    .enum([
+      'web',
+      'whatsapp',
+      'sms',
+      'telegram',
+      'line',
+      'viber',
+      'messenger',
+      'instagram',
+      'voice',
+      'email',
+    ])
     .optional(),
   hasEmail: z.preprocess((v) => v === true || v === 'true' || v === '1', z.boolean()).optional(),
   hasPhone: z.preprocess((v) => v === true || v === 'true' || v === '1', z.boolean()).optional(),

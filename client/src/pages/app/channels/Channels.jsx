@@ -35,6 +35,8 @@ const ICONS = {
   sms: MessageSquare,
   voice: PhoneCall,
   telegram: Send,
+  line: MessageCircle,
+  viber: MessageCircle,
   messenger: MessagesSquare,
   instagram: Camera,
   email: Mail,

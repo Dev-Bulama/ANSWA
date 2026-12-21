@@ -169,6 +169,8 @@ export const SETTING_DEFAULTS = {
       },
       sms: { twilio: true, termii: true, africastalking: true },
       telegram: true,
+      line: true,
+      viber: true,
       messenger: true,
       instagram: true,
     },
@@ -242,6 +244,8 @@ export const SETTING_DEFAULTS = {
     },
     africastalking: { baseUrl: 'https://api.africastalking.com/version1', verify: true },
     telegram: { apiBase: 'https://api.telegram.org' },
+    line: { apiBase: 'https://api.line.me', dataBase: 'https://api-data.line.me' },
+    viber: { apiBase: 'https://chatapi.viber.com/pa' },
     /** WhatsApp per-message fees (USD) by recipient country and category: sample values, update from Meta's rate card. */
     feeRates: {
       updatedAt: '2026-11',
@@ -348,6 +352,14 @@ export const SETTING_DEFAULTS = {
       aiModel: '',
       // Businesses may connect their own Voicebip account (their bill, no plan limits on it).
       allowOwnAccount: true,
+    },
+    // WhatsApp calls answered by the AI receptionist (D-178), through the platform's Telnyx
+    // account: our Meta app is linked to Telnyx (Multi-Partner Solution), numbers signed up with
+    // it get calling turned on and routed to a TeXML app pointing at /voice/incoming/:line.
+    whatsappCalling: {
+      enabled: true,
+      // Meta app ID linked to Telnyx; empty = messaging.meta.appId.
+      metaAppId: '',
     },
     // Cost guards for AI phone calls (D-129): every minute and every AI turn costs money.
     costGuards: {
@@ -992,6 +1004,7 @@ export const FEATURE_FLAGS = [
   { key: 'reviews', label: 'Reviews', comingSoon: false },
   { key: 'content', label: 'Content Studio', comingSoon: false },
   { key: 'business_email', label: 'Business Email', comingSoon: false },
+  { key: 'sites', label: 'Website builder', comingSoon: false },
   { key: 'toolkit', label: 'Website Toolkit', comingSoon: false },
   { key: 'growth', label: 'Growth Agent', comingSoon: false },
   { key: 'analytics', label: 'Analytics', comingSoon: false },

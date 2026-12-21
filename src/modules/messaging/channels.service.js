@@ -19,7 +19,15 @@ import { metaSignup } from '../../adapters/channels/meta.js';
 import { providerFetch } from '../../adapters/http.js';
 import { recordInbound } from './inbound.js';
 
-export const MESSAGING_TYPES = ['whatsapp', 'sms', 'telegram', 'messenger', 'instagram'];
+export const MESSAGING_TYPES = [
+  'whatsapp',
+  'sms',
+  'telegram',
+  'line',
+  'viber',
+  'messenger',
+  'instagram',
+];
 const base = () => env.APP_URL.replace(/\/$/, '');
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 
@@ -43,6 +51,10 @@ export function webhookUrl(ch) {
       return `${base()}/webhooks/gupshup/${ch.public_id}/${ch.webhook_secret}`;
     case 'telegram':
       return `${base()}/webhooks/telegram/${ch.public_id}`;
+    case 'line':
+      return `${base()}/webhooks/line/${ch.public_id}`;
+    case 'viber':
+      return `${base()}/webhooks/viber/${ch.public_id}`;
     case 'meta':
       return `${base()}/webhooks/meta`;
     default:
@@ -85,6 +97,8 @@ export function serializeChannel(ch, extra = {}) {
       registered: [
         'dialog360',
         'telegram',
+        'line',
+        'viber',
         'meta',
         'demo',
         'gupshup_partner',
@@ -236,7 +250,7 @@ function providerEnabled(cfg, type, provider) {
   const p = cfg.providers[type];
   return typeof p === 'object'
     ? Boolean(p[provider])
-    : Boolean(p) && ['telegram', 'meta'].includes(provider);
+    : Boolean(p) && ['telegram', 'line', 'viber', 'meta'].includes(provider);
 }
 
 const secret = () => crypto.randomBytes(24).toString('base64url');
@@ -267,6 +281,7 @@ export async function connectChannel(
     Object.entries(credentials ?? {}).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]),
   );
   if (provider === 'manual') creds.verifyToken = secret();
+  if (provider === 'viber' && !creds.senderName) creds.senderName = String(ws.name).slice(0, 28);
   if (
     ['twilio', 'termii', 'africastalking', 'dialog360', 'telegram'].includes(provider) &&
     creds.from
@@ -281,7 +296,11 @@ export async function connectChannel(
     addr =
       type === 'telegram'
         ? '@demo_assistant_bot'
-        : `+1555${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
+        : type === 'line'
+          ? '@demo-line'
+          : type === 'viber'
+            ? '@demoviber'
+            : `+1555${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
     externalId = `demo_${newPublicId()}`;
   } else {
     externalId =
@@ -293,6 +312,8 @@ export async function connectChannel(
       creds.username ??
       creds.appName ??
       (creds.botToken ? creds.botToken.split(':')[0] : null) ??
+      (creds.channelSecret ? creds.channelSecret.slice(0, 12) : null) ??
+      (creds.authToken ? creds.authToken.slice(0, 16) : null) ??
       creds.apiKey?.slice(-8) ??
       null;
     if (externalId && provider !== 'meta' && provider !== 'manual')
@@ -322,6 +343,9 @@ export async function connectChannel(
       const info = await (await channelDriver(draft)).check();
       checkNote = info?.note ?? null;
       if (info?.address) row.address = info.address;
+      // LINE/Viber report their own account id: it keeps the same bot from being connected twice.
+      if (info?.externalId && ['line', 'viber'].includes(provider))
+        row.external_id = `${provider}:${info.externalId}`.slice(0, 191);
       if (info?.name && !name) row.name = `${defaultName(type)} · ${info.name}`.slice(0, 160);
     } catch (err) {
       throw new AppError(
@@ -371,6 +395,8 @@ function defaultName(type) {
     whatsapp: 'WhatsApp',
     sms: 'SMS',
     telegram: 'Telegram',
+    line: 'LINE',
+    viber: 'Viber',
     messenger: 'Messenger',
     instagram: 'Instagram',
   }[type];
@@ -381,6 +407,9 @@ async function registerWebhook(ch) {
   if (ch.provider === 'telegram') {
     const d = await channelDriver(ch);
     await d.setWebhook(webhookUrl(ch), ch.webhook_secret);
+  } else if (ch.provider === 'line' || ch.provider === 'viber') {
+    const d = await channelDriver(ch);
+    await d.setWebhook(webhookUrl(ch));
   } else if (ch.provider === 'dialog360') {
     const d = await channelDriver(ch);
     await d.setWebhook(webhookUrl(ch));
@@ -420,6 +449,13 @@ export async function completeEmbeddedSignup(ws, { code, wabaId, phoneNumberId, 
 }
 
 export async function disconnectChannel(ch) {
+  if (ch.provider === 'viber') {
+    await (
+      await channelDriver(ch)
+    )
+      .deleteWebhook()
+      .catch((err) => logger.warn({ err: err.message }, 'viber webhook removal failed'));
+  }
   if (ch.provider === 'telegram') {
     await (
       await channelDriver(ch)
@@ -468,9 +504,13 @@ export async function simulateInbound(ch, { from, name, text }) {
   if (ch.provider !== 'demo' && !testPartner)
     throw new AppError('NOT_DEMO', 'The simulator only works on demo channels.', 422);
   const address =
-    ch.type === 'telegram'
-      ? String(from || '700000001')
-      : (normalizePhone(from, 'NG') ?? '+2348030000001');
+    ch.type === 'line'
+      ? String(from || `U${'0'.repeat(31)}1`)
+      : ch.type === 'viber'
+        ? String(from || 'demoViberUser01==')
+        : ch.type === 'telegram'
+          ? String(from || '700000001')
+          : (normalizePhone(from, 'NG') ?? '+2348030000001');
   await recordInbound('demo', ch.id, {
     kind: 'message',
     externalId: `sim_${newPublicId()}`,

@@ -24,7 +24,7 @@ public website at `/guide`.
 **Talk to customers everywhere**
 
 - [Connect WhatsApp](#whatsapp) (10 min)
-- [SMS, Telegram, email and your chat link](#other-channels) (5 min)
+- [SMS, Telegram, LINE, Viber, email and your chat link](#other-channels) (5 min)
 - [Answer customers from the Inbox](#inbox) (4 min)
 - [Get an AI phone receptionist](#receptionist) (10 min)
 
@@ -35,6 +35,7 @@ public website at `/guide`.
 - [Automate your token, airtime, data and TV sales](#tokens-airtime) (5 min)
 - [Take bookings and appointments](#bookings) (10 min)
 - [Take payments by bank transfer](#bank-transfers) (3 min)
+- [Send quotes and invoices customers sign and pay online](#quotes-invoices) (4 min)
 
 **Grow your business**
 
@@ -46,6 +47,7 @@ public website at `/guide`.
 - [Buy a domain and hosting (yourbusiness.com)](#domains) (5 min)
 - [Keep your website healthy (SEO, uptime, security)](#website-health) (5 min)
 - [Understand your results (Analytics)](#analytics) (3 min)
+- [Build a website or sales page](#website-builder) (5 min)
 
 **Run your account**
 
@@ -136,16 +138,18 @@ _Let the AI answer your WhatsApp Business number, day and night. About 10 minute
 
 <a id="other-channels"></a>
 
-### SMS, Telegram, email and your chat link
+### SMS, Telegram, LINE, Viber, email and your chat link
 
 _Reach customers who don’t use WhatsApp or your website. About 5 minutes._
 
 1. **Telegram:** open Telegram, talk to @BotFather, send `/newbot`, follow the steps and copy the token. In **Channels → Telegram**, paste it and click **Connect**.
-2. **SMS (quickest):** in **Channels → SMS**, choose **Send SMS through us** and click **Turn on SMS**. No SMS account or API key: texts count against your plan’s SMS allowance. Type your business name (3–11 letters) to ask for your own sender name; until it is approved (usually 1–3 working days) customers see ours.
-3. **Ran out of plan SMS?** Open **Campaigns → Bulk SMS** and buy an **SMS credits** pack (owners and admins). Credits never expire and are used only after your monthly plan SMS run out.
-4. **SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.
-5. **Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.
-6. **Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.
+2. **LINE:** in the LINE Developers console, open your Official Account’s Messaging API channel. Copy the **Channel secret** (Basic settings) and issue a **Channel access token** (Messaging API). In **Channels → LINE**, paste both and click **Connect**: we set the webhook. Turn off LINE’s own auto-response messages so only your assistant replies.
+3. **Viber:** in the Viber Admin Panel, open your bot and copy its token. In **Channels → Viber**, paste it and click **Connect**. (Viber now asks businesses for a commercial agreement before creating new bots.)
+4. **SMS (quickest):** in **Channels → SMS**, choose **Send SMS through us** and click **Turn on SMS**. No SMS account or API key: texts count against your plan’s SMS allowance. Type your business name (3–11 letters) to ask for your own sender name; until it is approved (usually 1–3 working days) customers see ours.
+5. **Ran out of plan SMS?** Open **Campaigns → Bulk SMS** and buy an **SMS credits** pack (owners and admins). Credits never expire and are used only after your monthly plan SMS run out.
+6. **SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.
+7. **Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.
+8. **Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.
 
 <a id="inbox"></a>
 
@@ -172,7 +176,8 @@ _Never miss a call: the AI answers, books, takes messages and texts back missed 
 4. On a Voicebip line, pick the **Phone voice** in **Settings** (Nigerian accents are listed first). Each line keeps one voice for every call; with **Default voice** we choose a Nigerian female voice for you.
 5. Click **Test call** to talk to your receptionist from your browser before real customers do.
 6. After each call you get a summary, the recording (if enabled) and any booking or lead it captured, in **Calls**.
-7. To return a call, open it in **Calls** and use the **Call back** card: **Connect me to them** rings your phone first and then the customer, from the same business number they called; **Let the assistant call** has the AI call them back for you.
+7. **WhatsApp calls:** open **Channels → your WhatsApp number → Calls** and click **Turn on WhatsApp calls**. Customers who tap the call button in your WhatsApp chat reach the AI receptionist. If your number isn’t linked yet, you get a short setup link first. WhatsApp needs your number to be allowed at least 2,000 business messages a day.
+8. To return a call, open it in **Calls** and use the **Call back** card: **Connect me to them** rings your phone first and then the customer, from the same business number they called; **Let the assistant call** has the AI call them back for you.
 
 **Good to know**
 
@@ -258,6 +263,24 @@ _Let customers pay orders and deposits by transfer, and confirm them in one clic
 3. Customers pick **Bank transfer** at checkout, pay with the reference code and tap **I’ve sent the money**, with a receipt if they like.
 4. You’re alerted. Open **Orders & Products → Bank transfers**, check your bank app, then **Confirm** or **Not received**.
 5. We flag duplicate receipts and wrong amounts, but only your bank statement is proof: we never confirm a receipt by ourselves.
+
+<a id="quotes-invoices"></a>
+
+### Send quotes and invoices customers sign and pay online
+
+_Quote, get an e-signature, turn it into an invoice and get paid from one link. About 4 minutes._
+
+1. Open **Orders & Products → Quotes & invoices** and click **New quote** (or **New invoice**).
+2. Add the customer (name plus email or phone), the items with prices and tax, a due date or “valid until” date, and your terms. Click **Save**.
+3. Click **Send**. The customer gets an email and, if they have chatted with you, a chat message with a link.
+4. On a quote, the customer reads it, signs with a finger or mouse, and clicks **Accept**. You’re notified. Click **Turn into invoice**, check it and send.
+5. On an invoice, the customer pays by card or bank transfer from the same link. Paid invoices update by themselves; record cash or POS payments with **Record payment**.
+6. Overdue invoices get a polite reminder every 3 days (up to 3 times). Turn this off, or set default terms, at the bottom of the list.
+
+**Good to know**
+
+- If you change a signed document, the signature is cleared and the customer signs the new version.
+- Every PDF shows the signer’s name, the time and a fingerprint of what they signed.
 
 ## Grow your business
 
@@ -366,6 +389,22 @@ _Revenue, leads and bookings your AI front desk brought in, plus what customers 
 3. **What customers ask about** groups questions into topics (prices, delivery, opening hours…). Use it to improve your website and offers.
 4. **Questions your assistant couldn’t answer**: click **Add answer** on each one so it knows next time.
 5. Click **Download** for a CSV (Excel) or a PDF report. Every Monday you also get a short summary by email.
+
+<a id="website-builder"></a>
+
+### Build a website or sales page
+
+_The assistant writes the page; buttons open WhatsApp, chat or your shop; forms become leads. About 5 minutes._
+
+1. Open **Website builder** and click **New page**. Choose the kind (business website, sales page, event, service) and say in a sentence what it is for.
+2. Click **Write it for me**. A first version appears with a headline, benefits, your products, questions and a contact form.
+3. Open any section to change the words, add photos, or pick what each button does (WhatsApp, chat, shop, booking, call). Add, remove or reorder sections with the arrows.
+4. Click **Save** to update the preview, then **Publish**. Copy the link for your bio, flyers, ads or status.
+5. Each form submission becomes a contact and a lead, and your speed-to-lead settings (instant text or call) apply. The page card shows views and leads.
+
+**Good to know**
+
+- Leave the chat bubble on so your assistant answers visitors on the page.
 
 ## Run your account
 

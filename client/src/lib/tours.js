@@ -324,6 +324,66 @@ export const TOURS = {
       },
     ],
   },
+  sites: {
+    title: 'Website builder',
+    steps: [
+      {
+        title: 'Pages that sell',
+        text: 'Create a website, a sales page for one offer, or an event page. The assistant writes the first version from your business details.',
+        target: 'actions',
+      },
+      {
+        title: 'Views and leads',
+        text: 'Each card shows how many people opened the page and how many filled in its form. Leads also appear in Contacts.',
+      },
+    ],
+  },
+  'sites/:id': {
+    title: 'Page editor',
+    steps: [
+      {
+        title: 'Edit the sections',
+        text: 'Open a section to change its words, photos and buttons. Use the arrows to reorder, and Add a section for more.',
+      },
+      {
+        title: 'Buttons that work',
+        text: 'Buttons open WhatsApp, your chat, shop or bookings, so visitors reach you in one tap.',
+      },
+      {
+        title: 'Save, then publish',
+        text: 'The preview updates when you save. Click Publish to make the page live and copy its link.',
+        target: 'actions',
+      },
+    ],
+  },
+  'orders/documents': {
+    title: 'Quotes & invoices',
+    steps: [
+      {
+        title: 'Quotes and invoices',
+        text: 'Send a quote the customer can sign online, turn it into an invoice, and get paid by card or bank transfer from the same link.',
+        target: 'actions',
+      },
+      {
+        title: 'What is owed',
+        text: 'The boxes show what customers still owe you, what is overdue and what has been paid. Overdue invoices get gentle reminders automatically.',
+      },
+    ],
+  },
+  'orders/documents/:id': {
+    title: 'Quote or invoice',
+    steps: [
+      {
+        title: 'Edit, then send',
+        text: 'Add the items and the customer, then click Send. They get an email and a chat message with a link to view, sign and pay.',
+        target: 'actions',
+      },
+      {
+        title: 'Signatures',
+        text: 'When the customer signs, you see their name, the time and the signature. If you edit a signed document, it needs signing again.',
+      },
+    ],
+  },
   'orders/:id': {
     title: 'Order',
     steps: [

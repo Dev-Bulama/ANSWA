@@ -31,7 +31,15 @@ const LINE = '#e2e8f0';
 const GREEN = '#16a34a';
 
 /** Channels that can show an image in the conversation. */
-const IMAGE_CHANNELS = new Set(['web', 'whatsapp', 'telegram', 'messenger', 'instagram']);
+const IMAGE_CHANNELS = new Set([
+  'web',
+  'whatsapp',
+  'telegram',
+  'line',
+  'viber',
+  'messenger',
+  'instagram',
+]);
 
 const esc = (s) =>
   String(s ?? '')

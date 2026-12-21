@@ -30,6 +30,8 @@ const PROVIDER_ROWS = [
   ['sms.africastalking', 'SMS · Africa’s Talking'],
   ['sms.twilio', 'SMS · Twilio'],
   ['telegram', 'Telegram bots'],
+  ['line', 'LINE Official Accounts'],
+  ['viber', 'Viber bots'],
   ['messenger', 'Facebook Messenger (needs App Review)'],
   ['instagram', 'Instagram DMs (needs App Review)'],
 ];

@@ -206,6 +206,21 @@ export async function paymentContext(payment, ws) {
         link: `/app/w/${ws.public_id}/orders/${o.public_id}`,
       });
     }
+  } else if (payment.document_id) {
+    const d = await db('sales_documents').where({ id: payment.document_id }).first();
+    if (d) {
+      const { docNumber } = await import('../invoicing/service.js');
+      Object.assign(out, {
+        customer: d.customer_name || 'A customer',
+        customerPhone: d.customer_phone,
+        customerEmail: d.customer_email,
+        what: `invoice ${docNumber(d)}`,
+        whatSpoken: `invoice number ${d.number}`,
+        items: [d.title || `Invoice ${docNumber(d)}`],
+        itemsSpoken: null,
+        link: `/app/w/${ws.public_id}/orders/documents/${d.public_id}`,
+      });
+    }
   } else if (payment.booking_id) {
     const b = await db('bookings').where({ id: payment.booking_id }).first();
     if (b) {

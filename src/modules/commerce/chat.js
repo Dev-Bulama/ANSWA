@@ -48,7 +48,14 @@ const RE = {
  * Telegram photo with inline buttons). The delivery job falls back to a numbered list when the
  * provider can't (D-133).
  */
-export const CARD_CHANNELS = new Set(['whatsapp', 'messenger', 'instagram', 'telegram']);
+export const CARD_CHANNELS = new Set([
+  'whatsapp',
+  'messenger',
+  'instagram',
+  'telegram',
+  'line',
+  'viber',
+]);
 
 const listText = (cards) =>
   cards

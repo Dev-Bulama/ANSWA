@@ -31,6 +31,11 @@ export const EVENTS = [
   { key: 'kb.faqs', label: 'New AI FAQ suggestions for your assistant', defaults: ['in_app'] },
   { key: 'order_new', label: 'A new order is placed', defaults: ['in_app', 'email', 'push'] },
   {
+    key: 'document_update',
+    label: 'A customer opens, accepts, declines or pays a quote or invoice',
+    defaults: ['in_app', 'push'],
+  },
+  {
     key: 'order_paid',
     label: 'A customer pays (an order or a booking deposit)',
     defaults: ['in_app', 'push'],

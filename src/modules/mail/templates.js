@@ -132,6 +132,14 @@ export const DEFAULT_TEMPLATES = [
     variables: ['feature'],
   },
   {
+    key: 'sales_document',
+    name: 'Quote or invoice (to the business’s customer)',
+    subject: 'Your {{kind}} {{number}} from {{business}}',
+    body_html:
+      '<h1 style="font-size:20px;margin:0 0 12px">{{business}} sent you a {{kind}}</h1><p>Hi {{name}}, {{intro}}</p><p style="font-size:16px"><strong>{{number}} · {{total}}</strong></p><p>{{due}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">Reply to this email if you have any questions about this {{kind}}.</p>',
+    variables: ['name', 'business', 'kind', 'number', 'total', 'due', 'intro', 'buttonUrl'],
+  },
+  {
     key: 'payment_alert',
     name: 'Payment alert (to the business)',
     subject: '{{subject}}',

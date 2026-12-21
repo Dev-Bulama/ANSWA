@@ -95,6 +95,7 @@ export function serializeNumber(n) {
     locality: n.locality,
     isDemo: n.provider === 'demo',
     ownAccount: Boolean(n.own_account),
+    lineKind: n.line_kind ?? 'phone',
     capabilities: typeof n.capabilities === 'string' ? JSON.parse(n.capabilities) : n.capabilities,
     forwardedFrom: n.forwarded_from,
     status: n.status,
@@ -120,7 +121,7 @@ export async function buyNumber(
   // Lines on the business's own provider account are on their bill: no plan limit.
   if (!own) {
     const active = await db('phone_numbers')
-      .where({ workspace_id: ws.id, own_account: false })
+      .where({ workspace_id: ws.id, own_account: false, line_kind: 'phone' })
       .whereNot({ status: 'released' })
       .count({ n: '*' })
       .first();

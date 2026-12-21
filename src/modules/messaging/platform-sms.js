@@ -22,7 +22,7 @@ import { getSetting, getSecret, brandName } from '../platform/settings.service.j
 import { registerJob } from '../../jobs/registry.js';
 import { termiiDriver, termiiSenders } from '../../adapters/channels/sms-africa.js';
 import { mockChannelDriver } from '../../adapters/channels/mock.js';
-import { bump, counter, monthKey } from '../ai/metering.js';
+import { counter, monthKey } from '../ai/metering.js';
 import { effectiveLimits } from '../billing/limits.js';
 import { channelCredentials } from '../../adapters/channels/index.js';
 
@@ -202,18 +202,38 @@ export async function assertSmsQuota(channel, text = '') {
   );
 }
 
+/** Adds `by` to this month's SMS counter and returns the value it had before (locked read). */
+async function countLocked(workspaceId, period, by) {
+  return db.transaction(async (trx) => {
+    await trx.raw(
+      'INSERT IGNORE INTO usage_counters (workspace_id, period, metric, value) VALUES (?,?,?,0)',
+      [workspaceId, period, METRIC],
+    );
+    const row = await trx('usage_counters')
+      .where({ workspace_id: workspaceId, period, metric: METRIC })
+      .forUpdate()
+      .first('value');
+    await trx('usage_counters')
+      .where({ workspace_id: workspaceId, period, metric: METRIC })
+      .increment('value', by);
+    return Number(row?.value ?? 0);
+  });
+}
+
 /** After a send: count the SMS (one per 160-character page); pages past the allowance use credits. */
 export async function countSmsSend(channel, text = '') {
   const pages = pagesOf(text);
   const ws = await db('workspaces').where({ id: channel.workspace_id }).first();
   const u = await smsUsage(ws);
-  const over = u.limit == null ? 0 : Math.max(0, pages - u.left);
+  // Count under a row lock: parallel sends must not all see the same allowance left.
+  const before = await countLocked(ws.id, monthKey(), pages);
+  const left = u.limit == null ? null : Math.max(0, u.limit - before);
+  const over = left == null ? 0 : Math.max(0, pages - left);
   if (over) {
     const { useCredits } = await import('./sms-credits.js');
     if (!(await useCredits(ws.id, over, `SMS on ${channel.name ?? 'SMS'}`)))
       logger.warn({ workspaceId: ws.id, over }, 'sms credits ran out mid-send');
   }
-  await bump(channel.workspace_id, monthKey(), METRIC, pages);
   const { noteUsage } = await import('../billing/owner-alerts.js');
   await noteUsage(channel.workspace_id);
 }

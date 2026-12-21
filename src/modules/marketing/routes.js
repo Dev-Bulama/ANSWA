@@ -21,6 +21,8 @@ import { registerCardImages } from '../commerce/card-image.js';
 import { registerBillingPages } from '../billing/public.js';
 import { registerGrowthPages } from '../growth/public.js';
 import { registerTransferPages } from '../payments/public.js';
+import { registerDocumentPages } from '../invoicing/public.js';
+import { registerSitePages } from '../sites/public.js';
 import { captureReferral } from '../referrals/service.js';
 import { registerHelpPages } from '../help/public.js';
 import { ARTICLES } from '../help/articles.js';
@@ -222,6 +224,8 @@ registerCardImages(marketingRouter);
 registerBillingPages(marketingRouter);
 registerGrowthPages(marketingRouter);
 registerTransferPages(marketingRouter);
+registerDocumentPages(marketingRouter);
+registerSitePages(marketingRouter);
 registerHelpPages(marketingRouter, base);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {

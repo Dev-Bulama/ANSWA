@@ -109,12 +109,14 @@ export const ARTICLES = [
   {
     slug: 'other-channels',
     category: 'channels',
-    title: 'SMS, Telegram, email and your chat link',
+    title: 'SMS, Telegram, LINE, Viber, email and your chat link',
     summary: 'Reach customers who don’t use WhatsApp or your website.',
     minutes: 5,
     app: 'channels',
     steps: [
       '**Telegram:** open Telegram, talk to @BotFather, send `/newbot`, follow the steps and copy the token. In **Channels → Telegram**, paste it and click **Connect**.',
+      '**LINE:** in the LINE Developers console, open your Official Account’s Messaging API channel. Copy the **Channel secret** (Basic settings) and issue a **Channel access token** (Messaging API). In **Channels → LINE**, paste both and click **Connect**: we set the webhook. Turn off LINE’s own auto-response messages so only your assistant replies.',
+      '**Viber:** in the Viber Admin Panel, open your bot and copy its token. In **Channels → Viber**, paste it and click **Connect**. (Viber now asks businesses for a commercial agreement before creating new bots.)',
       '**SMS (quickest):** in **Channels → SMS**, choose **Send SMS through us** and click **Turn on SMS**. No SMS account or API key: texts count against your plan’s SMS allowance. Type your business name (3–11 letters) to ask for your own sender name; until it is approved (usually 1–3 working days) customers see ours.',
       '**Ran out of plan SMS?** Open **Campaigns → Bulk SMS** and buy an **SMS credits** pack (owners and admins). Credits never expire and are used only after your monthly plan SMS run out.',
       '**SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.',
@@ -155,6 +157,7 @@ export const ARTICLES = [
       'On a Voicebip line, pick the **Phone voice** in **Settings** (Nigerian accents are listed first). Each line keeps one voice for every call; with **Default voice** we choose a Nigerian female voice for you.',
       'Click **Test call** to talk to your receptionist from your browser before real customers do.',
       'After each call you get a summary, the recording (if enabled) and any booking or lead it captured, in **Calls**.',
+      '**WhatsApp calls:** open **Channels → your WhatsApp number → Calls** and click **Turn on WhatsApp calls**. Customers who tap the call button in your WhatsApp chat reach the AI receptionist. If your number isn’t linked yet, you get a short setup link first. WhatsApp needs your number to be allowed at least 2,000 business messages a day.',
       'To return a call, open it in **Calls** and use the **Call back** card: **Connect me to them** rings your phone first and then the customer, from the same business number they called; **Let the assistant call** has the AI call them back for you.',
     ],
     tips: [
@@ -422,6 +425,43 @@ export const ARTICLES = [
       'You’re alerted. Open **Orders & Products → Bank transfers**, check your bank app, then **Confirm** or **Not received**.',
       'We flag duplicate receipts and wrong amounts, but only your bank statement is proof: we never confirm a receipt by ourselves.',
     ],
+  },
+  {
+    slug: 'quotes-invoices',
+    category: 'sell',
+    title: 'Send quotes and invoices customers sign and pay online',
+    summary: 'Quote, get an e-signature, turn it into an invoice and get paid from one link.',
+    minutes: 4,
+    app: 'orders/documents',
+    steps: [
+      'Open **Orders & Products → Quotes & invoices** and click **New quote** (or **New invoice**).',
+      'Add the customer (name plus email or phone), the items with prices and tax, a due date or “valid until” date, and your terms. Click **Save**.',
+      'Click **Send**. The customer gets an email and, if they have chatted with you, a chat message with a link.',
+      'On a quote, the customer reads it, signs with a finger or mouse, and clicks **Accept**. You’re notified. Click **Turn into invoice**, check it and send.',
+      'On an invoice, the customer pays by card or bank transfer from the same link. Paid invoices update by themselves; record cash or POS payments with **Record payment**.',
+      'Overdue invoices get a polite reminder every 3 days (up to 3 times). Turn this off, or set default terms, at the bottom of the list.',
+    ],
+    tips: [
+      'If you change a signed document, the signature is cleared and the customer signs the new version.',
+      'Every PDF shows the signer’s name, the time and a fingerprint of what they signed.',
+    ],
+  },
+  {
+    slug: 'website-builder',
+    category: 'grow',
+    title: 'Build a website or sales page',
+    summary:
+      'The assistant writes the page; buttons open WhatsApp, chat or your shop; forms become leads.',
+    minutes: 5,
+    app: 'sites',
+    steps: [
+      'Open **Website builder** and click **New page**. Choose the kind (business website, sales page, event, service) and say in a sentence what it is for.',
+      'Click **Write it for me**. A first version appears with a headline, benefits, your products, questions and a contact form.',
+      'Open any section to change the words, add photos, or pick what each button does (WhatsApp, chat, shop, booking, call). Add, remove or reorder sections with the arrows.',
+      'Click **Save** to update the preview, then **Publish**. Copy the link for your bio, flyers, ads or status.',
+      'Each form submission becomes a contact and a lead, and your speed-to-lead settings (instant text or call) apply. The page card shows views and leads.',
+    ],
+    tips: ['Leave the chat bubble on so your assistant answers visitors on the page.'],
   },
   {
     slug: 'developer-api',

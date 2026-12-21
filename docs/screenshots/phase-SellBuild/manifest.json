@@ -1,0 +1,47 @@
+[
+  {
+    "file": "documents-quote-detail-desktop.png",
+    "area": "documents",
+    "caption": "A quote with items, tax and signature, sent (desktop)"
+  },
+  {
+    "file": "documents-quote-public-desktop.png",
+    "area": "documents",
+    "caption": "What the customer sees: read, sign, accept (desktop)"
+  },
+  {
+    "file": "documents-list-desktop.png",
+    "area": "documents",
+    "caption": "Quotes & invoices: what customers owe (desktop)"
+  },
+  {
+    "file": "sites-new-page-desktop.png",
+    "area": "sites",
+    "caption": "Tell it what the page is for (desktop)"
+  },
+  {
+    "file": "sites-editor-desktop.png",
+    "area": "sites",
+    "caption": "Editor: sections on the left, live preview on the right (desktop)"
+  },
+  {
+    "file": "sites-public-desktop.png",
+    "area": "sites",
+    "caption": "The published page (desktop)"
+  },
+  {
+    "file": "sites-public-mobile.png",
+    "area": "sites",
+    "caption": "The published page (mobile)"
+  },
+  {
+    "file": "sites-list-desktop.png",
+    "area": "sites",
+    "caption": "Pages with views and leads (desktop)"
+  },
+  {
+    "file": "channels-connect-line-desktop.png",
+    "area": "channels",
+    "caption": "Connect LINE: paste the token and secret (desktop)"
+  }
+]

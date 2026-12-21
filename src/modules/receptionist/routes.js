@@ -19,6 +19,7 @@ import {
 } from './settings.js';
 import * as numbers from './numbers.js';
 import * as voicebip from './voicebip.js';
+import * as waCalls from './whatsapp-calls.js';
 import { applyPhoneVoice, phoneVoices } from './phone-voices.js';
 import { callBack } from './callback.js';
 import { CALL_FIELDS, startCall, finishCall, analyzeCall } from './calls.js';
@@ -253,6 +254,35 @@ export function registerReceptionistRoutes(r) {
       await voicebip.disconnectOwn(req.ctx.workspace);
       await audit(req, 'receptionist.voicebip.disconnect', { targetType: 'integration' });
       res.json(await voicebip.ownStatus(req.ctx.workspace));
+    },
+  );
+  // WhatsApp calls answered by the AI receptionist (D-178).
+  const WA = z.object({ ws: ULID, channelId: ULID });
+  r.get(
+    '/channels/:channelId/whatsapp-calls',
+    requirePermission('workspace.read'),
+    validate({ params: WA }),
+    async (req, res) =>
+      res.json(await waCalls.whatsappCallStatus(req.ctx.workspace, req.valid.params.channelId)),
+  );
+  r.post(
+    '/channels/:channelId/whatsapp-calls',
+    requirePermission('channels.manage'),
+    validate({ params: WA }),
+    async (req, res) => {
+      const out = await waCalls.startWhatsappCalls(req.ctx.workspace, req.valid.params.channelId);
+      await audit(req, 'channels.whatsapp_calls.start', { targetType: 'channel' });
+      res.json(out);
+    },
+  );
+  r.delete(
+    '/channels/:channelId/whatsapp-calls',
+    requirePermission('channels.manage'),
+    validate({ params: WA }),
+    async (req, res) => {
+      const out = await waCalls.stopWhatsappCalls(req.ctx.workspace, req.valid.params.channelId);
+      await audit(req, 'channels.whatsapp_calls.stop', { targetType: 'channel' });
+      res.json(out);
     },
   );
   r.post(

@@ -19,6 +19,7 @@ import {
   CreditCard,
   LifeBuoy,
   Rocket,
+  LayoutTemplate,
 } from 'lucide-react';
 
 /**
@@ -132,6 +133,15 @@ export const WORKSPACE_NAV = [
     path: 'email',
     flag: 'business_email',
     blurb: 'Send and receive as info@yourbusiness.com, right in your inbox, with guided DNS setup.',
+  },
+  {
+    key: 'sites',
+    label: 'Website builder',
+    icon: LayoutTemplate,
+    path: 'sites',
+    flag: 'sites',
+    blurb:
+      'Build a website or sales page in minutes: AI writes it, buttons open WhatsApp, chat or your shop, forms become leads.',
   },
   {
     key: 'toolkit',

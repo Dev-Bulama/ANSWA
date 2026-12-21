@@ -19,6 +19,7 @@ import Templates from './Templates';
 import PartnerConnect from './PartnerConnect';
 import SmsRegistration from './SmsRegistration';
 import CatalogCard from './CatalogCard';
+import WhatsappCallsCard from './WhatsappCallsCard';
 
 export default function ChannelDetail() {
   const { channelId } = useParams();
@@ -48,6 +49,7 @@ export default function ChannelDetail() {
       : []),
     ...(ch.type === 'whatsapp' ? [{ value: 'link', label: 'Link & QR' }] : []),
     ...(ch.type === 'whatsapp' ? [{ value: 'catalog', label: 'Catalogue' }] : []),
+    ...(ch.type === 'whatsapp' ? [{ value: 'calls', label: 'Calls' }] : []),
     ...(ch.type === 'sms' && ch.provider !== 'platform_sms'
       ? [{ value: 'us', label: 'US registration' }]
       : []),
@@ -90,6 +92,7 @@ export default function ChannelDetail() {
       {tab === 'templates' && <Templates channel={ch} canManage={canManage} />}
       {tab === 'link' && <ClickToChat ch={ch} />}
       {tab === 'catalog' && <CatalogCard ch={ch} canManage={canManage} />}
+      {tab === 'calls' && <WhatsappCallsCard ch={ch} canManage={canManage} />}
       {tab === 'us' && <SmsRegistration channel={ch} canManage={canManage} />}
       {tab === 'simulator' && <Simulator ch={ch} />}
     </div>
@@ -328,9 +331,20 @@ function Overview({ ch, canManage, queryKey }) {
                   70 with emoji).
                 </li>
               )}
-              {ch.type === 'telegram' && (
+              {['telegram', 'line'].includes(ch.type) && (
                 <li>
-                  Only private chats with your bot reach the inbox; group messages are ignored.
+                  Only private chats with your account reach the inbox; group messages are ignored.
+                </li>
+              )}
+              {ch.type === 'line' && (
+                <li>
+                  Replies are sent as LINE push messages, which count towards your LINE plan’s
+                  monthly message allowance.
+                </li>
+              )}
+              {ch.type === 'viber' && (
+                <li>
+                  Viber lets a bot message people who have subscribed to it or messaged it recently.
                 </li>
               )}
               {ch.provider !== 'platform_sms' && (

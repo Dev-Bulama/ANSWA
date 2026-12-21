@@ -8,6 +8,8 @@ import { gupshupPartnerDriver } from './gupshup-partner.js';
 import { twilioDriver } from './twilio.js';
 import { termiiDriver, africasTalkingDriver } from './sms-africa.js';
 import { telegramDriver } from './telegram.js';
+import { lineDriver } from './line.js';
+import { viberDriver } from './viber.js';
 import { mockChannelDriver } from './mock.js';
 
 let override = null;
@@ -68,6 +70,10 @@ async function driverWith(type, provider, creds) {
       return africasTalkingDriver(creds, cfg.africastalking);
     case 'telegram:telegram':
       return telegramDriver(creds, cfg.telegram);
+    case 'line:line':
+      return lineDriver(creds, cfg.line);
+    case 'viber:viber':
+      return viberDriver(creds, cfg.viber);
     case 'messenger:meta':
       return metaMessengerDriver(creds, cfg.meta, 'messenger');
     case 'instagram:meta':

@@ -27,6 +27,15 @@ export async function startCall(
   ws,
   { number, direction = 'inbound', from, to, sid = null, engine, contactId = null },
 ) {
+  // WhatsApp calls may name the caller as whatsapp:+234… or sip:+234…@host (D-178).
+  const clean = (v) =>
+    v == null
+      ? v
+      : String(v)
+          .replace(/^(whatsapp|sip|tel):/i, '')
+          .replace(/[@;].*$/, '');
+  from = clean(from);
+  to = clean(to);
   const caller = direction === 'inbound' ? from : to;
   const e164 = normalizePhone(caller, ws.country) ?? caller;
   const contact = contactId
@@ -144,6 +153,13 @@ export async function finishCall(call, { durationS = null, providerStatus = 'com
  * Telnyx and Signals lines here are voice-only.
  */
 export async function textChannel(workspaceId, number) {
+  // WhatsApp calls (D-178) are answered back on the same WhatsApp number.
+  if (number?.line_kind === 'whatsapp' && number.whatsapp_channel_id) {
+    const wa = await db('channels')
+      .where({ id: number.whatsapp_channel_id, status: 'active' })
+      .first();
+    if (wa) return wa;
+  }
   if (number?.sms_channel_id) {
     const own = await db('channels').where({ id: number.sms_channel_id, status: 'active' }).first();
     if (own) return own;
@@ -165,7 +181,7 @@ export async function smsConversation(ws, call) {
   const caller = call.direction === 'inbound' ? call.from_number : call.to_number;
   await db.raw(
     'INSERT IGNORE INTO contact_channels (workspace_id, contact_id, type, address) VALUES (?,?,?,?)',
-    [ws.id, call.contact_id, 'sms', caller],
+    [ws.id, call.contact_id, channel.type === 'whatsapp' ? 'whatsapp' : 'sms', caller],
   );
   let conv = await db('conversations')
     .where({ channel_id: channel.id, contact_id: call.contact_id })
@@ -181,7 +197,10 @@ export async function smsConversation(ws, call) {
       contact_id: call.contact_id,
       bot_id: channel.bot_id,
       status: 'open',
-      meta: JSON.stringify({ mode: 'sms', from: 'call' }),
+      meta: JSON.stringify({
+        mode: channel.type === 'whatsapp' ? 'whatsapp' : 'sms',
+        from: 'call',
+      }),
     });
     conv = await db('conversations').where({ public_id: pid }).first();
   }
@@ -191,7 +210,14 @@ export async function smsConversation(ws, call) {
 /** Text the caller (booking confirmations, links, text-back). Respects DNC/opt-out. */
 export async function smsCaller(ws, call, body, payload = {}) {
   const caller = call.direction === 'inbound' ? call.from_number : call.to_number;
-  const ok = await canContact(ws, { phone: caller, channel: 'sms', purpose: 'transactional' });
+  const number = call.phone_number_id
+    ? await db('phone_numbers').where({ id: call.phone_number_id }).first('line_kind')
+    : null;
+  const ok = await canContact(ws, {
+    phone: caller,
+    channel: number?.line_kind === 'whatsapp' ? 'whatsapp' : 'sms',
+    purpose: 'transactional',
+  });
   // Quiet hours don't apply here: the person is on the phone with us (or just was).
   if (!ok.ok && !ok.notBefore) return null;
   const conv = await smsConversation(ws, call);

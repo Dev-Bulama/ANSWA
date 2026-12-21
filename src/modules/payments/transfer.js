@@ -154,7 +154,7 @@ export async function startTransfer(ws, p) {
   const s = transferSettings(ws);
   if (!transferAvailable(ws))
     throw new AppError('NO_TRANSFER', 'This business doesn’t take bank transfers yet.', 409);
-  const reference = `${p.purpose === 'order' ? 'ORD' : 'DEP'}-${newPublicId()}`;
+  const reference = `${{ order: 'ORD', document: 'INV' }[p.purpose] ?? 'DEP'}-${newPublicId()}`;
   const token = crypto.randomBytes(18).toString('base64url');
   const code = newCode();
   let mode = 'manual';
@@ -219,6 +219,7 @@ export async function startTransfer(ws, p) {
     purpose: p.purpose,
     order_id: p.orderId ?? null,
     booking_id: p.bookingId ?? null,
+    document_id: p.documentId ?? null,
     amount: p.amount,
     currency: p.currency,
     status: 'pending',

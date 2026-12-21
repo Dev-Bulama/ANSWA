@@ -15,6 +15,16 @@ export const TYPES = {
     blurb: 'Connect a bot from @BotFather in under a minute.',
     providers: ['telegram'],
   },
+  line: {
+    label: 'LINE',
+    blurb: 'Answer customers who message your LINE Official Account.',
+    providers: ['line'],
+  },
+  viber: {
+    label: 'Viber',
+    blurb: 'Answer customers who message your Viber bot.',
+    providers: ['viber'],
+  },
   messenger: {
     label: 'Facebook Messenger',
     blurb: 'Reply to messages sent to your Facebook Page.',
@@ -221,6 +231,54 @@ export const PROVIDERS = {
       ['Open @BotFather in Telegram', 'https://t.me/BotFather'],
       ['Send /newbot, choose a name and a username ending in “bot”'],
       ['Copy the token it replies with and paste it here. We do the rest'],
+    ],
+  },
+  'line:line': {
+    name: 'LINE Official Account',
+    blurb: 'Paste the channel access token and channel secret from the LINE Developers console.',
+    fields: [
+      {
+        name: 'accessToken',
+        label: 'Channel access token (long-lived)',
+        secret: true,
+        hint: 'Messaging API tab → Channel access token → Issue',
+      },
+      { name: 'channelSecret', label: 'Channel secret', secret: true, hint: 'Basic settings tab' },
+    ],
+    steps: [
+      ['Create a LINE Official Account and turn on the Messaging API', 'https://manager.line.biz'],
+      ['In the LINE Developers console, open the channel', 'https://developers.line.biz/console/'],
+      ['Copy the channel secret (Basic settings) and issue a channel access token (Messaging API)'],
+      ['Paste both here. We set the webhook for you'],
+      [
+        'In LINE Official Account Manager, turn off “Auto-response messages” so only your assistant replies',
+      ],
+    ],
+  },
+  'viber:viber': {
+    name: 'Viber bot',
+    blurb: 'Paste your bot’s token from the Viber Admin Panel.',
+    fields: [
+      {
+        name: 'authToken',
+        label: 'Bot token',
+        secret: true,
+        hint: 'Viber Admin Panel → your bot → Token',
+      },
+      {
+        name: 'senderName',
+        label: 'Name shown on replies',
+        placeholder: 'Ada’s Kitchen',
+        optional: true,
+      },
+    ],
+    steps: [
+      [
+        'Create a bot in the Viber Admin Panel (new bots need a commercial agreement with Viber)',
+        'https://partners.viber.com',
+      ],
+      ['Copy the bot token'],
+      ['Paste it here. We set the webhook for you'],
     ],
   },
   'messenger:meta': {

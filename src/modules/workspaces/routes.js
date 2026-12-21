@@ -36,6 +36,8 @@ import { registerActionRoutes } from '../ai/actions.routes.js';
 import { registerFormRoutes } from '../forms/routes.js';
 import { registerDomainRoutes } from '../domains/routes.js';
 import { registerAnalyticsRoutes } from '../analytics/routes.js';
+import { registerInvoicingRoutes } from '../invoicing/routes.js';
+import { registerSiteRoutes } from '../sites/routes.js';
 import { retentionOf, retentionSchema, saveRetention } from '../privacy/retention.js';
 import { streamExport } from '../privacy/export.js';
 
@@ -357,6 +359,8 @@ registerActionRoutes(tenantRouter);
 registerFormRoutes(tenantRouter);
 registerDomainRoutes(tenantRouter);
 registerAnalyticsRoutes(tenantRouter);
+registerInvoicingRoutes(tenantRouter);
+registerSiteRoutes(tenantRouter);
 
 /** Manifest used by tests/tenant-isolation: [method, path] for every route above. */
 export const TENANT_ROUTES = tenantRouter.stack

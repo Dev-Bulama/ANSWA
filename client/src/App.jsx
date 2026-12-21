@@ -41,6 +41,10 @@ const OrderDetail = lazy(() => import('@/pages/app/commerce/OrderDetail'));
 const Products = lazy(() => import('@/pages/app/commerce/Products'));
 const ProductEditor = lazy(() => import('@/pages/app/commerce/ProductEditor'));
 const Coupons = lazy(() => import('@/pages/app/commerce/Coupons'));
+const Documents = lazy(() => import('@/pages/app/commerce/Documents'));
+const Sites = lazy(() => import('@/pages/app/sites/Sites'));
+const SiteEditor = lazy(() => import('@/pages/app/sites/SiteEditor'));
+const DocumentDetail = lazy(() => import('@/pages/app/commerce/DocumentDetail'));
 const Transfers = lazy(() => import('@/pages/app/commerce/Transfers'));
 const CommerceSettings = lazy(() => import('@/pages/app/commerce/CommerceSettings'));
 const PaymentSettings = lazy(() => import('@/pages/app/settings/PaymentSettings'));
@@ -318,6 +322,8 @@ export default function App() {
           <Route path="orders/products" element={lazyPage(<Products />)} />
           <Route path="orders/products/:productId" element={lazyPage(<ProductEditor />)} />
           <Route path="orders/coupons" element={lazyPage(<Coupons />)} />
+          <Route path="orders/documents" element={lazyPage(<Documents />)} />
+          <Route path="orders/documents/:docId" element={lazyPage(<DocumentDetail />)} />
           <Route path="orders/transfers" element={lazyPage(<Transfers />)} />
           <Route path="orders/settings" element={lazyPage(<CommerceSettings />)} />
           <Route path="orders/:orderId" element={lazyPage(<OrderDetail />)} />
@@ -356,6 +362,8 @@ export default function App() {
           <Route path="toolkit/monitors/:monitorId" element={lazyPage(<ToolkitMonitor />)} />
           <Route path="toolkit/incidents" element={lazyPage(<ToolkitIncidents />)} />
           <Route path="toolkit/status-pages" element={lazyPage(<ToolkitStatusPages />)} />
+          <Route path="sites" element={lazyPage(<Sites />)} />
+          <Route path="sites/:sitePageId" element={lazyPage(<SiteEditor />)} />
           <Route path="content" element={lazyPage(<Studio />)} />
           <Route path="content/copy" element={lazyPage(<CopyStudio />)} />
           <Route path="content/calendar" element={lazyPage(<ContentCalendar />)} />

@@ -134,7 +134,9 @@ async function channelFor(ws, r, contact, pref) {
   if (
     pref === 'auto' &&
     used &&
-    ['sms', 'whatsapp', 'telegram', 'messenger', 'instagram', 'web'].includes(used.type)
+    ['sms', 'whatsapp', 'telegram', 'line', 'viber', 'messenger', 'instagram', 'web'].includes(
+      used.type,
+    )
   )
     candidates.push(used);
   for (const type of pref === 'auto' ? ['sms'] : [pref])

@@ -2290,3 +2290,60 @@ currency)` skips gateways that can't take the order's currency; with only PayPal
 - **Why:** businesses selling abroad (exports, artists, freelancers) asked for PayPal. Whether a PayPal
   account can _receive_ depends on its country: a Nigerian personal account may be send-only, so the
   guide says to use a PayPal Business account that can receive payments.
+
+## D-178: WhatsApp calls answered by the AI receptionist
+
+- **What:** a business turns on WhatsApp calling for a connected WhatsApp number (Channels → number → Calls).
+  Calls the customer starts from WhatsApp arrive as normal receptionist calls (`/voice/incoming/:line`, TeXML),
+  so tools, transfer, transcripts, analysis and owner alerts all work unchanged.
+- **How:** the platform's Telnyx account carries the calls (our Meta app is linked to Telnyx as a Multi-Partner
+  Solution). `receptionist/whatsapp-calls.js`: `startWhatsappCalls` creates a `phone_numbers` row
+  (`line_kind = 'whatsapp'`, `whatsapp_channel_id`), checks `GET /v2/whatsapp/phone_numbers/{e164}` (404 → a
+  Telnyx hosted-signup link `POST /v2/whatsapp/hosted_signups` for the owner), then creates a TeXML app,
+  enables `calling_settings` and sets BYON `calling_routing`. Job `voice.whatsapp.resume` finishes lines whose
+  signup completed. WhatsApp lines don't count as phone lines, have no caller ID for transfers, and text back
+  on WhatsApp instead of SMS.
+- **Limits:** Meta allows calling only on numbers with a messaging limit of at least 2,000/day, and only
+  user-initiated calls in NG/US/CA/EG/VN (`NO_OUTBOUND_COUNTRIES`). Needs Telnyx to link our Meta App ID
+  (setting `voice.whatsappCalling.metaAppId`, else `messaging.meta.appId`). Untested against live Telnyx/Meta.
+
+## D-179: Quotes, invoices and e-signatures for a business's own customers
+
+- **What:** table `sales_documents` (separate from `invoices`, which bill the business). Numbers Q-0001 / INV-0001
+  per workspace; quotes need a signature by default; invoices default to due in 7 days. Public page `/d/:token`
+  (view, sign on a canvas, accept/decline, pay by gateway or bank transfer via payments purpose `document`).
+- **Signature:** PNG stored privately with the signer's name, IP and time, plus `signed_hash` (SHA-256 of the
+  document's content). Editing a signed document clears the signature; `signatureValid` compares the hash.
+  The PDF (`brandedPdf` `signature` block) shows all of it. This is a simple electronic signature, not a
+  certificate-based one.
+- **Follow-up:** `invoicing.tick` (hourly) expires quotes and sends up to 3 overdue reminders, 3 days apart
+  (setting `workspaces.settings.invoicing.reminders`). Paid → `document.paid`, contact becomes a customer.
+
+## D-180: Website & sales-page builder
+
+- **What:** `site_pages` (sections JSON, theme, SEO, status draft|published) published at `/p/:slug` (globally
+  unique slugs). Section types: hero, features, products, pricing, testimonials, faq, gallery, text, cta, form,
+  contact; zod discriminated union in `sites/service.js` (images only https or our `/files/public/`).
+- **Buttons** pick an action (whatsapp, chat, shop, booking, call, form, link) resolved at render time through
+  `availableActions()`, so they follow what the business has set up. The chat widget is embedded when on.
+- **AI draft:** `draftPage` asks the chat model for JSON sections and keeps only valid ones (`parseDraft`); in
+  Demo Mode or on a bad answer it builds `templateSections` from the business's facts. The prompt forbids
+  invented prices, numbers and named reviewers.
+- **Forms** go through a hidden lead source per page (`pageLead` → `intake`), so consent, Contacts and
+  speed-to-lead behave like the hosted lead form. Drafts are visible only with an HMAC `?preview=` token, which
+  also allows framing by our own origin (editor preview).
+- Plan limit key `site_pages` (unlimited unless set). Custom domains are not part of this step.
+
+## D-181: LINE and Viber channels; TikTok not yet
+
+- **LINE:** business pastes the channel access token + channel secret; we `PUT /v2/bot/channel/webhook/endpoint`.
+  Webhook `/webhooks/line/:channel` checks `x-line-signature` (base64 HMAC-SHA256, channel secret); 1:1 user
+  events only; `webhookEventId` dedupes redeliveries. Replies use push (reply tokens expire within a minute),
+  which counts toward the LINE plan's monthly allowance; buttons are quick-reply postbacks.
+- **Viber:** business pastes the bot token; we call `set_webhook`. `/webhooks/viber/:channel` checks
+  `X-Viber-Content-Signature` (hex HMAC-SHA256, token) and answers the `webhook` check event. Buttons are a
+  reply keyboard whose `ActionBody` is `btn:<id>`. New Viber bots need a commercial agreement with Viber.
+- Checked against the providers' official specs on GitHub (line/line-openapi, line-bot-sdk-nodejs,
+  Viber/viber-bot-node); their doc sites aren't reachable from the build environment.
+- **TikTok:** its Business Messaging API is limited to approved partners and its docs couldn't be checked, so no
+  TikTok DM channel was built (no guessing at endpoints).

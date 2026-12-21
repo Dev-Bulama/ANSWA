@@ -25,7 +25,18 @@ const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'app
 const listQuery = z.object({
   folder: z.enum(['all', 'mine', 'unassigned', 'handoff', 'snoozed', 'closed']).default('all'),
   channel: z
-    .enum(['web', 'whatsapp', 'sms', 'telegram', 'messenger', 'instagram', 'voice', 'email'])
+    .enum([
+      'web',
+      'whatsapp',
+      'sms',
+      'telegram',
+      'line',
+      'viber',
+      'messenger',
+      'instagram',
+      'voice',
+      'email',
+    ])
     .optional(),
   tag: ULID.optional(),
   assignee: ULID.optional(),

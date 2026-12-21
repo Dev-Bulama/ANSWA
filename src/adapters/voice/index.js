@@ -185,6 +185,29 @@ export function mockVoiceDriver() {
     async fetchRecording() {
       throw Object.assign(new Error('Demo calls have no recordings'), { permanent: true });
     },
+    // WhatsApp calling in Demo Mode: every number is "on" the account and turns on at once.
+    whatsapp: {
+      async number(e164) {
+        return { phone_number: e164, status: 'CONNECTED' };
+      },
+      async calling() {
+        return { enabled: true };
+      },
+      async setCalling(_e164, enabled) {
+        return { enabled };
+      },
+      async routing() {
+        return { connectionId: 'demo-app' };
+      },
+      async setRouting() {},
+      async createApp() {
+        return `demo-app-${crypto.randomBytes(6).toString('hex')}`;
+      },
+      async deleteApp() {},
+      async hostedSignup() {
+        return { url: `${env.APP_URL.replace(/\/$/, '')}/demo-site`, expiresAt: null };
+      },
+    },
   };
 }
 

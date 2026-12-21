@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<%- include('../partials/store-head', { noindex }) %>
+<% if (description) { %><meta name="description" content="<%= description %>"><meta property="og:description" content="<%= description %>"><% } %>
+<meta property="og:title" content="<%= title %>">
+<%- include('../partials/site-page-css') %>
+</head>
+<body class="sp-page f-<%= page.theme.font || 'system' %><%= page.theme.dark ? ' dark' : '' %>">
+<header class="sp-nav"><div class="wrap">
+  <span class="dot" aria-hidden="true"></span><span class="brand"><%= business %></span>
+  <% const navBtn = sections.find(function (s) { return s.type === 'hero' && s.button && s.button.href; }); %>
+  <% if (navBtn) { %><a class="btn sm" href="<%= navBtn.button.href %>"><%= navBtn.button.label %></a><% } %>
+</div></header>
+<main>
+<% sections.forEach(function (s) { %>
+  <% if (s.type === 'hero') { %>
+  <section class="sp-hero<%= s.image ? ' has-img' : '' %>" id="s-<%= s.id %>"><div class="wrap">
+    <div>
+      <h1><%= s.heading || business %></h1>
+      <% if (s.subheading) { %><p><%= s.subheading %></p><% } %>
+      <div class="sp-btns">
+        <% if (s.button && s.button.href) { %><a class="btn" href="<%= s.button.href %>"><%= s.button.label %></a><% } %>
+        <% if (s.secondary && s.secondary.href) { %><a class="btn ghost" href="<%= s.secondary.href %>"><%= s.secondary.label %></a><% } %>
+      </div>
+    </div>
+    <% if (s.image) { %><img src="<%= s.image %>" alt=""><% } %>
+  </div></section>
+  <% } else if (s.type === 'features' && s.items.length) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %>
+    <div class="sp-grid"><% s.items.forEach(function (i) { %><div class="sp-card sp-feat"><h3><%= i.title %></h3><p><%= i.text %></p></div><% }) %></div>
+  </div></section>
+  <% } else if (s.type === 'products' && s.products.length) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %>
+    <div class="sp-grid"><% s.products.forEach(function (p) { %>
+      <a class="sp-card sp-prod" href="<%= shopUrl || '#' %>">
+        <% if (p.image) { %><img src="<%= p.image %>" alt="" loading="lazy"><% } else { %><span class="ph"><%= p.name.slice(0, 1) %></span><% } %>
+        <h3><%= p.name %></h3><p class="price"><%= money(p.price) %></p>
+      </a>
+    <% }) %></div>
+  </div></section>
+  <% } else if (s.type === 'pricing' && s.items.length) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %>
+    <div class="sp-grid"><% s.items.forEach(function (i) { %>
+      <div class="sp-card sp-plan<%= i.featured ? ' featured' : '' %>">
+        <h3><%= i.name %></h3>
+        <% if (i.price) { %><div class="sp-price"><%= i.price %><% if (i.period) { %> <small><%= i.period %></small><% } %></div><% } %>
+        <% if (i.features.length) { %><ul><% i.features.forEach(function (f) { %><li><%= f %></li><% }) %></ul><% } %>
+        <% if (i.button && i.button.href) { %><a class="btn<%= i.featured ? '' : ' ghost' %>" href="<%= i.button.href %>"><%= i.button.label %></a><% } %>
+      </div>
+    <% }) %></div>
+  </div></section>
+  <% } else if (s.type === 'testimonials' && s.items.length) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %>
+    <div class="sp-grid"><% s.items.forEach(function (i) { %><figure class="sp-card sp-quote"><p>“<%= i.quote %>”</p><% if (i.name) { %><b><%= i.name %></b><% } %></figure><% }) %></div>
+  </div></section>
+  <% } else if (s.type === 'faq' && s.items.length) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap sp-faq">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %>
+    <% s.items.forEach(function (i) { %><details><summary><%= i.q %></summary><p><%= i.a %></p></details><% }) %>
+  </div></section>
+  <% } else if (s.type === 'gallery' && s.images.length) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %>
+    <div class="sp-gal"><% s.images.forEach(function (u) { %><img src="<%= u %>" alt="" loading="lazy"><% }) %></div>
+  </div></section>
+  <% } else if (s.type === 'text' && (s.heading || s.body)) { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <% if (s.heading) { %><h2><%= s.heading %></h2><% } %><div class="sp-text"><%= s.body %></div>
+  </div></section>
+  <% } else if (s.type === 'cta') { %>
+  <section class="sp-sec sp-cta" id="s-<%= s.id %>"><div class="wrap"><div class="box">
+    <h2><%= s.heading %></h2><% if (s.text) { %><p><%= s.text %></p><% } %>
+    <% if (s.button && s.button.href) { %><a class="btn" href="<%= s.button.href %>"><%= s.button.label %></a><% } %>
+  </div></div></section>
+  <% } else if (s.type === 'form') { %>
+  <section class="sp-sec" id="form"><div class="wrap sp-form">
+    <h2><%= s.heading || 'Get in touch' %></h2>
+    <% if (s.text) { %><p><%= s.text %></p><% } %>
+    <% if (sent) { %><div class="notice ok" role="status">Thank you! We’ve got your details and will be in touch shortly.</div><% } else { %>
+    <% if (error) { %><div class="notice bad" role="alert"><%= error %></div><% } %>
+    <form class="card" method="post" action="/p/<%= page.slug %>/lead">
+      <% s.fields.forEach(function (k) { const f = fields[k]; %>
+        <div class="field"><label for="f-<%= k %>"><%= f[0] %></label>
+        <% if (f[1] === 'textarea') { %><textarea id="f-<%= k %>" name="<%= k %>" rows="3"></textarea><% } else { %><input id="f-<%= k %>" name="<%= k %>" type="<%= f[1] %>" autocomplete="<%= f[2] %>"<%= k === 'name' ? ' required' : '' %>><% } %></div>
+      <% }) %>
+      <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <label class="consent field"><input type="checkbox" name="consent" value="yes" required> <span class="small"><%= consent %></span></label>
+      <button class="btn block" type="submit"><%= s.button || 'Send' %></button>
+    </form>
+    <% } %>
+  </div></section>
+  <% } else if (s.type === 'contact') { %>
+  <section class="sp-sec" id="s-<%= s.id %>"><div class="wrap">
+    <h2><%= s.heading || 'Contact us' %></h2>
+    <% if (s.address) { %><p class="sp-addr"><%= s.address %></p><% } %>
+    <div class="sp-contact">
+      <% if (s.links.whatsapp) { %><a class="btn" href="<%= s.links.whatsapp %>">WhatsApp</a><% } %>
+      <% if (s.links.chat) { %><a class="btn ghost" href="<%= s.links.chat %>">Chat with us</a><% } %>
+      <% if (s.links.call) { %><a class="btn ghost" href="<%= s.links.call %>">Call</a><% } %>
+      <% if (s.links.booking) { %><a class="btn ghost" href="<%= s.links.booking %>">Book</a><% } %>
+      <% if (s.links.shop) { %><a class="btn ghost" href="<%= s.links.shop %>">Shop</a><% } %>
+    </div>
+  </div></section>
+  <% } %>
+<% }) %>
+</main>
+<footer class="foot">© <%= year %> <%= business %></footer>
+<% if (preview) { %><div class="sp-preview">Preview: only you can see this until you publish</div><% } %>
+<% if (botKey) { %><script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= botKey %>" nonce="<%= cspNonce %>" async></script><% } %>
+</body>
+</html>

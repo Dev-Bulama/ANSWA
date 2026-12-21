@@ -212,5 +212,92 @@ export function telnyxVoiceDriver({
         rawBody,
       );
     },
+    // WhatsApp Business Calling (D-178): numbers in the platform's Telnyx WhatsApp account
+    // (Tech Provider signup) get calling turned on, and inbound calls routed to a TeXML app
+    // whose voice URL is our /voice/incoming/:line webhook (BYON calling routing).
+    whatsapp: {
+      /** The WhatsApp number in our Telnyx account, or null when it isn't there yet. */
+      async number(e164) {
+        try {
+          const { json } = await providerFetch(
+            `${base}/whatsapp/phone_numbers/${encodeURIComponent(e164)}`,
+            { headers: auth },
+          );
+          return json?.data ?? null;
+        } catch (err) {
+          if (err.status === 404) return null;
+          throw err;
+        }
+      },
+      async calling(e164) {
+        const { json } = await providerFetch(
+          `${base}/whatsapp/phone_numbers/${encodeURIComponent(e164)}/calling_settings`,
+          { headers: auth },
+        );
+        return { enabled: Boolean(json?.data?.enabled) };
+      },
+      async setCalling(e164, enabled) {
+        const { json } = await providerFetch(
+          `${base}/whatsapp/phone_numbers/${encodeURIComponent(e164)}/calling_settings`,
+          { method: 'PATCH', headers: jsonH, body: JSON.stringify({ enabled }) },
+        );
+        return { enabled: Boolean(json?.data?.enabled) };
+      },
+      async routing(e164) {
+        try {
+          const { json } = await providerFetch(
+            `${base}/whatsapp/phone_numbers/${encodeURIComponent(e164)}/calling_routing`,
+            { headers: auth },
+          );
+          return { connectionId: json?.data?.connection_id ?? null };
+        } catch (err) {
+          if (err.status === 404) return { connectionId: null, provisioning: true };
+          throw err;
+        }
+      },
+      async setRouting(e164, connectionId) {
+        await providerFetch(
+          `${base}/whatsapp/phone_numbers/${encodeURIComponent(e164)}/calling_routing`,
+          {
+            method: 'PATCH',
+            headers: jsonH,
+            body: JSON.stringify({ connection_id: connectionId }),
+          },
+        );
+      },
+      async createApp({ voiceUrl, statusCallback, name }) {
+        const { json } = await providerFetch(`${base}/texml_applications`, {
+          method: 'POST',
+          headers: jsonH,
+          body: JSON.stringify({
+            friendly_name: name,
+            voice_url: voiceUrl,
+            voice_method: 'post',
+            status_callback: statusCallback,
+            status_callback_method: 'post',
+          }),
+        });
+        return json?.data?.id;
+      },
+      async deleteApp(id) {
+        await providerFetch(`${base}/texml_applications/${id}`, {
+          method: 'DELETE',
+          headers: auth,
+        }).catch(ignore404);
+      },
+      /** A Telnyx-hosted Meta signup link (valid up to 3 days) for our linked Meta app. */
+      async hostedSignup({ appId, coexistence = false }) {
+        const { json } = await providerFetch(`${base}/whatsapp/hosted_signups`, {
+          method: 'POST',
+          headers: jsonH,
+          body: JSON.stringify({
+            app_id: appId,
+            expires_at: new Date(Date.now() + 3 * 86400_000 - 60_000).toISOString(),
+            ...(coexistence ? { signup_type: 'coexistence' } : {}),
+          }),
+        });
+        return { url: json?.data?.url, expiresAt: json?.data?.expires_at ?? null };
+      },
+    },
   };
 }

@@ -22,7 +22,7 @@ const MIN_VISITOR_MESSAGES = 2;
 /** A 1–5 reply counts as a rating for this long after we asked. */
 export const REPLY_WINDOW_MS = 24 * 3600_000;
 /** Channels that get the "Reply 1 to 5" text when a chat closes. */
-const CHAT_CHANNELS = ['whatsapp', 'messenger', 'instagram', 'telegram'];
+const CHAT_CHANNELS = ['whatsapp', 'messenger', 'instagram', 'telegram', 'line', 'viber'];
 
 const ASK_TEXT =
   'Thanks for chatting with {{business}}! How did we do? Reply with a number from 1 (poor) to 5 (excellent).';

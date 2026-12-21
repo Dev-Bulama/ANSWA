@@ -410,6 +410,11 @@ export function registerStorePages(router) {
       const o = await db('orders').where({ id: p.order_id }).first();
       back = orders.orderUrl(o);
       what = `Order #${o.number}`;
+    } else if (p.document_id) {
+      const doc = await db('sales_documents').where({ id: p.document_id }).first();
+      const { docUrl, docNumber } = await import('../invoicing/service.js');
+      back = docUrl(doc);
+      what = `Invoice ${docNumber(doc)}`;
     } else {
       const b = await db('bookings').where({ id: p.booking_id }).first();
       const s = await db('services').where({ id: b.service_id }).first('name');

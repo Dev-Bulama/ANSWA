@@ -24,6 +24,8 @@ import {
   parseAfricasTalkingWebhook,
 } from '../../adapters/channels/sms-africa.js';
 import { parseTelegramUpdate } from '../../adapters/channels/telegram.js';
+import { parseLineWebhook, verifyLineSignature } from '../../adapters/channels/line.js';
+import { parseViberCallback, verifyViberSignature } from '../../adapters/channels/viber.js';
 import { parseGupshupWebhook } from '../../adapters/channels/gupshup.js';
 import { recordInbound } from './inbound.js';
 import { parseCommentWebhook, recordComments } from '../social/service.js';
@@ -270,6 +272,48 @@ webhooksRouter.post(
     if (!same(req.get('x-telegram-bot-api-secret-token'), channel.webhook_secret))
       return res.sendStatus(401);
     await store('telegram', channel, parseTelegramUpdate(req.body ?? {}));
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- LINE: x-line-signature (base64 HMAC of the raw body, channel secret) ---------------- */
+
+webhooksRouter.post(
+  '/line/:channel',
+  raw,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (!channel || channel.type !== 'line') return res.sendStatus(404);
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+    if (
+      !verifyLineSignature(
+        body,
+        req.get('x-line-signature'),
+        channelCredentials(channel).channelSecret,
+      )
+    )
+      return res.sendStatus(401);
+    // LINE sends an empty events array to check the URL.
+    await store('line', channel, parseLineWebhook(JSON.parse(body.toString('utf8') || '{}')));
+    res.sendStatus(200);
+  }),
+);
+
+/* ---------------- Viber: X-Viber-Content-Signature (hex HMAC of the raw body, auth token) ---------------- */
+
+webhooksRouter.post(
+  '/viber/:channel',
+  raw,
+  handle(async (req, res) => {
+    const channel = await channelByPublicId(req.params.channel);
+    if (!channel || channel.type !== 'viber') return res.sendStatus(404);
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+    const sig = req.get('x-viber-content-signature') ?? req.query.sig;
+    if (!verifyViberSignature(body, sig, channelCredentials(channel).authToken))
+      return res.sendStatus(401);
+    const ev = JSON.parse(body.toString('utf8') || '{}');
+    // set_webhook sends a "webhook" event first and needs a 200.
+    if (ev.event && ev.event !== 'webhook') await store('viber', channel, parseViberCallback(ev));
     res.sendStatus(200);
   }),
 );

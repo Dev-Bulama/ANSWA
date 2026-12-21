@@ -192,7 +192,7 @@ voiceRouter.post(
           M.dial(forwardTo, {
             action: `${base()}/voice/dial/${call.public_id}`,
             timeout: s.ringSeconds,
-            callerId: number.e164,
+            callerId: number.line_kind === 'whatsapp' ? undefined : number.e164,
           }),
         );
       }
@@ -207,7 +207,7 @@ voiceRouter.post(
         M.dial(forwardTo, {
           action: `${base()}/voice/dial/${call.public_id}?then=${then}`,
           timeout: s.ringSeconds,
-          callerId: number.e164,
+          callerId: number.line_kind === 'whatsapp' ? undefined : number.e164,
         }),
       );
     }

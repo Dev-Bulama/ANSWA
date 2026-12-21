@@ -200,7 +200,7 @@ export async function startPayment(ws, p) {
       'Online payment isn’t set up yet. The business can connect Paystack, Flutterwave, Stripe or PayPal in Settings → Payments.',
       409,
     );
-  const reference = `${p.purpose === 'order' ? 'ORD' : 'DEP'}-${newPublicId()}`;
+  const reference = `${{ order: 'ORD', document: 'INV' }[p.purpose] ?? 'DEP'}-${newPublicId()}`;
   const row = {
     public_id: newPublicId(),
     workspace_id: ws.id,
@@ -210,6 +210,7 @@ export async function startPayment(ws, p) {
     purpose: p.purpose,
     order_id: p.orderId ?? null,
     booking_id: p.bookingId ?? null,
+    document_id: p.documentId ?? null,
     amount: p.amount,
     currency: p.currency,
     status: 'pending',
@@ -322,9 +323,15 @@ export async function reconcilePayment(payment) {
 }
 
 /** The newest pending payment for an order or booking, if it was started in the last 2 days. */
-export async function pendingPaymentFor({ orderId, bookingId }) {
+export async function pendingPaymentFor({ orderId, bookingId, documentId }) {
   return db('payments')
-    .where(orderId ? { order_id: orderId } : { booking_id: bookingId })
+    .where(
+      orderId
+        ? { order_id: orderId }
+        : documentId
+          ? { document_id: documentId }
+          : { booking_id: bookingId },
+    )
     .where({ status: 'pending' })
     .whereNot({ provider: 'demo' })
     .where('created_at', '>=', new Date(Date.now() - 2 * 86400_000))

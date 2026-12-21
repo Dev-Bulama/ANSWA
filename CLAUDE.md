@@ -631,3 +631,24 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   Callback `/webhooks/woocommerce/callback` (`store.webhooks.js`). Routes `/commerce/store*` in
   `commerce/routes.js`. Columns `external_source`/`external_id` on products, variants, orders (+ `external_ref`).
 - SPA `commerce/StoreSyncCard.jsx` (Import dialog tab + compact card on Products). Tests `tests/api/woocommerce.test.js`.
+
+## Where things live (WhatsApp calls, quotes/invoices, site builder, LINE/Viber: D-178..D-181)
+
+- WhatsApp calls: `src/modules/receptionist/whatsapp-calls.js` (`whatsappCallStatus`, `startWhatsappCalls`,
+  `stopWhatsappCalls`, job `voice.whatsapp.resume`), Telnyx `driver.whatsapp.*` in `adapters/voice/telnyx.js`
+  (demo in `voice/index.js`). `phone_numbers.line_kind` (`phone` | `whatsapp`): count phone lines with
+  `line_kind: 'phone'`. Routes `/channels/:channelId/whatsapp-calls`; SPA `channels/WhatsappCallsCard.jsx`.
+  Settings `voice.whatsappCalling`. Tests `tests/api/whatsapp-calls.test.js`.
+- Quotes & invoices: `src/modules/invoicing/` (`service.js` totals/create/send/sign/accept/convert/pay/PDF/
+  `tick` job `invoicing.tick`, `routes.js` `/documents*` + `/invoicing/settings`, `public.js` `/d/:token`).
+  Table `sales_documents`; payments purpose `document` (`payments.document_id`). View `pages/document.ejs` +
+  `public/js/document.js` (signature pad). SPA `commerce/Documents.jsx`, `DocumentDetail.jsx`
+  (`orders/documents*`). Tests `tests/api/invoicing.test.js`.
+- Website builder: `src/modules/sites/` (`service.js` `pageSchema` sections, `draftPage`/`parseDraft`/
+  `templateSections`, `renderModel`, `pageLead` via a hidden lead source, `previewToken`; `routes.js`
+  `/sites/pages*`, `/sites/draft`, `/sites/images`; `public.js` `/p/:slug` + `/p/:slug/lead`). Views
+  `pages/site-page.ejs` + `partials/site-page-css.ejs`. SPA `pages/app/sites/{Sites,SiteEditor}.jsx`.
+  Flag `sites`, limit `site_pages`. Tests `tests/api/site-pages.test.js`.
+- LINE / Viber: adapters `src/adapters/channels/{line,viber}.js` (parse + verify + driver), webhooks
+  `/webhooks/line/:channel` and `/webhooks/viber/:channel` (raw body, signed), channel types `line`/`viber`
+  (migration 20270428000004), settings `messaging.line|viber`. Tests `tests/api/line-viber.test.js`.
