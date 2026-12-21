@@ -2392,3 +2392,12 @@ currency)` skips gateways that can't take the order's currency; with only PayPal
 - **AI emails:** `aiEmailProblem` rejects template gaps ("[First Name]"), made-up links or addresses and
   run-on emails; offer follow-ups must pass `groundedIn` too. A bad AI reply goes to approval, never out.
 - Loosening the lead filter re-opens prospects that were only held back by the old one.
+
+## D-184: Hide the Google connect buttons until Google verifies the app
+
+Until Google verifies the platform's OAuth app (and approves Business Profile API access), anyone who isn't a
+Google test user only sees "access blocked". Setting `integrations.google.calendarEnabled` (new, default on)
+and the existing `integrations.googleBusiness.enabled` now hide "Connect Google Calendar" / the Business
+Profile connect from businesses, while emails in `integrations.google.testers` still see them, so the admin can
+test and record the verification video on the live site. One check for both: `googleOpenTo(feature, user)` in
+`src/lib/googleAccess.js` (used by `googleBusinessAvailable(user)` and the bookings staff/calendar routes).

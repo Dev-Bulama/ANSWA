@@ -93,6 +93,31 @@ describe('Google Business Profile', () => {
     expect((await a.get(W('/reviews/google'))).body.integration).toBeNull();
   });
 
+  it('hides the Google buttons from businesses until verified, but not from testers (D-184)', async () => {
+    await setSetting('integrations', { google: { clientId: 'cid.apps.googleusercontent.com' } });
+    await setSecret('integrations.google.clientSecret', 'shh');
+    expect((await a.get(W('/reviews/google'))).body.available).toBe(true);
+    expect((await a.get(W('/staff'))).body.googleConfigured).toBe(true);
+
+    await setSetting('integrations', {
+      google: { calendarEnabled: false, testers: [] },
+      googleBusiness: { enabled: false },
+    });
+    expect((await a.get(W('/reviews/google'))).body.available).toBe(false);
+    expect((await a.post(W('/reviews/google/connect'))).status).toBe(422);
+    expect((await a.get(W('/staff'))).body.googleConfigured).toBe(false);
+
+    await setSetting('integrations', { google: { testers: [owner.user.email.toUpperCase()] } });
+    expect((await a.get(W('/reviews/google'))).body.available).toBe(true);
+    expect((await a.get(W('/staff'))).body.googleConfigured).toBe(true);
+
+    await setSetting('integrations', {
+      google: { clientId: '', calendarEnabled: true, testers: [] },
+      googleBusiness: { enabled: true },
+    });
+    await setSecret('integrations.google.clientSecret', null);
+  });
+
   it('talks to the real Business Profile APIs with the right shapes', async () => {
     const calls = [];
     setProviderFetch(async (url, init = {}) => {

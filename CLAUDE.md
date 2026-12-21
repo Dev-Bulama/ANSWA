@@ -600,6 +600,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   jobs `reviews.google.*`), routes `/reviews/google*` in `reviews/routes.js`, callback `/oauth/google/business`.
   Settings `integrations.googleBusiness`, secret `integrations.google.clientSecret`. SPA
   `reviews/GoogleBusinessCard.jsx`. Tests `tests/api/google-business.test.js`.
+- Google buttons before verification (D-184): `googleOpenTo('calendar'|'business', user)` in `src/lib/googleAccess.js`
+  (settings `integrations.google.calendarEnabled`, `googleBusiness.enabled`, `google.testers`).
 - AI visibility: `src/modules/toolkit/visibility.js` (`startCheck`, job `toolkit.visibility.check`,
   `lightCheck` for the Growth Agent, `fixesFor`), routes `/toolkit/visibility*`, settings
   `toolkit.visibility`, `growth.visibilityBait`. SPA `toolkit/Visibility.jsx`. Tests `tests/api/visibility.test.js`.

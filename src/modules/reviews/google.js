@@ -19,6 +19,7 @@ import { newPublicId } from '../../lib/ids.js';
 import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
+import { googleOpenTo } from '../../lib/googleAccess.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { gbpDriver, DAYS } from '../../adapters/gbp/index.js';
 import { signState, readState } from '../integrations/hubspot.js';
@@ -33,12 +34,13 @@ export const redirectUri = () => `${env.APP_URL.replace(/\/$/, '')}/oauth/google
 const rowFor = (wsId) =>
   db('integrations').where({ workspace_id: wsId, provider: PROVIDER }).first();
 
-export async function googleBusinessAvailable() {
+/** Set up on the platform and shown to this user (hidden from businesses until verified, D-184). */
+export async function googleBusinessAvailable(user) {
   const all = await getSetting('integrations');
   return Boolean(
-    all.googleBusiness?.enabled &&
     all.google?.clientId &&
-    (await getSecret('integrations.google.clientSecret')),
+    (await getSecret('integrations.google.clientSecret')) &&
+    (await googleOpenTo('business', user)),
   );
 }
 
@@ -71,16 +73,16 @@ export function publicGoogle(row) {
   };
 }
 
-export async function googleOverview(ws) {
+export async function googleOverview(ws, user) {
   return {
-    available: await googleBusinessAvailable(),
+    available: await googleBusinessAvailable(user),
     demo: demoAllowed(),
     integration: publicGoogle(await rowFor(ws.id)),
   };
 }
 
 export async function connectUrl(ws, user) {
-  if (!(await googleBusinessAvailable()))
+  if (!(await googleBusinessAvailable(user)))
     throw new AppError(
       'GOOGLE_NOT_SET_UP',
       'Google Business Profile isn’t set up on this platform yet. Ask the platform admin.',

@@ -285,6 +285,10 @@ export const SETTING_DEFAULTS = {
       calendarBase: 'https://www.googleapis.com/calendar/v3',
       calendarScope:
         'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
+      // Show "Connect Google Calendar" to businesses. Off until Google verifies the app (D-184);
+      // `testers` (emails) still see the Google buttons while they're hidden.
+      calendarEnabled: true,
+      testers: [],
     },
     /**
      * Google Business Profile (D-134): reviews in, AI replies out, posts, opening hours. Uses the

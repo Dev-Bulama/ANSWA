@@ -32,7 +32,7 @@ export function registerReviewRoutes(r) {
     '/reviews/google',
     requirePermission('workspace.read'),
     validate({ params: WS }),
-    async (req, res) => res.json(await google.googleOverview(req.ctx.workspace)),
+    async (req, res) => res.json(await google.googleOverview(req.ctx.workspace, req.ctx.user)),
   );
   r.post(
     '/reviews/google/connect',

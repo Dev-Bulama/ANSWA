@@ -657,6 +657,8 @@ const GROUP_SCHEMAS = {
           authUrl: httpsBase,
           calendarBase: httpsBase,
           calendarScope: z.string().trim().max(400),
+          calendarEnabled: z.boolean(),
+          testers: z.array(z.email().trim().max(200)).max(20),
         })
         .partial(),
       googleBusiness: z

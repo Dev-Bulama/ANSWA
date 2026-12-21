@@ -15,6 +15,7 @@ import { encrypt, hmac, safeEqual } from '../../lib/crypto.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId, slugify } from '../../lib/ids.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
+import { googleOpenTo } from '../../lib/googleAccess.js';
 import {
   bookingSettings,
   bookingSettingsSchema,
@@ -245,7 +246,8 @@ export function registerBookingRoutes(r) {
       }),
       googleConfigured: Boolean(
         (await getSetting('integrations')).google.clientId &&
-        (await getSecret('integrations.google.clientSecret')),
+        (await getSecret('integrations.google.clientSecret')) &&
+        (await googleOpenTo('calendar', req.ctx.user)),
       ),
     });
   });
@@ -351,7 +353,7 @@ export function registerBookingRoutes(r) {
       }
       const cfg = (await getSetting('integrations')).google;
       const secret = await getSecret('integrations.google.clientSecret');
-      if (!cfg.clientId || !secret)
+      if (!cfg.clientId || !secret || !(await googleOpenTo('calendar', req.ctx.user)))
         throw new AppError(
           'GOOGLE_NOT_CONFIGURED',
           'Google Calendar isn’t set up on this platform yet.',

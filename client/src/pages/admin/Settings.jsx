@@ -1584,7 +1584,17 @@ function IntegrationsTab({ settings, secrets }) {
           onSubmit={(e) =>
             g.save(e, (v) => ({
               ...v,
-              google: { ...v.google, clientId: String(v.google?.clientId ?? '').trim() },
+              google: {
+                ...v.google,
+                clientId: String(v.google?.clientId ?? '').trim(),
+                calendarEnabled: v.google?.calendarEnabled !== false,
+                testers: (Array.isArray(v.google?.testers)
+                  ? v.google.testers
+                  : String(v.google?.testers ?? '').split(/[\s,;]+/)
+                )
+                  .map((e) => String(e).trim())
+                  .filter(Boolean),
+              },
               googleBusiness: {
                 ...v.googleBusiness,
                 syncEvery: Number(v.googleBusiness?.syncEvery),
@@ -1622,9 +1632,42 @@ function IntegrationsTab({ settings, secrets }) {
               />
               <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
                 <div className="min-w-0">
+                  <p className="text-sm font-medium">Google Calendar</p>
+                  <p className="text-sm text-muted-foreground">
+                    Show “Connect Google Calendar” to businesses. Turn off until Google verifies
+                    your app: other people would only see Google’s “access blocked” page.
+                  </p>
+                </div>
+                <Switch
+                  checked={g.values.google?.calendarEnabled !== false}
+                  onChange={(v) => g.setPath('google.calendarEnabled', v)}
+                  label="Google Calendar"
+                />
+              </div>
+              <Field
+                label="Testers who still see the Google buttons"
+                hint="Sign-in emails of accounts here (also add them as Google test users), one per line. Used while Calendar or Business Profile is switched off, e.g. to record Google’s verification video."
+                error={g.errors['google.testers']}
+              >
+                {(a) => (
+                  <Textarea
+                    {...a}
+                    rows={2}
+                    value={
+                      Array.isArray(g.values.google?.testers)
+                        ? g.values.google.testers.join('\n')
+                        : (g.values.google?.testers ?? '')
+                    }
+                    onChange={(e) => g.setPath('google.testers', e.target.value)}
+                  />
+                )}
+              </Field>
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+                <div className="min-w-0">
                   <p className="text-sm font-medium">Google Business Profile</p>
                   <p className="text-sm text-muted-foreground">
-                    Let businesses connect their Google listing.
+                    Let businesses connect their Google listing. Turn off until Google approves your
+                    API access and verifies the app; testers below still see it.
                   </p>
                 </div>
                 <Switch
