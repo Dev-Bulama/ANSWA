@@ -20,6 +20,7 @@ import {
   LifeBuoy,
   Rocket,
   LayoutTemplate,
+  Zap,
 } from 'lucide-react';
 
 /**
@@ -100,6 +101,14 @@ export const WORKSPACE_NAV = [
     path: 'campaigns',
     flag: 'campaigns',
     blurb: 'Broadcasts to opted-in customers on WhatsApp, SMS and email, with revenue attribution.',
+  },
+  {
+    key: 'automations',
+    label: 'Automations',
+    icon: Zap,
+    path: 'automations',
+    blurb:
+      'Ready-made follow-ups: thank-yous, reorder reminders, win-backs, rebooking and team tasks.',
   },
   {
     key: 'reviews',

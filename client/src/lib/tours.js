@@ -324,6 +324,24 @@ export const TOURS = {
       },
     ],
   },
+  automations: {
+    title: 'Automations',
+    steps: [
+      {
+        title: 'Ready-made follow-ups',
+        text: 'Each card is one automation. Switch it on and it runs by itself: thank-you messages, reorder reminders, win-backs and more.',
+        target: 'title',
+      },
+      {
+        title: 'Set up',
+        text: 'Open a card to change the timing and the message. Marketing messages only go to customers who opted in, and never during quiet hours.',
+      },
+      {
+        title: 'Already built in',
+        text: 'Review requests, abandoned checkouts, booking and invoice reminders and missed-call text-back are set up on their own pages. The links at the bottom take you there.',
+      },
+    ],
+  },
   sites: {
     title: 'Website builder',
     steps: [

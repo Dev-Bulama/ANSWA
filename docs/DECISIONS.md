@@ -2347,3 +2347,20 @@ currency)` skips gateways that can't take the order's currency; with only PayPal
   Viber/viber-bot-node); their doc sites aren't reachable from the build environment.
 - **TikTok:** its Business Messaging API is limited to approved partners and its docs couldn't be checked, so no
   TikTok DM channel was built (no guessing at endpoints).
+
+## D-182: Ready-made automations instead of a drag-and-drop builder
+
+- Small businesses switch on proven follow-ups; they rarely design flows. So we ship eight **recipes**
+  (`automations/recipes.js`: thank_you, reorder, win_back, rebook, no_show, quote_nudge, vip_tag, lead_task), each
+  with a small zod-checked settings form, instead of a canvas builder. A recipe is one row in `automations`
+  (unique per workspace); each planned send is a row in `automation_runs` with a `dedupe_key` (order, booking,
+  quote or contact + last order), so retries and rescans never send twice.
+- Triggers: domain events (`order.paid`, `booking.completed|no_show`, `lead.received`) queue a waiting run; win-back
+  and quote nudges come from hourly scans. Job `automations.tick` (every 5 min) runs scans and due runs.
+- **Re-check before sending** (`contextFor`): skip if they ordered/booked again, the booking changed, or the quote was
+  answered. Every send goes through `canContact()` with the recipe's purpose (marketing respects consent and quiet
+  hours; deferrals keep the run waiting).
+- Channel: the customer's last non-web conversation (WhatsApp in-window or with an approved template; Messenger/
+  Instagram within 24 h of their last message), then SMS, then email. No channel → skipped with a reason.
+- Features that already automate something (review requests, abandoned checkout, booking + invoice reminders,
+  missed-call text-back) stay where they are; the page links to them rather than duplicating them.

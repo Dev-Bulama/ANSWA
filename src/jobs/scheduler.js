@@ -60,6 +60,7 @@ export const TASKS = {
   'voice.whatsapp.resume': { every: 30, job: 'voice.whatsapp.resume' },
   // Overdue invoice reminders + expired quotes (D-179).
   'invoicing.tick': { every: 60, job: 'invoicing.tick' },
+  'automations.tick': { every: 5, job: 'automations.tick' },
 };
 
 function bucketKey(task, everyMin, now = new Date()) {

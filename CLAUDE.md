@@ -652,3 +652,12 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - LINE / Viber: adapters `src/adapters/channels/{line,viber}.js` (parse + verify + driver), webhooks
   `/webhooks/line/:channel` and `/webhooks/viber/:channel` (raw body, signed), channel types `line`/`viber`
   (migration 20270428000004), settings `messaging.line|viber`. Tests `tests/api/line-viber.test.js`.
+
+## Where things live (automations, D-182)
+
+- `src/modules/automations/`: `recipes.js` (`RECIPES`, `RECIPE_KEYS`, `settingsFor`), `service.js` (`listAutomations`,
+  `saveAutomation`, `listRuns`, listeners that `queueRun`, scans `scanWinBack`/`scanQuotes`, `contextFor` re-checks,
+  `sendToCustomer` channel choice + `canContact`, `runInternal` for tags/tasks, job `automations.tick`), `routes.js`
+  (`/automations`, `/automations/:recipe`, `/automations/:recipe/runs`). Tables `automations`, `automation_runs`.
+- New recipe: add it to `RECIPES` (fields + schema), queue it from an event or scan, handle it in `contextFor`.
+- SPA `pages/app/automations/Automations.jsx`. Tests `tests/api/automations.test.js`.

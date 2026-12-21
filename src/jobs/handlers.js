@@ -35,6 +35,7 @@ import '../modules/receptionist/leads.js';
 import '../modules/receptionist/numbers.js';
 import '../modules/receptionist/whatsapp-calls.js';
 import '../modules/invoicing/service.js';
+import '../modules/automations/service.js';
 import '../modules/campaigns/jobs.js';
 import '../modules/billing/jobs.js';
 import '../modules/billing/owner-alerts.js';

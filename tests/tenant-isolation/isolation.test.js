@@ -88,11 +88,13 @@ const FILLERS = {
   actionId: (b) => b.actionId,
   docId: (b) => b.docId,
   sitePageId: (b) => b.sitePageId,
+  recipe: () => 'thank_you',
 };
 
 /** Request bodies that would succeed if the guard were missing. */
 const BODIES = {
   'PUT /growth': { offer: 'Pwned' },
+  'PUT /automations/:recipe': { enabled: true },
   'PATCH /growth/prospects/:prospectId': { action: 'exclude' },
   'PATCH /growth/messages/:messageId': { subject: 'Pwned subject' },
   'PATCH /growth/posts/:buyerPostId': { status: 'won' },

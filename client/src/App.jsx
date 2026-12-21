@@ -43,6 +43,7 @@ const ProductEditor = lazy(() => import('@/pages/app/commerce/ProductEditor'));
 const Coupons = lazy(() => import('@/pages/app/commerce/Coupons'));
 const Documents = lazy(() => import('@/pages/app/commerce/Documents'));
 const Sites = lazy(() => import('@/pages/app/sites/Sites'));
+const Automations = lazy(() => import('@/pages/app/automations/Automations'));
 const SiteEditor = lazy(() => import('@/pages/app/sites/SiteEditor'));
 const DocumentDetail = lazy(() => import('@/pages/app/commerce/DocumentDetail'));
 const Transfers = lazy(() => import('@/pages/app/commerce/Transfers'));
@@ -362,6 +363,7 @@ export default function App() {
           <Route path="toolkit/monitors/:monitorId" element={lazyPage(<ToolkitMonitor />)} />
           <Route path="toolkit/incidents" element={lazyPage(<ToolkitIncidents />)} />
           <Route path="toolkit/status-pages" element={lazyPage(<ToolkitStatusPages />)} />
+          <Route path="automations" element={lazyPage(<Automations />)} />
           <Route path="sites" element={lazyPage(<Sites />)} />
           <Route path="sites/:sitePageId" element={lazyPage(<SiteEditor />)} />
           <Route path="content" element={lazyPage(<Studio />)} />

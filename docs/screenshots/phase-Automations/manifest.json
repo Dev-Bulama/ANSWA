@@ -1,0 +1,17 @@
+[
+  {
+    "file": "automations-list-desktop.png",
+    "area": "automations",
+    "caption": "Ready-made automations, grouped (desktop)"
+  },
+  {
+    "file": "automations-win-back-desktop.png",
+    "area": "automations",
+    "caption": "Win-back: timing, coupon, message (desktop)"
+  },
+  {
+    "file": "automations-list-mobile.png",
+    "area": "automations",
+    "caption": "Automations on a phone (mobile)"
+  }
+]

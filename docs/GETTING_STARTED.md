@@ -48,6 +48,7 @@ public website at `/guide`.
 - [Keep your website healthy (SEO, uptime, security)](#website-health) (5 min)
 - [Understand your results (Analytics)](#analytics) (3 min)
 - [Build a website or sales page](#website-builder) (5 min)
+- [Turn on ready-made automations](#automations) (3 min)
 
 **Run your account**
 
@@ -405,6 +406,23 @@ _The assistant writes the page; buttons open WhatsApp, chat or your shop; forms 
 **Good to know**
 
 - Leave the chat bubble on so your assistant answers visitors on the page.
+
+<a id="automations"></a>
+
+### Turn on ready-made automations
+
+_Thank-yous, reorder reminders, win-backs, rebooking and team tasks that run by themselves. About 3 minutes._
+
+1. Open **Automations**. Each card is one follow-up, grouped into selling more, bringing customers back and helping your team.
+2. Click **Set up** on a card to change the timing and the message. Tap a variable such as **First name** or **Shop link** to add it to the message.
+3. Switch the card on. From then on it runs by itself and the card shows how many messages went out.
+4. Messages go on the channel the customer last used (WhatsApp, SMS, Messenger, Instagram or email). WhatsApp needs an approved template once the 24-hour window has closed: pick one in the card.
+5. Before each message we check again: if the customer already ordered, booked or answered the quote, the message is skipped. Open **Recent** on the card to see what happened.
+
+**Good to know**
+
+- Reorder reminders, win-backs and rebooking messages are marketing: they only go to customers who opted in, and never during quiet hours.
+- Review requests, abandoned checkouts, booking and invoice reminders and missed-call text-back already have their own settings: the **Already built in** card links to them.
 
 ## Run your account
 
