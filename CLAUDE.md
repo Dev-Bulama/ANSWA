@@ -408,6 +408,11 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `pages/music.ejs`. SPA `growth/Music.jsx` (preview picked + MP3-encoded in the browser, shown only when
   `overview.artist`). Tests `tests/api/growth-posts-music.test.js`.
   Business type `music_artist` always counts as an artist. Walkthrough captures: `e2e/phases/phaseWalkthrough.js`.
+- Hardening (D-183): `findBusinesses({ exclude, rotate })` + `knownListing`/`fairMerge` (adapters), `knownSet`,
+  `settings.exhausted`/`searchNotice`, `claim()` lease before writing, `unsent()` retries of refused emails,
+  `usableAddress`, `sweepUnchecked`, `scannerClick`, `aiEmailProblem` (compose.js), reply meaning in
+  `growth/replies.js` (`theirWords`, `classifyReply`; `addReferral` in service), `email_messages.list_unsubscribe`.
+  Tests `tests/api/growth-rigor.test.js` (clicks in tests must be > 30 s after `sent_at`).
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

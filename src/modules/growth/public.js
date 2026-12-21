@@ -137,7 +137,9 @@ export function registerGrowthPages(router) {
       if (!p) return next();
       // Link scanners in mail gateways fetch links too: HEAD requests never count.
       if (req.method === 'HEAD') return res.redirect(302, '/');
-      const url = await recordClick(p, req.params.step);
+      const url = await recordClick(p, req.params.step, {
+        userAgent: req.get('user-agent') ?? null,
+      });
       // The platform's own agent: remember who clicked, so a sign-up counts for them (D-108).
       const cfg = await getSetting('growth');
       const house = cfg.houseWorkspaceId

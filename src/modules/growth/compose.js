@@ -22,14 +22,24 @@ const firstName = (n) =>
   String(n ?? '')
     .replace(/^(mr|mrs|ms|miss|dr|engr|prof|chief|alhaji|alhaja|pastor|barr)\.?\s+/i, '')
     .split(/\s+/)[0];
+/** "Ada at Bright Dental suggested I get in touch" for someone a colleague pointed us to (D-183). */
+const referralLine = (p) => {
+  const by = json(p.signals).referredBy;
+  if (p.source !== 'referral' || !by) return null;
+  return by === p.name
+    ? `Your colleagues at ${p.name} suggested I get in touch with you`
+    : `${by} at ${p.name} suggested I get in touch with you`;
+};
 const greet = (p) =>
-  manual(p)
-    ? json(p.signals).named
-      ? `Hi ${p.name},`
-      : 'Hi there,'
-    : p.contact_name
-      ? `Hi ${firstName(p.contact_name)},`
-      : `Hi ${p.name} team,`;
+  p.source === 'referral'
+    ? 'Hello,'
+    : manual(p)
+      ? json(p.signals).named
+        ? `Hi ${p.name},`
+        : 'Hi there,'
+      : p.contact_name
+        ? `Hi ${firstName(p.contact_name)},`
+        : `Hi ${p.name} team,`;
 const evidenceOf = (p) => (Array.isArray(json(p.evidence)) ? json(p.evidence) : []);
 
 /** The first line from what we actually saw (D-165), worded by evidence level; null when nothing. */
@@ -47,6 +57,8 @@ const listNames = (names) =>
 
 function observation(p, pitch = 'engagement') {
   const s = json(p.signals);
+  const referred = referralLine(p);
+  if (referred) return referred;
   const seen = evidenceLine(p);
   if (pitch !== 'engagement') {
     if (seen) return seen;
@@ -249,6 +261,9 @@ function prompt(p, settings, step, previous, biz = {}) {
     manual(p)
       ? 'The sender added this contact themselves (someone they know or met): write warmly and personally, not as a cold email to a stranger, and do not invent details about them.'
       : '',
+    referralLine(p)
+      ? `${referralLine(p)}: open with that (it is true), and write to this person directly.`
+      : '',
     s.title ? `Their website title: ${s.title}` : '',
     s.description ? `Their website says: ${s.description}` : '',
     biz.text ?? '',
@@ -304,6 +319,26 @@ function evidencePrompt(p, settings) {
       ? 'They publicly asked for this kind of service: you may refer to their request directly.'
       : 'Only state what was seen. Any need beyond that is a possibility: ask about it, never claim they have the problem.',
   ].filter(Boolean);
+}
+
+/**
+ * D-183: an AI email we'd be embarrassed to send is never sent. Rejects template gaps ("[First Name]",
+ * "{company}"), addresses and links the model made up (only {{link}} is ours), and run-on emails.
+ * Returns the problem, or null when the email is fine.
+ */
+export function aiEmailProblem({ subject = '', body = '' }, { maxWords = 220 } = {}) {
+  const text = String(body).split(LINK).join(' ');
+  if (/\[[^\]\n]{2,40}\]/.test(text) || /\[[^\]\n]{2,40}\]/.test(subject)) return 'placeholder';
+  if (
+    /\{\{?\s*[a-z_ ]{2,30}\s*\}?\}/i.test(text) ||
+    /<(first ?name|name|company|business)>/i.test(text)
+  )
+    return 'placeholder';
+  if (/https?:\/\/|\bwww\./i.test(text)) return 'link';
+  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text)) return 'address';
+  if (text.split(/\s+/).filter(Boolean).length > maxWords) return 'too long';
+  if (String(subject).length > 90) return 'subject too long';
+  return null;
 }
 
 function parse(text) {
@@ -409,7 +444,11 @@ export async function writeEmail(ws, p, settings, step, previous = null) {
     if (step > 1 && previous && !/^re:/i.test(out.subject)) out.subject = `Re: ${previous.subject}`;
     const onOffer =
       track || biz.pitch === 'engagement' || groundedIn(out.body, settings, biz.facts);
-    if (onOffer && contentSpamScore({ subject: out.subject, text: out.body }) < 3)
+    if (
+      onOffer &&
+      !aiEmailProblem(out) &&
+      contentSpamScore({ subject: out.subject, text: out.body }) < 3
+    )
       return { ...out, aiWritten: true };
   }
   if (track) return { ...artistTemplate(p, settings, step, track), aiWritten: false };
@@ -745,7 +784,16 @@ export async function writeNurtureEmail(ws, p, settings, n, total, ctx = {}) {
   }
   if (out) {
     if (!out.body.includes(LINK)) out.body += `\n\n${LINK}`;
-    if (contentSpamScore({ subject: out.subject, text: out.body }) < 3)
+    // Offers (D-152): a follow-up must still be about what this business actually sells.
+    const onOffer =
+      biz.pitch === 'engagement' ||
+      ['setup', 'plan'].includes(nurtureTheme(p, n, total, ctx.sentThemes).key) ||
+      groundedIn(out.body, settings, biz.facts);
+    if (
+      onOffer &&
+      !aiEmailProblem(out, { maxWords: 260 }) &&
+      contentSpamScore({ subject: out.subject, text: out.body }) < 3
+    )
       return { ...out, aiWritten: true };
   }
   return { ...templateNurture(p, settings, n, total, ctx, biz), aiWritten: false };
@@ -786,7 +834,9 @@ export async function writeReply(ws, p, settings, { transcript, pricing }) {
     if (!o?.body) return null;
     let body = String(o.body).slice(0, 4000);
     if (!body.includes(LINK)) body += `\n\n${LINK}`;
-    return { body, handoff: Boolean(o.handoff) };
+    // A broken or made-up answer goes to the team instead (shown for approval, never sent by itself).
+    const problem = aiEmailProblem({ body }, { maxWords: 240 });
+    return { body, handoff: Boolean(o.handoff) || Boolean(problem) };
   } catch {
     return null;
   }

@@ -112,6 +112,7 @@ export async function createOutgoing(ws, d, address, input) {
     html,
     text,
     ai_generated: Boolean(input.aiGenerated),
+    list_unsubscribe: input.listUnsubscribe ? String(input.listUnsubscribe).slice(0, 500) : null,
     created_by: input.userId ?? null,
     scheduled_at: input.scheduledAt ?? null,
     size: Buffer.byteLength(html) + Buffer.byteLength(text),
@@ -261,6 +262,12 @@ registerJob('email.send', async ({ emailId }, job) => {
       .filter(Boolean)
       .map((r) => `<${r}>`)
       .join(' ');
+  // One-click unsubscribe (RFC 8058): Gmail and Yahoo show an Unsubscribe button and expect it from
+  // anyone sending in bulk.
+  if (em.list_unsubscribe) {
+    headers['List-Unsubscribe'] = `<${em.list_unsubscribe}>`;
+    headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
+  }
   try {
     const conn = await connectionForSender(d, em.from_addr);
     const driver = conn

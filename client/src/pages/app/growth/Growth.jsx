@@ -350,6 +350,9 @@ export default function Growth() {
             {agent.pauseReason}
           </Alert>
         )}
+        {agent.searchNotice && !agent.lastError && (
+          <Alert title="Searched to the end">{agent.searchNotice}</Alert>
+        )}
         {agent.lastError && (
           <Alert
             variant="warning"
@@ -437,7 +440,7 @@ export default function Growth() {
           <Stat
             label="Meetings"
             value={stats.outcomes.meetings}
-            hint={`${stats.outcomes.replies} replies · ${stats.outcomes.lost} lost`}
+            hint={`${stats.outcomes.replies} replies · ${stats.outcomes.declined ?? 0} said no · ${stats.outcomes.lost} lost`}
           />
           <Stat
             label="Conversion rate"

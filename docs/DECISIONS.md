@@ -2364,3 +2364,31 @@ currency)` skips gateways that can't take the order's currency; with only PayPal
   Instagram within 24 h of their last message), then SMS, then email. No channel → skipped with a reason.
 - Features that already automate something (review requests, abandoned checkout, booking + invoice reminders,
   missed-call text-back) stay where they are; the page links to them rather than duplicating them.
+
+## D-183: Growth Agent hardening (discovery, sending, replies, clicks)
+
+- **Discovery keeps finding new businesses.** Map/search sources return the same top results every run, so
+  after the first run everything was a duplicate. `findBusinesses({ exclude, rotate })` now looks past
+  what the agent already has (source refs, website hosts, emails): Overpass asks for a wide window per kind,
+  Google reads up to three pages, Brave up to three offsets; kinds are visited in a rotating order and the
+  batch is shared between them (`fairMerge`). A place with nothing new for these kinds is left alone for 30
+  days (`settings.exhausted`); when every place is done the owner sees `searchNotice`.
+- **Allowance:** only prospects worth writing to count against `growth_prospects` (skipped-before-contact
+  rows don't); a ceiling of 5× the allowance on everything looked at keeps the searching bounded.
+  Prospects stuck in `found` are re-checked after 6 h and given up after 3 days (`sweepUnchecked`).
+- **Sending:** each due prospect is claimed (`claim`, a 15-minute lease on its due time) before writing, so
+  overlapping runs can't email twice. A refused send keeps the approved email (`status approved`, error
+  kept) and retries that same email after an hour; spam-looking or 3-day-old emails are given up.
+  Outreach carries `List-Unsubscribe` + `List-Unsubscribe-Post` (RFC 8058) via `email_messages.list_unsubscribe`.
+- **Addresses:** a decision-maker's or alternative address goes through `usableAddress` (suppression,
+  existing customer, no-reply/other-company) before it replaces the first one.
+- **Replies** (`growth/replies.js`): `theirWords` drops quotes and our own footer (which contains
+  "Not interested? Unsubscribe"); `classifyReply` = rules, then AI for ordinary-looking replies.
+  unsubscribe → suppress; not_interested → deal `lost`, no follow-ups, not counted as positive; later →
+  follow-ups wait the time they gave (default 45 days), no sales reply; referral → a new `referral`
+  prospect that is told who suggested it. An AI "unsubscribe" only stops follow-ups (only their own words
+  suppress the address).
+- **Clicks:** scanner user agents and clicks within 30 s of sending don't count as interest (`scannerClick`).
+- **AI emails:** `aiEmailProblem` rejects template gaps ("[First Name]"), made-up links or addresses and
+  run-on emails; offer follow-ups must pass `groundedIn` too. A bad AI reply goes to approval, never out.
+- Loosening the lead filter re-opens prospects that were only held back by the old one.

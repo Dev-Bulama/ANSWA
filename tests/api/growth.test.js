@@ -323,6 +323,10 @@ describe('growth agent', () => {
 
   it('stops on a click and creates a lead', async () => {
     const p = await prospect('Suya Corner');
+    // A click seconds after sending is a mail scanner (D-183): this one comes a minute later.
+    await db('growth_messages')
+      .where({ prospect_id: p.id })
+      .update({ sent_at: new Date(Date.now() - 60_000) });
     const res = await pub.get(`/g/${p.token}/1`);
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('https://answa.example/start');
@@ -379,6 +383,9 @@ describe('growth agent', () => {
     expect(msg).toMatchObject({ step: 1, status: 'sent' });
 
     // A click on a follow-up is recorded on that email.
+    await db('growth_messages')
+      .where({ id: msg.id })
+      .update({ sent_at: new Date(Date.now() - 60_000) });
     expect((await pub.get(`/g/${suya.token}/n1`)).status).toBe(302);
     expect((await db('growth_messages').where({ id: msg.id }).first()).clicked_at).toBeTruthy();
 

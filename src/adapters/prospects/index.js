@@ -22,6 +22,43 @@ export function setProspectSource(fn) {
 }
 
 let lastOsmCall = 0;
+
+/** Host of a website, without www (matches growth/enrich.js hostOf). */
+const hostOfUrl = (url) => {
+  try {
+    return new URL(/^https?:/i.test(url) ? url : `https://${url}`).hostname
+      .replace(/^www\./, '')
+      .toLowerCase();
+  } catch {
+    return null;
+  }
+};
+/**
+ * True when the agent already has this listing (`exclude` holds source refs and website hosts). Sources
+ * look past known listings so a second run in the same area finds new businesses instead of the same top
+ * results again.
+ */
+export const knownListing = (l, exclude) =>
+  Boolean(
+    exclude?.size &&
+    ((l.sourceRef && exclude.has(l.sourceRef)) ||
+      (l.website && exclude.has(hostOfUrl(l.website))) ||
+      (l.email && exclude.has(String(l.email).toLowerCase()))),
+  );
+
+/** Categories in a different order each run (`rotate`), so every kind gets searched over time. */
+const rotated = (list, n = 0) => list.map((_, i) => list[(i + (n % list.length)) % list.length]);
+
+/**
+ * Take up to `limit` listings from per-category lists, a fair share from each first, then the rest.
+ * @param {object[][]} lists
+ */
+export function fairMerge(lists, limit) {
+  const per = Math.max(1, Math.ceil(limit / Math.max(1, lists.length)));
+  const out = lists.flatMap((l) => l.slice(0, per));
+  for (const l of lists) for (const x of l.slice(per)) out.push(x);
+  return out.slice(0, limit);
+}
 // Overpass servers that refused us recently (406/429): left alone for a while, as their policy asks.
 const coolDown = new Map();
 
@@ -172,24 +209,27 @@ async function overpass(query, cfg) {
 /** Tests: forget servers that are cooling down. */
 export const resetOverpassCoolDown = () => coolDown.clear();
 
-async function osmFind({ categories, place, limit }, cfg) {
+async function osmFind({ categories, place, limit, exclude, rotate = 0 }, cfg) {
   const box = await geocode(place, cfg);
   if (!box) return { listings: [], placeLabel: null, country: null, notFound: true };
-  const out = [];
-  for (const c of categories) {
-    if (out.length >= limit) break;
+  // A wide window per kind (the server returns the same first rows every time), minus what the agent
+  // already has; kinds are visited in a rotating order until enough new ones are found.
+  const lists = [];
+  let total = 0;
+  for (const c of rotated(categories, rotate)) {
+    if (total >= limit) break;
     await politeGap(cfg.osm.minGapMs);
-    const json = await overpass(overpassQuery(c.osm, box, limit - out.length), cfg);
-    out.push(
-      ...fromOverpass(json?.elements, {
-        category: c.key,
-        country: box.country,
-        city: place.split(',')[0].trim(),
-      }),
-    );
+    const json = await overpass(overpassQuery(c.osm, box, cfg.osm.window ?? 300), cfg);
+    const fresh = fromOverpass(json?.elements, {
+      category: c.key,
+      country: box.country,
+      city: place.split(',')[0].trim(),
+    }).filter((l) => !knownListing(l, exclude));
+    lists.push(fresh);
+    total += fresh.length;
   }
   return {
-    listings: out.slice(0, limit),
+    listings: fairMerge(lists, limit),
     placeLabel: box.label,
     country: box.country,
     clamped: box.clamped,
@@ -209,11 +249,16 @@ const component = (place, type) =>
   (place.addressComponents ?? []).find((c) => (c.types ?? []).includes(type));
 
 /** Google Places API (New) Text Search: "<category> in <place>", up to 20 a page, 2 pages. */
-async function googleFind({ categories, place, limit }, cfg, key) {
-  const out = [];
-  for (const c of categories) {
+async function googleFind({ categories, place, limit, exclude, rotate = 0 }, cfg, key) {
+  const lists = [];
+  let total = 0;
+  const per = Math.max(1, Math.ceil(limit / Math.max(1, categories.length)));
+  for (const c of rotated(categories, rotate)) {
+    if (total >= limit) break;
+    const out = [];
     let pageToken;
-    for (let page = 0; page < 2 && out.length < limit; page += 1) {
+    // Up to three pages, skipping businesses already on the list.
+    for (let page = 0; page < (cfg.google?.maxPages ?? 3) && out.length < per; page += 1) {
       const { json } = await providerFetch(cfg.google.apiBase, {
         method: 'POST',
         headers: {
@@ -231,7 +276,7 @@ async function googleFind({ categories, place, limit }, cfg, key) {
       });
       for (const g of json?.places ?? []) {
         if (!g.websiteUri) continue; // we need a website to find an email and say something useful
-        out.push({
+        const l = {
           name: String(g.displayName?.text ?? '').slice(0, 200) || g.websiteUri,
           category: c.key,
           website: g.websiteUri,
@@ -242,42 +287,58 @@ async function googleFind({ categories, place, limit }, cfg, key) {
           socials: {},
           source: 'google',
           sourceRef: `g/${g.id}`.slice(0, 120),
-        });
+        };
+        if (!knownListing(l, exclude)) out.push(l);
       }
       pageToken = json?.nextPageToken;
       if (!pageToken) break;
     }
-    if (out.length >= limit) break;
+    lists.push(out);
+    total += out.length;
   }
-  return out.slice(0, limit);
+  return fairMerge(lists, limit);
 }
 
-async function braveFind({ categories, place, limit }, cfg) {
+async function braveFind({ categories, place, limit, exclude, rotate = 0 }, cfg) {
   const key = await getSecret('growth.brave.apiKey');
   if (!cfg.brave.enabled || !key) return [];
   const out = [];
-  for (const c of categories) {
-    const q = new URLSearchParams({ q: `${c.label} in ${place}`, count: '20' });
-    const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
-      headers: { 'x-subscription-token': key, accept: 'application/json' },
-    });
-    for (const r of json?.web?.results ?? []) {
-      if (!r.url || /facebook\.com|instagram\.com|linkedin\.com|yelp\.|tripadvisor\./i.test(r.url))
-        continue;
-      out.push({
-        name:
-          String(r.title ?? '')
-            .split(/[|–-]/)[0]
-            .trim()
-            .slice(0, 200) || r.url,
-        category: c.key,
-        website: r.url,
-        email: null,
-        city: place.split(',')[0].trim(),
-        country: null,
-        source: 'brave',
-        sourceRef: r.url.slice(0, 120),
+  for (const c of rotated(categories, rotate)) {
+    // Later result pages (offset) once the first page only holds businesses already on the list.
+    for (let offset = 0; offset < 3; offset += 1) {
+      const before = out.length;
+      const q = new URLSearchParams({
+        q: `${c.label} in ${place}`,
+        count: '20',
+        offset: String(offset),
       });
+      const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
+        headers: { 'x-subscription-token': key, accept: 'application/json' },
+      });
+      const results = json?.web?.results ?? [];
+      for (const r of results) {
+        if (
+          !r.url ||
+          /facebook\.com|instagram\.com|linkedin\.com|yelp\.|tripadvisor\./i.test(r.url)
+        )
+          continue;
+        const l = {
+          name:
+            String(r.title ?? '')
+              .split(/[|–-]/)[0]
+              .trim()
+              .slice(0, 200) || r.url,
+          category: c.key,
+          website: r.url,
+          email: null,
+          city: place.split(',')[0].trim(),
+          country: null,
+          source: 'brave',
+          sourceRef: r.url.slice(0, 120),
+        };
+        if (!knownListing(l, exclude)) out.push(l);
+      }
+      if (out.length > before || results.length < 20 || out.length >= limit) break;
     }
     if (out.length >= limit) break;
   }
@@ -330,12 +391,23 @@ export async function searchIntent({ query, count = 8 }) {
 }
 
 /**
- * Find businesses. Returns { listings, placeLabel, country }.
- * @param {{categories: {key:string,label:string,osm:string[]}[], place: string, limit: number}} q
+ * Find businesses the agent doesn't have yet. Returns { listings, placeLabel, country }.
+ * `exclude` (source refs, website hosts, emails already on the list) makes every source look past known
+ * businesses; `rotate` changes which kind of business is searched first.
+ * @param {{categories: {key:string,label:string,osm:string[]}[], place: string, limit: number, exclude?: Set<string>, rotate?: number}} q
  */
 export async function findBusinesses(q) {
-  if (override) return override(q);
-  if (env.DEMO_MODE === 'on') return demoFind(q);
+  const fresh = (r) =>
+    r && !r.notFound
+      ? {
+          ...r,
+          listings: (r.listings ?? [])
+            .filter((l) => !knownListing(l, q.exclude))
+            .slice(0, q.limit ?? Infinity),
+        }
+      : r;
+  if (override) return fresh(await override(q));
+  if (env.DEMO_MODE === 'on') return fresh(demoFind({ ...q, limit: 1000 }));
   const cfg = await getSetting('growth');
   const googleKey = cfg.google?.enabled !== false ? await getSecret('growth.google.apiKey') : null;
   let listings = [];

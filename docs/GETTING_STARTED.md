@@ -339,8 +339,10 @@ _It finds businesses that show signs of needing you, explains why, and emails th
 4. Choose **Which leads get emails** (hot, warm, cold) and the days between reminders. Keep **Autopilot** off while you get comfortable: every email then waits for your approval.
 5. In **Prospects**, click **Why this lead?** to see the evidence the agent found on their public pages (with links), the person to contact, whether the email was checked and the score. Hot means they asked for it or show buying intent; a good contact alone is never hot.
 6. Approve the first emails. Replies come to your inbox; interested people get follow-ups automatically. Mark deals as **Meeting**, **Negotiating**, **Lost** or **Customer** to keep the numbers right.
-7. The agent only reads public pages, respects robots.txt, never guesses email addresses and stops at the first unsubscribe.
-8. Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.
+7. The agent reads every reply: “no thanks” stops the follow-ups and marks the deal lost, “not now, try next month” waits until then, and “please write to our manager at …” starts a polite email to that person saying who suggested it.
+8. Each run searches past the businesses already on your list. When an area has nothing new for the kinds you chose, you’ll see **Searched to the end**: add more places or kinds of business. Only businesses worth writing to count toward your plan’s monthly prospects.
+9. The agent only reads public pages, respects robots.txt, never guesses email addresses and stops at the first unsubscribe.
+10. Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.
 
 <a id="business-email"></a>
 
