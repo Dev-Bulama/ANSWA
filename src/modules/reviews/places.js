@@ -83,6 +83,29 @@ async function driverFor({ demo }) {
   return placesDriver({ demo });
 }
 
+/**
+ * Google refused a Places call: say why instead of a bare 500. The usual causes are "Places API (New)"
+ * not enabled in the key's project, the key restricted to the old Places API, or no billing account.
+ */
+export function placesProblem(err) {
+  if (err instanceof AppError) return err;
+  const msg = String(err?.message ?? '').replace(/^\d{3}\s*/, '');
+  const status = err?.status;
+  let hint = 'Please try again in a minute.';
+  if (/billing/i.test(msg)) hint = 'The Google Cloud project needs a billing account.';
+  else if (/not been used|disabled|SERVICE_DISABLED/i.test(msg))
+    hint = 'Enable “Places API (New)” in the Google Cloud project that owns the key.';
+  else if (/blocked|referer|API_KEY_SERVICE_BLOCKED|restrict/i.test(msg))
+    hint = 'Allow “Places API (New)” in the key’s API restrictions.';
+  else if (/key not valid|API_KEY_INVALID/i.test(msg)) hint = 'The Places API key isn’t valid.';
+  logger.warn({ status, err: msg }, 'google places refused');
+  return new AppError(
+    'PLACES_REFUSED',
+    `Google refused the request${msg ? `: ${msg.slice(0, 200)}` : ''}. ${hint}`,
+    status && status >= 400 && status < 500 ? 422 : 502,
+  );
+}
+
 /** Find the business on Google. Demo Mode (no key) returns a pretend listing. */
 export async function searchPlaces(ws, query) {
   const demo = !(await placesAvailable());
@@ -93,7 +116,11 @@ export async function searchPlaces(ws, query) {
       409,
     );
   const driver = await driverFor({ demo });
-  return { demo, places: await driver.search(query) };
+  try {
+    return { demo, places: await driver.search(query) };
+  } catch (err) {
+    throw placesProblem(err);
+  }
 }
 
 /** Pick the listing; the first check runs straight away. */
@@ -106,7 +133,9 @@ export async function connectPlace(ws, { placeId, demo = false }) {
     );
   if (demo && !demoAllowed()) throw new AppError('DEMO_OFF', 'Demo Mode is off.', 409);
   const driver = await driverFor({ demo });
-  const d = await driver.details(placeId);
+  const d = await driver.details(placeId).catch((err) => {
+    throw placesProblem(err);
+  });
   if (!d?.id) throw new AppError('NOT_FOUND', 'Google didn’t find that listing.', 404);
   const place = {
     id: d.id,

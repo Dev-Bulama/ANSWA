@@ -105,6 +105,30 @@ describe('google reviews via places', () => {
     expect(note.title).toMatch(/1★ Google review from Kemi/);
   });
 
+  it('explains a refused Google search instead of failing silently', async () => {
+    await setSecret('integrations.googlePlaces.apiKey', 'AIza-test');
+    setProviderFetch(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              message:
+                'Places API (New) has not been used in project 123 before or it is disabled.',
+              status: 'PERMISSION_DENIED',
+            },
+          }),
+          { status: 403, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const r = await a.post(W('/reviews/places/search')).send({ query: 'Places Shop Lekki' });
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe('PLACES_REFUSED');
+    expect(r.body.error.message).toMatch(/Enable “Places API \(New\)”/);
+    setProviderFetch(null);
+    await setSecret('integrations.googlePlaces.apiKey', null);
+  });
+
   it('steps aside when Google Business Profile is connected', async () => {
     await db('integrations').insert({
       workspace_id: owner.ws.id,
