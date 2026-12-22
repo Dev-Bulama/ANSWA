@@ -141,6 +141,51 @@ export function VerifyEmail() {
   );
 }
 
+/** Link from the "confirm your new email" message (D-188). */
+export function ConfirmEmailChange() {
+  const [params] = useSearchParams();
+  const qc = useQueryClient();
+  const [state, setState] = useState('pending');
+  const [message, setMessage] = useState('');
+  const ran = useRef(false);
+  const { data: me } = useMe();
+  useEffect(() => {
+    if (ran.current) return;
+    ran.current = true;
+    api
+      .post('/auth/email/confirm', { token: params.get('token') ?? '' })
+      .then((r) => {
+        setState('ok');
+        setMessage(`Done. You now sign in with ${r.email}.`);
+        qc.invalidateQueries({ queryKey: ['me'] });
+      })
+      .catch((e) => {
+        setState('error');
+        setMessage(e.message);
+      });
+  }, [params, qc]);
+  const home = me?.workspaces?.[0] ? `/app/w/${me.workspaces[0].id}` : '/app/login';
+  return (
+    <AuthLayout title="New email address">
+      <div className="flex flex-col items-center gap-3 py-4 text-center">
+        {state === 'pending' && (
+          <MailCheck className="size-10 animate-pulse text-primary" aria-hidden />
+        )}
+        {state === 'ok' && <CheckCircle2 className="size-10 text-success" aria-hidden />}
+        {state === 'error' && <XCircle className="size-10 text-danger" aria-hidden />}
+        <p className="font-medium" role="status">
+          {state === 'pending' ? 'Confirming your new email…' : message}
+        </p>
+        {state !== 'pending' && (
+          <Link to={home} className={buttonVariants({ className: 'mt-2' })}>
+            Continue
+          </Link>
+        )}
+      </div>
+    </AuthLayout>
+  );
+}
+
 export function AcceptInvite() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';

@@ -39,6 +39,10 @@ export const profileSchema = z.object({
   locale: z.string().max(16).optional(),
   timezone: z.string().max(64).nullable().optional(),
 });
+export const emailChangeSchema = z.object({
+  newEmail: z.email().trim().toLowerCase().max(254),
+  password: z.string().min(1).max(200),
+});
 export const passwordChangeSchema = z.object({ currentPassword: password, newPassword });
 export const deleteAccountSchema = z.object({ password, confirm: z.literal('DELETE') });
 export const idParam = z.object({ id: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/) });

@@ -239,4 +239,55 @@ describe('auth API', () => {
       .send({ name: 'Back Again', email, password: PASSWORD });
     expect(again.status).toBe(201);
   });
+
+  it('changes the sign-in email after the new address confirms it (D-188)', async () => {
+    const u = await makeUser();
+    const other = await makeUser();
+    const c = await loginAs(u);
+    const anon = async (url, body) => (await agent()).post(url).send(body);
+    const fresh = uniqueEmail();
+    expect(
+      (await c.post('/api/auth/email').send({ newEmail: fresh, password: 'wrong-password' }))
+        .status,
+    ).toBe(401);
+    const taken = await c
+      .post('/api/auth/email')
+      .send({ newEmail: other.email, password: PASSWORD });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.details.fields.newEmail).toMatch(/already uses/);
+    const r = await c
+      .post('/api/auth/email')
+      .send({ newEmail: fresh.toUpperCase(), password: PASSWORD });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.pendingEmail).toBe(fresh);
+    let me = await c.get('/api/auth/me');
+    expect(me.body.user).toMatchObject({ email: u.email, pendingEmail: fresh });
+    const mail = await lastEmailTo(fresh, 'email_change');
+    expect(mail.vars.buttonUrl).toContain('/app/confirm-email?token=');
+    const token = tokenFrom(mail.vars.buttonUrl);
+    const ok = await anon('/api/auth/email/confirm', { token });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.email).toBe(fresh);
+    me = await c.get('/api/auth/me');
+    expect(me.body.user).toMatchObject({ email: fresh, emailVerified: true, pendingEmail: null });
+    expect(await lastEmailTo(u.email, 'email_changed')).toBeTruthy();
+    // The link works once; the new address signs in, the old one doesn't.
+    expect((await anon('/api/auth/email/confirm', { token })).status).toBe(400);
+    expect((await anon('/api/auth/login', { email: fresh, password: PASSWORD })).status).toBe(200);
+    expect((await anon('/api/auth/login', { email: u.email, password: PASSWORD })).status).toBe(
+      401,
+    );
+  });
+
+  it('cancels a pending email change', async () => {
+    const u = await makeUser();
+    const c = await loginAs(u);
+    const fresh = uniqueEmail();
+    await c.post('/api/auth/email').send({ newEmail: fresh, password: PASSWORD }).expect(200);
+    const token = tokenFrom((await lastEmailTo(fresh, 'email_change')).vars.buttonUrl);
+    await c.delete('/api/auth/email').expect(200);
+    expect((await c.get('/api/auth/me')).body.user.pendingEmail).toBeNull();
+    const res = await (await agent()).post('/api/auth/email/confirm').send({ token });
+    expect(res.status).toBe(400);
+  });
 });

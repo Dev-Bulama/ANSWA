@@ -11,6 +11,7 @@ import { env } from '../../config/env.js';
 import { emit } from '../../lib/events.js';
 
 const VERIFY_TTL_MS = 48 * 3600_000;
+const EMAIL_CHANGE_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 3600_000;
 
 export function publicUser(u) {
@@ -108,6 +109,90 @@ export async function verifyEmail(token) {
       .update({ email_verified_at: new Date() });
   });
   return row.user_id;
+}
+
+/**
+ * Change the sign-in email (D-188): check the password, make sure no other account uses the address,
+ * and email a confirmation link to the new address. Nothing changes until the link is opened.
+ */
+export async function requestEmailChange(user, { newEmail, password }) {
+  const email = String(newEmail).trim().toLowerCase();
+  if (!(await verifyPassword(user.password_hash, password)))
+    throw new AppError('INVALID_CREDENTIALS', 'Your password is incorrect', 401, {
+      details: { fields: { password: 'Incorrect password' } },
+    });
+  if (email === String(user.email).toLowerCase())
+    throw new AppError('VALIDATION_FAILED', 'That is already your email', 422, {
+      details: { fields: { newEmail: 'That is already your email' } },
+    });
+  if (await db('users').where({ email }).whereNot({ id: user.id }).first('id'))
+    throw new AppError('EMAIL_TAKEN', 'Another account already uses that email', 409, {
+      details: { fields: { newEmail: 'Another account already uses that email' } },
+    });
+  // One open request at a time: a new one replaces the old link.
+  await db('email_changes').where({ user_id: user.id }).whereNull('used_at').del();
+  const token = randomToken(32);
+  await db('email_changes').insert({
+    user_id: user.id,
+    new_email: email,
+    token_hash: sha256(token),
+    expires_at: new Date(Date.now() + EMAIL_CHANGE_TTL_MS),
+  });
+  await sendTemplate('email_change', email, {
+    name: user.name,
+    buttonUrl: `${env.APP_URL}/app/confirm-email?token=${token}`,
+    buttonLabel: 'Confirm my new email',
+  });
+  return { pendingEmail: email };
+}
+
+export async function pendingEmailChange(userId) {
+  const row = await db('email_changes')
+    .where({ user_id: userId })
+    .whereNull('used_at')
+    .where('expires_at', '>', new Date())
+    .orderBy('id', 'desc')
+    .first();
+  return row?.new_email ?? null;
+}
+
+export async function cancelEmailChange(userId) {
+  await db('email_changes').where({ user_id: userId }).whereNull('used_at').del();
+}
+
+/** Open the link: the new address becomes the sign-in email (confirmed); the old one is told. */
+export async function confirmEmailChange(token) {
+  const row = await db('email_changes')
+    .where({ token_hash: sha256(String(token)) })
+    .first();
+  if (!row || row.used_at || new Date(row.expires_at) < new Date())
+    throw new AppError(
+      'INVALID_TOKEN',
+      'This link is invalid or has expired. Change your email again from your profile.',
+      400,
+    );
+  const user = await db('users').where({ id: row.user_id }).whereNull('deleted_at').first();
+  if (!user) throw new AppError('INVALID_TOKEN', 'This account no longer exists', 400);
+  if (await db('users').where({ email: row.new_email }).whereNot({ id: user.id }).first('id'))
+    throw new AppError('EMAIL_TAKEN', 'Another account started using that email meanwhile', 409);
+  try {
+    await db.transaction(async (trx) => {
+      await trx('email_changes').where({ id: row.id }).update({ used_at: new Date() });
+      await trx('users')
+        .where({ id: user.id })
+        .update({ email: row.new_email, email_verified_at: new Date() });
+    });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY')
+      throw new AppError('EMAIL_TAKEN', 'Another account already uses that email', 409);
+    throw err;
+  }
+  await sendTemplate('email_changed', user.email, {
+    name: user.name,
+    newEmail: row.new_email,
+  }).catch(() => {});
+  emit('user.email_changed', { userId: user.id, from: user.email, to: row.new_email });
+  return { userId: user.id, from: user.email, to: row.new_email };
 }
 
 /** Validate credentials. Returns the user or throws a generic error (no account enumeration). */

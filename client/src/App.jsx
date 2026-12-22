@@ -20,7 +20,13 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Skeleton } from '@/components/ui/misc';
 import Login from '@/pages/auth/Login';
 import Register from '@/pages/auth/Register';
-import { AcceptInvite, ForgotPassword, ResetPassword, VerifyEmail } from '@/pages/auth/Recovery';
+import {
+  AcceptInvite,
+  ConfirmEmailChange,
+  ForgotPassword,
+  ResetPassword,
+  VerifyEmail,
+} from '@/pages/auth/Recovery';
 import Home from '@/pages/app/Home';
 import Planned from '@/pages/app/Planned';
 import NewWorkspace from '@/pages/app/NewWorkspace';
@@ -276,6 +282,7 @@ export default function App() {
         <Route path="reset-password" element={<ResetPassword />} />
       </Route>
       <Route path="/app/verify-email" element={<VerifyEmail />} />
+      <Route path="/app/confirm-email" element={<ConfirmEmailChange />} />
       <Route path="/app/invite" element={<AcceptInvite />} />
       <Route path="/app" element={<RequireAuth />}>
         <Route index element={<AppIndex />} />

@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, Trash2 } from 'lucide-react';
+import { Camera, Mail, Trash2 } from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
 import { toast } from 'sonner';
 import { useForm } from '@/hooks/useForm';
@@ -16,7 +16,52 @@ import {
 } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
-import { Avatar } from '@/components/ui/misc';
+import { Alert, Avatar } from '@/components/ui/misc';
+import { Dialog } from '@/components/ui/dialog';
+
+/** Change the sign-in email (D-188): password + new address → confirmation link to the new address. */
+function ChangeEmailDialog({ current, onClose, onDone }) {
+  const form = useForm({ newEmail: '', password: '' }, (v) => api.post('/auth/email', v), {
+    onSuccess: (r) => {
+      toast.success(`We sent a confirmation link to ${r.pendingEmail}.`);
+      onDone();
+    },
+  });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Change your email"
+      description={`You sign in with ${current}. We'll send a link to the new address; it takes over once you open it.`}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="change-email" loading={form.submitting}>
+            <Mail className="size-4" /> Send confirmation link
+          </Button>
+        </>
+      }
+    >
+      <form id="change-email" onSubmit={form.onSubmit} noValidate className="space-y-4">
+        <Field label="New email" error={form.errors.newEmail}>
+          {(a) => <Input {...a} {...form.bind('newEmail')} type="email" autoComplete="email" />}
+        </Field>
+        <Field label="Your password" hint="To make sure it's you." error={form.errors.password}>
+          {(a) => (
+            <Input
+              {...a}
+              {...form.bind('password')}
+              type="password"
+              autoComplete="current-password"
+            />
+          )}
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
 
 export default function Profile() {
   const { data } = useMe();
@@ -32,6 +77,12 @@ export default function Profile() {
     },
   );
   const fileRef = useRef(null);
+  const [changingEmail, setChangingEmail] = useState(false);
+  const cancelEmail = useMutation({
+    mutationFn: () => api.del('/auth/email'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+    onError: (e) => toast.error(e.message),
+  });
   const setUser = (r) => {
     qc.setQueryData(['me'], (old) => ({ ...old, user: r.user }));
     // Team lists and the inbox show the new photo too.
@@ -62,6 +113,25 @@ export default function Profile() {
             <CardDescription>How you appear to your team.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {user.pendingEmail && (
+              <Alert
+                title={`Check ${user.pendingEmail}`}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    loading={cancelEmail.isPending}
+                    onClick={() => cancelEmail.mutate()}
+                  >
+                    Cancel change
+                  </Button>
+                }
+              >
+                Open the link we sent there to start signing in with it. Until then, keep using{' '}
+                {user.email}.
+              </Alert>
+            )}
             <div className="flex items-center gap-4">
               <button
                 type="button"
@@ -77,7 +147,14 @@ export default function Profile() {
               <div className="min-w-0 space-y-1.5">
                 <p className="truncate font-medium">{user.email}</p>
                 <p className="text-xs text-muted-foreground">
-                  {user.emailVerified ? 'Email confirmed' : 'Email not confirmed yet'}
+                  {user.emailVerified ? 'Email confirmed' : 'Email not confirmed yet'} ·{' '}
+                  <button
+                    type="button"
+                    className="text-primary underline"
+                    onClick={() => setChangingEmail(true)}
+                  >
+                    Change email
+                  </button>
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -170,6 +247,16 @@ export default function Profile() {
           ))}
         </CardContent>
       </Card>
+      {changingEmail && (
+        <ChangeEmailDialog
+          current={user.email}
+          onClose={() => setChangingEmail(false)}
+          onDone={() => {
+            setChangingEmail(false);
+            qc.invalidateQueries({ queryKey: ['me'] });
+          }}
+        />
+      )}
     </>
   );
 }

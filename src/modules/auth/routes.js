@@ -56,7 +56,11 @@ async function mePayload(req) {
     const imp = await db('users').where({ id: req.ctx.impersonatorId }).first('name', 'email');
     impersonator = imp ? { name: imp.name, email: imp.email } : null;
   }
-  return { user: auth.publicUser(user), workspaces, impersonator };
+  return {
+    user: { ...auth.publicUser(user), pendingEmail: await auth.pendingEmailChange(user.id) },
+    workspaces,
+    impersonator,
+  };
 }
 
 authRouter.get('/me', async (req, res) => {
@@ -277,6 +281,34 @@ authRouter.patch(
     if (Object.keys(patch).length) await db('users').where({ id: req.ctx.user.id }).update(patch);
     req.ctx.user = { ...req.ctx.user, ...patch };
     res.json({ user: auth.publicUser(req.ctx.user) });
+  },
+);
+
+// ---- change sign-in email (D-188) ----
+authRouter.post(
+  '/email',
+  requireAuth(),
+  notWhileImpersonating(),
+  twoFaLimiter,
+  validate({ body: s.emailChangeSchema }),
+  async (req, res) => {
+    const out = await auth.requestEmailChange(req.ctx.user, req.valid.body);
+    await audit(req, 'auth.email_change_requested');
+    res.json(out);
+  },
+);
+authRouter.delete('/email', requireAuth(), notWhileImpersonating(), async (req, res) => {
+  await auth.cancelEmailChange(req.ctx.user.id);
+  res.json({ ok: true });
+});
+authRouter.post(
+  '/email/confirm',
+  ipLimiter,
+  validate({ body: s.tokenSchema }),
+  async (req, res) => {
+    const out = await auth.confirmEmailChange(req.valid.body.token);
+    await audit(req, 'auth.email_changed', { actorId: out.userId });
+    res.json({ ok: true, email: out.to });
   },
 );
 

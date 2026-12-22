@@ -56,6 +56,9 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Auth/session: `src/modules/auth/*`, `src/middleware/{session,sessionStore,auth,csrf}.js`
 - Tenancy: `src/middleware/tenant.js` (`/api/w/:ws/*`), `src/lib/tenantRepo.js`; every tenant route is
   listed in `TENANT_ROUTES` and covered by `tests/tenant-isolation/`. New tenant routes go on `tenantRouter`.
+- Change sign-in email (D-188): `requestEmailChange` / `confirmEmailChange` / `pendingEmailChange` in `auth/service.js`,
+  table `email_changes`, routes `POST|DELETE /api/auth/email`, `POST /api/auth/email/confirm`, SPA `/app/confirm-email`
+  (`ConfirmEmailChange` in `pages/auth/Recovery.jsx`), `ChangeEmailDialog` in `settings/Profile.jsx`.
 - Settings/branding: `src/modules/platform/settings.service.js` (`getSetting`, `setSecret`, `brandName`)
 - Jobs: `enqueue()` from `src/jobs/queue.js`; register handlers with `registerJob()` and import the module
   in `src/jobs/handlers.js`. Recurring tasks: `TASKS` in `src/jobs/scheduler.js` (enqueue-only).

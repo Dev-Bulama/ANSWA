@@ -12,6 +12,22 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'brand', 'buttonUrl'],
   },
   {
+    key: 'email_change',
+    name: 'Confirm new email address',
+    subject: 'Confirm your new email for {{brand}}',
+    body_html:
+      '<h1 style="font-size:22px;margin:0 0 12px">Confirm your new email</h1><p>Hi {{name}}, you asked to sign in to {{brand}} with this address from now on. Click the button to confirm it.</p>{{{button}}}<p style="color:#6b7280;font-size:13px">This link expires in 24 hours. Until you confirm, your old address keeps working. If you didn\'t ask for this, ignore this email.</p>',
+    variables: ['name', 'brand', 'buttonUrl'],
+  },
+  {
+    key: 'email_changed',
+    name: 'Email address changed (to the old address)',
+    subject: 'Your {{brand}} email was changed',
+    body_html:
+      "<p>Hi {{name}}, the email you use to sign in to {{brand}} was changed to <strong>{{newEmail}}</strong>.</p><p>If this wasn't you, reply to this email or contact support right away.</p>",
+    variables: ['name', 'brand', 'newEmail'],
+  },
+  {
     key: 'reset_password',
     name: 'Reset password',
     subject: 'Reset your {{brand}} password',

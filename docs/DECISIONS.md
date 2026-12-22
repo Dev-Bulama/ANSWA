@@ -2429,3 +2429,20 @@ out through the house workspace's Growth Agent: the lead becomes a prospect ther
 unsubscribe line, follow-ups, reply handling and conversion tracking all work as usual. Drafts (AI from the
 review themes, else a template) never quote reviewers or promise to remove reviews, and the admin edits
 and sends each one by hand. Demo Mode (no Places key) returns pretend listings.
+
+## D-188: Users change their sign-in email from their profile
+
+Settings → My profile → Change email asks for the new address and the current password. Nothing changes
+until the link sent to the new address (24 h, one use, one open request per user) is opened; then the new
+address becomes the sign-in email, is marked confirmed, and the old address gets a notice
+(`email_changed`). Taken addresses are refused when asking and again when confirming. Not allowed while
+impersonating. Templates `email_change` / `email_changed` fall back to the defaults until seeded.
+
+## D-189: Audit exceptions for the mailparser → domutils@3 chain
+
+New high advisories for `domutils` ≤ 4.0.2 (deep-nesting CPU and stack issues). `node-html-parser` was
+updated to 9.0.22 (domutils 4). `mailparser` (latest 3.15.x) pins `htmlparser2@10`, which needs
+`domutils@3`; the fix (`domutils@4`) is ESM-only, and forcing it into that CommonJS chain could crash startup
+on Node versions without `require(esm)`. `npm run audit` now runs `scripts/audit.js`: it still fails on every
+high/critical advisory except those listed in `ACCEPTED`, and only when they are reached solely through the
+named package, until the listed review date. Drop the entry once mailparser moves to htmlparser2 12.

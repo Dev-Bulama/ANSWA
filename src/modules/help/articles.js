@@ -39,6 +39,7 @@ export const ARTICLES = [
     tips: [
       'Use your real business email so customers’ receipts and your alerts reach you.',
       'You can run several businesses from one login: use the business switcher at the top left.',
+      'To sign in with a different email, open **Settings → My profile → Change email**, enter the new address and your password, then click the link we send to the new address.',
     ],
   },
   {
