@@ -98,7 +98,7 @@ function result(json) {
 
 export function vtpassDriver(creds, { baseUrl }) {
   const base = String(baseUrl).replace(/\/$/, '');
-  const post = async (path, body) =>
+  const post = async (path, body, timeoutMs = 60_000) =>
     (
       await providerFetch(`${base}${path}`, {
         method: 'POST',
@@ -108,7 +108,7 @@ export function vtpassDriver(creds, { baseUrl }) {
           'content-type': 'application/json',
         },
         body: JSON.stringify(body),
-        timeoutMs: 60_000,
+        timeoutMs,
         ipv4: true,
       })
     ).json;
@@ -139,11 +139,12 @@ export function vtpassDriver(creds, { baseUrl }) {
       return { balance: j?.contents?.balance ?? j?.content?.balance ?? null };
     },
     async verify({ serviceId, account, meterType }) {
-      const j = await post('/merchant-verify', {
-        billersCode: account,
-        serviceID: serviceId,
-        ...(meterType ? { type: meterType } : {}),
-      });
+      // The customer is waiting in the chat: give up after 15 s and carry on without a name.
+      const j = await post(
+        '/merchant-verify',
+        { billersCode: account, serviceID: serviceId, ...(meterType ? { type: meterType } : {}) },
+        15_000,
+      );
       const c = j?.content ?? {};
       if (c.error || c.WrongBillersCode) return { ok: false, message: c.error || 'Not found' };
       return {

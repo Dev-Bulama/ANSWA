@@ -275,7 +275,9 @@ widgetRouter.post(
         send('error', {
           code: err.code ?? 'INTERNAL',
           message:
-            err instanceof AppError ? err.message : 'Something went wrong. Please try again.',
+            err instanceof AppError
+              ? err.message
+              : 'Sorry, I couldn’t reply to that just now. Please send it again in a moment.',
         });
       }
     }

@@ -37,7 +37,7 @@ const en = {
   start: 'Start chat',
   skip: 'Skip',
   required: 'Please fill this in',
-  error: 'Something went wrong. Please try again.',
+  error: 'Sorry, I couldn’t reply to that just now. Please send it again in a moment.',
   retry: 'Retry',
   uploading: 'Uploading…',
   poweredBy: 'Powered by',

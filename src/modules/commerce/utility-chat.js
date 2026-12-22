@@ -15,6 +15,7 @@ import * as catalog from './catalog.js';
 import * as cartSvc from './cart.js';
 import { orderPayment, orderUrl, placeOrder } from './orders.js';
 import { verifyAccount } from './utility-fulfil.js';
+import { logger } from '../../lib/logger.js';
 import {
   SERVICES,
   extractAccount,
@@ -355,6 +356,28 @@ async function start(ctx, p, variantId = null) {
  * @returns {Promise<null | {body:string, payload:object}>}
  */
 export async function utilityChat(ctx) {
+  try {
+    return await utilityStep(ctx);
+  } catch (err) {
+    // Never leave the customer with a bare "Something went wrong": keep the purchase open and say
+    // what to do next (a slow or failing provider check, a hiccup saving the order, …).
+    logger.warn({ err: err.message, code: err.code }, 'utility chat step failed');
+    const state = await getState(ctx.conv).catch(() => null);
+    if (!state && !ctx.id?.startsWith('shop:u')) throw err;
+    const p = state ? await productFor(ctx.ws, state.p).catch(() => null) : null;
+    const step = p ? nextStep(state, p) : null;
+    const label = p?.u?.accountLabel?.toLowerCase() ?? 'details';
+    const text =
+      err instanceof AppError
+        ? `${err.message} Please try again, or type cancel.`
+        : step === 'account' || step === 'meter' || (state?.account && !state?.checked)
+          ? `Sorry, I couldn’t check that ${label} just now. Please send it again in a moment, or type cancel.`
+          : 'Sorry, I couldn’t finish that step just now. Please try again in a moment, or type cancel.';
+    return ctx.reply(ctx.channel, text, { buttons: [CANCEL] });
+  }
+}
+
+async function utilityStep(ctx) {
   const { ws, conv, id, text, channel, reply } = ctx;
   if (id?.startsWith('shop:util:')) {
     const [, , pid, vid] = id.split(':');

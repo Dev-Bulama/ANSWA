@@ -13,6 +13,7 @@ import {
 import { setProviderFetch } from '../../src/adapters/http.js';
 import { mockOutbox } from '../../src/adapters/channels/mock.js';
 import { newRequestId } from '../../src/adapters/utilities/index.js';
+import { utilityChat } from '../../src/modules/commerce/utility-chat.js';
 import { extractAccount, parseAmount, utilityOf } from '../../src/modules/commerce/utility.js';
 
 async function runJobs(rounds = 2) {
@@ -777,6 +778,53 @@ describe('utility products (tokens, airtime, data)', () => {
     line = await db('order_items').where({ order_id: order.id }).first();
     expect(line.fulfil_status).toBe('delivered');
     expect((await db('orders').where({ id: order.id }).first()).status).toBe('completed');
+  });
+
+  it('a wrong meter or a failing step never ends in "Something went wrong"', async () => {
+    fakeVtpass([
+      ['/balance', () => ok({ code: 1, contents: { balance: 100 } })],
+      ['/merchant-verify', () => Promise.reject(new Error('socket hang up'))],
+    ]);
+    await a.put(W('/commerce/utility/provider')).send({
+      apiKey: 'api-key-123456',
+      publicKey: 'PK_123456789',
+      secretKey: 'SK_123456789',
+    });
+    const pr = await product({
+      name: 'Ikeja Electric (IKEDC) token',
+      utility: {
+        service: 'electricity',
+        serviceId: 'ikeja-electric',
+        meterType: 'ask',
+        amountMode: 'custom',
+        min: 100000,
+        max: 10000000,
+        delivery: 'auto',
+      },
+    });
+    const { send, conv } = await widget();
+    await send('Ikeja Electric (IKEDC) token', `shop:util:${pr.id}`);
+    expect((await send('123456789099')).text).toMatch(/prepaid or postpaid/);
+    // VTpass can't be reached: carry on without the owner's name instead of failing.
+    expect((await send('prepaid')).text).toMatch(/amount/i);
+
+    // Anything else that breaks mid-purchase: a clear next step, purchase kept open.
+    const ws = await db('workspaces').where({ id: owner.ws.id }).first();
+    const fresh = await db('conversations').where({ id: conv.id }).first();
+    const replies = [];
+    let fail = true;
+    const reply = async (channel, text, extra) => {
+      if (fail) {
+        fail = false;
+        throw new Error('boom');
+      }
+      replies.push({ text, extra });
+      return { text };
+    };
+    await utilityChat({ ws, conv: fresh, id: null, text: 'abc', channel: 'widget', reply });
+    expect(replies[0].text).toMatch(/couldn’t finish that step just now.*type cancel/);
+    expect(replies[0].extra.buttons[0].id).toBe('shop:ucancel');
+    expect((await send('5000')).text).toContain('Please confirm');
   });
 
   it('checks the meter owner before payment and hands failures to the team', async () => {
