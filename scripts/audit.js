@@ -15,6 +15,7 @@ const ACCEPTED = [
       'GHSA-f3vc-4w2g-4762',
       'GHSA-5pwf-qwq7-cwxj',
       'GHSA-pvqx-4ghw-x6gp',
+      'GHSA-67qx-9g9r-35qr',
     ],
     via: 'mailparser',
     until: '2027-03-31',
