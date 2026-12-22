@@ -82,6 +82,7 @@ export async function googleOverview(ws, user) {
     demo: demoAllowed(),
     integration: publicGoogle(await rowFor(ws.id)),
     replies: await replyAllowance(ws).then(({ max, used, left }) => ({ max, used, left })),
+    unanswered: await unanswered(ws),
   };
 }
 
@@ -308,6 +309,79 @@ export async function replyAllowance(ws) {
   return { name, max: max ?? null, used, left: max == null ? null : Math.max(0, max - used) };
 }
 
+/** Google reviews on the listing that have no reply yet, by rating (D-186). */
+async function unanswered(ws) {
+  const rows = await db('reviews')
+    .where({ workspace_id: ws.id, source: 'google' })
+    .whereNull('replied_at')
+    .whereNotNull('external_id')
+    .groupBy('rating')
+    .select('rating')
+    .count({ n: '*' });
+  const byRating = Object.fromEntries(rows.map((r) => [Number(r.rating), Number(r.n)]));
+  return { total: Object.values(byRating).reduce((a, b) => a + b, 0), byRating };
+}
+
+/**
+ * Answer reviews that were already on Google with no reply (D-186): ratings at or above `minRating`
+ * get their AI draft posted, oldest last, within the month's reply allowance. Runs as a job.
+ */
+export async function answerExisting(ws, { minRating }) {
+  const row = await connected(ws);
+  const waiting = await db('reviews')
+    .where({ workspace_id: ws.id, source: 'google' })
+    .whereNull('replied_at')
+    .whereNotNull('external_id')
+    .where('rating', '>=', minRating)
+    .count({ n: '*' })
+    .first();
+  const n = Number(waiting?.n ?? 0);
+  if (n) await enqueue('reviews.google.answer', { id: row.id, minRating });
+  return { queued: n };
+}
+
+export async function runAnswerExisting(row, minRating) {
+  const ws = await db('workspaces').where({ id: row.workspace_id }).first();
+  const s = await session(row);
+  if (!ws || !s.location) return { replied: 0, heldBack: 0 };
+  const allowance = await replyAllowance(ws);
+  let left = allowance.left;
+  const reviews = await db('reviews')
+    .where({ workspace_id: ws.id, source: 'google' })
+    .whereNull('replied_at')
+    .whereNotNull('external_id')
+    .where('rating', '>=', minRating)
+    .orderBy('posted_at', 'desc')
+    .limit(200);
+  let replied = 0;
+  let heldBack = 0;
+  for (const r of reviews) {
+    if (left === 0) {
+      heldBack += 1;
+      continue;
+    }
+    const text = r.reply_draft || (await draftReply(ws, r));
+    if (!r.reply_draft) await db('reviews').where({ id: r.id }).update({ reply_draft: text });
+    if (await postReply(r, text, s)) {
+      replied += 1;
+      if (left != null) left -= 1;
+    }
+  }
+  const c = json(row.config);
+  await db('integrations')
+    .where({ id: row.id })
+    .update({ config: JSON.stringify({ ...c, repliedTotal: (c.repliedTotal ?? 0) + replied }) });
+  await notifyWorkspace(ws.id, ['owner', 'admin'], {
+    type: 'review_new',
+    title: `Answered ${replied} older Google review${replied === 1 ? '' : 's'}`,
+    body: heldBack
+      ? `${heldBack} more wait with a reply drafted: your ${allowance.name} plan includes ${allowance.max} replies to Google reviews a month.`
+      : 'Every review you picked now has a reply on Google.',
+    link: heldBack ? `/app/w/${ws.public_id}/billing/plans` : `/app/w/${ws.public_id}/reviews`,
+  });
+  return { replied, heldBack };
+}
+
 /** Owner posts (or edits) the reply to one Google review. */
 export async function replyOnGoogle(ws, review, text) {
   if (review.source !== 'google' || !review.external_id)
@@ -349,6 +423,12 @@ export async function setGoogleHours(ws, periods) {
     .update({ config: JSON.stringify(c) });
   return publicGoogle(await rowFor(ws.id));
 }
+
+registerJob('reviews.google.answer', async ({ id, minRating }) => {
+  const row = await db('integrations').where({ id, provider: PROVIDER }).first();
+  if (!row || row.status === 'disconnected') return;
+  await runAnswerExisting(row, minRating);
+});
 
 registerJob('reviews.google.sync', async ({ id }) => {
   const row = await db('integrations').where({ id, provider: PROVIDER }).first();

@@ -604,6 +604,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   (settings `integrations.google.calendarEnabled`, `googleBusiness.enabled`, `google.testers`).
 - Google review replies allowance (D-185): plan limit `google_review_replies` (monthly counter, Free 2, no key =
   unlimited), `replyAllowance(ws)` in `reviews/google.js`; auto replies past it stay drafted; editing a posted reply is free.
+- Older unanswered Google reviews (D-186): `unanswered(ws)` in the overview, `answerExisting` → job `reviews.google.answer`
+  (`runAnswerExisting`), route `POST /reviews/google/answer-existing { minRating }`, SPA `AnswerOlder` in `GoogleBusinessCard.jsx`.
 - AI visibility: `src/modules/toolkit/visibility.js` (`startCheck`, job `toolkit.visibility.check`,
   `lightCheck` for the Growth Agent, `fixesFor`), routes `/toolkit/visibility*`, settings
   `toolkit.visibility`, `growth.visibilityBait`. SPA `toolkit/Visibility.jsx`. Tests `tests/api/visibility.test.js`.

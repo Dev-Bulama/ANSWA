@@ -68,6 +68,15 @@ export function registerReviewRoutes(r) {
     validate({ params: WS }),
     async (req, res) => res.json({ integration: await google.syncNow(req.ctx.workspace) }),
   );
+  r.post(
+    '/reviews/google/answer-existing',
+    requirePermission('settings.manage'),
+    validate({
+      params: WS,
+      body: z.object({ minRating: z.number().int().min(1).max(5).default(4) }),
+    }),
+    async (req, res) => res.json(await google.answerExisting(req.ctx.workspace, req.valid.body)),
+  );
   r.delete(
     '/reviews/google',
     requirePermission('settings.manage'),

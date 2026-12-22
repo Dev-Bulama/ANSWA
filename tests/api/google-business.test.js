@@ -145,6 +145,34 @@ describe('Google Business Profile', () => {
       expect(plans.find((p) => p.code === 'free').limits.google_review_replies).toBe(2);
   });
 
+  it('answers reviews that were already on Google, from a chosen rating up (D-186)', async () => {
+    const u = await makeUser({ name: 'Older Grill', plan: 'growth' });
+    const c = await loginAs(u);
+    const C = (p) => `/api/w/${u.ws.public_id}${p}`;
+    expect((await c.post(C('/reviews/google/demo'))).status).toBe(200);
+    await c.patch(C('/reviews/google')).send({ autoReply: false });
+    await runJobs();
+    let r = await c.get(C('/reviews/google'));
+    expect(r.body.unanswered).toEqual({ total: 3, byRating: { 2: 1, 4: 1, 5: 1 } });
+    r = await c.post(C('/reviews/google/answer-existing')).send({ minRating: 4 });
+    expect(r.body).toEqual({ queued: 2 });
+    await runJobs();
+    const reviews = (await c.get(C('/reviews?source=google'))).body.reviews;
+    expect(
+      reviews
+        .filter((x) => x.repliedAt)
+        .map((x) => x.rating)
+        .sort(),
+    ).toEqual([4, 5]);
+    r = await c.get(C('/reviews/google'));
+    expect(r.body.unanswered.total).toBe(1);
+    const note = await db('notifications')
+      .where({ user_id: u.user.id })
+      .where('title', 'like', 'Answered 2 older%')
+      .first();
+    expect(note).toBeTruthy();
+  });
+
   it('talks to the real Business Profile APIs with the right shapes', async () => {
     const calls = [];
     setProviderFetch(async (url, init = {}) => {

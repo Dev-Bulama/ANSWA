@@ -281,6 +281,7 @@ export const ARTICLES = [
       'Choose when to ask: after an order is delivered, after a booking, or by hand.',
       'Customers get a friendly message with your link. New reviews and feedback appear in **Reviews**, and the AI can draft replies.',
       'Connect your **Google Business Profile** on the Reviews page to answer on Google from here: with **Reply automatically** on, good reviews are answered for you (checked every few hours) and the rest wait with a reply drafted. The Free plan includes 2 replies to Google reviews a month; paid plans have no limit.',
+      'Reviews that were already on Google before you connected? The Google card shows how many have no reply: pick a rating (for example 4★ and 5★) and click **Answer now**. Answer 1–2★ reviews yourself with the drafted reply: Google doesn’t let anyone hide or remove honest reviews, but a calm reply helps; fake or abusive ones can be reported on Google (the three dots next to the review → **Report review**).',
     ],
   },
   {

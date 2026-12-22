@@ -2409,3 +2409,12 @@ automatically or by hand). Free gets 2 (seed + migration `20270501000001`, only 
 plans leave it out, which means unlimited. When it runs out, auto-replies stop and reviews keep their AI draft
 with an upgrade notice; a manual post returns the usual 402 `PLAN_LIMIT`. Editing a reply that's already on
 Google doesn't count again. Plan cards (app + pricing page) list it; the Google card shows "x of 2 used".
+
+## D-186: Answer reviews already on Google; low ratings stay with the owner
+
+Auto-reply only answers reviews that arrive while it's on. The Google card now counts unanswered reviews by
+rating and offers "Answer N now" from a chosen rating up (default: the auto-reply threshold). It runs as a job
+(`reviews.google.answer`, many Google calls), within the month's reply allowance, and notifies when done.
+We don't hide, filter or remove bad reviews: Google forbids it (and review gating, see D-069). Instead low
+ratings are never answered automatically by default, the owner is alerted with a careful drafted reply, and the
+help article points to Google's "Report review" for fake or abusive ones.

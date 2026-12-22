@@ -169,6 +169,68 @@ function HoursDialog({ workspace, hours, onClose, onSaved }) {
 }
 
 /** Google Business Profile: reviews in, AI replies out, posts and hours (D-134). */
+/** Reviews that were already on Google without a reply (D-186): answer them in one go. */
+function AnswerOlder({ workspace, data, integration, onDone }) {
+  const [min, setMin] = useState(integration.autoReplyMin ?? 4);
+  const [busy, setBusy] = useState(false);
+  const by = data.unanswered.byRating ?? {};
+  const count = Object.entries(by)
+    .filter(([r]) => Number(r) >= min)
+    .reduce((a, [, n]) => a + n, 0);
+  const low = Object.entries(by)
+    .filter(([r]) => Number(r) <= 2)
+    .reduce((a, [, n]) => a + n, 0);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post(`/w/${workspace.id}/reviews/google/answer-existing`, {
+        minRating: min,
+      });
+      toast.success(
+        r.queued
+          ? `Answering ${r.queued} review${r.queued === 1 ? '' : 's'} on Google. You’ll get a notification when it’s done.`
+          : 'Nothing to answer at that rating.',
+      );
+      onDone?.();
+    } catch (err) {
+      if (err?.code !== 'PLAN_LIMIT') toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      <p className="text-sm font-medium">
+        {data.unanswered.total} review{data.unanswered.total === 1 ? '' : 's'} on Google have no
+        reply yet
+      </p>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span>Answer</span>
+        <Select
+          aria-label="Which older reviews to answer"
+          className="w-auto"
+          value={min}
+          onChange={(e) => setMin(Number(e.target.value))}
+        >
+          <option value={5}>5★ reviews</option>
+          <option value={4}>4★ and 5★</option>
+          <option value={3}>3★ and up</option>
+          <option value={1}>every review</option>
+        </Select>
+        <Button size="sm" loading={busy} disabled={!count} onClick={go}>
+          Answer {count} now
+        </Button>
+      </div>
+      {low ? (
+        <p className="text-xs text-muted-foreground">
+          {low} low rating{low === 1 ? '' : 's'} (1–2★): check and post those yourself from the list
+          below. A calm, personal reply shows other customers you care.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function GoogleBusinessCard({ workspace }) {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -355,6 +417,14 @@ export default function GoogleBusinessCard({ workspace }) {
               {i.totals.imported} reviews imported · {i.totals.replied} answered automatically ·{' '}
               {i.lastSyncedAt ? `checked ${timeAgo(i.lastSyncedAt)}` : 'checking now'}
             </p>
+            {d.unanswered?.total ? (
+              <AnswerOlder
+                workspace={workspace}
+                data={d}
+                integration={i}
+                onDone={() => q.refetch()}
+              />
+            ) : null}
             {d.replies?.max != null ? (
               d.replies.left === 0 ? (
                 <Alert variant="warning" title="Google review replies used up this month">
