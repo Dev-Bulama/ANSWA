@@ -11,6 +11,73 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 
 const errorToast = (e) => toast.error(Object.values(e.fields ?? {})[0] ?? e.message);
 
+/** Search workspaces by name and pick the house one (saved straight away). */
+function HousePicker({ house, value, onPick, saving }) {
+  const [term, setTerm] = useState('');
+  const found = useQuery({
+    queryKey: ['admin-house-search', term],
+    queryFn: () => api.get(`/admin/workspaces?per=8&q=${encodeURIComponent(term)}`),
+    enabled: term.trim().length >= 2,
+  });
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">House workspace</p>
+      {house ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="success">{house.name}</Badge>
+          <span className="text-xs text-muted-foreground">ID {value}</span>
+          <Button size="sm" variant="ghost" disabled={saving} onClick={() => onPick(null)}>
+            Clear
+          </Button>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">None chosen yet.</p>
+      )}
+      <Field label="Find a workspace by name" hint="Type at least 2 letters, then click it.">
+        {(p) => (
+          <Input
+            {...p}
+            value={term}
+            placeholder="e.g. Zatai"
+            onChange={(e) => setTerm(e.target.value)}
+          />
+        )}
+      </Field>
+      {term.trim().length >= 2 && (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {found.isLoading ? (
+            <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>
+          ) : !found.data?.rows?.length ? (
+            <li className="px-3 py-2 text-sm text-muted-foreground">
+              No workspace with that name.
+            </li>
+          ) : (
+            found.data.rows.map((w) => (
+              <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0 truncate text-sm">
+                  {w.name} <span className="text-muted-foreground">· {w.plan?.name}</span>
+                </span>
+                <Button
+                  size="sm"
+                  className="shrink-0"
+                  variant={w.id === value ? 'default' : 'outline'}
+                  disabled={saving || w.id === value}
+                  onClick={() => {
+                    onPick(w);
+                    setTerm('');
+                  }}
+                >
+                  {w.id === value ? 'Chosen' : 'Use this one'}
+                </Button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function AdminGrowth() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['admin-growth'], queryFn: () => api.get('/admin/growth') });
@@ -87,18 +154,12 @@ export default function AdminGrowth() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Field
-              label="House workspace ID"
-              hint="Find it under Workspaces (the ID in the workspace link)."
-            >
-              {(p) => (
-                <Input
-                  {...p}
-                  value={s.houseWorkspaceId ?? ''}
-                  onChange={(e) => set({ houseWorkspaceId: e.target.value.trim() })}
-                />
-              )}
-            </Field>
+            <HousePicker
+              house={q.data.house}
+              value={s.houseWorkspaceId}
+              onPick={(w) => put.mutate({ houseWorkspaceId: w ? w.id : null })}
+              saving={put.isPending}
+            />
             {q.data.house && (
               <Link
                 className={buttonVariants({ variant: 'outline' })}
