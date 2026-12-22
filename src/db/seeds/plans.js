@@ -21,6 +21,8 @@ export const PLANS = [
       voice_minutes: 0,
       image_credits: 5,
       sms_messages: 0,
+      // AI replies posted to Google reviews a month (D-185); paid plans: unlimited.
+      google_review_replies: 2,
       monitors: 1,
       scan_interval_min: 15,
       email_domains: 0,

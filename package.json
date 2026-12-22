@@ -55,7 +55,7 @@
     "knex": "^3.3.0",
     "mailparser": "^3.14.5",
     "mammoth": "^1.13.0",
-    "mysql2": "^3.24.6",
+    "mysql2": "^3.27.0",
     "node-cron": "^4.6.0",
     "node-html-parser": "^9.0.7",
     "nodemailer": "^10.6.1",

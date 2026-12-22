@@ -280,6 +280,7 @@ export const ARTICLES = [
       'Open **Reviews → Settings** and paste your Google review link (search your business on Google, click **Ask for reviews**, copy the link).',
       'Choose when to ask: after an order is delivered, after a booking, or by hand.',
       'Customers get a friendly message with your link. New reviews and feedback appear in **Reviews**, and the AI can draft replies.',
+      'Connect your **Google Business Profile** on the Reviews page to answer on Google from here: with **Reply automatically** on, good reviews are answered for you (checked every few hours) and the rest wait with a reply drafted. The Free plan includes 2 replies to Google reviews a month; paid plans have no limit.',
     ],
   },
   {

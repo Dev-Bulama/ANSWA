@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Clock, MapPin, Megaphone, RefreshCw } from 'lucide-react';
@@ -355,6 +355,22 @@ export default function GoogleBusinessCard({ workspace }) {
               {i.totals.imported} reviews imported · {i.totals.replied} answered automatically ·{' '}
               {i.lastSyncedAt ? `checked ${timeAgo(i.lastSyncedAt)}` : 'checking now'}
             </p>
+            {d.replies?.max != null ? (
+              d.replies.left === 0 ? (
+                <Alert variant="warning" title="Google review replies used up this month">
+                  Your plan includes {d.replies.max} AI replies to Google reviews a month. New
+                  reviews still arrive with a reply drafted.{' '}
+                  <Link className="underline" to={`/app/w/${workspace.id}/billing/plans`}>
+                    Upgrade
+                  </Link>{' '}
+                  to keep answering them.
+                </Alert>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {d.replies.used} of {d.replies.max} Google review replies used this month.
+                </p>
+              )
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"

@@ -29,6 +29,14 @@ const MONTHLY = ['ai_messages', 'voice_minutes', 'voice_minutes_ng', 'image_cred
 const feature = (k, n) =>
   `${Number(n).toLocaleString()} ${n === 1 ? SHOW[k][0] : SHOW[k][1]}${MONTHLY.includes(k) ? ' a month' : ''}`;
 
+/** Google review replies (D-185): no key = unlimited, 0 = not included. */
+const reviewLine = (l) => {
+  const n = l.google_review_replies;
+  if (n === 0) return null;
+  if (n == null) return 'Unlimited AI replies to Google reviews';
+  return `${Number(n).toLocaleString()} AI ${n === 1 ? 'reply' : 'replies'} to Google reviews a month`;
+};
+
 /** "Growth Agent: …" for a plan card; yearly subscribers can get more (D-123). */
 const growthLine = (l, interval) => {
   const pick = (k) => (interval === 'yearly' && l[`${k}_yearly`] != null ? l[`${k}_yearly`] : l[k]);
@@ -303,7 +311,7 @@ export default function Plans() {
                       <ul className="space-y-1.5 text-sm">
                         {[
                           ...p.highlights,
-                          ...[growthLine(p.limits, interval)].filter(Boolean),
+                          ...[growthLine(p.limits, interval), reviewLine(p.limits)].filter(Boolean),
                           ...Object.keys(SHOW)
                             .filter((k) => p.limits[k])
                             .slice(0, 5)

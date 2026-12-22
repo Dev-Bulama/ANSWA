@@ -37,6 +37,7 @@ export const LIMIT_LABELS = {
   voice_minutes: 'Voice minutes / month',
   voice_minutes_ng: 'Nigerian line minutes / month',
   image_credits: 'Image credits / month',
+  google_review_replies: 'Google review replies / month',
   kb_pages: 'Knowledge pages',
   kb_files: 'Uploaded files',
   client_workspaces: 'Client workspaces',

@@ -2401,3 +2401,11 @@ and the existing `integrations.googleBusiness.enabled` now hide "Connect Google 
 Profile connect from businesses, while emails in `integrations.google.testers` still see them, so the admin can
 test and record the verification video on the live site. One check for both: `googleOpenTo(feature, user)` in
 `src/lib/googleAccess.js` (used by `googleBusinessAvailable(user)` and the bookings staff/calendar routes).
+
+## D-185: Free plan includes 2 Google review replies a month
+
+New plan limit `google_review_replies` (monthly usage counter, bumped when a reply is first posted to Google,
+automatically or by hand). Free gets 2 (seed + migration `20270501000001`, only if the admin hasn't set it); paid
+plans leave it out, which means unlimited. When it runs out, auto-replies stop and reviews keep their AI draft
+with an upgrade notice; a manual post returns the usual 402 `PLAN_LIMIT`. Editing a reply that's already on
+Google doesn't count again. Plan cards (app + pricing page) list it; the Google card shows "x of 2 used".

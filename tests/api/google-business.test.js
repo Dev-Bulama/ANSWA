@@ -118,6 +118,33 @@ describe('Google Business Profile', () => {
     await setSecret('integrations.google.clientSecret', null);
   });
 
+  it('Free plan: 2 Google review replies a month, then a drafted reply and an upgrade prompt (D-185)', async () => {
+    const free = await makeUser({ name: 'Free Grill', plan: 'free' });
+    const f = await loginAs(free);
+    const F = (p) => `/api/w/${free.ws.public_id}${p}`;
+    let r = await f.get(F('/reviews/google'));
+    expect(r.body.replies).toEqual({ max: 2, used: 0, left: 2 });
+    expect((await f.post(F('/reviews/google/demo'))).status).toBe(200);
+    await runJobs();
+    // The 5★ and 4★ reviews were answered automatically: that's the month's two.
+    const reviews = (await f.get(F('/reviews?source=google'))).body.reviews;
+    expect(reviews.filter((x) => x.repliedAt)).toHaveLength(2);
+    r = await f.get(F('/reviews/google'));
+    expect(r.body.replies).toEqual({ max: 2, used: 2, left: 0 });
+    // A third reply needs an upgrade; editing one already on Google doesn't count again.
+    const unhappy = reviews.find((x) => x.author === 'Chidi O.');
+    r = await f.post(F(`/reviews/${unhappy.id}/google-reply`)).send({ text: 'Sorry Chidi!' });
+    expect(r.status).toBe(402);
+    expect(r.body.error.details.limit).toBe('google_review_replies');
+    const happy = reviews.find((x) => x.author === 'Tolu A.');
+    r = await f.post(F(`/reviews/${happy.id}/google-reply`)).send({ text: 'Thanks Tolu!!' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((await f.get(F('/billing'))).body.usage.google_review_replies).toBe(2);
+    const plans = (await f.get(F('/billing/plans'))).body.plans ?? [];
+    if (plans.length)
+      expect(plans.find((p) => p.code === 'free').limits.google_review_replies).toBe(2);
+  });
+
   it('talks to the real Business Profile APIs with the right shapes', async () => {
     const calls = [];
     setProviderFetch(async (url, init = {}) => {

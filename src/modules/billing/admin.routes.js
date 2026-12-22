@@ -41,6 +41,7 @@ const LIMIT_KEYS = [
   'voice_minutes',
   'image_credits',
   'sms_messages',
+  'google_review_replies',
   'monitors',
   'scan_interval_min',
   'email_domains',

@@ -20,6 +20,9 @@ import { enqueue } from '../../jobs/queue.js';
 import { registerJob } from '../../jobs/registry.js';
 import { getSetting, getSecret } from '../platform/settings.service.js';
 import { googleOpenTo } from '../../lib/googleAccess.js';
+import { bump, counter } from '../ai/metering.js';
+import { monthKey } from '../billing/limits.js';
+import { planLimits, limitError } from '../../lib/planLimits.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { gbpDriver, DAYS } from '../../adapters/gbp/index.js';
 import { signState, readState } from '../integrations/hubspot.js';
@@ -78,6 +81,7 @@ export async function googleOverview(ws, user) {
     available: await googleBusinessAvailable(user),
     demo: demoAllowed(),
     integration: publicGoogle(await rowFor(ws.id)),
+    replies: await replyAllowance(ws).then(({ max, used, left }) => ({ max, used, left })),
   };
 }
 
@@ -205,6 +209,9 @@ export async function syncGoogle(row) {
   let imported = 0;
   let replied = 0;
   const lowOnes = [];
+  const allowance = await replyAllowance(ws);
+  let left = allowance.left;
+  let heldBack = 0;
   for (const r of reviews) {
     const existing = await db('reviews')
       .where({ workspace_id: ws.id, source: 'google', external_id: r.id })
@@ -234,11 +241,23 @@ export async function syncGoogle(row) {
     imported += 1;
     if (r.reply) continue;
     const auto = (config.autoReply ?? true) && review.rating >= (config.autoReplyMin ?? 4);
-    if (auto) {
-      if (await postReply({ ...review, id }, review.reply_draft, { driver, token, location }))
+    if (auto && left === 0) {
+      heldBack += 1;
+      lowOnes.push(review);
+    } else if (auto && review.reply_draft) {
+      if (await postReply({ ...review, id }, review.reply_draft, { driver, token, location })) {
         replied += 1;
+        if (left != null) left -= 1;
+      }
     } else lowOnes.push(review);
   }
+  if (heldBack)
+    await notifyWorkspace(ws.id, ['owner', 'admin'], {
+      type: 'review_new',
+      title: `Google review replies used up for this month`,
+      body: `Your ${allowance.name} plan includes ${allowance.max} AI replies to Google reviews a month. ${heldBack} new review${heldBack === 1 ? ' is' : 's are'} waiting with a reply drafted. Upgrade to keep answering automatically.`,
+      link: `/app/w/${ws.public_id}/billing/plans`,
+    });
   for (const r of lowOnes)
     await notifyWorkspace(ws.id, ['owner', 'admin'], {
       type: 'review_new',
@@ -261,12 +280,13 @@ export async function syncGoogle(row) {
   return { imported, replied };
 }
 
-async function postReply(review, text, { driver, token, location }) {
+async function postReply(review, text, { driver, token, location }, { count = true } = {}) {
   try {
     await driver.reply(token, location, review.external_id, text);
     await db('reviews')
       .where({ id: review.id })
       .update({ replied_at: new Date(), reply_text: text, reply_error: null });
+    if (count) await bump(review.workspace_id, monthKey(), 'google_review_replies', 1);
     return true;
   } catch (err) {
     await db('reviews')
@@ -277,12 +297,28 @@ async function postReply(review, text, { driver, token, location }) {
   }
 }
 
+/**
+ * Replies posted to Google this month vs the plan's `google_review_replies` (D-185; Free: 2,
+ * no key = unlimited). Editing a reply that's already on Google doesn't count again.
+ */
+export async function replyAllowance(ws) {
+  const { name, limits } = await planLimits(ws);
+  const used = await counter(ws.id, monthKey(), 'google_review_replies');
+  const max = limits.google_review_replies;
+  return { name, max: max ?? null, used, left: max == null ? null : Math.max(0, max - used) };
+}
+
 /** Owner posts (or edits) the reply to one Google review. */
 export async function replyOnGoogle(ws, review, text) {
   if (review.source !== 'google' || !review.external_id)
     throw new AppError('NOT_GOOGLE', 'Only Google reviews can be answered from here.', 422);
   const s = await session(await connected(ws));
-  if (!(await postReply(review, text, s))) {
+  const first = !review.replied_at;
+  if (first) {
+    const a = await replyAllowance(ws);
+    if (a.left === 0) throw limitError(a.name, 'google_review_replies', a.max, a.used);
+  }
+  if (!(await postReply(review, text, s, { count: first }))) {
     const fresh = await db('reviews').where({ id: review.id }).first();
     throw new AppError(
       'GOOGLE_FAILED',
