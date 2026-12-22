@@ -284,6 +284,19 @@ Switched off by default (Settings → Business Email):
   **Signed up** and gets "go live / choose a plan" follow-ups; their first paid invoice makes them a **Customer**.
   Point the agent's link at `/app/register` (or a landing page that links there).
 
+## Review leads
+
+**Admin → Review leads** (D-187) finds businesses on Google with a low rating so the team can offer help.
+
+1. Type a kind of business and a place (for example "hotels in Abuja"), pick the highest rating to keep
+   (3.9★ by default) and the fewest reviews, then click **Search Google**. Each search is one Places request
+   and needs the Places key (Admin → Growth Agent); without it you get demo listings.
+2. Each business shows its rating, its unhappy reviews, website, phone and the email published on its website
+   (found a few seconds after the search; **Look for email again** retries).
+3. **Email them** opens a drafted email about their reviews. Edit it, keep `{{link}}` (the tracked link), and
+   send. It goes from the house workspace's Growth Agent address, which then follows up and handles replies.
+4. **Skip** hides a business; the **Emailed** tab lists who has been contacted.
+
 ## Content and communication
 
 - **Email templates:** edit any system email (verification, receipts, billing reminders…).

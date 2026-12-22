@@ -413,6 +413,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `usableAddress`, `sweepUnchecked`, `scannerClick`, `aiEmailProblem` (compose.js), reply meaning in
   `growth/replies.js` (`theirWords`, `classifyReply`; `addReferral` in service), `email_messages.list_unsubscribe`.
   Tests `tests/api/growth-rigor.test.js` (clicks in tests must be > 30 s after `sent_at`).
+- Review leads (D-187): `growth/review-leads.js` (`searchLeads` via Places `listings()`, `findEmail` job
+  `growth.review_leads.email`, `draftEmail`, `emailLead` → house agent prospect + `sendMessage`), table `review_leads`,
+  admin routes `/api/admin/growth/review-leads*`, SPA `pages/admin/ReviewLeads.jsx`. Tests `tests/api/review-leads.test.js`.
 - SPA: `pages/app/growth/Growth.jsx`, `pages/admin/Growth.jsx`. Tests: `tests/api/growth.test.js`.
 
 ## Where things live (bank transfers, D-114)

@@ -4,6 +4,8 @@
  * on Google (we draft them).
  *
  *   search(query)      → [{ id, name, address, rating, total, mapsUrl }]
+ *   listings(query)    → up to 20 × { …search fields, website, phone, reviews } for Admin → Review
+ *                         leads (D-187; one Text Search call with contact + review fields)
  *   details(placeId)   → { id, name, address, rating, total, mapsUrl, reviews: [{ id, author,
  *                         authorUrl, rating, body, postedAt, url }] }   (Google returns up to 5)
  *
@@ -42,6 +44,16 @@ const placeOf = (p) => ({
   mapsUrl: p.googleMapsUri ?? null,
 });
 
+const reviewOf = (r) => ({
+  id: r.name,
+  author: r.authorAttribution?.displayName ?? null,
+  authorUrl: r.authorAttribution?.uri ?? null,
+  rating: r.rating ?? 0,
+  body: r.originalText?.text ?? r.text?.text ?? '',
+  postedAt: r.publishTime ?? null,
+  url: r.googleMapsUri ?? null,
+});
+
 export function placesClient(cfg, apiKey) {
   const base = String(cfg.apiBase || 'https://places.googleapis.com/v1').replace(/\/+$/, '');
   const headers = (mask) => ({
@@ -61,6 +73,22 @@ export function placesClient(cfg, apiKey) {
       });
       return (json?.places ?? []).map(placeOf);
     },
+    async listings(query) {
+      const { json } = await providerFetch(`${base}/places:searchText`, {
+        method: 'POST',
+        headers: headers(
+          'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri,places.websiteUri,places.internationalPhoneNumber,places.nationalPhoneNumber,places.reviews',
+        ),
+        body: JSON.stringify({ textQuery: query, pageSize: 20 }),
+        timeoutMs: 20_000,
+      });
+      return (json?.places ?? []).map((p) => ({
+        ...placeOf(p),
+        website: p.websiteUri ?? null,
+        phone: p.internationalPhoneNumber ?? p.nationalPhoneNumber ?? null,
+        reviews: (p.reviews ?? []).map(reviewOf),
+      }));
+    },
     async details(placeId) {
       const { json } = await providerFetch(`${base}/places/${encodeURIComponent(placeId)}`, {
         headers: headers(
@@ -70,15 +98,7 @@ export function placesClient(cfg, apiKey) {
       });
       return {
         ...placeOf(json ?? {}),
-        reviews: (json?.reviews ?? []).map((r) => ({
-          id: r.name,
-          author: r.authorAttribution?.displayName ?? null,
-          authorUrl: r.authorAttribution?.uri ?? null,
-          rating: r.rating ?? 0,
-          body: r.originalText?.text ?? r.text?.text ?? '',
-          postedAt: r.publishTime ?? null,
-          url: r.googleMapsUri ?? null,
-        })),
+        reviews: (json?.reviews ?? []).map(reviewOf),
       };
     },
   };
@@ -98,6 +118,44 @@ export function demoPlacesDriver() {
   return {
     async search(query) {
       return [{ ...place, name: String(query).slice(0, 80) || place.name }];
+    },
+    async listings(query) {
+      const what = String(query).slice(0, 60) || 'Business';
+      const rows = [
+        ['Prime', 2.8, 41, 'Waited two hours and nobody answered my calls.'],
+        ['Royal', 3.4, 126, 'Rude staff at the front desk and no reply to my messages.'],
+        ['Sunrise', 4.7, 210, null],
+        ['City', 3.1, 3, 'Never got a reply.'],
+        ['Golden', 3.6, 58, 'Ordered twice, wrong items both times. No one responds on WhatsApp.'],
+      ];
+      return rows.map(([w, rating, total, bad], i) => ({
+        id: `demo-lead-${w.toLowerCase()}`,
+        name: `${w} ${what}`,
+        address: `${10 + i} Allen Avenue, Ikeja, Lagos`,
+        rating,
+        total,
+        mapsUrl: null,
+        website: i === 3 ? null : `https://${w.toLowerCase()}-demo.example`,
+        phone: `+234 80${i} 555 01${i}${i}`,
+        reviews: bad
+          ? [
+              {
+                id: `r-${i}-1`,
+                author: 'Ada N.',
+                rating: 1,
+                body: bad,
+                postedAt: new Date().toISOString(),
+              },
+              {
+                id: `r-${i}-2`,
+                author: 'Tunde B.',
+                rating: 5,
+                body: 'Great when they get it right.',
+                postedAt: new Date().toISOString(),
+              },
+            ]
+          : [],
+      }));
     },
     async details() {
       return {

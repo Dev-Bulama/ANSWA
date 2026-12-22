@@ -10,6 +10,7 @@ import { audit } from '../../lib/audit.js';
 import { notFound } from '../../lib/errors.js';
 import { getSetting, setSetting, setSecret, secretStatuses } from '../platform/settings.service.js';
 import { pause, stats } from './service.js';
+import * as leads from './review-leads.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const COUNTRY = z.string().regex(/^[A-Z]{2}$/);
@@ -114,6 +115,81 @@ export function registerAdminGrowthRoutes(r) {
         meta: { keys: Object.keys(req.valid.body).filter((k) => !/ApiKey$/.test(k)) },
       });
       res.json(await overview());
+    },
+  );
+
+  // ---- Review leads (D-187) ----
+  r.get(
+    '/growth/review-leads',
+    requirePlatform('admin.settings.read'),
+    validate({
+      query: z.object({
+        status: z.enum(['new', 'emailed', 'skipped']).optional(),
+        q: z.string().trim().max(100).optional(),
+      }),
+    }),
+    async (req, res) => res.json(await leads.listLeads(req.valid.query)),
+  );
+  r.post(
+    '/growth/review-leads/search',
+    requirePlatform('admin.settings.write'),
+    validate({
+      body: z.object({
+        query: z.string().trim().min(3).max(200),
+        maxRating: z.number().min(1).max(5).default(3.9),
+        minReviews: z.number().int().min(0).max(10000).default(5),
+      }),
+    }),
+    async (req, res) => {
+      const out = await leads.searchLeads(req.valid.body);
+      await audit(req, 'admin.growth.review_leads.search', {
+        targetType: 'review_leads',
+        targetId: 'search',
+        meta: { query: req.valid.body.query, found: out.leads.length },
+      });
+      res.json(out);
+    },
+  );
+  r.get(
+    '/growth/review-leads/:leadId/draft',
+    requirePlatform('admin.settings.write'),
+    validate({ params: z.object({ leadId: ULID }) }),
+    async (req, res) =>
+      res.json(await leads.draftEmail(await leads.leadFor(req.valid.params.leadId))),
+  );
+  r.post(
+    '/growth/review-leads/:leadId/send',
+    requirePlatform('admin.settings.write'),
+    validate({
+      params: z.object({ leadId: ULID }),
+      body: z.object({
+        subject: z.string().trim().min(3).max(200),
+        body: z.string().trim().min(20).max(5000),
+        email: z.email().trim().max(254).nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const lead = await leads.emailLead(req.valid.params.leadId, req.valid.body);
+      await audit(req, 'admin.growth.review_leads.send', {
+        targetType: 'review_lead',
+        targetId: req.valid.params.leadId,
+      });
+      res.json({ lead });
+    },
+  );
+  r.post(
+    '/growth/review-leads/:leadId/:action',
+    requirePlatform('admin.settings.write'),
+    validate({
+      params: z.object({ leadId: ULID, action: z.enum(['skip', 'restore', 'find-email']) }),
+    }),
+    async (req, res) => {
+      const { leadId, action } = req.valid.params;
+      const lead =
+        action === 'find-email'
+          ? await leads.recheckEmail(leadId)
+          : await leads.setLeadStatus(leadId, action === 'skip' ? 'skipped' : 'new');
+      res.json({ lead });
     },
   );
 

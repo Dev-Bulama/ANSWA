@@ -860,7 +860,7 @@ export async function addManualProspects(ws, { text, category = null }) {
   return { added, duplicates, invalid, overLimit, phoneOnly };
 }
 
-async function insertProspect(agent, l) {
+export async function insertProspect(agent, l) {
   const domain = l.website ? hostOf(l.website) : null;
   const email = l.email ? String(l.email).toLowerCase().slice(0, 254) : null;
   const dupe = await db('growth_prospects')
@@ -1709,7 +1709,7 @@ export async function tick() {
 
 // ---------------------------------------------------------------- follow-ups after interest (D-108)
 
-const houseWorkspace = async () => {
+export const houseWorkspace = async () => {
   const cfg = await getSetting('growth');
   return cfg.houseWorkspaceId
     ? db('workspaces').where({ public_id: cfg.houseWorkspaceId }).first()

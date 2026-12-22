@@ -137,6 +137,7 @@ const AdminMessaging = lazy(() => import('@/pages/admin/Messaging'));
 const AdminVoice = lazy(() => import('@/pages/admin/Voice'));
 const AdminBusinessEmail = lazy(() => import('@/pages/admin/BusinessEmail'));
 const AdminGrowth = lazy(() => import('@/pages/admin/Growth'));
+const AdminReviewLeads = lazy(() => import('@/pages/admin/ReviewLeads'));
 const AdminDomains = lazy(() => import('@/pages/admin/Domains'));
 const Growth = lazy(() => import('@/pages/app/growth/Growth'));
 const lazyMisc = (name) =>
@@ -394,6 +395,7 @@ export default function App() {
           <Route path="voice" element={lazyPage(<AdminVoice />)} />
           <Route path="email" element={lazyPage(<AdminBusinessEmail />)} />
           <Route path="growth" element={lazyPage(<AdminGrowth />)} />
+          <Route path="review-leads" element={lazyPage(<AdminReviewLeads />)} />
           <Route path="domains" element={lazyPage(<AdminDomains />)} />
           <Route path="flags" element={lazyPage(<AdminFlags />)} />
           <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />

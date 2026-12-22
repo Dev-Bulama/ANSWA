@@ -2418,3 +2418,14 @@ rating and offers "Answer N now" from a chosen rating up (default: the auto-repl
 We don't hide, filter or remove bad reviews: Google forbids it (and review gating, see D-069). Instead low
 ratings are never answered automatically by default, the owner is alerted with a careful drafted reply, and the
 help article points to Google's "Report review" for fake or abusive ones.
+
+## D-187: Admin → Review leads (low-rated businesses on Google)
+
+The platform team can search Google (Places API (New) Text Search, one request per search, up to 20
+listings with website, phone and up to 5 reviews) for e.g. "restaurants in Ikeja", keep the ones rated at or
+below a chosen rating with enough reviews, and see their unhappy (1–2★) reviews. The email is only one the
+business publishes on its own website (job `growth.review_leads.email` reads it with `enrichSite`). Emails go
+out through the house workspace's Growth Agent: the lead becomes a prospect there, so the tracked link,
+unsubscribe line, follow-ups, reply handling and conversion tracking all work as usual. Drafts (AI from the
+review themes, else a template) never quote reviewers or promise to remove reviews, and the admin edits
+and sends each one by hand. Demo Mode (no Places key) returns pretend listings.
