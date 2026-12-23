@@ -2489,3 +2489,16 @@ A check of the Growth Agent found that individuals were filtered out at almost e
 - Map searches fail most often because the free OpenStreetMap servers limit shared-hosting IPs. The agent
   now also uses the Google Places key saved for reviews (`integrations.googlePlaces.apiKey`) when it has no
   key of its own.
+
+## D-192: Buyer posts kept searching
+
+Why "No buyer posts yet" stayed empty:
+
+- When the map search failed in every place (OpenStreetMap often refuses shared-hosting servers), discovery
+  skipped the buyer-post and intent searches too, though they only use web search. They now run on the
+  agent's places whatever the map did.
+- When no prospect could be added (monthly limit or the owner's own target), discovery stopped before the
+  post search. Posts don't count toward either, so `postsOnly()` still searches them.
+- The post-search position (`settings.postOffset`) was moved by `discoverPosts` but never saved, so every
+  run repeated the same first searches and found only posts already seen. It is saved now.
+- Post search needs the Brave key and Admin → Growth → "Use Brave Search" switched on; both screens now say so.

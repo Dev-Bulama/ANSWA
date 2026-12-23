@@ -277,7 +277,13 @@ export default function AdminGrowth() {
               )}
             </Field>
             <div className="flex items-center justify-between gap-4">
-              <p className="text-sm font-medium">Use Brave Search too</p>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Use Brave Search</p>
+                <p className="text-xs text-muted-foreground">
+                  Needed for buyer posts and intent search, and adds more businesses. Needs the key
+                  below and this switch on.
+                </p>
+              </div>
               <Switch
                 label="Brave Search"
                 checked={s.brave.enabled}

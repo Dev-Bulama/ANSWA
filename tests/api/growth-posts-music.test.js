@@ -15,6 +15,7 @@ import { artistTemplate, groundedIn, writeEmail } from '../../src/modules/growth
 import { isArtist, isArtistText } from '../../src/modules/growth/music.js';
 import { heuristicIcp } from '../../src/modules/growth/icp.js';
 import { looksLikePerson, partyOf, wanted } from '../../src/modules/growth/party.js';
+import { discover } from '../../src/modules/growth/service.js';
 
 const runJobs = async () => {
   await db('jobs')
@@ -355,6 +356,96 @@ describe('finding individuals (D-191)', () => {
       .where({ workspace_id: owner.ws.id, phone_e164: '+2348031234567' })
       .first();
     expect(c).toBeTruthy();
+  });
+});
+
+describe('buyer posts keep searching (D-192)', () => {
+  let owner;
+  let a;
+  const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+  const queries = [];
+  let agentId;
+
+  beforeAll(async () => {
+    // The free map refuses this server everywhere.
+    setProspectSource(async () => {
+      throw Object.assign(new Error('busy'), { status: 429 });
+    });
+    setPostSource(async ({ query }) => {
+      queries.push(query);
+      return [];
+    });
+    owner = await makeUser({ name: 'Bisi Cakes', plan: 'growth' });
+    a = await loginAs(owner);
+    const [domainId] = await db('email_domains').insert({
+      public_id: newPublicId(),
+      workspace_id: owner.ws.id,
+      domain: 'bisicakes-test.example.org',
+      status: 'active',
+      setup_step: 5,
+      sending_provider: 'mock',
+      inbound_provider: 'mock',
+      inbound_secret: crypto.randomBytes(24).toString('hex'),
+      sending_verified_at: new Date(Date.now() - 60 * 86_400_000),
+      warmup_started_at: new Date(Date.now() - 60 * 86_400_000),
+    });
+    const addressId = newPublicId();
+    await db('email_addresses').insert({
+      public_id: addressId,
+      workspace_id: owner.ws.id,
+      domain_id: domainId,
+      local_part: 'hello',
+      display_name: 'Bisi Cakes',
+      kind: 'shared',
+    });
+    const put = await a.put(W('/growth')).send({
+      offer: 'Birthday and wedding cakes in Lagos',
+      categories: ['events'],
+      places: ['Lagos, Nigeria'],
+      platforms: ['facebook', 'web'],
+      link: 'https://bisicakes.example/order',
+      addressId,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    expect((await a.post(W('/growth/resume'))).status).toBe(200);
+    agentId = (await db('growth_agents').where({ workspace_id: owner.ws.id }).first('id')).id;
+  });
+
+  afterAll(async () => {
+    setProspectSource(null);
+    setPostSource(null);
+    await setSetting('growth', SETTING_DEFAULTS.growth);
+  });
+
+  it('searches posts when the map is down, and tries new searches each run', async () => {
+    await discover(agentId);
+    const first = [...queries];
+    expect(first.length).toBeGreaterThan(0);
+    queries.length = 0;
+    await discover(agentId);
+    expect(queries.length).toBeGreaterThan(0);
+    expect(queries).not.toEqual(first);
+  });
+
+  it('still searches posts when no more prospects can be added', async () => {
+    const agent = await db('growth_agents').where({ id: agentId }).first();
+    const settings =
+      typeof agent.settings === 'string' ? JSON.parse(agent.settings) : agent.settings;
+    await db('growth_prospects').insert({
+      public_id: newPublicId(),
+      workspace_id: owner.ws.id,
+      agent_id: agentId,
+      name: 'Already here',
+      email: 'x@already-test.example.org',
+      token: crypto.randomBytes(18).toString('base64url'),
+      source: 'manual',
+    });
+    await db('growth_agents')
+      .where({ id: agentId })
+      .update({ settings: JSON.stringify({ ...settings, prospectTarget: 1 }) });
+    queries.length = 0;
+    await discover(agentId);
+    expect(queries.length).toBeGreaterThan(0);
   });
 });
 

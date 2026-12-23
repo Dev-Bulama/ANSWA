@@ -64,7 +64,8 @@ export default function BuyerPosts({ base, searchReady }) {
       {!searchReady && (
         <Alert variant="warning">
           Web search isn’t switched on for this platform yet, so no new posts will be found. Ask the
-          platform admin to add a search key (Admin → Growth).
+          platform admin to add a Brave Search key and switch on “Use Brave Search” (Admin →
+          Growth).
         </Alert>
       )}
       <div className="flex items-center justify-between gap-3">

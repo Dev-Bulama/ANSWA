@@ -409,6 +409,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   D-191: `soloName` (solo-trade trading names are people), people-only agents fall back to every solo kind,
   `termForms` in `posts.js`, prospects `postsWaiting` + `searchReady`, posts with a phone → Contacts (`onPhone`),
   Google key falls back to `integrations.googlePlaces.apiKey`.
+  D-192: posts/intent run even when the map fails (`askPlaces` falls back to `s.places`) or no prospects can be
+  added (`postsOnly`, `searchBuyerPosts`); `postOffset` is saved at the end of `discover`.
 - Buyer posts (D-171): `posts.js` (`postQueries`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,
   `listPosts`, `draftReply`), `searchPosts` / `setPostSource` / `searchReady` in `adapters/prospects`, table `growth_posts`.
   Offer emails must pass `groundedIn()` (compose.js). SPA `growth/BuyerPosts.jsx` (tab `?tab=posts`).

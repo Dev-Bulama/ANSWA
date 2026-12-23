@@ -458,6 +458,7 @@ export async function discover(agentId) {
             ? 'This month’s prospect limit is used up. Upgrade or wait for next month.'
             : `We looked at ${looked} businesses this month and only ${current} were worth writing to, so searching stops until next month. Lowering the lead filter or adding kinds of business finds more.`,
       });
+    await postsOnly(agent, ws, s);
     return { found: 0 };
   }
   // People only (D-176): listings are searched just in trades where people work under their own name;
@@ -481,6 +482,7 @@ export async function discover(agentId) {
     await db('growth_agents')
       .where({ id: agent.id })
       .update({ last_discovery_at: new Date(), next_discovery_at: next, last_error: null });
+    await postsOnly(agent, ws, s);
     return { found: 0 };
   }
   // Every place each run (fairly: the starting place rotates), within a time budget.
@@ -555,7 +557,8 @@ export async function discover(agentId) {
     }
   }
   // Places whose listings are all known still get intent and buyer-post searches.
-  const askPlaces = searched.length ? searched : problems.length ? [] : s.places;
+  // Buyer posts and intent use web search, not the map (D-192): a map outage doesn't stop them.
+  const askPlaces = searched.length ? searched : s.places;
   // D-165: organisations publicly asking for what we sell (tenders, job posts, requests).
   if (found < limit && askPlaces.length)
     found += await discoverIntent(agent, ws, s, askPlaces, limit - found).catch((err) => {
@@ -564,49 +567,12 @@ export async function discover(agentId) {
     });
   // D-171: people publicly asking for what we sell. A post with a published email becomes a prospect.
   if (askPlaces.length)
-    await discoverPosts(agent, ws, s, askPlaces, {
-      onEmail: async (post) => {
-        if (found >= limit) return;
-        const id = await insertProspect(agent, {
-          name: post.title?.split(/[?.!]/)[0]?.slice(0, 120) || post.email,
-          email: post.email,
-          phone: post.phone,
-          city: post.place,
-          source: 'social',
-          sourceRef: `post:${post.url_hash.slice(0, 32)}`,
-          sourceUrl: post.url,
-          signals: {
-            intent: [
-              {
-                key: 'request',
-                evidence: String(post.need || post.title || '').slice(0, 220),
-                url: post.url,
-                topic: post.match || 'this',
-              },
-            ],
-          },
-        });
-        if (!id) return;
+    await searchBuyerPosts(agent, ws, s, askPlaces, {
+      canAdd: () => found < limit,
+      added: () => {
         found += 1;
-        await db('growth_posts').where({ id: post.id }).update({ prospect_id: id });
-        await enqueue(
-          'growth.qualify',
-          { prospectId: id },
-          { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
-        );
       },
-      // D-191: no email but a phone in the post: the person goes to Contacts (never cold-texted) so the
-      // owner can follow up after replying on the post.
-      onPhone: async (post) => {
-        if (!s.addToContacts) return;
-        await upsertGrowthContact(ws.id, {
-          name: null,
-          phone: post.phone,
-          city: post.place,
-          country: ws.country ?? null,
-        });
-      },
-    }).catch((err) => logger.warn({ err: err.message, agentId }, 'growth buyer posts failed'));
+    });
   const failedAll = problems.length && !searched.length;
   const soon = new Date(Date.now() + (cfg.retryAfterErrorMinutes ?? 60) * 60_000);
   // Long lists: the next run starts after the last place tried, and comes back soon when the time
@@ -629,6 +595,8 @@ export async function discover(agentId) {
         discoveryRuns: run,
         exhausted,
         searchNotice,
+        // Where the buyer-post searches got to (D-192): the next run tries new combinations.
+        ...(s.postOffset != null ? { postOffset: s.postOffset } : {}),
       }),
       last_discovery_at: new Date(),
       // Something failed: try again within the hour instead of tomorrow.
@@ -641,6 +609,74 @@ export async function discover(agentId) {
         : null,
     });
   return { found, searched, problems };
+}
+
+/**
+ * D-171: search public posts for people asking for what we sell. A post with a published email becomes a
+ * prospect while `canAdd()` allows; the rest wait on Buyer posts. Runs even when no prospects can be added
+ * (monthly limit or the owner's target reached, D-192): posts don't count toward either.
+ */
+async function searchBuyerPosts(
+  agent,
+  ws,
+  s,
+  places,
+  { canAdd = () => false, added = () => {} } = {},
+) {
+  const agentId = agent.id;
+  await discoverPosts(agent, ws, s, places, {
+    onEmail: async (post) => {
+      if (!canAdd()) return;
+      const id = await insertProspect(agent, {
+        name: post.title?.split(/[?.!]/)[0]?.slice(0, 120) || post.email,
+        email: post.email,
+        phone: post.phone,
+        city: post.place,
+        source: 'social',
+        sourceRef: `post:${post.url_hash.slice(0, 32)}`,
+        sourceUrl: post.url,
+        signals: {
+          intent: [
+            {
+              key: 'request',
+              evidence: String(post.need || post.title || '').slice(0, 220),
+              url: post.url,
+              topic: post.match || 'this',
+            },
+          ],
+        },
+      });
+      if (!id) return;
+      added();
+      await db('growth_posts').where({ id: post.id }).update({ prospect_id: id });
+      await enqueue(
+        'growth.qualify',
+        { prospectId: id },
+        { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
+      );
+    },
+    // D-191: no email but a phone in the post: the person goes to Contacts (never cold-texted) so the
+    // owner can follow up after replying on the post.
+    onPhone: async (post) => {
+      if (!s.addToContacts) return;
+      await upsertGrowthContact(ws.id, {
+        name: null,
+        phone: post.phone,
+        city: post.place,
+        country: ws.country ?? null,
+      });
+    },
+  }).catch((err) => logger.warn({ err: err.message, agentId }, 'growth buyer posts failed'));
+}
+
+/** Buyer posts when no prospects can be added this run; saves the moved search position. */
+async function postsOnly(agent, ws, s) {
+  if (!s.places?.length) return;
+  await searchBuyerPosts(agent, ws, s, s.places);
+  const fresh = settingsOf((await db('growth_agents').where({ id: agent.id }).first()) ?? agent);
+  await db('growth_agents')
+    .where({ id: agent.id })
+    .update({ settings: JSON.stringify({ ...fresh, postOffset: s.postOffset }) });
 }
 
 /**
