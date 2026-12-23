@@ -176,4 +176,80 @@ describe('booking services drafted from business knowledge (D-190)', () => {
     ]);
     expect(s.hours).toEqual({ tue: [['10:00', '19:00']], sun: [['10:00', '19:00']] });
   });
+
+  it('team without an AI key: own days read from the info, business hours otherwise, then saved', async () => {
+    await setSecret('ai.anthropic.apiKey', '');
+    setProviderFetch(null);
+    const owner = await makeUser({ name: 'Bright Smile Dental', plan: 'growth' });
+    await knowledge(owner, 'mock', [
+      ['Who is on duty?', 'Dr. Kemi Lawal sees patients Tuesday and Thursday, 10am - 3pm.'],
+      ['When are you open?', 'We are open Monday to Friday, 8am - 5pm.'],
+    ]);
+    const a = await loginAs(owner);
+    const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+    const svc = (await a.post(W('/services')).send({ name: 'Check-up', durationMin: 30 })).body
+      .service;
+    const kemi = (await a.post(W('/staff')).send({ name: 'Kemi Lawal' })).body.staff;
+    const tobi = (await a.post(W('/staff')).send({ name: 'Tobi Ade' })).body.staff;
+    const r = await a.post(W('/staff/suggest')).send({});
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const s = r.body.suggestion;
+    const k = s.people.find((p) => p.id === kemi.id);
+    expect(k.hours).toEqual({ tue: [['10:00', '15:00']], thu: [['10:00', '15:00']] });
+    expect(k.found).toBe(true);
+    expect(s.people.find((p) => p.id === tobi.id)).toMatchObject({ hours: null, found: false });
+
+    const ap = await a.post(W('/staff/suggest/apply')).send({
+      people: [
+        { id: kemi.id, name: 'Kemi Lawal', hours: k.hours, serviceIds: [svc.id] },
+        { id: tobi.id, name: 'Tobi Ade', hours: null },
+        { name: 'Ngozi Eze', hours: { sat: [['09:00', '13:00']] }, serviceIds: [svc.id] },
+      ],
+    });
+    expect(ap.body).toEqual({ added: 1, updated: 2 });
+    const staff = (await a.get(W('/staff'))).body.staff;
+    expect(staff.find((m) => m.id === kemi.id)).toMatchObject({
+      hours: k.hours,
+      serviceIds: [svc.id],
+    });
+    expect(staff.find((m) => m.name === 'Ngozi Eze').hours).toEqual({ sat: [['09:00', '13:00']] });
+    expect(staff.find((m) => m.id === tobi.id).hours).toBeNull();
+  });
+
+  it('team with an AI key: people named in the info are suggested with their services', async () => {
+    await setSecret('ai.anthropic.apiKey', 'sk-ant-api03-platformplatformplatform');
+    const owner = await makeUser({ name: 'Crown Cuts', plan: 'growth' });
+    await knowledge(owner, 'anthropic', [
+      [
+        'Our barbers',
+        'Musa does fades and beard trims, Monday to Wednesday 9am-6pm. Ada does braids.',
+      ],
+    ]);
+    const a = await loginAs(owner);
+    const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+    const fade = (await a.post(W('/services')).send({ name: 'Skin fade', durationMin: 45 })).body
+      .service;
+    const braids = (await a.post(W('/services')).send({ name: 'Braids', durationMin: 180 })).body
+      .service;
+    const musa = (await a.post(W('/staff')).send({ name: 'Musa' })).body.staff;
+    setProviderFetch(async (url) =>
+      String(url).includes('anthropic.com')
+        ? claudeReply(
+            '{"people":[{"name":"Musa","hours":{"mon":[["09:00","18:00"]],"wed":[["9am","6pm"]]},"services":["Skin fade"]},' +
+              '{"name":"Ada","hours":null,"services":["braids","Nail art"]}]}',
+          )
+        : new Response('{}', { status: 404 }),
+    );
+    const s = (await a.post(W('/staff/suggest')).send({})).body.suggestion;
+    expect(s.source).toBe('ai');
+    expect(s.people).toEqual([
+      expect.objectContaining({
+        id: musa.id,
+        hours: { mon: [['09:00', '18:00']], wed: [['09:00', '18:00']] },
+        serviceIds: [fade.id],
+      }),
+      // A new person; a service we don't offer ("Nail art") is ignored.
+      expect.objectContaining({ id: null, name: 'Ada', hours: null, serviceIds: [braids.id] }),
+    ]);
+  });
 });

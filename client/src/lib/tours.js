@@ -445,7 +445,7 @@ export const TOURS = {
     steps: [
       {
         title: 'Who works when',
-        text: 'Set each person’s working hours, days off and the services they do. Connect Google Calendar to avoid double bookings.',
+        text: 'Tap “Fill in for me” to draft each person’s hours and services from your business info, or set them yourself. Add days off, and connect Google Calendar to avoid double bookings.',
       },
     ],
   },

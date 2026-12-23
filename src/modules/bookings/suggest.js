@@ -442,3 +442,201 @@ export async function applySuggestion(ws, repo, { services, hours }) {
   if (hours && Object.keys(hours).length) await saveSettings(ws, 'bookings', { hours });
   return { added, skipped, hoursSaved: Boolean(hours && Object.keys(hours).length) };
 }
+
+// ---------------- team (D-190) ----------------
+
+const TEAM_COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#ec4899'];
+
+const teamSchema = z.object({
+  people: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(120),
+        hours: z.record(z.string(), z.any()).nullish(),
+        services: z.array(z.string()).max(50).nullish(),
+      }),
+    )
+    .max(20),
+});
+
+/** Sentences that mention `name` (first name or full name): where their own days and times are written. */
+function sentencesAbout(text, name) {
+  const first = String(name).trim().split(/\s+/)[0];
+  if (!first || first.length < 3) return '';
+  const re = new RegExp(`\\b(${escapeRe(name)}|${escapeRe(first)})\\b`, 'i');
+  return String(text)
+    .split(/\n|(?<=[.;!?])\s+/)
+    .filter((s) => re.test(s))
+    .join('\n');
+}
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function matchServices(names, services) {
+  const out = new Set();
+  for (const n of names ?? []) {
+    const k = String(n).toLowerCase().trim();
+    const hit =
+      services.find((s) => s.name.toLowerCase() === k) ??
+      services.find((s) => s.name.toLowerCase().includes(k) || k.includes(s.name.toLowerCase()));
+    if (hit) out.add(hit.public_id);
+  }
+  return [...out];
+}
+
+/**
+ * Draft working hours and services per person: existing team members first (by name), then people the
+ * business info names as taking appointments (AI only). `hours: null` means "same as business hours".
+ * `{ people: [{ id|null, name, hours, serviceIds, found }], services: [{id,name}], businessHours, source }`.
+ */
+export async function suggestTeam(ws, user = null) {
+  const staff = await db('staff').where({ workspace_id: ws.id }).orderBy('name');
+  const services = await db('services')
+    .where({ workspace_id: ws.id })
+    .whereNot('status', 'archived')
+    .orderBy(['sort', 'name'])
+    .select('id', 'public_id', 'name');
+  const links = await db('service_staff')
+    .whereIn('staff_id', staff.map((s) => s.id).concat(0))
+    .select('staff_id', 'service_id');
+  const { text } = await businessKnowledge(ws);
+  // Passages about each person (their days, what they do) on top of the general ones.
+  let extra = '';
+  const bot = await db('bots')
+    .where({ workspace_id: ws.id })
+    .whereNull('deleted_at')
+    .orderBy('id')
+    .first();
+  if (bot)
+    for (const s of staff.slice(0, 10)) {
+      try {
+        const { items } = await retrieve(ws, bot, `${s.name} works days hours available`, {
+          topK: 2,
+        });
+        for (const i of items) {
+          const t = String(i.text).replace(/\s+/g, ' ').trim();
+          if (t && !text.includes(t) && extra.length < 2500) extra += `\n- ${t}`;
+        }
+      } catch {
+        /* the general passages still apply */
+      }
+    }
+  const all = `${text}${extra}`;
+  const businessHours = bookingSettings(ws).hours;
+
+  let draft = null;
+  if (all.trim() && (staff.length || services.length)) {
+    try {
+      const out = await aiText(ws, {
+        system:
+          'You set up the team for an appointment-booking page. Use ONLY the business information given. Reply with JSON ' +
+          'only: {"people":[{"name":"…","hours":{"mon":[["09:00","17:00"]]} or null,"services":["…"]}]}. Include every ' +
+          'existing team member listed (same spelling), plus people the information names as taking appointments ' +
+          '(staff, stylists, doctors, caregivers). Never invent people. hours: only when the information gives that ' +
+          'person their own days or times (24-hour "HH:MM", keys mon..sun, closed days left out); otherwise null = same as ' +
+          'business hours. services: only names from the service list that the information says the person does; [] when ' +
+          'it does not say.',
+        prompt:
+          `Business: ${ws.name}\nExisting team: ${staff.map((s) => s.name).join(', ') || 'none'}\n` +
+          `Services: ${services.map((s) => s.name).join('; ') || 'none'}\n\n${all}`,
+        maxTokens: 1200,
+      });
+      const s = String(out ?? '');
+      const a = s.indexOf('{');
+      const b = s.lastIndexOf('}');
+      if (a >= 0 && b > a) draft = teamSchema.parse(JSON.parse(s.slice(a, b + 1)));
+    } catch (err) {
+      logger.warn({ err: err.message, workspaceId: ws.id }, 'booking suggest: team draft failed');
+    }
+  }
+
+  const byName = new Map((draft?.people ?? []).map((p) => [p.name.toLowerCase().trim(), p]));
+  const people = staff.map((s) => {
+    const ai = byName.get(s.name.toLowerCase().trim());
+    byName.delete(s.name.toLowerCase().trim());
+    const own = json(s.hours);
+    const hours = ai ? cleanHours(ai.hours) : parseHours(sentencesAbout(all, s.name));
+    const current = links.filter((l) => l.staff_id === s.id).map((l) => l.service_id);
+    const fromAi = ai ? matchServices(ai.services, services) : [];
+    return {
+      id: s.public_id,
+      name: s.name,
+      hours: hours ?? own ?? null,
+      serviceIds: fromAi.length
+        ? fromAi
+        : services.filter((x) => current.includes(x.id)).map((x) => x.public_id),
+      found: Boolean(hours || fromAi.length),
+    };
+  });
+  for (const p of byName.values())
+    people.push({
+      id: null,
+      name: p.name.trim().slice(0, 120),
+      hours: cleanHours(p.hours),
+      serviceIds: matchServices(p.services, services),
+      found: true,
+    });
+  // Nobody yet and nothing named: start with the person setting it up, on business hours.
+  if (!people.length && user?.name)
+    people.push({ id: null, name: user.name, hours: null, serviceIds: [], found: false });
+  return {
+    people,
+    services: services.map((s) => ({ id: s.public_id, name: s.name })),
+    businessHours,
+    source: draft ? 'ai' : 'rules',
+  };
+}
+
+export const applyTeamSchema = z.object({
+  people: z
+    .array(
+      z.object({
+        id: z
+          .string()
+          .regex(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+          .nullish(),
+        name: z.string().trim().min(1).max(120),
+        hours: hoursSchema.nullish(),
+        serviceIds: z
+          .array(z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/))
+          .max(100)
+          .default([]),
+      }),
+    )
+    .max(30),
+});
+
+/** Save the reviewed team: hours (null = business hours) and services per person; new people are added. */
+export async function applyTeam(ws, repo, { people }) {
+  const services = await repo.table('services').select('id', 'public_id');
+  const sid = new Map(services.map((s) => [s.public_id, s.id]));
+  const count = (await repo.table('staff').count({ n: '*' }).first())?.n ?? 0;
+  let added = 0;
+  let updated = 0;
+  for (const p of people) {
+    const hours = p.hours && Object.keys(p.hours).length ? JSON.stringify(p.hours) : null;
+    let rowId;
+    if (p.id) {
+      const row = await repo.table('staff').where({ public_id: p.id }).first();
+      if (!row) continue;
+      await repo.table('staff').where({ id: row.id }).update({ hours });
+      rowId = row.id;
+      updated += 1;
+    } else {
+      [rowId] = await repo.insert('staff', {
+        public_id: newPublicId(),
+        name: p.name,
+        color: TEAM_COLORS[(Number(count) + added) % TEAM_COLORS.length],
+        hours,
+        active: true,
+      });
+      added += 1;
+    }
+    await repo.table('service_staff').where({ staff_id: rowId }).delete();
+    const ids = [...new Set(p.serviceIds.map((x) => sid.get(x)).filter(Boolean))];
+    if (ids.length)
+      await db('service_staff').insert(
+        ids.map((service_id) => ({ workspace_id: ws.id, service_id, staff_id: rowId })),
+      );
+  }
+  return { added, updated };
+}

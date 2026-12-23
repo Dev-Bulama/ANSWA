@@ -2461,3 +2461,10 @@ type is used, with prices found next to a service's name and hours read by `pars
 until the owner reviews the draft (edit, untick, add rows, adjust hours) and confirms: `POST
 /services/suggest/apply` adds the kept services (names already used are skipped) and replaces the business
 hours only when the owner ticked "Also set business hours".
+
+Team (same decision): "Fill in for me" on Bookings → Team (`POST /staff/suggest`) drafts, per existing team
+member, their own working hours and services from the business info (passages that mention them), and suggests
+people the information names as taking appointments (AI only; never invented). A person without their own
+days stays on business hours (`hours: null`). Services the model names are matched to the workspace's real
+services; others are ignored. Without AI, hours come from `parseHours()` on the sentences that mention the
+person. `POST /staff/suggest/apply` saves the reviewed people (hours + service links) and adds new ones.

@@ -201,6 +201,7 @@ const BODIES = {
   'POST /services/suggest/apply': { services: [{ name: 'Pwned', durationMin: 30 }] },
   'PUT /services/:serviceId': { name: 'Pwned', durationMin: 30 },
   'POST /staff': { name: 'Pwned' },
+  'POST /staff/suggest/apply': { people: [{ name: 'Pwned' }] },
   'PUT /staff/:staffId': { name: 'Pwned' },
   'POST /staff/:staffId/calendar': { provider: 'demo' },
   'POST /time-off': { startsAt: '2030-01-01T00:00:00.000Z', endsAt: '2030-01-02T00:00:00.000Z' },

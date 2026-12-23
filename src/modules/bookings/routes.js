@@ -26,7 +26,14 @@ import { calendarDriver, googleOAuth } from '../../adapters/calendar/index.js';
 import { availability } from './availability.js';
 import * as svc from './service.js';
 import { formatTime } from './time.js';
-import { applySchema, applySuggestion, suggestSetup } from './suggest.js';
+import {
+  applySchema,
+  applySuggestion,
+  applyTeam,
+  applyTeamSchema,
+  suggestSetup,
+  suggestTeam,
+} from './suggest.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -240,6 +247,24 @@ export function registerBookingRoutes(r) {
       await audit(req, 'services.suggested', {
         meta: { added: out.added, hours: out.hoursSaved },
       });
+      res.json(out);
+    },
+  );
+  r.post(
+    '/staff/suggest',
+    requirePermission('commerce.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      res.json({ suggestion: await suggestTeam(req.ctx.workspace, req.ctx.user) });
+    },
+  );
+  r.post(
+    '/staff/suggest/apply',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: applyTeamSchema }),
+    async (req, res) => {
+      const out = await applyTeam(req.ctx.workspace, req.ctx.repo, req.valid.body);
+      await audit(req, 'staff.suggested', { meta: out });
       res.json(out);
     },
   );

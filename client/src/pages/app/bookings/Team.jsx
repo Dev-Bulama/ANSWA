@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CalendarCheck, Plus, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, Plus, Sparkles, Trash2, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDate, timeAgo } from '@/lib/utils';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -19,6 +19,7 @@ import {
   Skeleton,
 } from '@/components/ui/misc';
 import { BookingTabs, HoursEditor } from './common';
+import SuggestTeamDialog from './SuggestTeamDialog';
 
 const COLORS = [
   '#4f46e5',
@@ -36,6 +37,7 @@ export default function Team() {
   const canManage = ['owner', 'admin'].includes(workspace.role);
   const qc = useQueryClient();
   const [editing, setEditing] = useState(null);
+  const [suggesting, setSuggesting] = useState(false);
   const q = useQuery({
     queryKey: ['staff', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/staff`),
@@ -69,9 +71,14 @@ export default function Team() {
         description="Who takes appointments, their working hours, calendars and days off."
         actions={
           canManage && (
-            <Button onClick={() => setEditing({})}>
-              <Plus className="size-4" /> Add team member
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setSuggesting(true)}>
+                <Sparkles className="size-4" /> Fill in for me
+              </Button>
+              <Button onClick={() => setEditing({})}>
+                <Plus className="size-4" /> Add team member
+              </Button>
+            </>
           )
         }
       />
@@ -89,7 +96,16 @@ export default function Team() {
                 title="Just you for now?"
                 description="Add the people (or rooms, chairs, vehicles) that take bookings. Without anyone, bookings use your business hours."
                 action={
-                  canManage && <Button onClick={() => setEditing({})}>Add team member</Button>
+                  canManage && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => setSuggesting(true)}>
+                        <Sparkles className="size-4" /> Fill in from my business info
+                      </Button>
+                      <Button variant="outline" onClick={() => setEditing({})}>
+                        Add one myself
+                      </Button>
+                    </div>
+                  )
                 }
               />
             ) : (
@@ -168,6 +184,7 @@ export default function Team() {
           <TimeOff staff={q.data.staff} canManage={canManage} />
         </div>
       )}
+      {suggesting && <SuggestTeamDialog onClose={() => setSuggesting(false)} />}
       {editing && (
         <StaffDialog member={editing.id ? editing : null} onClose={() => setEditing(null)} />
       )}
