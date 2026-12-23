@@ -454,7 +454,7 @@ export default function Growth() {
 
       <Tabs className="mb-4" value={current} onChange={setTab} tabs={tabs} />
       {current === 'approvals' && <Approvals base={base} />}
-      {current === 'prospects' && <Prospects base={base} />}
+      {current === 'prospects' && <Prospects base={base} onPosts={() => setTab('posts')} />}
       {current === 'posts' && <BuyerPosts base={base} searchReady={q.data.searchReady} />}
       {current === 'music' && <Music base={base} />}
       {current === 'setup' && <Setup base={base} data={q.data} />}
@@ -699,7 +699,7 @@ function AddContacts({ base, onClose }) {
   );
 }
 
-function Prospects({ base }) {
+function Prospects({ base, onPosts }) {
   const { workspace } = useWorkspace();
   const qc = useQueryClient();
   const [status, setStatus] = useState('');
@@ -763,6 +763,25 @@ function Prospects({ base }) {
             </Button>
           ))}
         </div>
+        {party === 'individual' && q.data && (
+          <Alert title="Where individuals come from">
+            People asking for what you sell in public posts, and self-employed people (tutors,
+            photographers, tailors, artisans) who publish an email. Most people don’t put an email
+            in their posts, so they wait on the Buyer posts tab for you to reply there.
+            {q.data.postsWaiting > 0 && (
+              <Button size="sm" variant="outline" className="mt-2 block" onClick={onPosts}>
+                {q.data.postsWaiting} {q.data.postsWaiting === 1 ? 'person is' : 'people are'}{' '}
+                waiting on Buyer posts
+              </Button>
+            )}
+            {!q.data.searchReady && (
+              <span className="mt-2 block">
+                Searching public posts isn’t switched on yet, so only self-employed listings are
+                found.
+              </span>
+            )}
+          </Alert>
+        )}
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             aria-label="Search prospects"

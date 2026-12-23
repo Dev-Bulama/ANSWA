@@ -346,6 +346,7 @@ _It finds businesses that show signs of needing you, explains why, and emails th
 8. Each run searches past the businesses already on your list. When an area has nothing new for the kinds you chose, you’ll see **Searched to the end**: add more places or kinds of business. Only businesses worth writing to count toward your plan’s monthly prospects.
 9. The agent only reads public pages, respects robots.txt, never guesses email addresses and stops at the first unsubscribe.
 10. Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.
+11. Want individuals, not companies? Set **Who to find** to **Individuals only**. The agent then looks for self-employed people (tutors, photographers, tailors, artisans, health workers) and people asking for what you sell in public posts. Most people don’t publish an email in a post, so they wait on the **Buyer posts** tab for you to reply there; a phone number in the post is saved to **Contacts**.
 
 <a id="business-email"></a>
 

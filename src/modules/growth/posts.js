@@ -147,11 +147,23 @@ const OFFER_RE =
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i;
 const PHONE_RE = /(\+?\d[\d\s-]{8,16}\d)/;
 
+/**
+ * Ways a buyer writes one of our phrases (D-191): the phrase, singular, and its first two words for longer
+ * phrases ("home tutor lessons" → "home tutor"), so "who can recommend a home tutor" still counts.
+ */
+export function termForms(term) {
+  const words = String(term).toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const single = (w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+  const forms = [words.join(' '), words.map(single).join(' ')];
+  if (words.length >= 3) forms.push(words.slice(0, 2).join(' '));
+  return [...new Set(forms.filter((f) => f.length > 3))];
+}
+
 /** Rule check (no AI): a question/request, not an advert, about something we sell. */
 export function ruleCheck(result, terms) {
   const text = `${result.title ?? ''}. ${result.description ?? ''}`;
   const t = text.toLowerCase();
-  const hit = terms.find((w) => w && t.includes(String(w).toLowerCase()));
+  const hit = terms.find((w) => w && termForms(w).some((f) => t.includes(f)));
   if (!hit || !ASK_RE.test(text) || OFFER_RE.test(text)) return null;
   const specific =
     /\b(\d{2,}|budget|tomorrow|next (week|month)|this (week|month|weekend)|urgent)/i.test(text);
@@ -230,7 +242,7 @@ const STALE_RE = /\b(\d+\s+(months?|years?)|a year) ago\b/i;
  * One discovery run (called by the agent after its map and intent searches). `onEmail(post)` lets the
  * caller turn a post with a published email into a prospect. Returns how many buyer posts were kept.
  */
-export async function discoverPosts(agent, ws, s, places, { onEmail } = {}) {
+export async function discoverPosts(agent, ws, s, places, { onEmail, onPhone } = {}) {
   const cfg = await getSetting('growth');
   const pc = cfg.buyerPosts ?? {};
   if (pc.enabled === false || s.buyerPosts === false) return 0;
@@ -305,6 +317,7 @@ export async function discoverPosts(agent, ws, s, places, { onEmail } = {}) {
         const [id] = await db('growth_posts').insert(row);
         kept += 1;
         if (row.email && onEmail) await onEmail({ ...row, id }).catch(() => null);
+        else if (row.phone && onPhone) await onPhone({ ...row, id }).catch(() => null);
         if (row.score >= (pc.alertScore ?? 80))
           await notifyWorkspace(ws.id, ['owner', 'admin'], {
             type: 'new_lead',

@@ -409,7 +409,12 @@ export async function findBusinesses(q) {
   if (override) return fresh(await override(q));
   if (env.DEMO_MODE === 'on') return fresh(demoFind({ ...q, limit: 1000 }));
   const cfg = await getSetting('growth');
-  const googleKey = cfg.google?.enabled !== false ? await getSecret('growth.google.apiKey') : null;
+  // The Growth Agent's own Places key, else the one saved for Google reviews (same API, D-191).
+  const googleKey =
+    cfg.google?.enabled !== false
+      ? (await getSecret('growth.google.apiKey')) ||
+        (await getSecret('integrations.googlePlaces.apiKey'))
+      : null;
   let listings = [];
   let country = null;
   let placeLabel = null;
@@ -551,7 +556,7 @@ export async function searchPosts({ query, count = 10, freshness = 'pm' }) {
 
 /** True when web and social-post search can run (demo, or Brave switched on with a key). */
 export async function searchReady() {
-  if (env.DEMO_MODE === 'on') return true;
+  if (postOverride || env.DEMO_MODE === 'on') return true;
   const cfg = await getSetting('growth');
   return Boolean(cfg.brave?.enabled && (await getSecret('growth.brave.apiKey')));
 }

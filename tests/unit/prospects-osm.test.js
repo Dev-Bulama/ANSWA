@@ -129,6 +129,28 @@ describe('OSM business discovery', () => {
     }
   });
 
+  it('uses the Google reviews key when the Growth Agent has none of its own (D-191)', async () => {
+    await setSecret('integrations.googlePlaces.apiKey', 'reviews-places-key');
+    try {
+      let seen = null;
+      setProviderFetch(async (url, init) => {
+        if (String(url).includes('places.googleapis.com')) {
+          seen = init.headers['x-goog-api-key'];
+          return json({ places: [] });
+        }
+        return new Response('busy', { status: 504 });
+      });
+      await findBusinesses({
+        categories: [{ key: 'tutor', label: 'Tutors', osm: ['["amenity"="school"]'] }],
+        place: 'Yaba, Lagos',
+        limit: 5,
+      }).catch(() => null);
+      expect(seen).toBe('reviews-places-key');
+    } finally {
+      await setSecret('integrations.googlePlaces.apiKey', '');
+    }
+  });
+
   it('reports a bad Google key in plain words', () => {
     expect(osmProblem({ status: 403, source: 'google' })).toMatch(/Google Places refused the key/);
   });

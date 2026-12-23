@@ -10,7 +10,7 @@ import { newPublicId } from '../../src/lib/ids.js';
 import { setSetting } from '../../src/modules/platform/settings.service.js';
 import { SETTING_DEFAULTS } from '../../src/config/defaults.js';
 import { setProspectSource, setPostSource } from '../../src/adapters/prospects/index.js';
-import { platformOf, postQueries, ruleCheck } from '../../src/modules/growth/posts.js';
+import { platformOf, postQueries, ruleCheck, termForms } from '../../src/modules/growth/posts.js';
 import { artistTemplate, groundedIn, writeEmail } from '../../src/modules/growth/compose.js';
 import { isArtist, isArtistText } from '../../src/modules/growth/music.js';
 import { heuristicIcp } from '../../src/modules/growth/icp.js';
@@ -54,6 +54,17 @@ describe('buyer posts and strict emails (D-171)', () => {
       max: 2,
     });
     expect(later.every((q) => !q.query.includes('site:'))).toBe(true);
+  });
+
+  it('matches how buyers word a longer phrase (D-191)', () => {
+    expect(termForms('home tutor lessons')).toEqual(
+      expect.arrayContaining(['home tutor lessons', 'home tutor lesson', 'home tutor']),
+    );
+    expect(
+      ruleCheck({ title: 'Who can recommend a home tutor for my son in Yaba?', description: '' }, [
+        'home tutor lessons',
+      ])?.match,
+    ).toBe('home tutor lessons');
   });
 
   it('keeps people asking to buy and drops adverts', () => {
@@ -221,9 +232,129 @@ describe('individuals and businesses (D-176)', () => {
     );
     expect(partyOf({ source: 'manual', name: 'Chidi Eze' })).toBe('individual');
     expect(partyOf({ source: 'osm', name: 'X', party: 'individual' })).toBe('individual');
+    // D-191: one person trading under a short name in a solo trade.
+    expect(partyOf({ source: 'osm', category: 'tailor', name: 'Tolu Stitches' })).toBe(
+      'individual',
+    );
+    expect(partyOf({ source: 'google', category: 'creative', name: 'Kemi Snaps' })).toBe(
+      'individual',
+    );
+    expect(partyOf({ source: 'osm', category: 'tutor', name: 'Bright Minds Academy' })).toBe(
+      'business',
+    );
     expect(wanted('both', 'business')).toBe(true);
     expect(wanted('individuals', 'business')).toBe(false);
     expect(wanted('businesses', 'individual')).toBe(false);
+  });
+});
+
+describe('finding individuals (D-191)', () => {
+  let owner;
+  let a;
+  const W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+  const asked = [];
+
+  beforeAll(async () => {
+    setProspectSource(async (q) => {
+      asked.push(...q.categories.map((c) => c.key));
+      return {
+        country: 'NG',
+        listings: [
+          {
+            name: 'Ada Lessons',
+            category: 'tutor',
+            website: 'https://ada-lessons-test.example.org',
+            email: 'ada@ada-lessons-test.example.org',
+            city: 'Lagos',
+            source: 'osm',
+            sourceRef: 'node/d191-1',
+          },
+          {
+            name: 'Bright Minds Academy',
+            category: 'tutor',
+            website: 'https://brightminds-test.example.org',
+            email: 'info@brightminds-test.example.org',
+            city: 'Lagos',
+            source: 'osm',
+            sourceRef: 'node/d191-2',
+          },
+        ],
+      };
+    });
+    setPostSource(async ({ query }) =>
+      query.includes('site:facebook.com')
+        ? [
+            {
+              title: 'Please who can recommend a home tutor for my son in Yaba?',
+              url: 'https://www.facebook.com/groups/lagosparents/posts/d191',
+              description:
+                'I need a maths tutor for JSS2, three evenings a week. Call 0803 123 4567',
+              age: '1 day ago',
+            },
+          ]
+        : [],
+    );
+    owner = await makeUser({ name: 'Home Tutors NG', plan: 'growth' });
+    a = await loginAs(owner);
+    const [domainId] = await db('email_domains').insert({
+      public_id: newPublicId(),
+      workspace_id: owner.ws.id,
+      domain: 'hometutors-test.example.org',
+      status: 'active',
+      setup_step: 5,
+      sending_provider: 'mock',
+      inbound_provider: 'mock',
+      inbound_secret: crypto.randomBytes(24).toString('hex'),
+      sending_verified_at: new Date(Date.now() - 60 * 86_400_000),
+      warmup_started_at: new Date(Date.now() - 60 * 86_400_000),
+    });
+    const addressId = newPublicId();
+    await db('email_addresses').insert({
+      public_id: addressId,
+      workspace_id: owner.ws.id,
+      domain_id: domainId,
+      local_part: 'hello',
+      display_name: 'Home Tutors',
+      kind: 'shared',
+    });
+    const put = await a.put(W('/growth')).send({
+      offer: 'Home tutor lessons for school children in Lagos: maths, English and exam prep',
+      audience: 'individuals',
+      categories: ['restaurant'],
+      places: ['Lagos, Nigeria'],
+      platforms: ['facebook'],
+      link: 'https://hometutors.example/book',
+      addressId,
+      addToContacts: true,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+  });
+
+  afterAll(async () => {
+    setProspectSource(null);
+    setPostSource(null);
+    await setSetting('growth', SETTING_DEFAULTS.growth);
+  });
+
+  it('searches self-employed kinds, keeps people, and shows who is waiting on posts', async () => {
+    const run = await a.post(W('/growth/discover'));
+    expect(run.status, JSON.stringify(run.body)).toBe(200);
+    await runJobs();
+    // No one-person trade was picked: every self-employed kind is searched instead of nothing.
+    expect(asked).toEqual(expect.arrayContaining(['tutor', 'tailor', 'creative']));
+    expect(asked).not.toContain('restaurant');
+    const list = await a.get(W('/growth/prospects?party=individual'));
+    expect(list.status).toBe(200);
+    const names = list.body.prospects.map((p) => p.name);
+    expect(names).toContain('Ada Lessons');
+    expect(names).not.toContain('Bright Minds Academy');
+    expect(list.body.postsWaiting).toBe(1);
+    expect(list.body.searchReady).toBe(true);
+    // The parent's phone from the post is in Contacts (never cold-texted).
+    const c = await db('contacts')
+      .where({ workspace_id: owner.ws.id, phone_e164: '+2348031234567' })
+      .first();
+    expect(c).toBeTruthy();
   });
 });
 

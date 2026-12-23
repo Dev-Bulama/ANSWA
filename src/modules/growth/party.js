@@ -23,6 +23,14 @@ export function looksLikePerson(name) {
   return words.every((w) => /^[A-Z][a-zA-Z'’.-]{1,}$/.test(w));
 }
 
+/** A short trading name with no organisation word in it: how one person names their own trade. */
+export function soloName(name) {
+  const raw = String(name ?? '').trim();
+  if (!raw || raw.length > 60 || ORG.test(raw) || /[@&/|]/.test(raw)) return false;
+  const words = raw.replace(TITLE, '').split(/\s+/).filter(Boolean);
+  return words.length >= 1 && words.length <= 4;
+}
+
 /**
  * Which one a new prospect is. Public posts are people unless they name an organisation; added or
  * imported names that read as a person are people; listings are people only in solo trades under a
@@ -34,7 +42,9 @@ export function partyOf({ source, category, name, party } = {}) {
   if (source === 'social') return ORG.test(n) ? 'business' : 'individual';
   if (source === 'manual' || source === 'import')
     return looksLikePerson(n) ? 'individual' : 'business';
-  if (SOLO_CATEGORIES.has(category) && looksLikePerson(n)) return 'individual';
+  // Solo trades (D-191): a tutor, photographer or tailor trading as "Kemi Bakes" or "Tolu Makeovers" is one
+  // person too; only a name that reads as an organisation ("… Ltd", "… Studios", "… Academy") is a business.
+  if (SOLO_CATEGORIES.has(category) && soloName(n)) return 'individual';
   return 'business';
 }
 

@@ -2468,3 +2468,24 @@ people the information names as taking appointments (AI only; never invented). A
 days stays on business hours (`hours: null`). Services the model names are matched to the workspace's real
 services; others are ignored. Without AI, hours come from `parseHours()` on the sentences that mention the
 person. `POST /staff/suggest/apply` saves the reviewed people (hours + service links) and adds new ones.
+
+## D-191: Why individuals weren't found, and fixes (Growth Agent)
+
+A check of the Growth Agent found that individuals were filtered out at almost every step:
+
+- Listings in one-person trades only counted as individuals when the name read as a full personal name
+  ("Ngozi Okafor"). Trading names such as "Tolu Stitches" or "Kemi Snaps" were businesses and were dropped
+  for people-only agents. `partyOf` now counts a short trading name with no organisation word (`soloName`)
+  in a solo category as an individual.
+- A people-only agent whose chosen kinds held no solo trade searched no listings at all. It now searches
+  every self-employed kind (`SOLO_CATEGORIES`) instead.
+- Without AI, the buyer-post rule check needed the offer's exact phrase ("home tutor lessons"), so "who can
+  recommend a home tutor" was missed. `termForms()` also accepts the singular and the first two words of
+  longer phrases.
+- Posts without an email (most of them) never became prospects and were invisible from the Prospects list.
+  The Individuals filter now says where they come from, shows `postsWaiting` with a button to Buyer posts,
+  and says when post search is not switched on (`searchReady`). A phone number in such a post is saved to
+  Contacts when "Add to Contacts" is on (never texted automatically).
+- Map searches fail most often because the free OpenStreetMap servers limit shared-hosting IPs. The agent
+  now also uses the Google Places key saved for reviews (`integrations.googlePlaces.apiKey`) when it has no
+  key of its own.

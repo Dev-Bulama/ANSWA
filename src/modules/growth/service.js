@@ -23,7 +23,12 @@ import { lightCheck } from '../toolkit/visibility.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { effectiveLimits } from '../billing/limits.js';
 import { limitError } from '../../lib/planLimits.js';
-import { findBusinesses, osmProblem, searchIntent } from '../../adapters/prospects/index.js';
+import {
+  findBusinesses,
+  osmProblem,
+  searchIntent,
+  searchReady,
+} from '../../adapters/prospects/index.js';
 import { createOutgoing, queueSend, reSubject } from '../email/send.js';
 import { contactForEmail } from '../email/threads.js';
 import { suppress, suppressed } from '../email/deliverability.js';
@@ -457,10 +462,14 @@ export async function discover(agentId) {
   }
   // People only (D-176): listings are searched just in trades where people work under their own name;
   // public posts (and solo listings) supply the individuals.
-  const categories = s.categories
+  let categories = s.categories
     .map(categoryBy)
     .filter(Boolean)
     .filter((c) => s.audience !== 'individuals' || SOLO_CATEGORIES.has(c.key));
+  // People only, but none of the chosen kinds is a one-person trade (D-191): search every self-employed
+  // kind instead of searching nothing.
+  if (s.audience === 'individuals' && !categories.length)
+    categories = [...SOLO_CATEGORIES].map(categoryBy).filter(Boolean);
   // The owner's own target (D-165): stop adding once the list is that long.
   let target = Infinity;
   if (s.prospectTarget) {
@@ -585,6 +594,17 @@ export async function discover(agentId) {
           { prospectId: id },
           { queue: 'crawl', workspaceId: ws.id, maxAttempts: 2, uniqueKey: `growth.qualify:${id}` },
         );
+      },
+      // D-191: no email but a phone in the post: the person goes to Contacts (never cold-texted) so the
+      // owner can follow up after replying on the post.
+      onPhone: async (post) => {
+        if (!s.addToContacts) return;
+        await upsertGrowthContact(ws.id, {
+          name: null,
+          phone: post.phone,
+          city: post.place,
+          country: ws.country ?? null,
+        });
       },
     }).catch((err) => logger.warn({ err: err.message, agentId }, 'growth buyer posts failed'));
   const failedAll = problems.length && !searched.length;
@@ -2369,7 +2389,19 @@ export async function listProspects(ws, { status, q, page = 1, temperature = nul
     .offset((page - 1) * 50);
   const parties = { individual: 0, business: 0 };
   for (const k of kinds) parties[k.party] = Number(k.n);
-  return { prospects: rows.map(serializeProspect), total: Number(n), page, parties };
+  // D-191: people asking in public posts without an email to write to wait on the Buyer posts tab.
+  const [{ posts }] = await db('growth_posts')
+    .where({ workspace_id: ws.id, status: 'new' })
+    .whereNull('prospect_id')
+    .count({ posts: '*' });
+  return {
+    prospects: rows.map(serializeProspect),
+    total: Number(n),
+    page,
+    parties,
+    postsWaiting: Number(posts),
+    searchReady: await searchReady(),
+  };
 }
 
 export async function prospectFor(ws, publicId) {
