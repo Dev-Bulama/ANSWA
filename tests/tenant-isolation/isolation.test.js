@@ -198,6 +198,7 @@ const BODIES = {
   'PUT /commerce/settings': { enabled: false },
   'POST /orders/:orderId/status': { status: 'cancelled' },
   'POST /services': { name: 'Pwned', durationMin: 30 },
+  'POST /services/suggest/apply': { services: [{ name: 'Pwned', durationMin: 30 }] },
   'PUT /services/:serviceId': { name: 'Pwned', durationMin: 30 },
   'POST /staff': { name: 'Pwned' },
   'PUT /staff/:staffId': { name: 'Pwned' },

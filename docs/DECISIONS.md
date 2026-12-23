@@ -2446,3 +2446,18 @@ updated to 9.0.22 (domutils 4). `mailparser` (latest 3.15.x) pins `htmlparser2@1
 on Node versions without `require(esm)`. `npm run audit` now runs `scripts/audit.js`: it still fails on every
 high/critical advisory except those listed in `ACCEPTED`, and only when they are reached solely through the
 named package, until the listed review date. Drop the entry once mailparser moves to htmlparser2 12.
+
+## D-190: Draft booking services and hours from the business's knowledge
+
+**Context:** New businesses (e.g. a home-care company) land on an empty Services tab and have to type every
+service, length and price, and set opening hours separately, though the assistant already knows most of it.
+
+**Decision:** "Fill in for me" on Bookings → Services calls `POST /services/suggest`, which gathers the
+onboarding profile, products and knowledge-base passages about services, prices and hours, and asks the
+assistant's model for strict JSON (services with minutes, price, deposit; hours per day). Prices are never
+invented (0 when not stated), lengths are rounded to 5 minutes (5–720), deposits capped at the price, hours
+cleaned to `HH:MM` ranges. Without an AI key (Demo Mode) or an unreadable answer, a template for the business
+type is used, with prices found next to a service's name and hours read by `parseHours()`. Nothing is saved
+until the owner reviews the draft (edit, untick, add rows, adjust hours) and confirms: `POST
+/services/suggest/apply` adds the kept services (names already used are skipped) and replaces the business
+hours only when the owner ticked "Also set business hours".

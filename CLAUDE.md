@@ -150,6 +150,8 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Bookings: `src/modules/bookings/` (`time.js` tz helpers, `availability.js` slot engine, `service.js`
   create/cancel/reschedule/reminders/holds/calendar sync, `ics.js`, `routes.js` + `/oauth/google/calendar`).
   Calendar adapters in `src/adapters/calendar/` (`setCalendarDriverFactory`).
+- Drafted services + hours (D-190): `bookings/suggest.js` (`businessKnowledge` from KB/profile, `suggestSetup` AI JSON or
+  industry template + `parseHours`, `applySuggestion`), routes `POST /services/suggest(/apply)`, SPA `SuggestServicesDialog.jsx`.
 - Public pages (EJS + `public/js/*.js`, no inline styles or scripts): `/s/:slug`, `/s/:slug/checkout/:token`,
   `/o/:token`, `/pay/demo/:ref`, `/book/:slug`, `/b/:token` (`.ics`).
 - SPA: `pages/app/commerce/*`, `pages/app/bookings/*`, `pages/app/settings/PaymentSettings.jsx`,

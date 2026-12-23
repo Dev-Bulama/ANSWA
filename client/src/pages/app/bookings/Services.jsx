@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Scissors } from 'lucide-react';
+import { Plus, Scissors, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
@@ -11,11 +11,13 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { toMajorInput, toMinor } from '@/pages/app/commerce/common';
 import { BookingTabs } from './common';
+import SuggestServicesDialog from './SuggestServicesDialog';
 
 export default function Services() {
   const { workspace } = useWorkspace();
   const canManage = ['owner', 'admin'].includes(workspace.role);
   const [editing, setEditing] = useState(null);
+  const [suggesting, setSuggesting] = useState(false);
   const q = useQuery({
     queryKey: ['services', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/services`),
@@ -31,9 +33,14 @@ export default function Services() {
         description="What customers can book, how long it takes, and what it costs."
         actions={
           canManage && (
-            <Button onClick={() => setEditing({})}>
-              <Plus className="size-4" /> Add service
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setSuggesting(true)}>
+                <Sparkles className="size-4" /> Fill in for me
+              </Button>
+              <Button onClick={() => setEditing({})}>
+                <Plus className="size-4" /> Add service
+              </Button>
+            </>
           )
         }
       />
@@ -46,8 +53,19 @@ export default function Services() {
         <EmptyState
           icon={Scissors}
           title="No services yet"
-          description="Add things like “Consultation, 30 min” or “Full colour, 2 h, ₦5,000 deposit”."
-          action={canManage && <Button onClick={() => setEditing({})}>Add a service</Button>}
+          description="Let your assistant draft them from what it knows about your business (services, lengths, prices and opening hours), then adjust. Or add them one by one."
+          action={
+            canManage && (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => setSuggesting(true)}>
+                  <Sparkles className="size-4" /> Fill in from my business info
+                </Button>
+                <Button variant="outline" onClick={() => setEditing({})}>
+                  Add one myself
+                </Button>
+              </div>
+            )
+          }
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -80,6 +98,7 @@ export default function Services() {
           ))}
         </div>
       )}
+      {suggesting && <SuggestServicesDialog onClose={() => setSuggesting(false)} />}
       {editing && (
         <ServiceDialog
           service={editing.id ? editing : null}

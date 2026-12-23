@@ -436,7 +436,7 @@ export const TOURS = {
     steps: [
       {
         title: 'What customers can book',
-        text: 'Add each service with its length, price and an optional deposit. Your assistant offers the free times.',
+        text: 'Tap “Fill in for me” and your assistant drafts your services and opening hours from your business info, for you to adjust. Or add each service with its length, price and an optional deposit.',
       },
     ],
   },

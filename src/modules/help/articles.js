@@ -242,7 +242,7 @@ export const ARTICLES = [
     video: 'bookings',
     app: 'bookings/services',
     steps: [
-      'Open **Bookings → Services** and add what people book (e.g. “Haircut, 45 min, ₦8,000”).',
+      'Open **Bookings → Services** and tap **Fill in for me**: your assistant drafts your services (length, price, deposit) and opening hours from what it knows about your business. Change anything, untick what you don’t offer, then save. Or add them one by one (e.g. “Haircut, 45 min, ₦8,000”).',
       'Open **Bookings → Team** to add staff and their working hours (or just yourself).',
       'In **Bookings → Settings** choose how far ahead people can book, a deposit (optional) and the cancellation rule.',
       'Connect **Google Calendar** if you use it, so you never get double-booked.',

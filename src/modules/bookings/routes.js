@@ -26,6 +26,7 @@ import { calendarDriver, googleOAuth } from '../../adapters/calendar/index.js';
 import { availability } from './availability.js';
 import * as svc from './service.js';
 import { formatTime } from './time.js';
+import { applySchema, applySuggestion, suggestSetup } from './suggest.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -221,6 +222,27 @@ export function registerBookingRoutes(r) {
   );
 
   // ---------------- staff ----------------
+  // Draft services + hours from the business's knowledge (D-190); nothing is saved until /apply.
+  r.post(
+    '/services/suggest',
+    requirePermission('commerce.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      res.json({ suggestion: await suggestSetup(req.ctx.workspace) });
+    },
+  );
+  r.post(
+    '/services/suggest/apply',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: applySchema }),
+    async (req, res) => {
+      const out = await applySuggestion(req.ctx.workspace, req.ctx.repo, req.valid.body);
+      await audit(req, 'services.suggested', {
+        meta: { added: out.added, hours: out.hoursSaved },
+      });
+      res.json(out);
+    },
+  );
   r.get('/staff', requirePermission('workspace.read'), async (req, res) => {
     const rows = await req.ctx.repo.table('staff').orderBy('name');
     const conns = await req.ctx.repo.table('calendar_connections');
