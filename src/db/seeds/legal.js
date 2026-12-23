@@ -2,6 +2,8 @@
  * Starter legal pages. These are sensible templates, not legal advice:
  * the platform owner must review them with counsel (noted in the admin UI).
  */
+import { GOOGLE_DATA_SECTION } from './legal-google.js';
+
 export function legalPages({ brand, entity, email }) {
   const who = entity || brand;
   const contact = email ? `<a href="mailto:${email}">${email}</a>` : 'our support team';
@@ -31,7 +33,8 @@ export function legalPages({ brand, entity, email }) {
 <h2>Sharing</h2><p>We share data only with sub-processors needed to run the service (hosting, AI providers, messaging and payment providers, email delivery), under contracts that protect it. We do not sell personal data.</p>
 <h2>Retention</h2><p>We keep data while your account is active. Workspace owners can set automatic deletion of old conversations. Deleted accounts are purged after a short recovery window.</p>
 <h2>Your rights</h2><p>You can access, correct, export or delete your data, and object to or restrict processing. See our <a href="/legal/ndpr-gdpr">NDPR / GDPR notice</a>. Contact ${contact}.</p>
-<h2>Security</h2><p>Encryption in transit and at rest for secrets, two-factor authentication, access controls and audit logs.</p>`,
+<h2>Security</h2><p>Encryption in transit and at rest for secrets, two-factor authentication, access controls and audit logs.</p>
+${GOOGLE_DATA_SECTION}`,
     },
     {
       slug: 'acceptable-use',
