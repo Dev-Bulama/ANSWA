@@ -311,9 +311,10 @@ _Automatically ask happy customers for a review after a purchase or visit. About
 
 1. Open **Reviews → Settings** and paste your Google review link (search your business on Google, click **Ask for reviews**, copy the link).
 2. Choose when to ask: after an order is delivered, after a booking, or by hand.
-3. Customers get a friendly message with your link. New reviews and feedback appear in **Reviews**, and the AI can draft replies.
-4. Connect your **Google Business Profile** on the Reviews page to answer on Google from here: with **Reply automatically** on, good reviews are answered for you (checked every few hours) and the rest wait with a reply drafted. The Free plan includes 2 replies to Google reviews a month; paid plans have no limit.
-5. Reviews that were already on Google before you connected? The Google card shows how many have no reply: pick a rating (for example 4★ and 5★) and click **Answer now**. Answer 1–2★ reviews yourself with the drafted reply: Google doesn’t let anyone hide or remove honest reviews, but a calm reply helps; fake or abusive ones can be reported on Google (the three dots next to the review → **Report review**).
+3. To ask past customers now, open **Reviews → Requests → Ask for reviews**. Type a customer’s name and phone or email and click **Add** (they’re saved to Contacts), or tick people from your contacts. Chat visitors who never left a phone or email can’t be asked, so they’re not listed.
+4. Customers get a friendly message with your link. New reviews and feedback appear in **Reviews**, and the AI can draft replies.
+5. Connect your **Google Business Profile** on the Reviews page to answer on Google from here: with **Reply automatically** on, good reviews are answered for you (checked every few hours) and the rest wait with a reply drafted. The Free plan includes 2 replies to Google reviews a month; paid plans have no limit.
+6. Reviews that were already on Google before you connected? The Google card shows how many have no reply: pick a rating (for example 4★ and 5★) and click **Answer now**. Answer 1–2★ reviews yourself with the drafted reply: Google doesn’t let anyone hide or remove honest reviews, but a calm reply helps; fake or abusive ones can be reported on Google (the three dots next to the review → **Report review**).
 
 <a id="content-studio"></a>
 

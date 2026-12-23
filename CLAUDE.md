@@ -184,7 +184,8 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   per channel, `service.js` audience/preview/cost/launch/stats/attribution, `jobs.js` `campaigns.batch`
   (consent + quiet hours checked per person at send time), drips `drips.tick` + triggers, `public.js`
   `/r/:token/:n` clicks and `/u/:token` unsubscribe, `routes.js`). Settings group `campaigns` (rates, throttle).
-- Reviews: `src/modules/reviews/` (`service.js` settings/requests/`draftReply`, job `reviews.send`,
+- Reviews: `src/modules/reviews/` (`service.js` settings/requests/`draftReply`, job `reviews.send`; ask-now
+  `POST /review-requests { contactIds, people }` saves typed-in people as contacts first, D-193;
   `public.js` `/review/:token`: same public links for everyone, D-069).
 - Content Studio: `src/modules/content/` (`images.js` driver choice/credits/`compose()` overlay with sharp,
   `safety.js` `checkPrompt()` before every generation, `brandkit.js`, `copy.js` 7 languages + demo banks,

@@ -146,4 +146,26 @@ describe('reviews', () => {
       channel: 'sms',
     });
   });
+
+  it('asks customers typed in who are not in Contacts yet (D-193)', async () => {
+    const r = await a
+      .post(W('/review-requests'))
+      .send({ people: [{ name: 'Walk-in Ada', phone: '0803 555 0009' }] });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.requested).toBe(1);
+    const c = await db('contacts')
+      .where({ workspace_id: owner.ws.id, phone_e164: '+2348035550009' })
+      .first();
+    expect(c?.name).toBe('Walk-in Ada');
+    // The same person again reuses the contact.
+    await a.post(W('/review-requests')).send({ people: [{ phone: '+2348035550009' }] });
+    expect(
+      await db('contacts')
+        .where({ workspace_id: owner.ws.id, phone_e164: '+2348035550009' })
+        .count({ n: '*' })
+        .first(),
+    ).toMatchObject({ n: 1 });
+    const none = await a.post(W('/review-requests')).send({ people: [{ name: 'No details' }] });
+    expect(none.status).toBe(422);
+  });
 });

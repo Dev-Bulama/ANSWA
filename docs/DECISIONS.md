@@ -2502,3 +2502,11 @@ Why "No buyer posts yet" stayed empty:
 - The post-search position (`settings.postOffset`) was moved by `discoverPosts` but never saved, so every
   run repeated the same first searches and found only posts already seen. It is saved now.
 - Post search needs the Brave key and Admin → Growth → "Use Brave Search" switched on; both screens now say so.
+
+## D-193: Ask for reviews with no contacts yet
+
+The "Ask for reviews" dialog listed every contact, including chat visitors with no phone or email, which showed
+as empty rows that could never be sent to, and a business with no contacts had nothing to pick. It now lists
+only reachable contacts (and says how many visitors are hidden), explains what to do when there are none, and
+lets the owner type customers in (`people: [{ name?, phone?, email? }]` on `POST /review-requests`). Typed
+people reuse a contact with the same phone/email (`findDuplicate`) or become a manual contact first.

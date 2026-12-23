@@ -9,6 +9,8 @@ import { newPublicId } from '../../lib/ids.js';
 import * as svc from './service.js';
 import * as google from './google.js';
 import * as places from './places.js';
+import * as contacts from '../crm/contacts.js';
+import { normalizePhone } from '../../lib/phone.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -341,7 +343,29 @@ export function registerReviewRoutes(r) {
   r.post(
     '/review-requests',
     requirePermission('inbox.reply'),
-    validate({ params: WS, body: z.object({ contactIds: z.array(ULID).min(1).max(200) }) }),
+    validate({
+      params: WS,
+      body: z
+        .object({
+          contactIds: z.array(ULID).max(200).default([]),
+          // Customers who aren't in Contacts yet (D-193): typed in the dialog, saved as contacts first.
+          people: z
+            .array(
+              z
+                .object({
+                  name: z.string().trim().max(200).optional(),
+                  phone: z.string().trim().max(40).optional(),
+                  email: z.email().max(254).optional(),
+                })
+                .refine((p) => p.phone || p.email, { message: 'Add a phone number or an email' }),
+            )
+            .max(50)
+            .default([]),
+        })
+        .refine((b) => b.contactIds.length + b.people.length > 0, {
+          message: 'Choose at least one customer',
+        }),
+    }),
     async (req, res) => {
       const ws = req.ctx.workspace;
       if (!svc.publicSites(svc.reviewSettings(ws)).length)
@@ -355,6 +379,21 @@ export function registerReviewRoutes(r) {
         .whereIn('public_id', req.valid.body.contactIds)
         .whereNull('deleted_at')
         .pluck('id');
+      for (const p of req.valid.body.people) {
+        const phone = p.phone ? normalizePhone(p.phone, ws.country) : null;
+        if (p.phone && !phone)
+          throw new AppError('VALIDATION_FAILED', `Check the phone number ${p.phone}`, 422);
+        const email = p.email?.toLowerCase() ?? null;
+        const existing = await contacts.findDuplicate(req.ctx.repo, { email, phone });
+        const c =
+          existing ??
+          (await contacts.createContact(
+            req.ctx,
+            { name: p.name || null, phone: p.phone, email },
+            { source: 'manual' },
+          ));
+        if (!ids.includes(c.id)) ids.push(c.id);
+      }
       let n = 0;
       for (const id of ids) {
         const r = await svc.scheduleRequest(ws, { contactId: id, force: true });
