@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><%- include('../partials/store-head') %>
+<link rel="canonical" href="<%= canonical %>"></head>
+<body>
+<%- include('../partials/store-top', { homeHref: '/s/' + slug }) %>
+<main class="wrap">
+  <a class="back" href="/s/<%= slug %>">← All products</a>
+  <article class="pp prod">
+    <div class="gallery">
+      <% if (p.images.length) { %>
+      <img class="main-img" src="<%= p.images[0] %>" alt="<%= p.name %>">
+      <% if (p.images.length > 1) { %><div class="thumbs"><% p.images.slice(1, 9).forEach(function(src){ %><img src="<%= src %>" alt="" loading="lazy"><% }) %></div><% } %>
+      <% } else { %><div class="main-img" aria-hidden="true"><%= p.name.slice(0,1) %></div><% } %>
+    </div>
+    <div>
+      <h1><%= p.name %></h1>
+      <div><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %></div>
+      <% if (p.description) { %><div class="fulldesc"><%= p.description %></div><% } %>
+      <% var attrs = Object.entries(p.attributes || {}); if (attrs.length) { %>
+      <dl><% attrs.forEach(function(a){ %><dt><%= a[0] %></dt><dd><%= a[1] %></dd><% }) %></dl>
+      <% } %>
+      <div class="row">
+        <% if (p.utility) { %>
+        <a class="btn" href="/s/<%= slug %>">Buy on the shop page</a>
+        <% } else if (!p.inStock) { %><span class="tag bad">Sold out</span>
+        <% } else { %>
+          <% if (p.variants.length) { %>
+          <select aria-label="<%= (p.options[0] && p.options[0].name) || 'Option' %> for <%= p.name %>" data-variants>
+            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>" <%= v.inStock ? '' : 'disabled' %>><%= v.name %><%= v.format === 'ebook' || v.format === 'audiobook' ? ' (instant download)' : '' %> · <%= v.priceLabel %><%= v.inStock ? '' : ' (sold out)' %></option><% }) %>
+          </select>
+          <% } %>
+          <button class="btn" data-add="<%= p.id %>">Add</button>
+        <% } %>
+      </div>
+    </div>
+  </article>
+</main>
+<div class="cartbar" id="cartbar" role="region" aria-label="Cart"><div class="wrap"><div><b id="cartcount">0 items</b><div class="muted small" id="carttotal"></div></div><a class="btn" id="checkout" href="#">Checkout</a></div></div>
+<footer class="foot">Secure checkout powered by <%= branding.name %></footer>
+<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug }).replace(/</g, '\\u003c') %></script>
+<script src="/js/shop.js?v=<%= assetVersion %>" defer></script>
+<% if (typeof botKey !== 'undefined' && botKey) { %><script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= botKey %>" data-lift="84" nonce="<%= cspNonce %>" async></script><% } %>
+</body>
+</html>

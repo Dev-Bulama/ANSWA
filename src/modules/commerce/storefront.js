@@ -6,6 +6,7 @@
  * link for Google Ads, Instagram bios and WhatsApp.
  */
 import { db } from '../../db/knex.js';
+import { AppError } from '../../lib/errors.js';
 import { env } from '../../config/env.js';
 import { scoped } from '../../lib/tenantRepo.js';
 import { signedUrl } from '../../adapters/storage/index.js';
@@ -20,6 +21,30 @@ const active = (ws) =>
 
 export const storeUrl = (ws) => `${env.APP_URL.replace(/\/$/, '')}/s/${ws.slug}`;
 export const logoUrl = (store) => (store?.logoKey ? signedUrl(store.logoKey, 7 * 86400) : null);
+
+/**
+ * The assistant that chats on the store: the one the owner picked, none, or (by default, and when the
+ * picked one was deleted) the workspace's first assistant.
+ */
+export async function storeBot(ws, store = commerceSettings(ws).store) {
+  if (store.botId === 'none') return null;
+  const bots = db('bots').where({ workspace_id: ws.id }).whereNull('deleted_at');
+  const picked = store.botId ? await bots.clone().where({ public_id: store.botId }).first() : null;
+  return picked ?? (await bots.clone().orderBy('id').first());
+}
+
+/** Only this workspace's own assistants (or 'none' / null) can be put on its store. */
+export async function checkBotId(ws, botId) {
+  if (botId == null || botId === 'none') return;
+  const ok = await db('bots')
+    .where({ workspace_id: ws.id, public_id: botId })
+    .whereNull('deleted_at')
+    .first('id');
+  if (!ok)
+    throw new AppError('VALIDATION_FAILED', 'Choose one of your assistants', 422, {
+      details: { fields: { botId: 'Choose one of your assistants' } },
+    });
+}
 
 /** What the dashboard card shows. */
 export async function storeStatus(ws) {
@@ -40,6 +65,11 @@ export async function storeStatus(ws) {
     color: store.color,
     logoUrl: logoUrl(store),
     autoSync: Boolean(store.autoSync),
+    botId: store.botId ?? null,
+    bot: setup
+      ? ((b) => (b ? { id: b.public_id, name: b.name } : null))(await storeBot(ws, store))
+      : null,
+    offline: Boolean(store.offline),
     setupAt: store.setupAt,
     url: storeUrl(ws),
     products: total,
@@ -126,6 +156,7 @@ export async function draftStore(ws, { instructions = '' } = {}) {
  * on and puts every active product on the store.
  */
 export async function setupStore(ws, input = {}) {
+  await checkBotId(ws, input.botId);
   const draft = await draftStore(ws, { instructions: input.instructions });
   const cur = commerceSettings(ws).store;
   const pick = (k) => (input[k] ?? '').trim?.() || draft[k] || cur[k];
@@ -138,6 +169,8 @@ export async function setupStore(ws, input = {}) {
       about: pick('about'),
       color: input.color || cur.color || draft.color || null,
       autoSync: input.autoSync ?? cur.autoSync ?? false,
+      botId: input.botId !== undefined ? input.botId : (cur.botId ?? null),
+      offline: false,
       setupAt: cur.setupAt ?? now().toISOString(),
     },
   });
@@ -162,5 +195,34 @@ export async function uploadStoreLogo(ws, user, { buffer, filename }) {
     .where({ public_id: stored.id })
     .first('storage_key');
   await saveSettings(ws, 'commerce', { store: { logoKey: f.storage_key } });
+  return storeStatus(await db('workspaces').where({ id: ws.id }).first());
+}
+
+/** Change store details; the assistant must be one of this workspace's own. */
+export async function updateStore(ws, patch) {
+  if (patch.botId !== undefined) await checkBotId(ws, patch.botId);
+  await saveSettings(ws, 'commerce', { store: patch });
+  return storeStatus(await db('workspaces').where({ id: ws.id }).first());
+}
+
+/**
+ * Delete the store: name, logo, welcome text, assistant choice and the product listing go. Products stay
+ * in the catalogue, and the shop link goes back to the plain shop (chat checkouts keep working).
+ */
+export async function deleteStore(ws) {
+  await saveSettings(ws, 'commerce', {
+    store: {
+      name: '',
+      tagline: '',
+      about: '',
+      logoKey: null,
+      color: null,
+      setupAt: null,
+      autoSync: false,
+      botId: null,
+      offline: false,
+    },
+  });
+  await db('products').where({ workspace_id: ws.id }).update({ store_listed_at: null });
   return storeStatus(await db('workspaces').where({ id: ws.id }).first());
 }

@@ -702,6 +702,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `POST /products/:productId/download`, `POST /orders/:orderId/downloads/reset`, public `/o/:token/download/:itemId`.
 - Industries: `INDUSTRIES` + `INDUSTRY_LABELS` in `src/config/countries.js` (`/api/workspaces/meta` returns
   `industryLabels`); per-industry AI rules `INDUSTRY_RULES` in `ai/guardrails.js`.
-- Store: `commerce/storefront.js` (`storeStatus`, `setupStore`, `syncStore`, `uploadStoreLogo`), settings
-  `commerce.store`, routes `/commerce/storefront(/setup|/sync|/logo)`. SPA `commerce/StorefrontCard.jsx`.
+- Store: `commerce/storefront.js` (`storeStatus`, `setupStore`, `syncStore`, `uploadStoreLogo`, `storeBot`,
+  `updateStore`, `deleteStore`), settings `commerce.store` (incl. `botId`, `offline`), routes
+  `/commerce/storefront(/setup|/sync|/logo)` + `DELETE /commerce/storefront`; product page `/s/:slug/p/:productId`
+  (`pages/product.ejs`). SPA `commerce/StorefrontCard.jsx`.
   Tests `tests/api/books-store.test.js`.

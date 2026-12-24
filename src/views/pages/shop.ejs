@@ -5,6 +5,9 @@
 <body>
 <%- include('../partials/store-top', { homeHref: '/s/' + slug }) %>
 <main class="wrap">
+  <% if (typeof closed !== 'undefined' && closed) { %>
+  <div class="card closed-note"><h1><%= business %></h1><p class="muted">This store is closed for now. Please check back soon<% if (chatUrl) { %>, or <a href="<%= chatUrl %>">chat with us</a><% } %>.</p></div>
+  <% } else { %>
   <div class="hero-store">
   <h1><%= business %></h1>
   <% if (tagline) { %><p class="tagline"><%= tagline %></p><% } %>
@@ -17,11 +20,12 @@
   </div>
   <% } %>
   <% if (!products.length) { %><div class="card muted">No products yet. Please check back soon.</div><% } %>
+  <% } %>
   <div class="grid" id="products">
     <% products.forEach(function(p){ %>
     <article class="card prod" data-cat="<%= p.category ? p.category.id : '' %>">
-      <div class="img"><% if (p.images[0]) { %><img src="<%= p.images[0] %>" alt="<%= p.name %>" loading="lazy"><% } else { %><span aria-hidden="true"><%= p.name.slice(0,1) %></span><% } %></div>
-      <b><%= p.name %></b>
+      <a class="img" href="/s/<%= slug %>/p/<%= p.id %>" tabindex="-1" aria-hidden="true"><% if (p.images[0]) { %><img src="<%= p.images[0] %>" alt="" loading="lazy"><% } else { %><span><%= p.name.slice(0,1) %></span><% } %></a>
+      <b><a class="plink" href="/s/<%= slug %>/p/<%= p.id %>"><%= p.name %></a></b>
       <div><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %></div>
       <% if (p.description) { %><div class="desc"><%= p.description %></div><% } %>
       <div class="row">
@@ -61,5 +65,6 @@
 <footer class="foot">Secure checkout powered by <%= branding.name %></footer>
 <script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug }).replace(/</g, '\\u003c') %></script>
 <script src="/js/shop.js?v=<%= assetVersion %>" defer></script>
+<% if (typeof botKey !== 'undefined' && botKey) { %><script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= botKey %>" data-lift="84" nonce="<%= cspNonce %>" async></script><% } %>
 </body>
 </html>

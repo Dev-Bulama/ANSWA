@@ -7,14 +7,14 @@ font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,san
 .root.dark{--bg:#111827;--fg:#f3f4f6;--mut:#9ca3af;--bd:#374151;--bub:#1f2937}
 button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--c);outline-offset:2px}
-.launch{position:fixed;bottom:20px;z-index:2147483646;display:flex;align-items:center;gap:8px;height:56px;min-width:56px;padding:0 16px;border-radius:28px;background:var(--c);color:var(--ct);box-shadow:0 8px 24px rgba(0,0,0,.18);transition:transform .15s}
+.launch{position:fixed;bottom:var(--lift,20px);z-index:2147483646;display:flex;align-items:center;gap:8px;height:56px;min-width:56px;padding:0 16px;border-radius:28px;background:var(--c);color:var(--ct);box-shadow:0 8px 24px rgba(0,0,0,.18);transition:transform .15s}
 .launch:hover{transform:translateY(-2px)}
 .launch.icon-only{width:56px;padding:0;justify-content:center}
 .launch svg{width:26px;height:26px;flex:none}
 .launch img{width:40px;height:40px;border-radius:50%;object-fit:cover}
 .right .launch,.right .panel{right:20px}.left .launch,.left .panel{left:20px}
 .badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
-.panel{position:fixed;bottom:88px;z-index:2147483647;width:380px;height:min(640px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--bg);border-radius:var(--r);box-shadow:0 16px 48px rgba(0,0,0,.22);overflow:hidden;border:1px solid var(--bd)}
+.panel{position:fixed;bottom:calc(var(--lift,20px) + 68px);z-index:2147483647;width:380px;height:min(640px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--bg);border-radius:var(--r);box-shadow:0 16px 48px rgba(0,0,0,.22);overflow:hidden;border:1px solid var(--bd)}
 .panel.pop{animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
 .full .panel{position:static;width:100%;height:100%;border-radius:0;box-shadow:none;border:0;animation:none}
@@ -97,7 +97,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .btn.sec{background:var(--bub);color:var(--fg)}
 .stars{display:flex;gap:6px;justify-content:center}
 .stars button{font-size:30px;line-height:1;color:#d1d5db}.stars button.on{color:#f59e0b}
-.tz{position:fixed;bottom:88px;z-index:2147483646;max-width:min(300px,calc(100vw - 40px));display:flex;align-items:flex-start;gap:4px;padding:12px 8px 12px 14px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.18);animation:pop .25s ease-out}
+.tz{position:fixed;bottom:calc(var(--lift,20px) + 68px);z-index:2147483646;max-width:min(300px,calc(100vw - 40px));display:flex;align-items:flex-start;gap:4px;padding:12px 8px 12px 14px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.18);animation:pop .25s ease-out}
 .right .tz{right:20px}.left .tz{left:20px}
 .tz .tt{flex:1;text-align:left;font-size:14px;line-height:1.4;color:inherit}
 .tz .x{flex:none;width:24px;height:24px;border-radius:12px;color:var(--mut);font-size:18px;line-height:1}

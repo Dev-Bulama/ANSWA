@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, BookOpen, ImagePlus, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, ImagePlus, Link2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -100,6 +100,10 @@ export default function ProductEditor() {
     queryKey: ['product', workspace.id, productId],
     queryFn: () => api.get(`/w/${workspace.id}/products/${productId}`),
     enabled: !isNew,
+  });
+  const storeQ = useQuery({
+    queryKey: ['storefront', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/commerce/storefront`),
   });
   const cats = useQuery({
     queryKey: ['product-categories', workspace.id],
@@ -296,6 +300,26 @@ export default function ProductEditor() {
         title={isNew ? 'Add a product' : v.name || 'Product'}
         actions={
           <>
+            {!isNew && p?.status === 'active' && storeQ.data?.store && (
+              <Button
+                type="button"
+                variant="outline"
+                title={
+                  storeQ.data.store.setup && !p.onStore
+                    ? 'Sync this product to your store first'
+                    : 'Use it in ads and posts: it opens this product on your store'
+                }
+                disabled={storeQ.data.store.setup && !p.onStore}
+                onClick={async () => {
+                  await navigator.clipboard
+                    ?.writeText(`${storeQ.data.store.url}/p/${p.id}`)
+                    .catch(() => null);
+                  toast.success('Product link copied');
+                }}
+              >
+                <Link2 className="size-4" /> Copy product link
+              </Button>
+            )}
             {!isNew && (
               <Button
                 type="button"

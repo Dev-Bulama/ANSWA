@@ -137,6 +137,8 @@ class Widget {
   askRate = false;
   /** Inline rating card: 0 = stars, 1–3 = asking for a comment, -1 = thanked. */
   rateStep = 0;
+  /** Pixels between the bubble and the bottom edge (data-lift). */
+  lift = 0;
 
   constructor(
     private base: string,
@@ -271,6 +273,8 @@ class Widget {
     this.root.style.setProperty('--c', cfg.color);
     this.root.style.setProperty('--ct', contrast(cfg.color));
     this.root.style.setProperty('--r', `${cfg.radius}px`);
+    // data-lift="84": raise the bubble above a page's own fixed bar (store cart bar).
+    if (this.lift) this.root.style.setProperty('--lift', `${this.lift}px`);
     this.customEl.textContent = cfg.customCss || '';
     this.render();
   }
@@ -1356,6 +1360,8 @@ class Widget {
   const mode = (script.dataset.mode ?? 'widget') as Mode;
   const base = script.dataset.api ?? new URL(script.src).origin;
   const w = new Widget(base, key, mode, script.nonce || script.getAttribute('nonce') || '');
+  const lift = Number(script.dataset.lift);
+  if (lift > 0 && lift < 400) w.lift = Math.round(lift);
   const go = () => {
     const mount =
       (script.dataset.mount && document.querySelector<HTMLElement>(script.dataset.mount)) ||

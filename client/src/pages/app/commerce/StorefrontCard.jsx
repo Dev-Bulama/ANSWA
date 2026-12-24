@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Copy, ExternalLink, ImagePlus, RefreshCw, Sparkles, Store } from 'lucide-react';
+import { Copy, ExternalLink, ImagePlus, RefreshCw, Sparkles, Store, Trash2 } from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog } from '@/components/ui/dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Field, Input, Switch, Textarea } from '@/components/ui/form';
+import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form';
 
 const SELLERS = [
   'retail',
@@ -35,6 +35,24 @@ export default function StorefrontCard() {
     queryFn: () => api.get(`/w/${workspace.id}/commerce/storefront`),
   });
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/w/${workspace.id}/commerce/storefront`),
+    onSuccess: (r) => {
+      put(r);
+      setDeleting(false);
+      toast.success('Store deleted. Your products are still in Orders & Products.');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const openClose = useMutation({
+    mutationFn: (offline) => api.patch(`/w/${workspace.id}/commerce/storefront`, { offline }),
+    onSuccess: (r) => {
+      put(r);
+      toast.success(r.store.offline ? 'Store closed to customers' : 'Store open again');
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const put = (r) => {
     qc.setQueryData(key, { store: r.store });
     qc.invalidateQueries({ queryKey: ['products', workspace.id] });
@@ -105,7 +123,10 @@ export default function StorefrontCard() {
                 <div className="min-w-0">
                   <p className="truncate font-medium">{s.name}</p>
                   <p className="truncate text-sm text-muted-foreground">
+                    {s.offline ? 'Closed · ' : ''}
                     {s.listed} product{s.listed === 1 ? '' : 's'} on your store
+                    {' · '}
+                    {s.bot ? `${s.bot.name} chats with shoppers` : 'No chat on the store'}
                   </p>
                 </div>
               </div>
@@ -163,16 +184,67 @@ export default function StorefrontCard() {
                 </span>
               </div>
             )}
+            {canManage && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Switch
+                    label="Store open to customers"
+                    checked={!s.offline}
+                    disabled={openClose.isPending}
+                    onChange={(on) => openClose.mutate(!on)}
+                  />
+                  <span className="text-muted-foreground">
+                    {s.offline
+                      ? 'Closed: visitors see “closed for now”. Chat orders still work.'
+                      : 'Open to customers'}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0 text-destructive"
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 className="size-4" /> Delete store
+                </Button>
+              </div>
+            )}
           </>
         )}
       </CardContent>
       {open && <SetupDialog store={s} onClose={() => setOpen(false)} onDone={put} />}
+      <ConfirmDialog
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        onConfirm={() => remove.mutate()}
+        loading={remove.isPending}
+        destructive
+        title="Delete your store?"
+        description="This removes the store’s name, logo, welcome text, chat assistant choice and product list. Your products, orders and customers stay in Orders & Products, and the shop link goes back to the plain shop page. You can set the store up again any time."
+        confirmLabel="Delete store"
+      />
     </Card>
   );
 }
 
+const SWATCHES = [
+  '#4f46e5',
+  '#0f766e',
+  '#15803d',
+  '#b45309',
+  '#be123c',
+  '#7c3aed',
+  '#0369a1',
+  '#111827',
+];
+
 function SetupDialog({ store, onClose, onDone }) {
   const { workspace } = useWorkspace();
+  const bots = useQuery({
+    queryKey: ['bots', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/bots`),
+  });
+  const botList = bots.data?.bots ?? [];
   const fileRef = useRef(null);
   const [v, setV] = useState({
     name: store.setup ? store.name : '',
@@ -181,6 +253,7 @@ function SetupDialog({ store, onClose, onDone }) {
     color: store.color ?? '',
     instructions: '',
     autoSync: store.autoSync,
+    botId: store.botId ?? '',
   });
   const [logo, setLogo] = useState(store.logoUrl);
   const [uploading, setUploading] = useState(false);
@@ -194,6 +267,7 @@ function SetupDialog({ store, onClose, onDone }) {
         color: /^#[0-9a-fA-F]{6}$/.test(v.color) ? v.color : null,
         instructions: v.instructions || undefined,
         autoSync: v.autoSync,
+        botId: v.botId || null,
       }),
     onSuccess: (r) => {
       onDone(r);
@@ -295,16 +369,71 @@ function SetupDialog({ store, onClose, onDone }) {
         <Field
           label="Brand colour"
           optional
-          hint="A hex colour like #0f766e. Empty: your chat colour."
+          hint="Buttons and highlights on your store. Empty: your chat colour."
         >
           {(a) => (
-            <Input
-              {...a}
-              value={v.color}
-              onChange={set('color')}
-              placeholder="#4f46e5"
-              maxLength={7}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="color"
+                aria-label="Pick a colour"
+                className="h-10 w-14 cursor-pointer rounded-md border border-input bg-card p-1"
+                value={/^#[0-9a-fA-F]{6}$/.test(v.color) ? v.color : '#4f46e5'}
+                onChange={(e) => setV((s) => ({ ...s, color: e.target.value }))}
+              />
+              {SWATCHES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={`Use colour ${c}`}
+                  aria-pressed={v.color.toLowerCase() === c}
+                  onClick={() => setV((s) => ({ ...s, color: c }))}
+                  className={`size-7 rounded-full border-2 ${v.color.toLowerCase() === c ? 'border-foreground' : 'border-transparent'}`}
+                  ref={(el) => {
+                    el?.style.setProperty('background', c);
+                  }}
+                />
+              ))}
+              <Input
+                {...a}
+                className="w-28"
+                value={v.color}
+                onChange={set('color')}
+                placeholder="#4f46e5"
+                maxLength={7}
+              />
+              {v.color && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setV((s) => ({ ...s, color: '' }))}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          )}
+        </Field>
+        <Field
+          label="Chat assistant on the store"
+          hint={
+            botList.length
+              ? 'It answers shoppers’ questions from a chat bubble on every store page.'
+              : 'Create an assistant in Bots & Training to chat with shoppers.'
+          }
+        >
+          {(a) => (
+            <Select {...a} value={v.botId} onChange={set('botId')} disabled={!botList.length}>
+              <option value="">
+                {botList.length ? `Automatic (${botList[0].name})` : 'No assistant yet'}
+              </option>
+              {botList.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+              <option value="none">No chat on the store</option>
+            </Select>
           )}
         </Field>
         {!store.setup && (

@@ -2571,3 +2571,10 @@ text, so names like `constructor` must not match object built-ins; same for widg
 Only eBook/audiobook variants skip stock (`unlimitedStock`); existing `digital` products keep their stock rules.
 Rules never state formats or free offers the business didn't list. `tests/unit/industry-isolation.test.js` checks
 that every industry without a rule gets exactly the old prompt.
+
+D-198 follow-up: the store gets an assistant (`store.botId`: a bot's public id, `none`, or null = first assistant;
+`storeBot`/`checkBotId` only accept the workspace's own bots), whose chat bubble is embedded on store pages after
+setup. Each product has a page `/s/:slug/p/:productId` (full description, photos, details, og tags) for ads.
+`store.offline` closes only the store pages; carts, checkout and order pages keep working so chat sales don't
+break. `DELETE /commerce/storefront` (`deleteStore`) resets the store settings and listing; products stay.
+Colour: native colour picker + swatches + hex field.

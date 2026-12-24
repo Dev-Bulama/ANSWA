@@ -31,7 +31,7 @@ import { bookingIcs } from '../bookings/ics.js';
 import { formatTime, formatDay, formatWhen, todayIn, addDays } from '../bookings/time.js';
 import { catalogCsv } from './wa-catalog.js';
 import { orderDownloads, sendDownload } from './downloads.js';
-import { logoUrl } from './storefront.js';
+import { logoUrl, storeBot } from './storefront.js';
 
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 const byIp = (name, limit, windowSec) =>
@@ -52,12 +52,10 @@ async function workspaceBySlug(slug) {
 }
 
 export async function brand(ws) {
-  const bot = await db('bots')
-    .where({ workspace_id: ws.id })
-    .whereNull('deleted_at')
-    .orderBy('id')
-    .first('widget', 'slug');
-  const store = commerceSettings(ws).store; // D-198: the store's own name, colour and logo
+  const store = commerceSettings(ws).store; // D-198: the store's own name, colour, logo and assistant
+  const bot = store.setupAt
+    ? await storeBot(ws, store)
+    : await db('bots').where({ workspace_id: ws.id }).whereNull('deleted_at').orderBy('id').first();
   const color = (store.setupAt && store.color) || parse(bot?.widget).color || '#4f46e5';
   const branding = await getSetting('branding');
   return {
@@ -65,6 +63,8 @@ export async function brand(ws) {
     business: (store.setupAt && store.name) || ws.name,
     logo: store.setupAt ? logoUrl(store) : null,
     chatUrl: bot ? `/c/${bot.slug}` : null,
+    // The assigned assistant chats right on the store pages (only once the store is set up).
+    botKey: store.setupAt && bot ? bot.public_id : null,
     branding,
     currency: ws.currency,
   };
@@ -143,6 +143,20 @@ export function registerStorePages(router) {
     const ws = await workspaceBySlug(req.params.slug);
     if (!ws || !commerceSettings(ws).enabled || !commerceSettings(ws).shopEnabled) return next();
     const store = commerceSettings(ws).store;
+    if (store.setupAt && store.offline)
+      return res.render('pages/shop', {
+        ...(await brand(ws)),
+        botKey: null,
+        title: store.name || ws.name,
+        description: null,
+        tagline: '',
+        about: '',
+        closed: true,
+        slug: ws.slug,
+        products: [],
+        categories: [],
+        canonical: `${env.APP_URL}/s/${ws.slug}`,
+      });
     const rows = await db('products')
       .where({ workspace_id: ws.id, status: 'active' })
       .whereNull('deleted_at')
@@ -167,6 +181,30 @@ export function registerStorePages(router) {
       products,
       categories,
       canonical: `${env.APP_URL}/s/${ws.slug}`,
+    });
+  });
+
+  // One product's own page (full description, every photo, details): the link to use in ads.
+  router.get('/s/:slug/p/:productId', async (req, res, next) => {
+    const ws = await workspaceBySlug(req.params.slug);
+    if (!ws || !commerceSettings(ws).enabled || !commerceSettings(ws).shopEnabled) return next();
+    const store = commerceSettings(ws).store;
+    if (store.setupAt && store.offline) return res.redirect(`/s/${ws.slug}`);
+    const row = await db('products')
+      .where({ workspace_id: ws.id, public_id: String(req.params.productId), status: 'active' })
+      .whereNull('deleted_at')
+      .modify((q) => store.setupAt && q.whereNotNull('store_listed_at'))
+      .first();
+    if (!row) return next();
+    const [p] = await catalog.hydrate([row]);
+    res.render('pages/product', {
+      ...(await brand(ws)),
+      title: `${p.name} · ${store.setupAt ? store.name || ws.name : ws.name}`,
+      description: p.description ? p.description.slice(0, 200) : store.tagline || null,
+      ogImage: p.images[0] ?? null,
+      slug: ws.slug,
+      p,
+      canonical: `${env.APP_URL}/s/${ws.slug}/p/${p.id}`,
     });
   });
 

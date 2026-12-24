@@ -202,14 +202,17 @@ export const ARTICLES = [
     app: 'orders/products',
     steps: [
       'Add your products first (**Orders → Products**), or import them.',
-      'Click **Set up my store with AI**. Upload your logo, and type a name or tagline if you want: anything you leave empty, the AI writes from your business and products.',
+      'Click **Set up my store with AI**. Upload your logo, pick a brand colour, choose which **chat assistant** answers shoppers on the store, and type a name or tagline if you want: anything you leave empty, the AI writes from your business and products.',
       'Click **Set up my store**. Every product goes on the store and customers can buy and pay straight away.',
       'Click **Copy link** and use it in Google Ads, Instagram and Facebook bios, WhatsApp status and anywhere else.',
       'Products you add later show **Not on store yet** and the card says how many are waiting. Click **Sync recently added products** to put them on the store, or switch on **Add new products to the store automatically**.',
     ],
     tips: [
       'The same card is on **Website builder**, so a website page and your store work together.',
-      'Click **Edit store** to change the name, logo, colour or welcome text at any time.',
+      'Click **Edit store** to change the name, logo, colour, welcome text or chat assistant at any time.',
+      'Every product has its own page with the full description and all photos. Open the product and click **Copy product link** to use it in an ad for that product.',
+      'Need a break? Switch off **Store open to customers**: visitors see “closed for now”, and orders started in chat still work.',
+      '**Delete store** removes the store’s name, logo and product list. Your products, orders and customers stay, and you can set the store up again any time.',
     ],
   },
   {

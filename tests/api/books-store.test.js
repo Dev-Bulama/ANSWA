@@ -140,6 +140,84 @@ describe('bookstore and AI store setup', () => {
     expect((await pub.get(S(''))).text).toContain('Short Tales');
   });
 
+  it('assigns the chat assistant, shows product pages, closes and deletes the store', async () => {
+    const bot = (await a.post(W('/bots')).send({ name: 'Book Helper' })).body.bot;
+    const stranger = await makeUser({ name: 'Elsewhere Ltd', plan: 'growth' });
+    const theirBot = (
+      await (
+        await loginAs(stranger)
+      )
+        .post(`/api/w/${stranger.ws.public_id}/bots`)
+        .send({ name: 'Not yours' })
+    ).body.bot;
+    // Only this workspace's own assistants.
+    expect((await a.patch(W('/commerce/storefront')).send({ botId: theirBot.id })).status).toBe(
+      422,
+    );
+    const set = await a.patch(W('/commerce/storefront')).send({ botId: bot.id });
+    expect(set.body.store).toMatchObject({
+      botId: bot.id,
+      bot: { id: bot.id, name: 'Book Helper' },
+    });
+    let shop = await pub.get(S(''));
+    expect(shop.text).toContain(`data-bot="${bot.id}"`);
+    expect(shop.text).not.toContain(theirBot.id);
+    await a.patch(W('/commerce/storefront')).send({ botId: 'none' });
+    shop = await pub.get(S(''));
+    expect(shop.text).not.toContain('data-bot=');
+    expect(shop.text).not.toContain('href="/c/');
+
+    // One product's own page, with the full description; unlisted products have none.
+    const listed = await db('products')
+      .where({ workspace_id: owner.ws.id, name: 'The River Between' })
+      .first();
+    await db('products')
+      .where({ id: listed.id })
+      .update({ description: 'A classic novel.\nSecond line.' });
+    const page = await pub.get(S(`/p/${listed.public_id}`));
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('A classic novel.');
+    expect(page.text).toContain(`data-add="${listed.public_id}"`);
+    const hidden = (await a.post(W('/products')).send({ name: 'Unlisted Diary', price: 1000 })).body
+      .product;
+    await a.patch(W('/commerce/storefront')).send({ autoSync: false });
+    const hidden2 = (await a.post(W('/products')).send({ name: 'Unlisted Notes', price: 1000 }))
+      .body.product;
+    expect((await pub.get(S(`/p/${hidden2.id}`))).status).toBe(404);
+    expect(hidden.onStore).toBe(true); // auto-sync was still on
+    expect((await pub.get(`/s/${stranger.ws.slug}/p/${listed.public_id}`)).status).toBe(404);
+
+    // Closed: the store page says so, but carts (chat checkouts) still work.
+    await a.patch(W('/commerce/storefront')).send({ offline: true });
+    shop = await pub.get(S(''));
+    expect(shop.text).toContain('closed for now');
+    expect(shop.text).not.toContain('The River Between');
+    expect((await pub.get(S(`/p/${listed.public_id}`))).status).toBe(302);
+    const cart = await pub.post(S('/api/cart'));
+    expect(cart.status).toBe(201);
+    await a.patch(W('/commerce/storefront')).send({ offline: false });
+
+    // Delete: store settings and listing go, products stay, the plain shop shows everything.
+    const del = await a.delete(W('/commerce/storefront'));
+    expect(del.body.store).toMatchObject({
+      setup: false,
+      offline: false,
+      botId: null,
+      logoUrl: null,
+    });
+    expect(
+      await db('products')
+        .where({ workspace_id: owner.ws.id })
+        .whereNotNull('store_listed_at')
+        .count({ n: '*' })
+        .first(),
+    ).toMatchObject({ n: 0 });
+    shop = await pub.get(S(''));
+    expect(shop.text).toContain('Unlisted Notes');
+    expect(shop.text).not.toContain('Stories for every reader');
+    expect((await a.get(W('/products'))).body.products.length).toBeGreaterThan(3);
+  });
+
   it('leaves other businesses untouched: stock limits, shop listing, store settings', async () => {
     const other = await makeUser({ name: 'Mama Put Kitchen', plan: 'growth' });
     await db('workspaces').where({ id: other.ws.id }).update({ industry: 'restaurant' });

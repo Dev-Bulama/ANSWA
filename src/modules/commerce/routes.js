@@ -249,6 +249,7 @@ export function registerCommerceRoutes(r) {
       .regex(/^#[0-9a-fA-F]{6}$/)
       .nullish(),
     autoSync: z.boolean().optional(),
+    botId: z.string().max(26).nullish(),
   });
   r.get(
     '/commerce/storefront',
@@ -278,10 +279,19 @@ export function registerCommerceRoutes(r) {
   r.patch(
     '/commerce/storefront',
     requirePermission('commerce.manage'),
-    validate({ params: WS, body: storeFields }),
+    validate({ params: WS, body: storeFields.extend({ offline: z.boolean().optional() }) }),
     async (req, res) => {
-      await saveSettings(await freshWs(req), 'commerce', { store: req.valid.body });
-      res.json({ store: await storefront.storeStatus(await freshWs(req)) });
+      res.json({ store: await storefront.updateStore(await freshWs(req), req.valid.body) });
+    },
+  );
+  r.delete(
+    '/commerce/storefront',
+    requirePermission('commerce.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      const store = await storefront.deleteStore(await freshWs(req));
+      await audit(req, 'commerce.store_deleted', { targetType: 'workspace' });
+      res.json({ store });
     },
   );
   r.post(

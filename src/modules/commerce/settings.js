@@ -29,6 +29,8 @@ export const DEFAULT_COMMERCE = {
     color: null,
     setupAt: null,
     autoSync: false,
+    botId: null, // assistant on the store: a bot's public id, 'none', or null = the first assistant
+    offline: false, // store page closed; chat checkouts and order pages keep working
   },
 };
 
@@ -80,6 +82,8 @@ export const commerceSettingsSchema = z
           .regex(/^#[0-9a-fA-F]{6}$/)
           .nullable(),
         autoSync: z.boolean(),
+        botId: z.string().max(26).nullable(),
+        offline: z.boolean(),
       })
       .partial(),
   })
