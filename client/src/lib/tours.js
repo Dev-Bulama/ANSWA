@@ -282,6 +282,10 @@ export const TOURS = {
         title: 'Faster ways to add them',
         text: 'Import from a spreadsheet or your website, or add airtime, data and electricity tokens in a few clicks.',
       },
+      {
+        title: 'Your online store',
+        text: 'Click “Set up my store with AI” to put your products on your own store page with your name and logo. New products wait for “Sync”, or go on automatically.',
+      },
     ],
   },
   'orders/products/:id': {

@@ -133,7 +133,7 @@ function BusinessStep({ state, save, busy }) {
                 <option value="">Choose…</option>
                 {(meta?.industries ?? []).map((i) => (
                   <option key={i} value={i}>
-                    {titleCase(i.replace(/_/g, ' '))}
+                    {meta?.industryLabels?.[i] ?? titleCase(i.replace(/_/g, ' '))}
                   </option>
                 ))}
               </Select>

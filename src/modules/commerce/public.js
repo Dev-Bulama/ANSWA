@@ -30,6 +30,8 @@ import * as bookings from '../bookings/service.js';
 import { bookingIcs } from '../bookings/ics.js';
 import { formatTime, formatDay, formatWhen, todayIn, addDays } from '../bookings/time.js';
 import { catalogCsv } from './wa-catalog.js';
+import { orderDownloads, sendDownload } from './downloads.js';
+import { logoUrl } from './storefront.js';
 
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 const byIp = (name, limit, windowSec) =>
@@ -55,11 +57,13 @@ export async function brand(ws) {
     .whereNull('deleted_at')
     .orderBy('id')
     .first('widget', 'slug');
-  const color = parse(bot?.widget).color || '#4f46e5';
+  const store = commerceSettings(ws).store; // D-198: the store's own name, colour and logo
+  const color = (store.setupAt && store.color) || parse(bot?.widget).color || '#4f46e5';
   const branding = await getSetting('branding');
   return {
     color,
-    business: ws.name,
+    business: (store.setupAt && store.name) || ws.name,
+    logo: store.setupAt ? logoUrl(store) : null,
     chatUrl: bot ? `/c/${bot.slug}` : null,
     branding,
     currency: ws.currency,
@@ -138,9 +142,11 @@ export function registerStorePages(router) {
   router.get('/s/:slug', async (req, res, next) => {
     const ws = await workspaceBySlug(req.params.slug);
     if (!ws || !commerceSettings(ws).enabled || !commerceSettings(ws).shopEnabled) return next();
+    const store = commerceSettings(ws).store;
     const rows = await db('products')
       .where({ workspace_id: ws.id, status: 'active' })
       .whereNull('deleted_at')
+      .modify((q) => store.setupAt && q.whereNotNull('store_listed_at'))
       .orderBy('name')
       .limit(300);
     const products = await catalog.hydrate(rows);
@@ -151,7 +157,12 @@ export function registerStorePages(router) {
     ];
     res.render('pages/shop', {
       ...(await brand(ws)),
-      title: `${ws.name}: shop`,
+      title: store.setupAt
+        ? `${store.name || ws.name}${store.tagline ? ` · ${store.tagline}` : ''}`
+        : `${ws.name}: shop`,
+      description: store.setupAt ? store.about || store.tagline : null,
+      tagline: store.setupAt ? store.tagline : '',
+      about: store.setupAt ? store.about : '',
       slug: ws.slug,
       products,
       categories,
@@ -353,8 +364,27 @@ export function registerStorePages(router) {
       ...(await payOptions(ws)),
       pickup: commerceSettings(ws).pickup,
       justPaid: backFromGateway(req.query),
+      downloads: await orderDownloads(o),
     });
   });
+
+  // D-197: an eBook / audiobook the buyer paid for.
+  router.get(
+    '/o/:token/download/:itemId',
+    byIp('order-download', 30, 600),
+    async (req, res, next) => {
+      const found = await orderByToken(req.params.token);
+      if (!found || !/^\d+$/.test(req.params.itemId)) return next();
+      try {
+        await sendDownload(res, found.o, req.params.itemId);
+      } catch (err) {
+        res
+          .status(err.status ?? 500)
+          .type('text/plain')
+          .send(err.message);
+      }
+    },
+  );
 
   router.post('/o/:token/pay', byIp('order-pay', 10, 600), async (req, res, next) => {
     const found = await orderByToken(req.params.token);

@@ -193,6 +193,45 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'online-store',
+    category: 'sell',
+    title: 'Set up your online store with AI',
+    summary:
+      'One click puts your products on your own store page with your name and logo, ready for ads and social links.',
+    minutes: 3,
+    app: 'orders/products',
+    steps: [
+      'Add your products first (**Orders → Products**), or import them.',
+      'Click **Set up my store with AI**. Upload your logo, and type a name or tagline if you want: anything you leave empty, the AI writes from your business and products.',
+      'Click **Set up my store**. Every product goes on the store and customers can buy and pay straight away.',
+      'Click **Copy link** and use it in Google Ads, Instagram and Facebook bios, WhatsApp status and anywhere else.',
+      'Products you add later show **Not on store yet** and the card says how many are waiting. Click **Sync recently added products** to put them on the store, or switch on **Add new products to the store automatically**.',
+    ],
+    tips: [
+      'The same card is on **Website builder**, so a website page and your store work together.',
+      'Click **Edit store** to change the name, logo, colour or welcome text at any time.',
+    ],
+  },
+  {
+    slug: 'books-downloads',
+    category: 'sell',
+    title: 'Sell books: paperback, eBook and audiobook',
+    summary:
+      'Sell one book in several formats. Downloads unlock after payment; paperbacks are delivered.',
+    minutes: 4,
+    app: 'orders/products',
+    steps: [
+      'Add a product for the book. In **Options**, click **Sell as a book** to add Paperback, eBook and Audiobook (remove any you don’t sell).',
+      'Set a price for each format and click **Save**.',
+      'In the **Download** column, upload the eBook file (PDF, EPUB or MOBI) and the audiobook (MP3, M4A or a ZIP of chapters). Up to 100 MB each.',
+      'Paperback and hardcover orders ask for a delivery address as usual. eBook or audiobook-only orders skip it.',
+      'Once paid, the buyer gets a download link in the chat and on their order page. Each file can be downloaded up to 10 times; click **Reset downloads** on the order if they need more.',
+    ],
+    tips: [
+      'Selling a course, template or other file? Set the product type to **Digital** and upload the file the same way.',
+    ],
+  },
+  {
     slug: 'payments',
     category: 'sell',
     title: 'Get paid online (Paystack, Flutterwave, Stripe, PayPal)',

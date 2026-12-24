@@ -2545,3 +2545,23 @@ Canadian province in the USA); AI may add other fixes, but only for lines the ow
 saved until the owner adds the picks and presses Save. The phone dialog gains "Use the business number I already
 have": forward calls (any carrier; Canadian landline codes added), connect a Twilio/Voicebip number directly, or
 port it to Twilio and then connect it.
+
+## D-197: Book formats, downloads after payment, more countries and industries
+
+Variants carry a `format` (paperback, hardcover, ebook, audiobook, …). `ebook`/`audiobook` variants (or a whole
+product of kind `digital`) take a file (`file_id`) and count as digital lines (`lineKind`): no stock, no delivery
+address when every line is digital. Files are private uploads (`commerce/downloads.js`, 100 MB, PDF/EPUB/MOBI/
+audio/ZIP); buyers get `/o/:token/download/:itemId` only once the order is paid, 10 times per line
+(`order_items.downloads`, team can reset). Paid-order messages carry the download link. Industries gain
+bookstore, home care and ~25 others with labels (`INDUSTRY_LABELS`); `INDUSTRY_RULES` in `ai/guardrails.js`
+adds short rules for home care (no medical advice, emergencies, assessments first), bookstores (formats,
+downloads) and pharmacies. About 50 countries added with currency, timezone and dial codes.
+
+## D-198: "Set up my store with AI"
+
+The hosted shop `/s/:slug` is the store. `commerce/storefront.js`: `setupStore` writes the name/tagline/welcome
+(owner's fields win, AI fills the rest, template without AI), stores a logo (`commerce.store.logoKey`) and puts
+every active product on the store (`products.store_listed_at`). After setup the shop shows only listed products,
+so new products wait until the owner presses **Sync recently added products** (`syncStore`), unless
+`store.autoSync` lists them on create (`saveProduct`). Before setup, nothing changes (every active product shows).
+Card `StorefrontCard.jsx` on Products and Website builder.

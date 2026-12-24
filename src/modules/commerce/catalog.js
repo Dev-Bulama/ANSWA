@@ -11,9 +11,25 @@ import { emit } from '../../lib/events.js';
 import { signedUrl } from '../../adapters/storage/index.js';
 import { formatMoney } from '../../lib/money.js';
 import { rangeLabel, utilityOf, utilitySchema } from './utility.js';
+import { commerceSettings } from './settings.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const minor = z.number().int().min(0).max(1e13);
+
+export const FORMATS = ['paperback', 'hardcover', 'ebook', 'audiobook'];
+export const DIGITAL_FORMATS = ['ebook', 'audiobook'];
+export const FORMAT_LABEL = {
+  paperback: 'Paperback',
+  hardcover: 'Hardcover',
+  ebook: 'eBook (download)',
+  audiobook: 'Audiobook (download)',
+};
+
+/** What a cart line is: a digital format variant is digital, a paperback physical, else the product's kind. */
+export function lineKind(product, variant) {
+  if (variant?.format) return DIGITAL_FORMATS.includes(variant.format) ? 'digital' : 'physical';
+  return product.kind;
+}
 
 export const variantSchema = z.object({
   id: z.string().optional(),
@@ -23,6 +39,8 @@ export const variantSchema = z.object({
   sku: z.string().trim().max(64).nullish(),
   price: minor.nullish(),
   stock: z.number().int().min(0).max(1e7).nullish(),
+  // D-197: book formats. eBook/audiobook variants are downloaded after payment (no address).
+  format: z.enum(FORMATS).nullish(),
 });
 
 export const productSchema = z.object({
@@ -82,7 +100,7 @@ export function imageUrls(images) {
     .filter(Boolean);
 }
 
-export function serializeProduct(p, { variants = [], category = null } = {}) {
+export function serializeProduct(p, { variants = [], category = null, files = {} } = {}) {
   const stockTotal = p.track_stock
     ? variants.length
       ? variants.reduce((a, v) => a + (v.stock ?? 0), 0)
@@ -117,8 +135,12 @@ export function serializeProduct(p, { variants = [], category = null } = {}) {
       price: v.price == null ? Number(p.price) : Number(v.price),
       priceLabel: formatMoney(v.price ?? p.price, p.currency),
       stock: v.stock,
-      inStock: !p.track_stock || (v.stock ?? 0) > 0,
+      inStock: !p.track_stock || DIGITAL_FORMATS.includes(v.format) || (v.stock ?? 0) > 0,
+      format: v.format ?? null,
+      file: v.file_id ? (files[v.file_id] ?? { name: 'File' }) : null,
     })),
+    file: p.file_id ? (files[p.file_id] ?? { name: 'File' }) : null,
+    onStore: Boolean(p.store_listed_at),
     status: p.status,
     sourceUrl: p.source_url,
     updatedAt: p.updated_at,
@@ -133,10 +155,20 @@ export async function hydrate(rows) {
     db('product_variants').whereIn('product_id', ids).orderBy(['sort', 'id']),
     db('product_categories').whereIn('id', rows.map((r) => r.category_id).filter(Boolean)),
   ]);
+  const fileIds = [...rows.map((r) => r.file_id), ...variants.map((v) => v.file_id)].filter(
+    Boolean,
+  );
+  const files = Object.fromEntries(
+    (fileIds.length
+      ? await db('files').whereIn('id', fileIds).select('id', 'filename', 'size')
+      : []
+    ).map((f) => [f.id, { name: f.filename, size: Number(f.size ?? 0) }]),
+  );
   return rows.map((p) =>
     serializeProduct(p, {
       variants: variants.filter((v) => v.product_id === p.id),
       category: cats.find((c) => c.id === p.category_id) ?? null,
+      files,
     }),
   );
 }
@@ -276,8 +308,10 @@ export async function saveProduct(repo, workspace, input, existing = null) {
     if (existing.name !== data.name) row.slug = await uniqueSlug(repo, data.name, existing.id);
     await repo.table('products').where({ id }).update(row);
   } else {
+    const store = commerceSettings(workspace).store; // D-198: auto-sync puts it straight on the store
     [id] = await repo.insert('products', {
       ...row,
+      store_listed_at: store.setupAt && store.autoSync ? new Date() : null,
       public_id: newPublicId(),
       slug: await uniqueSlug(repo, data.name),
     });
@@ -291,8 +325,9 @@ export async function saveProduct(repo, workspace, input, existing = null) {
       values: JSON.stringify(v.values ?? {}),
       sku: v.sku ?? null,
       price: v.price ?? null,
-      stock: data.trackStock ? (v.stock ?? 0) : null,
+      stock: data.trackStock && !DIGITAL_FORMATS.includes(v.format) ? (v.stock ?? 0) : null,
       sort: i,
+      format: v.format ?? null,
     };
     const match = v.id && current.find((c) => c.public_id === v.id);
     if (match) {
@@ -328,6 +363,7 @@ export async function isOutOfStock(p) {
 /** Change stock by delta (negative to reserve). Returns false if not enough stock. */
 export async function adjustStock(trx, product, variant, delta) {
   if (!product.track_stock) return true;
+  if (DIGITAL_FORMATS.includes(variant?.format)) return true; // downloads never run out
   const table = variant ? 'product_variants' : 'products';
   const id = variant ? variant.id : product.id;
   const q = trx(table).where({ id });

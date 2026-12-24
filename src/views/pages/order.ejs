@@ -19,6 +19,14 @@
     <% if (transferOn) { %><button class="btn <%= gatewayOn ? 'ghost' : '' %>" formaction="/o/<%= token %>/pay?method=transfer">Pay by bank transfer</button><% } %>
   </form>
   <% } %>
+  <% if (downloads.length) { %>
+  <section class="u9 card">
+    <h2>Your downloads</h2>
+    <% downloads.forEach(function(d){ %><div class="line"><span class="name"><%= d.name %><br><span class="muted small"><%= d.file %> · <%= d.left %> download<%= d.left === 1 ? '' : 's' %> left</span></span><% if (d.left > 0) { %><a class="btn sm" href="<%= d.url %>" download>Download</a><% } %></div><% }) %>
+  </section>
+  <% } else if (order.paymentStatus !== 'paid' && order.items.some(function(i){ return i.download; })) { %>
+  <section class="u9 card"><p class="muted small">Your eBook / audiobook download appears here as soon as payment is confirmed.</p></section>
+  <% } %>
   <section class="u9 card">
     <h2>Items</h2>
     <% order.items.forEach(function(i, n){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div>

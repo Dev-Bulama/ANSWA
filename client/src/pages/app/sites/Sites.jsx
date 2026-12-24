@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { copyText } from '@/pages/app/channels/common';
+import StorefrontCard from '@/pages/app/commerce/StorefrontCard';
 
 export const KIND_LABELS = {
   website: 'Business website',
@@ -42,6 +43,9 @@ export default function Sites() {
           )
         }
       />
+      <div className="mb-4">
+        <StorefrontCard />
+      </div>
       {q.error ? (
         <ErrorState error={q.error} onRetry={q.refetch} />
       ) : q.isLoading ? (

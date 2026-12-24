@@ -308,6 +308,31 @@ export default function OrderDetail() {
                       <span className="min-w-0 flex-1 break-words">{i.name}</span>
                       <span className="tabular-nums">{i.totalLabel}</span>
                     </div>
+                    {i.download && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2 pl-11 text-xs text-muted-foreground">
+                        <span>
+                          📥 Download ·{' '}
+                          {o.paymentStatus === 'paid'
+                            ? `used ${i.downloads} of 10 times`
+                            : 'available once paid'}
+                        </span>
+                        {canAct && i.downloads >= 10 && (
+                          <button
+                            type="button"
+                            className="underline"
+                            onClick={async () => {
+                              const r = await api.post(
+                                `/w/${workspace.id}/orders/${o.id}/downloads/reset`,
+                              );
+                              qc.setQueryData(key, r);
+                              toast.success('The buyer can download again');
+                            }}
+                          >
+                            Reset downloads
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {i.fulfilStatus && (
                       <UtilityLine
                         order={o}

@@ -20,6 +20,16 @@ export const DEFAULT_COMMERCE = {
   },
   restockMessage: 'Good news: {{product}} is back in stock! Reply here to order.',
   shopEnabled: true,
+  // D-198: the online store the AI sets up (/s/:slug). Until setupAt, every active product shows.
+  store: {
+    name: '',
+    tagline: '',
+    about: '',
+    logoKey: null,
+    color: null,
+    setupAt: null,
+    autoSync: false,
+  },
 };
 
 export const DEFAULT_BOOKINGS = {
@@ -60,6 +70,18 @@ export const commerceSettingsSchema = z
       .partial(),
     restockMessage: z.string().max(500),
     shopEnabled: z.boolean(),
+    store: z
+      .object({
+        name: z.string().trim().max(80),
+        tagline: z.string().trim().max(160),
+        about: z.string().trim().max(600),
+        color: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .nullable(),
+        autoSync: z.boolean(),
+      })
+      .partial(),
   })
   .partial();
 

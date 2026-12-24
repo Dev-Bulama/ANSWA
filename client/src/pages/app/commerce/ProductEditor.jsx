@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, ImagePlus, Plus, Trash2, Upload, X } from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,6 +36,19 @@ const EMPTY = {
   status: 'active',
   utility: UTILITY_DEFAULT,
 };
+
+// D-197: book formats. The option values decide the format; eBook/audiobook are downloaded after payment.
+export function formatOf(name) {
+  const n = String(name ?? '');
+  if (/audio/i.test(n)) return 'audiobook';
+  if (/e-?book|pdf|epub|soft ?copy|digital|kindle/i.test(n)) return 'ebook';
+  if (/hard ?cover|hardback/i.test(n)) return 'hardcover';
+  if (/paper ?back|print|physical|hard ?copy/i.test(n)) return 'paperback';
+  return null;
+}
+const DIGITAL = ['ebook', 'audiobook'];
+const sizeLabel = (b) =>
+  b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`;
 
 /** "?preset=electricity" from "Sell tokens, airtime & data". */
 function presetState(key) {
@@ -114,7 +127,10 @@ export default function ProductEditor() {
         price: x.price === p.price ? '' : toMajorInput(x.price),
         sku: x.sku ?? '',
         stock: x.stock ?? '',
+        format: x.format,
+        file: x.file,
       })),
+      file: p.file,
       attributes: Object.entries(p.attributes).map(([k, val]) => ({ k, v: val })),
       status: p.status,
       utility: utilityToForm(p.utility),
@@ -135,7 +151,10 @@ export default function ProductEditor() {
     const next = combos(opts).map((vals) => {
       const name = Object.values(vals).join(' / ');
       const old = v.variants.find((x) => x.name === name);
-      return old ?? { name, values: vals, price: '', sku: '', stock: '' };
+      const format = formatOf(name);
+      return old
+        ? { ...old, format }
+        : { name, values: vals, price: '', sku: '', stock: '', format };
     });
     setV((s) => ({ ...s, variants: opts.length ? next : [] }));
   };
@@ -199,6 +218,7 @@ export default function ProductEditor() {
           sku: x.sku || null,
           price: x.price === '' ? null : toMinor(x.price),
           stock: v.trackStock ? Number(x.stock || 0) : null,
+          format: x.format ?? null,
         })),
         attributes: Object.fromEntries(
           v.attributes.filter((a) => a.k.trim()).map((a) => [a.k.trim(), a.v]),
@@ -219,6 +239,40 @@ export default function ProductEditor() {
       setSaving(false);
     }
   };
+
+  // D-197: the file a buyer downloads (one per eBook/audiobook format, or the whole digital product).
+  const [sending, setSending] = useState(null);
+  const uploadDownload = async (file, variantId = null) => {
+    if (!file) return;
+    setSending(variantId ?? 'product');
+    try {
+      const r = await uploadRaw(
+        `/w/${workspace.id}/products/${productId}/download${variantId ? `?variantId=${variantId}` : ''}`,
+        file,
+      );
+      qc.setQueryData(['product', workspace.id, productId], { product: r.product });
+      toast.success('File added. Buyers can download it after paying.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSending(null);
+    }
+  };
+  const asBook = () =>
+    setV((s) => ({
+      ...s,
+      options: [{ name: 'Format', values: 'Paperback, eBook, Audiobook' }],
+      variants: ['Paperback', 'eBook', 'Audiobook'].map((name) => ({
+        name,
+        values: { Format: name },
+        price: '',
+        sku: '',
+        stock: '',
+        format: formatOf(name),
+      })),
+    }));
+  const hasDigital = v.variants.some((x) => DIGITAL.includes(x.format));
+  const isBookstore = workspace.industry === 'bookstore';
 
   const doArchive = async () => {
     await api.del(`/w/${workspace.id}/products/${productId}`);
@@ -403,6 +457,23 @@ export default function ProductEditor() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              {!utility && (isBookstore || hasDigital) && !v.options.length && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border p-3">
+                  <p className="min-w-0 text-sm text-muted-foreground">
+                    A book? Sell it as a paperback (delivered), eBook and audiobook (downloaded
+                    right after payment).
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={asBook}
+                  >
+                    <BookOpen className="size-4" /> Sell as a book
+                  </Button>
+                </div>
+              )}
               {v.options.map((o, i) => (
                 <div key={i} className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
                   <Input
@@ -470,6 +541,9 @@ export default function ProductEditor() {
                         <th className="px-3 py-2 text-left font-medium">Price</th>
                         {v.trackStock && <th className="px-3 py-2 text-left font-medium">Stock</th>}
                         <th className="px-3 py-2 text-left font-medium">SKU</th>
+                        {hasDigital && (
+                          <th className="px-3 py-2 text-left font-medium">Download</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -526,6 +600,28 @@ export default function ProductEditor() {
                               }
                             />
                           </td>
+                          {hasDigital && (
+                            <td className="px-3 py-1.5">
+                              {DIGITAL.includes(x.format) ? (
+                                <DownloadSlot
+                                  file={x.file}
+                                  disabled={!x.id}
+                                  busy={sending === x.id}
+                                  label={`File for ${x.name}`}
+                                  accept={
+                                    x.format === 'audiobook'
+                                      ? 'audio/*,.mp3,.m4a,.m4b,.zip'
+                                      : '.pdf,.epub,.mobi,.zip'
+                                  }
+                                  onFile={(f) => uploadDownload(f, x.id)}
+                                />
+                              ) : (
+                                <span className="text-xs text-muted-foreground">
+                                  {x.format ? 'Delivered' : '—'}
+                                </span>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -619,6 +715,26 @@ export default function ProductEditor() {
                   </Select>
                 )}
               </Field>
+              {v.kind === 'digital' && !v.variants.length && (
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">File buyers download</p>
+                  {isNew ? (
+                    <p className="text-xs text-muted-foreground">Save the product first.</p>
+                  ) : (
+                    <DownloadSlot
+                      file={v.file}
+                      busy={sending === 'product'}
+                      label="File buyers download"
+                      accept=".pdf,.epub,.mobi,.zip,audio/*,video/mp4"
+                      onFile={(f) => uploadDownload(f)}
+                    />
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    PDF, EPUB, MP3, M4A or ZIP, up to 100 MB. The link appears on the order page
+                    once payment is confirmed.
+                  </p>
+                </div>
+              )}
               <Field label="Category">
                 {(a) => (
                   <Select {...a} value={v.categoryId} onChange={set('categoryId')}>
@@ -712,5 +828,44 @@ export default function ProductEditor() {
         confirmLabel="Remove"
       />
     </form>
+  );
+}
+
+/** One downloadable file: its name and an upload/replace button. */
+function DownloadSlot({ file, disabled, busy, label, accept, onFile }) {
+  const ref = useRef(null);
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {file && (
+        <span className="min-w-0 truncate text-xs text-muted-foreground" title={file.name}>
+          {file.name}
+          {file.size ? ` · ${sizeLabel(file.size)}` : ''}
+        </span>
+      )}
+      <input
+        ref={ref}
+        type="file"
+        className="hidden"
+        accept={accept}
+        aria-label={label}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          onFile(f);
+        }}
+      />
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-8 shrink-0"
+        disabled={disabled}
+        loading={busy}
+        title={disabled ? 'Save first, then add the file' : undefined}
+        onClick={() => ref.current?.click()}
+      >
+        <Upload className="size-4" /> {file ? 'Replace' : disabled ? 'Save first' : 'Upload'}
+      </Button>
+    </div>
   );
 }

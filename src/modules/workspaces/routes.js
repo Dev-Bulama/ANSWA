@@ -8,7 +8,7 @@ import { audit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import { rawPhoto, storeAvatar } from '../../lib/avatar.js';
 import { db } from '../../db/knex.js';
-import { COUNTRIES, INDUSTRIES } from '../../config/countries.js';
+import { COUNTRIES, INDUSTRIES, INDUSTRY_LABELS } from '../../config/countries.js';
 import * as ws from './service.js';
 import * as notifications from '../notifications/service.js';
 import { overview } from './overview.js';
@@ -103,13 +103,16 @@ workspacesRouter.post(
 
 workspacesRouter.get('/meta', (req, res) => {
   res.json({
-    countries: Object.entries(COUNTRIES).map(([code, c]) => ({
-      code,
-      name: c.name,
-      currency: c.currency,
-      timezone: c.timezone,
-    })),
+    countries: Object.entries(COUNTRIES)
+      .map(([code, c]) => ({
+        code,
+        name: c.name,
+        currency: c.currency,
+        timezone: c.timezone,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     industries: INDUSTRIES,
+    industryLabels: INDUSTRY_LABELS,
   });
 });
 

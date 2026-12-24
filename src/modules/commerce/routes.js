@@ -19,6 +19,8 @@ import * as imp from './import.js';
 import * as store from './store-sync.js';
 import * as cartSvc from './cart.js';
 import * as orders from './orders.js';
+import * as downloads from './downloads.js';
+import * as storefront from './storefront.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
@@ -233,6 +235,100 @@ export function registerCommerceRoutes(r) {
         await emit('product.restocked', { workspaceId: req.ctx.workspace.id, productId: row.id });
       }
       res.json({ product: await catalog.getProduct(req.ctx.repo, row.public_id) });
+    },
+  );
+
+  // D-198: the online store the AI sets up (/s/:slug) and its product sync.
+  const freshWs = async (req) => db('workspaces').where({ id: req.ctx.workspace.id }).first();
+  const storeFields = z.object({
+    name: z.string().trim().max(80).optional(),
+    tagline: z.string().trim().max(160).optional(),
+    about: z.string().trim().max(600).optional(),
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .nullish(),
+    autoSync: z.boolean().optional(),
+  });
+  r.get(
+    '/commerce/storefront',
+    requirePermission('workspace.read'),
+    validate({ params: WS }),
+    async (req, res) => res.json({ store: await storefront.storeStatus(await freshWs(req)) }),
+  );
+  r.post(
+    '/commerce/storefront/setup',
+    requirePermission('commerce.manage'),
+    rateLimit({
+      name: 'store-setup',
+      limit: 10,
+      windowSec: 600,
+      key: (req) => `ws:${req.ctx.workspace.id}`,
+    }),
+    validate({
+      params: WS,
+      body: storeFields.extend({ instructions: z.string().trim().max(500).optional() }),
+    }),
+    async (req, res) => {
+      const store = await storefront.setupStore(await freshWs(req), req.valid.body);
+      await audit(req, 'commerce.store_setup', { targetType: 'workspace' });
+      res.json({ store });
+    },
+  );
+  r.patch(
+    '/commerce/storefront',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: storeFields }),
+    async (req, res) => {
+      await saveSettings(await freshWs(req), 'commerce', { store: req.valid.body });
+      res.json({ store: await storefront.storeStatus(await freshWs(req)) });
+    },
+  );
+  r.post(
+    '/commerce/storefront/sync',
+    requirePermission('commerce.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      const added = await storefront.syncStore(await freshWs(req));
+      res.json({ added, store: await storefront.storeStatus(await freshWs(req)) });
+    },
+  );
+  r.post(
+    '/commerce/storefront/logo',
+    requirePermission('commerce.manage'),
+    express.raw({ type: () => true, limit: 3 * 1024 * 1024 + 1024 }),
+    validate({ params: WS }),
+    async (req, res) => {
+      const store = await storefront.uploadStoreLogo(await freshWs(req), req.ctx.user, {
+        buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        filename: String(req.get('x-filename') || 'logo')
+          .replace(/[^\w.\- ]+/g, '_')
+          .slice(0, 120),
+      });
+      res.status(201).json({ store });
+    },
+  );
+
+  // D-197: the eBook / audiobook file a buyer downloads (one per format, or the whole product).
+  r.post(
+    '/products/:productId/download',
+    requirePermission('commerce.manage'),
+    express.raw({ type: () => true, limit: downloads.MAX_DOWNLOAD_BYTES + 1024 }),
+    validate({ params: PP, query: z.object({ variantId: ULID.optional() }) }),
+    async (req, res) => {
+      const product = await downloads.uploadDownload(
+        req.ctx.workspace,
+        req.ctx.user,
+        req.valid.params.productId,
+        {
+          variantId: req.valid.query.variantId ?? null,
+          buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+          filename: String(req.get('x-filename') || 'download')
+            .replace(/[^\w.\- ]+/g, '_')
+            .slice(0, 120),
+        },
+      );
+      res.status(201).json({ product });
     },
   );
 
@@ -782,6 +878,18 @@ export function registerCommerceRoutes(r) {
           await orders.getOrder(req.ctx.repo, req.valid.params.orderId),
         ),
       });
+    },
+  );
+
+  // D-197: give a buyer their downloads back (after they used them all up).
+  r.post(
+    '/orders/:orderId/downloads/reset',
+    requirePermission('inbox.reply'),
+    validate({ params: OP }),
+    async (req, res) => {
+      const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
+      await req.ctx.repo.table('order_items').where({ order_id: o.id }).update({ downloads: 0 });
+      res.json({ order: await orders.orderDetail(o) });
     },
   );
 

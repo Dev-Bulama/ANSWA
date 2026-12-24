@@ -1,0 +1,151 @@
+/**
+ * Bookstore formats + downloads (D-197) and the AI-built store with product sync (D-198).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { makeUser, loginAs, getApp, db } from '../helpers/index.js';
+import { buildSystemPrompt } from '../../src/modules/ai/guardrails.js';
+
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+
+describe('bookstore and AI store setup', () => {
+  let owner;
+  let a;
+  let pub;
+  let W;
+  let S;
+  let book;
+  beforeAll(async () => {
+    owner = await makeUser({ name: 'Page Turners', plan: 'growth' });
+    await db('workspaces').where({ id: owner.ws.id }).update({ industry: 'bookstore' });
+    a = await loginAs(owner);
+    pub = request(await getApp());
+    W = (p) => `/api/w/${owner.ws.public_id}${p}`;
+    S = (p) => `/s/${owner.ws.slug}${p}`;
+  });
+
+  async function buy(variantId) {
+    const cart = (await pub.post(S('/api/cart'))).body.token;
+    const add = await pub
+      .post(S(`/api/cart/${cart}/items`))
+      .send({ productId: book.id, variantId, qty: 1 });
+    expect(add.status, JSON.stringify(add.body)).toBeLessThan(300);
+    return { cart, quote: add.body };
+  }
+
+  it('sells a book as paperback (delivered) and eBook (downloaded after payment)', async () => {
+    const r = await a.post(W('/products')).send({
+      name: 'The River Between',
+      price: 500000,
+      trackStock: true,
+      options: [{ name: 'Format', values: ['Paperback', 'eBook'] }],
+      variants: [
+        { name: 'Paperback', values: { Format: 'Paperback' }, stock: 3, format: 'paperback' },
+        { name: 'eBook', values: { Format: 'eBook' }, price: 250000, stock: 0, format: 'ebook' },
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    book = r.body.product;
+    const ebook = book.variants.find((v) => v.format === 'ebook');
+    expect(ebook.inStock).toBe(true); // downloads never run out
+    // The eBook file (only digital formats take one).
+    const paper = book.variants.find((v) => v.format === 'paperback');
+    const refused = await a
+      .post(W(`/products/${book.id}/download?variantId=${paper.id}`))
+      .set('content-type', 'application/octet-stream')
+      .send(PDF);
+    expect(refused.status).toBe(422);
+    const up = await a
+      .post(W(`/products/${book.id}/download?variantId=${ebook.id}`))
+      .set('content-type', 'application/octet-stream')
+      .set('x-filename', 'river.pdf')
+      .send(PDF);
+    expect(up.status, JSON.stringify(up.body)).toBe(201);
+    expect(up.body.product.variants.find((v) => v.id === ebook.id).file).toMatchObject({
+      name: 'river.pdf',
+    });
+
+    // eBook only: no delivery address needed.
+    const { cart, quote } = await buy(ebook.id);
+    expect(quote.needsDelivery ?? quote.totals?.needsDelivery).toBe(false);
+    const out = await pub
+      .post(S(`/api/cart/${cart}/checkout`))
+      .send({ name: 'Ada', phone: '08031112222' });
+    expect(out.status, JSON.stringify(out.body)).toBe(200);
+    const order = await db('orders')
+      .where({ workspace_id: owner.ws.id })
+      .orderBy('id', 'desc')
+      .first();
+    expect(order.fulfilment).toBe('none');
+    // Not paid: no download.
+    const item = await db('order_items').where({ order_id: order.id }).first();
+    expect((await pub.get(`/o/${order.token}/download/${item.id}`)).status).toBe(403);
+    const ref = out.body.redirect.split('/').pop();
+    await pub.post(`/pay/demo/${ref}`).type('form').send({ action: 'pay' });
+    const page = await pub.get(`/o/${order.token}`);
+    expect(page.text).toContain('Your downloads');
+    const dl = await pub.get(`/o/${order.token}/download/${item.id}`);
+    expect(dl.status).toBe(200);
+    expect(dl.headers['content-disposition']).toContain('river.pdf');
+    expect(Buffer.from(dl.body).subarray(0, 4).toString()).toBe('%PDF');
+    expect((await db('order_items').where({ id: item.id }).first()).downloads).toBe(1);
+    const detail = await a.get(W(`/orders/${order.public_id}`));
+    expect(detail.body.order.items[0]).toMatchObject({ download: true, downloads: 1 });
+
+    // Paperback still needs an address.
+    const p2 = await buy(paper.id);
+    expect(p2.quote.needsDelivery ?? p2.quote.totals?.needsDelivery).toBe(true);
+  });
+
+  it('tells the assistant how book formats work for a bookstore', async () => {
+    const ws = await db('workspaces').where({ id: owner.ws.id }).first();
+    const bot = await db('bots').where({ workspace_id: ws.id }).first();
+    if (!bot) return;
+    expect(await buildSystemPrompt({ workspace: ws, bot })).toMatch(/paperback, eBook, audiobook/);
+  });
+
+  it('sets the store up, lists every product, and holds new ones until Sync', async () => {
+    let s = (await a.get(W('/commerce/storefront'))).body.store;
+    expect(s).toMatchObject({ setup: false, products: 1 });
+    const r = await a
+      .post(W('/commerce/storefront/setup'))
+      .send({ tagline: 'Stories for every reader', color: '#0f766e' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.store).toMatchObject({
+      setup: true,
+      name: expect.stringContaining('Page Turners'),
+      tagline: 'Stories for every reader',
+      listed: 1,
+      waiting: 0,
+      added: 1,
+    });
+    expect(r.body.store.about).toBeTruthy(); // written for them
+    const shop = await pub.get(S(''));
+    expect(shop.text).toContain('Stories for every reader');
+    expect(shop.text).toContain('The River Between');
+
+    // A product added later waits for Sync.
+    await a.post(W('/products')).send({ name: 'Poems at Dusk', price: 300000 });
+    s = (await a.get(W('/commerce/storefront'))).body.store;
+    expect(s).toMatchObject({ waiting: 1, waitingNames: ['Poems at Dusk'] });
+    expect((await pub.get(S(''))).text).not.toContain('Poems at Dusk');
+    const sync = await a.post(W('/commerce/storefront/sync'));
+    expect(sync.body).toMatchObject({ added: 1, store: { waiting: 0, listed: 2 } });
+    expect((await pub.get(S(''))).text).toContain('Poems at Dusk');
+
+    // Auto-sync: straight on.
+    await a.patch(W('/commerce/storefront')).send({ autoSync: true });
+    await a.post(W('/products')).send({ name: 'Short Tales', price: 200000 });
+    expect((await a.get(W('/commerce/storefront'))).body.store.waiting).toBe(0);
+    expect((await pub.get(S(''))).text).toContain('Short Tales');
+  });
+
+  it('has the new industries and countries', async () => {
+    const meta = (await a.get('/api/workspaces/meta')).body;
+    expect(meta.industries).toEqual(expect.arrayContaining(['bookstore', 'home_care']));
+    expect(meta.industryLabels.home_care).toBe('Home care & elderly care');
+    expect(meta.countries.map((c) => c.code)).toEqual(
+      expect.arrayContaining(['DE', 'IN', 'BR', 'AE', 'CM']),
+    );
+  });
+});

@@ -256,7 +256,7 @@ function priceNear(text, name) {
 
 function templateDraft(ws, text) {
   // The business type and name decide first; the knowledge text only when they say nothing.
-  const own = `${ws.industry ?? ''} ${ws.name}`;
+  const own = `${(ws.industry ?? '').replace(/_/g, ' ')} ${ws.name}`;
   const t =
     TEMPLATES.find((x) => x.match.test(own)) ??
     TEMPLATES.find((x) => x.match.test(text.slice(0, 1500)));

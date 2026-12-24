@@ -31,6 +31,8 @@ public website at `/guide`.
 **Sell and get paid**
 
 - [Sell products in the chat](#products) (10 min)
+- [Set up your online store with AI](#online-store) (3 min)
+- [Sell books: paperback, eBook and audiobook](#books-downloads) (4 min)
 - [Get paid online (Paystack, Flutterwave, Stripe, PayPal)](#payments) (5 min)
 - [Automate your token, airtime, data and TV sales](#tokens-airtime) (5 min)
 - [Take bookings and appointments](#bookings) (10 min)
@@ -209,6 +211,39 @@ _Add products once; the AI shows them, takes orders and sends payment links. Abo
 - Your shop also has its own page (link in **Orders → Delivery & shop**) to share anywhere.
 - Copied WooCommerce orders show their store number (search for it in **Orders → All**). They are history only: customers get no messages about them, and they don’t count as sales made by the assistant.
 - WooCommerce stays your main shop: changes you make here are not sent back to your website. Products you delete here stay deleted on the next sync.
+
+<a id="online-store"></a>
+
+### Set up your online store with AI
+
+_One click puts your products on your own store page with your name and logo, ready for ads and social links. About 3 minutes._
+
+1. Add your products first (**Orders → Products**), or import them.
+2. Click **Set up my store with AI**. Upload your logo, and type a name or tagline if you want: anything you leave empty, the AI writes from your business and products.
+3. Click **Set up my store**. Every product goes on the store and customers can buy and pay straight away.
+4. Click **Copy link** and use it in Google Ads, Instagram and Facebook bios, WhatsApp status and anywhere else.
+5. Products you add later show **Not on store yet** and the card says how many are waiting. Click **Sync recently added products** to put them on the store, or switch on **Add new products to the store automatically**.
+
+**Good to know**
+
+- The same card is on **Website builder**, so a website page and your store work together.
+- Click **Edit store** to change the name, logo, colour or welcome text at any time.
+
+<a id="books-downloads"></a>
+
+### Sell books: paperback, eBook and audiobook
+
+_Sell one book in several formats. Downloads unlock after payment; paperbacks are delivered. About 4 minutes._
+
+1. Add a product for the book. In **Options**, click **Sell as a book** to add Paperback, eBook and Audiobook (remove any you don’t sell).
+2. Set a price for each format and click **Save**.
+3. In the **Download** column, upload the eBook file (PDF, EPUB or MOBI) and the audiobook (MP3, M4A or a ZIP of chapters). Up to 100 MB each.
+4. Paperback and hardcover orders ask for a delivery address as usual. eBook or audiobook-only orders skip it.
+5. Once paid, the buyer gets a download link in the chat and on their order page. Each file can be downloaded up to 10 times; click **Reset downloads** on the order if they need more.
+
+**Good to know**
+
+- Selling a course, template or other file? Set the product type to **Digital** and upload the file the same way.
 
 <a id="payments"></a>
 

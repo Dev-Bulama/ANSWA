@@ -4,6 +4,7 @@
  * with a public status page and a PDF receipt.
  */
 import { db } from '../../db/knex.js';
+import { itemFileId, orderDownloads } from './downloads.js';
 import { env } from '../../config/env.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { emit } from '../../lib/events.js';
@@ -206,7 +207,10 @@ export async function orderPayment(ws, order, { method = null } = {}) {
 }
 
 const CUSTOMER_TEXT = {
-  paid: (o) => `Payment received ✅ Order #${o.number} is confirmed. Track it here: ${orderUrl(o)}`,
+  paid: (o, s) =>
+    s?.downloads
+      ? `Payment received ✅ Order #${o.number} is confirmed. Your download${s.downloads > 1 ? 's are' : ' is'} ready here: ${orderUrl(o)}`
+      : `Payment received ✅ Order #${o.number} is confirmed. Track it here: ${orderUrl(o)}`,
   processing: (o) =>
     `We’re preparing your order #${o.number}. We’ll let you know when it’s on its way.`,
   ready: (o, s) =>
@@ -260,7 +264,9 @@ export async function setOrderStatus(
   const fresh = await db('orders').where({ id: order.id }).first();
   await event(fresh, 'status', `${STATUS_LABEL[status]}${note ? `: ${note}` : ''}`, userId);
   if (notifyCustomer && CUSTOMER_TEXT[status]) {
-    const s = commerceSettings(ws);
+    const s = { ...commerceSettings(ws) };
+    // D-197: eBooks / audiobooks are ready the moment payment lands.
+    if (status === 'paid') s.downloads = (await orderDownloads(fresh)).length;
     const sent = await messageCustomer({
       workspace: ws,
       conversationId: fresh.conversation_id,
@@ -387,6 +393,8 @@ export async function orderDetail(order) {
         .first()
     : null;
   const { serializeTransfer } = await import('../payments/transfer.js');
+  const dl = {};
+  for (const i of items) dl[i.id] = await itemFileId(i);
   return {
     ...serializeOrder(order, { contact }),
     transfer: btRow ? await serializeTransfer(btRow) : null,
@@ -401,6 +409,8 @@ export async function orderDetail(order) {
       total: Number(i.total),
       unitLabel: formatMoney(i.unit_price, order.currency),
       totalLabel: formatMoney(i.total, order.currency),
+      download: Boolean(dl[i.id]),
+      downloads: Number(i.downloads ?? 0),
     })),
     events: events.map((e) => ({
       type: e.type,

@@ -3,6 +3,7 @@
 <title><%= title %></title>
 <meta name="robots" content="<%= typeof noindex !== 'undefined' && noindex ? 'noindex' : 'index' %>">
 <meta name="theme-color" content="<%= color %>">
+<% if (typeof description !== 'undefined' && description) { %><meta name="description" content="<%= description %>"><meta property="og:description" content="<%= description %>"><% } %>
 <link rel="icon" href="<%= branding.faviconUrl || '/favicon.svg' %>">
 <style nonce="<%= cspNonce %>">
 :root{--c:<%= color %>;--fg:#0f172a;--mut:#64748b;--bd:#e2e8f0;--bg:#f8fafc;--card:#fff;--ok:#059669;--bad:#dc2626;--warn:#b45309}
@@ -15,6 +16,8 @@ header.top{background:var(--card);border-bottom:1px solid var(--bd);position:sti
 header.top .wrap{display:flex;align-items:center;gap:12px;height:60px}
 .brand{font-weight:700;font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}
 .dot{width:28px;height:28px;border-radius:8px;background:var(--c);flex:none}
+.logo{width:36px;height:36px;border-radius:8px;object-fit:contain;flex:none;background:var(--card)}
+.hero-store{margin:6px 0 18px}.hero-store .tagline{font-size:17px;color:var(--fg);margin:4px 0}.hero-store .about{max-width:640px}
 h1{font-size:24px;line-height:1.25;margin:24px 0 6px}h2{font-size:17px;margin:0 0 12px}
 .muted{color:var(--mut)}.small{font-size:13px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:var(--c);color:#fff;font-weight:600;font-size:15px;cursor:pointer;text-decoration:none}

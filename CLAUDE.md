@@ -694,3 +694,14 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   (`/automations`, `/automations/:recipe`, `/automations/:recipe/runs`). Tables `automations`, `automation_runs`.
 - New recipe: add it to `RECIPES` (fields + schema), queue it from an event or scan, handle it in `contextFor`.
 - SPA `pages/app/automations/Automations.jsx`. Tests `tests/api/automations.test.js`.
+
+## Where things live (books + AI store, D-197/D-198)
+
+- Book formats: `FORMATS`, `DIGITAL_FORMATS`, `lineKind` in `commerce/catalog.js` (variant `format`, `file_id`);
+  downloads in `commerce/downloads.js` (`uploadDownload`, `orderDownloads`, `sendDownload`), routes
+  `POST /products/:productId/download`, `POST /orders/:orderId/downloads/reset`, public `/o/:token/download/:itemId`.
+- Industries: `INDUSTRIES` + `INDUSTRY_LABELS` in `src/config/countries.js` (`/api/workspaces/meta` returns
+  `industryLabels`); per-industry AI rules `INDUSTRY_RULES` in `ai/guardrails.js`.
+- Store: `commerce/storefront.js` (`storeStatus`, `setupStore`, `syncStore`, `uploadStoreLogo`), settings
+  `commerce.store`, routes `/commerce/storefront(/setup|/sync|/logo)`. SPA `commerce/StorefrontCard.jsx`.
+  Tests `tests/api/books-store.test.js`.

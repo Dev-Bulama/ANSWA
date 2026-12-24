@@ -22,6 +22,21 @@ const COUNTRIES = [
   ['NG', 'Nigeria'],
   ['ZA', 'South Africa'],
   ['KE', 'Kenya'],
+  ['NZ', 'New Zealand'],
+  ['DE', 'Germany'],
+  ['FR', 'France'],
+  ['NL', 'Netherlands'],
+  ['ES', 'Spain'],
+  ['IT', 'Italy'],
+  ['SE', 'Sweden'],
+  ['BE', 'Belgium'],
+  ['PL', 'Poland'],
+  ['CH', 'Switzerland'],
+  ['BR', 'Brazil'],
+  ['MX', 'Mexico'],
+  ['SG', 'Singapore'],
+  ['PH', 'Philippines'],
+  ['JM', 'Jamaica'],
 ];
 const countryName = (c) => COUNTRIES.find(([k]) => k === c)?.[1] ?? c;
 

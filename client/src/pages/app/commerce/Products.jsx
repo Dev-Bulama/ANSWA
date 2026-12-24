@@ -15,6 +15,7 @@ import { CommerceTabs } from './common';
 import ImportProductsDialog from './ImportProductsDialog';
 import UtilityImportDialog from './UtilityImportDialog';
 import StoreSyncCard from './StoreSyncCard';
+import StorefrontCard from './StorefrontCard';
 
 const UTILITY_TILES = [
   ['electricity', Zap, 'Electricity token', 'Prepaid/postpaid meters, any amount'],
@@ -43,6 +44,11 @@ export default function Products() {
   }, [params, setParams]);
   const [utilities, setUtilities] = useState(false);
   const [filling, setFilling] = useState(false);
+  const storeQ = useQuery({
+    queryKey: ['storefront', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/commerce/storefront`),
+  });
+  const storeOn = Boolean(storeQ.data?.store?.setup);
   const list = useQuery({
     queryKey: ['products', workspace.id, q, category, status, page],
     queryFn: () =>
@@ -73,7 +79,8 @@ export default function Products() {
         }
       />
       <CommerceTabs />
-      <div className="mb-4">
+      <div className="mb-4 space-y-4">
+        <StorefrontCard />
         <StoreSyncCard compact />
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
@@ -180,6 +187,9 @@ export default function Products() {
                       </p>
                       <div className="mt-auto flex flex-wrap gap-1 pt-1">
                         {p.status !== 'active' && <Badge variant="secondary">{p.status}</Badge>}
+                        {storeOn && p.status === 'active' && !p.onStore && (
+                          <Badge variant="warning">Not on store yet</Badge>
+                        )}
                         {p.trackStock && (
                           <Badge
                             variant={

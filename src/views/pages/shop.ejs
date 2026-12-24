@@ -5,8 +5,11 @@
 <body>
 <%- include('../partials/store-top', { homeHref: '/s/' + slug }) %>
 <main class="wrap">
+  <div class="hero-store">
   <h1><%= business %></h1>
-  <p class="muted">Order online for delivery or pickup. Pay securely by card, bank transfer or USSD.</p>
+  <% if (tagline) { %><p class="tagline"><%= tagline %></p><% } %>
+  <% if (about) { %><p class="muted about"><%= about %></p><% } else { %><p class="muted">Order online for delivery or pickup. Pay securely by card, bank transfer or USSD.</p><% } %>
+  </div>
   <% if (categories.length) { %>
   <div class="cats" role="toolbar" aria-label="Categories">
     <button class="btn sm" data-cat="" aria-pressed="true">All</button>
@@ -44,7 +47,7 @@
         <% } else { %>
           <% if (p.variants.length) { %>
           <select aria-label="<%= (p.options[0] && p.options[0].name) || 'Option' %> for <%= p.name %>" data-variants>
-            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>" <%= v.inStock ? '' : 'disabled' %>><%= v.name %> · <%= v.priceLabel %><%= v.inStock ? '' : ' (sold out)' %></option><% }) %>
+            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>" <%= v.inStock ? '' : 'disabled' %>><%= v.name %><%= v.format === 'ebook' || v.format === 'audiobook' ? ' (instant download)' : '' %> · <%= v.priceLabel %><%= v.inStock ? '' : ' (sold out)' %></option><% }) %>
           </select>
           <% } %>
           <button class="btn sm" data-add="<%= p.id %>">Add</button>

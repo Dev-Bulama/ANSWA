@@ -6,6 +6,16 @@ import crypto from 'node:crypto';
 import { localAbuseCheck } from '../../adapters/ai/mock.js';
 import { interpolate } from '../mail/render.js';
 
+/** Extra answering rules for industries that need them (D-197). */
+export const INDUSTRY_RULES = {
+  home_care:
+    'This is a home care service. Ask who the care is for, where they live and what help they need (personal care, meals, medication reminders, company, nursing, overnight). Offer a free care needs assessment. Never give medical advice or diagnose; for an emergency, tell them to call the local emergency number right away. Be warm and patient: callers are often worried family members.',
+  bookstore:
+    'This is a bookstore. When someone asks about a book, say which formats it comes in (paperback, eBook, audiobook) and the price of each. eBooks and audiobooks are downloaded right after payment (the link is on the order page and in the confirmation message); only paperbacks need a delivery address.',
+  pharmacy:
+    'This is a pharmacy. Don’t diagnose or recommend prescription-only medicines; suggest speaking to the pharmacist for anything beyond product availability and prices.',
+};
+
 export const DEFAULT_GUARDRAILS = {
   stayOnTopic: true,
   piiRedaction: false,
@@ -58,6 +68,7 @@ export function buildSystemPrompt({ promptBase, workspace, bot, items, canary, c
     `Timezone: ${workspace.timezone}`,
   ].filter(Boolean);
   lines.push(`About the business:\n${profile.join('\n')}`);
+  if (INDUSTRY_RULES[workspace.industry]) lines.push(INDUSTRY_RULES[workspace.industry]);
   if (guardrails.stayOnTopic) {
     lines.push(
       'Only help with topics related to this business. Politely decline unrelated requests (homework, coding, general knowledge, opinions) and steer back to how you can help.',

@@ -46,7 +46,7 @@ export default function NewWorkspace() {
               <option value="">Choose…</option>
               {(meta?.industries ?? []).map((i) => (
                 <option key={i} value={i}>
-                  {titleCase(i)}
+                  {meta?.industryLabels?.[i] ?? titleCase(i.replace(/_/g, ' '))}
                 </option>
               ))}
             </Select>
