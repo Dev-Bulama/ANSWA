@@ -211,7 +211,7 @@ export const ARTICLES = [
       'The same card is on **Website builder**, so a website page and your store work together.',
       'Click **Edit store** to change the name, logo, colour, welcome text or chat assistant at any time.',
       'Every product has its own page with the full description and all photos. Open the product and click **Copy product link** or **Share on WhatsApp** to use it in an ad or a status post.',
-      'Shoppers can search your store by name or description.',
+      'Shoppers can search your store by name or description, and each product page suggests up to four others under **You may also like** (same category first).',
       'Not everything should go in a cart. In each product, **How customers get it** chooses the button: **Add to cart** (pay online), **Ask about this** (they message you on WhatsApp or chat: good for property, cars, made-to-order and price on request) or **Book an appointment** (opens your booking page). Automatic picks Ask about this for listings and anything without a price.',
       'Need a break? Switch off **Store open to customers**: visitors see “closed for now”, and orders started in chat still work.',
       '**Delete store** removes the store’s name, logo and product list. Your products, orders and customers stay, and you can set the store up again any time.',

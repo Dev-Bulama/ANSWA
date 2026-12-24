@@ -706,5 +706,5 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `updateStore`, `deleteStore`), settings `commerce.store` (incl. `botId`, `offline`), routes
   `/commerce/storefront(/setup|/sync|/logo)` + `DELETE /commerce/storefront`; product page `/s/:slug/p/:productId`
   (`pages/product.ejs`). Buttons per product: `buyAction()` + `products.buy_mode` (D-199), partial `partials/buy-row.ejs`,
-  `storeLinks()` in `commerce/public.js` (WhatsApp number, booking page); store search `?q=`. SPA `commerce/StorefrontCard.jsx`.
+  `storeLinks()` in `commerce/public.js` (WhatsApp number, booking page); store search `?q=`; `relatedProducts()`. SPA `commerce/StorefrontCard.jsx`.
   Tests `tests/api/books-store.test.js`.

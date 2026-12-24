@@ -68,6 +68,45 @@ async function storeLinks(ws) {
   };
 }
 
+/**
+ * "You may also like" (D-199): up to 4 other products on the store, same category first, in-stock
+ * before sold out, newest first. Tokens/airtime are left out (they're not browsed like goods).
+ */
+export async function relatedProducts(ws, row, limit = 4) {
+  const store = commerceSettings(ws).store;
+  const base = () =>
+    db('products')
+      .where({ workspace_id: ws.id, status: 'active' })
+      .whereNot('id', row.id)
+      .whereNot('kind', 'utility')
+      .whereNull('deleted_at')
+      .modify((q) => store.setupAt && q.whereNotNull('store_listed_at'))
+      .orderBy([
+        { column: 'updated_at', order: 'desc' },
+        { column: 'id', order: 'desc' },
+      ]);
+  const same = row.category_id ? await base().where('category_id', row.category_id).limit(12) : [];
+  const others =
+    same.length < 12
+      ? await base()
+          .whereNotIn('id', same.map((r) => r.id).concat(0))
+          .limit(12)
+      : [];
+  const products = await catalog.hydrate([...same, ...others]);
+  // Stable sort: same category stays ahead; in-stock beats sold out inside each group.
+  const sameIds = new Set(same.map((r) => r.public_id));
+  return products
+    .map((p, i) => ({ p, i }))
+    .sort(
+      (a, b) =>
+        Number(sameIds.has(b.p.id)) - Number(sameIds.has(a.p.id)) ||
+        Number(b.p.inStock) - Number(a.p.inStock) ||
+        a.i - b.i,
+    )
+    .slice(0, limit)
+    .map((x) => x.p);
+}
+
 /** Words typed in the store search, as safe LIKE patterns. */
 function searchTerms(q) {
   return String(q ?? '')
@@ -243,6 +282,7 @@ export function registerStorePages(router) {
       ogImage: p.images[0] ?? null,
       slug: ws.slug,
       p,
+      related: await relatedProducts(ws, row),
       links: await storeLinks(ws),
       canonical: `${env.APP_URL}/s/${ws.slug}/p/${p.id}`,
     });

@@ -2585,3 +2585,6 @@ Automatic: listings and unpriced products are enquiries, the rest go in the cart
 booking page is off. "Ask about this" opens the business's WhatsApp number with a prefilled message, else the store
 chat (`ChatWidget.send`), else the chat page. Store search: `?q=` filters server-side (name/description, escaped
 LIKE) and the page filters as you type. Product pages carry Share on WhatsApp (`wa.me/?text=`), native Share, Copy link.
+
+D-199 (you may also like): `relatedProducts(ws, row)` in `commerce/public.js`: up to 4 store products, same category
+first, in stock before sold out, newest first; never the product itself, utilities, unlisted or other workspaces' products.

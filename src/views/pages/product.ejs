@@ -28,6 +28,21 @@
       </div>
     </div>
   </article>
+  <% if (related.length) { %>
+  <section class="related" aria-labelledby="related-h">
+    <h2 id="related-h">You may also like</h2>
+    <div class="grid rel-grid">
+      <% related.forEach(function(r){ %>
+      <a class="card prod rel" href="/s/<%= slug %>/p/<%= r.id %>">
+        <span class="img"><% if (r.images[0]) { %><img src="<%= r.images[0] %>" alt="" loading="lazy"><% } else { %><span aria-hidden="true"><%= r.name.slice(0,1) %></span><% } %></span>
+        <b><%= r.name %></b>
+        <% if (r.action === 'enquire' && !r.price && !r.variants.length) { %><span class="muted small">Price on request</span><% } else { %><span class="price"><%= r.variants.length ? 'from ' + r.variants.reduce(function(a,v){return v.price < a.price ? v : a}, r.variants[0]).priceLabel : r.priceLabel %></span><% } %>
+        <% if (!r.inStock && r.action === 'cart') { %><span class="tag bad">Sold out</span><% } %>
+      </a>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
 </main>
 <div class="cartbar" id="cartbar" role="region" aria-label="Cart"><div class="wrap"><div><b id="cartcount">0 items</b><div class="muted small" id="carttotal"></div></div><a class="btn" id="checkout" href="#">Checkout</a></div></div>
 <footer class="foot">Secure checkout powered by <%= branding.name %></footer>

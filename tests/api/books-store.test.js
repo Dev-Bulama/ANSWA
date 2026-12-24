@@ -285,6 +285,47 @@ describe('bookstore and AI store setup', () => {
     expect(page.text).toContain('Ask about this');
   });
 
+  it('suggests other products from the same store on a product page', async () => {
+    const novels = (
+      await a
+        .post(W('/products'))
+        .send({ name: 'Purple Hibiscus Novel', price: 7000, category: 'Novels' })
+    ).body.product;
+    const sameCat = (
+      await a
+        .post(W('/products'))
+        .send({ name: 'Americanah Novel', price: 9000, category: 'Novels' })
+    ).body.product;
+    const sold = (
+      await a.post(W('/products')).send({
+        name: 'Sold Out Novel',
+        price: 5000,
+        category: 'Novels',
+        trackStock: true,
+        stock: 0,
+      })
+    ).body.product;
+    await a.post(W('/products')).send({ name: 'MTN Airtime', kind: 'utility', price: 100 });
+    const stranger = await makeUser({ name: 'Other Shop', plan: 'growth' });
+    await (
+      await loginAs(stranger)
+    )
+      .post(`/api/w/${stranger.ws.public_id}/products`)
+      .send({ name: 'Stranger Novel', price: 1000 });
+    await a.post(W('/commerce/storefront/sync'));
+
+    const page = await pub.get(S(`/p/${novels.id}`));
+    expect(page.status).toBe(200);
+    const rel = page.text.slice(page.text.indexOf('You may also like'));
+    expect(rel).toContain('Americanah Novel');
+    expect(rel).not.toContain('Purple Hibiscus Novel'); // not itself
+    expect(rel).not.toContain('MTN Airtime');
+    expect(rel).not.toContain('Stranger Novel');
+    // Same category first, in stock before sold out.
+    expect(rel.indexOf(`/p/${sameCat.id}`)).toBeLessThan(rel.indexOf(`/p/${sold.id}`));
+    expect((rel.match(/class="card prod rel"/g) ?? []).length).toBeLessThanOrEqual(4);
+  });
+
   it('leaves other businesses untouched: stock limits, shop listing, store settings', async () => {
     const other = await makeUser({ name: 'Mama Put Kitchen', plan: 'growth' });
     await db('workspaces').where({ id: other.ws.id }).update({ industry: 'restaurant' });
