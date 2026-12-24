@@ -51,6 +51,33 @@ async function workspaceBySlug(slug) {
   return ws;
 }
 
+/**
+ * Where "Ask about this" and "Book now" go on store pages (D-199): the business's WhatsApp number
+ * (else its chat), and the booking page when it is switched on.
+ */
+async function storeLinks(ws) {
+  const wa = await db('channels')
+    .where({ workspace_id: ws.id, type: 'whatsapp', status: 'active' })
+    .whereNotNull('address')
+    .first('address');
+  const b = bookingSettings(ws);
+  return {
+    base: `${env.APP_URL}/s/${ws.slug}`,
+    wa: wa ? String(wa.address).replace(/\D/g, '') || null : null,
+    bookUrl: b.enabled && b.pageEnabled ? `/book/${ws.slug}` : null,
+  };
+}
+
+/** Words typed in the store search, as safe LIKE patterns. */
+function searchTerms(q) {
+  return String(q ?? '')
+    .toLowerCase()
+    .replace(/[%_\\]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1)
+    .slice(0, 6);
+}
+
 export async function brand(ws) {
   const store = commerceSettings(ws).store; // D-198: the store's own name, colour, logo and assistant
   const bot = store.setupAt
@@ -152,6 +179,8 @@ export function registerStorePages(router) {
         tagline: '',
         about: '',
         closed: true,
+        q: '',
+        links: await storeLinks(ws),
         slug: ws.slug,
         products: [],
         categories: [],
@@ -161,6 +190,14 @@ export function registerStorePages(router) {
       .where({ workspace_id: ws.id, status: 'active' })
       .whereNull('deleted_at')
       .modify((q) => store.setupAt && q.whereNotNull('store_listed_at'))
+      .modify((q) => {
+        for (const w of searchTerms(req.query.q))
+          q.where((x) =>
+            x
+              .whereRaw('LOWER(name) LIKE ?', [`%${w}%`])
+              .orWhereRaw('LOWER(description) LIKE ?', [`%${w}%`]),
+          );
+      })
       .orderBy('name')
       .limit(300);
     const products = await catalog.hydrate(rows);
@@ -180,6 +217,8 @@ export function registerStorePages(router) {
       slug: ws.slug,
       products,
       categories,
+      q: String(req.query.q ?? '').slice(0, 80),
+      links: await storeLinks(ws),
       canonical: `${env.APP_URL}/s/${ws.slug}`,
     });
   });
@@ -204,6 +243,7 @@ export function registerStorePages(router) {
       ogImage: p.images[0] ?? null,
       slug: ws.slug,
       p,
+      links: await storeLinks(ws),
       canonical: `${env.APP_URL}/s/${ws.slug}/p/${p.id}`,
     });
   });

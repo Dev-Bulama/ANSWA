@@ -218,6 +218,73 @@ describe('bookstore and AI store setup', () => {
     expect((await a.get(W('/products'))).body.products.length).toBeGreaterThan(3);
   });
 
+  it('searches the store, shares products and offers the right button for each kind', async () => {
+    await a.post(W('/commerce/storefront/setup')).send({});
+    const house = (
+      await a
+        .post(W('/products'))
+        .send({ name: 'Three Bedroom Duplex, Lekki', kind: 'listing', price: 0 })
+    ).body.product;
+    expect(house).toMatchObject({ buyMode: 'auto', action: 'enquire' });
+    const quote = (await a.post(W('/products')).send({ name: 'Custom Bookshelf', price: 0 })).body
+      .product;
+    expect(quote.action).toBe('enquire'); // no price: ask
+    const consult = (
+      await a
+        .post(W('/products'))
+        .send({ name: 'Reading Consult', kind: 'service', price: 5000, buyMode: 'book' })
+    ).body.product;
+    expect(consult.action).toBe('book');
+    await a.post(W('/commerce/storefront/sync'));
+
+    let shop = await pub.get(S(''));
+    const card = (name) => {
+      const i = shop.text.indexOf(`>${name}</a>`);
+      return shop.text.slice(i, shop.text.indexOf('</article>', i));
+    };
+    expect(card('Three Bedroom Duplex, Lekki')).toContain('Ask about this');
+    expect(card('Three Bedroom Duplex, Lekki')).not.toContain('data-add');
+    expect(card('Three Bedroom Duplex, Lekki')).toContain('Price on request');
+    expect(card('Reading Consult')).toContain(`href="/book/${owner.ws.slug}"`);
+    // With the booking page off, "book" falls back to asking.
+    await a.put(W('/bookings-settings')).send({ pageEnabled: false });
+    shop = await pub.get(S(''));
+    expect(card('Reading Consult')).toContain('Ask about this');
+    await a.put(W('/bookings-settings')).send({ pageEnabled: true });
+    expect(card('The River Between')).toContain('Add to cart');
+    // Not for the cart, even through the API.
+    const cart = (await pub.post(S('/api/cart'))).body;
+    const refused = await pub
+      .post(S(`/api/cart/${cart.token}/items`))
+      .send({ productId: house.id, qty: 1, add: true });
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe('NOT_FOR_CART');
+
+    // The owner can switch a listing to the cart (e.g. a deposit).
+    const full = (await a.get(W(`/products/${house.id}`))).body.product;
+    const sw = await a.put(W(`/products/${house.id}`)).send({
+      name: full.name,
+      kind: 'listing',
+      price: 250000,
+      buyMode: 'cart',
+    });
+    expect(sw.body.product.action).toBe('cart');
+
+    // Search: words match name or description.
+    shop = await pub.get(S('?q=river'));
+    expect(shop.text).toContain('The River Between');
+    expect(shop.text).not.toContain('Custom Bookshelf');
+    expect(shop.text).toContain('value="river"');
+    shop = await pub.get(S('?q=zzzz%25'));
+    expect(shop.text).toContain('Nothing matches');
+
+    // Product page: share buttons.
+    const page = await pub.get(S(`/p/${quote.id}`));
+    expect(page.text).toContain('Share on WhatsApp');
+    expect(page.text).toContain('https://wa.me/?text=');
+    expect(page.text).toContain('Ask about this');
+  });
+
   it('leaves other businesses untouched: stock limits, shop listing, store settings', async () => {
     const other = await makeUser({ name: 'Mama Put Kitchen', plan: 'growth' });
     await db('workspaces').where({ id: other.ws.id }).update({ industry: 'restaurant' });

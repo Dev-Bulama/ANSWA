@@ -13,50 +13,28 @@
   <% if (tagline) { %><p class="tagline"><%= tagline %></p><% } %>
   <% if (about) { %><p class="muted about"><%= about %></p><% } else { %><p class="muted">Order online for delivery or pickup. Pay securely by card, bank transfer or USSD.</p><% } %>
   </div>
+  <% if (products.length > 4 || q) { %>
+  <form class="search" role="search" method="get" action="/s/<%= slug %>">
+    <input type="search" name="q" value="<%= q %>" placeholder="Search products" aria-label="Search products" autocomplete="off" data-search>
+  </form>
+  <% } %>
   <% if (categories.length) { %>
   <div class="cats" role="toolbar" aria-label="Categories">
     <button class="btn sm" data-cat="" aria-pressed="true">All</button>
     <% categories.forEach(function(c){ %><button class="btn ghost sm" data-cat="<%= c.id %>" aria-pressed="false"><%= c.name %></button><% }) %>
   </div>
   <% } %>
-  <% if (!products.length) { %><div class="card muted">No products yet. Please check back soon.</div><% } %>
+  <% if (!products.length) { %><div class="card muted"><% if (q) { %>Nothing matches “<%= q %>”. <a href="/s/<%= slug %>">See all products</a><% } else { %>No products yet. Please check back soon.<% } %></div><% } %>
+  <div class="card muted hidden" id="nomatch">Nothing matches your search. Try another word, or ask us in the chat.</div>
   <% } %>
   <div class="grid" id="products">
     <% products.forEach(function(p){ %>
-    <article class="card prod" data-cat="<%= p.category ? p.category.id : '' %>">
+    <article class="card prod" data-cat="<%= p.category ? p.category.id : '' %>" data-text="<%= [p.name, p.description || '', p.category ? p.category.name : '', Object.values(p.attributes || {}).join(' ')].join(' ').toLowerCase().slice(0, 600) %>">
       <a class="img" href="/s/<%= slug %>/p/<%= p.id %>" tabindex="-1" aria-hidden="true"><% if (p.images[0]) { %><img src="<%= p.images[0] %>" alt="" loading="lazy"><% } else { %><span><%= p.name.slice(0,1) %></span><% } %></a>
       <b><a class="plink" href="/s/<%= slug %>/p/<%= p.id %>"><%= p.name %></a></b>
-      <div><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %></div>
+      <div><% if (p.action === 'enquire' && !p.price && !p.variants.length) { %><span class="muted">Price on request</span><% } else { %><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %><% } %></div>
       <% if (p.description) { %><div class="desc"><%= p.description %></div><% } %>
-      <div class="row">
-        <% if (p.utility) { %>
-        <form class="ubuy" data-ubuy="<%= p.id %>" novalidate>
-          <% if (p.variants.length) { %>
-          <select aria-label="Plan for <%= p.name %>" data-variants>
-            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>"><%= v.name %> · <%= v.priceLabel %></option><% }) %>
-          </select>
-          <% } %>
-          <input name="account" inputmode="<%= p.utility.service === 'other' ? 'text' : 'numeric' %>" autocomplete="off" placeholder="<%= p.utility.accountLabel %>" aria-label="<%= p.utility.accountLabel %>">
-          <% if (p.utility.service === 'electricity' && p.utility.meterType === 'ask') { %>
-          <select name="meterType" aria-label="Meter type"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select>
-          <% } %>
-          <% if (p.utility.amountMode === 'custom' && !p.variants.length) { %>
-          <input name="amount" inputmode="decimal" placeholder="Amount (<%= p.priceLabel %>)" aria-label="Amount">
-          <% } %>
-          <% if (p.utility.fee) { %><span class="muted small">+ service charge</span><% } %>
-          <span class="err" role="alert"></span>
-          <button class="btn sm" type="submit">Buy</button>
-        </form>
-        <% } else if (!p.inStock) { %><span class="tag bad">Sold out</span>
-        <% } else { %>
-          <% if (p.variants.length) { %>
-          <select aria-label="<%= (p.options[0] && p.options[0].name) || 'Option' %> for <%= p.name %>" data-variants>
-            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>" <%= v.inStock ? '' : 'disabled' %>><%= v.name %><%= v.format === 'ebook' || v.format === 'audiobook' ? ' (instant download)' : '' %> · <%= v.priceLabel %><%= v.inStock ? '' : ' (sold out)' %></option><% }) %>
-          </select>
-          <% } %>
-          <button class="btn sm" data-add="<%= p.id %>">Add</button>
-        <% } %>
-      </div>
+      <%- include('../partials/buy-row', { p: p }) %>
     </article>
     <% }) %>
   </div>

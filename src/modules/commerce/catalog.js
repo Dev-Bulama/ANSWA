@@ -46,10 +46,29 @@ export const variantSchema = z.object({
   format: z.enum(FORMATS).nullish(),
 });
 
+/** How customers get a product (D-199). 'auto' picks by kind and price: see `buyAction`. */
+export const BUY_MODES = ['auto', 'cart', 'enquire', 'book'];
+
+/**
+ * What the store and chat offer for a product: 'utility' (its own form), 'cart' (Add to cart),
+ * 'enquire' (Ask about this: properties, made-to-order, price on request) or 'book' (booking page).
+ * Automatic: listings and products without a price are enquiries; everything else goes in the cart.
+ * @param {{ kind: string, buyMode?: string, price: number, variants?: {price: number}[] }} p serialized product
+ */
+export function buyAction(p) {
+  if (p.kind === 'utility') return 'utility';
+  const mode = p.buyMode ?? 'auto';
+  if (mode !== 'auto') return mode;
+  if (p.kind === 'listing') return 'enquire';
+  const priced = p.variants?.length ? p.variants.some((v) => v.price > 0) : p.price > 0;
+  return priced ? 'cart' : 'enquire';
+}
+
 export const productSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(5000).nullish(),
   kind: z.enum(['physical', 'digital', 'service', 'listing', 'utility']).default('physical'),
+  buyMode: z.enum(BUY_MODES).nullish(),
   utility: utilitySchema.nullish(),
   price: minor,
   compareAt: minor.nullish(),
@@ -103,7 +122,13 @@ export function imageUrls(images) {
     .filter(Boolean);
 }
 
-export function serializeProduct(p, { variants = [], category = null, files = {} } = {}) {
+export function serializeProduct(...args) {
+  const out = serializeProductFields(...args);
+  out.action = buyAction(out);
+  return out;
+}
+
+function serializeProductFields(p, { variants = [], category = null, files = {} } = {}) {
   const stockTotal = p.track_stock
     ? variants.length
       ? variants.reduce((a, v) => a + (v.stock ?? 0), 0)
@@ -143,6 +168,7 @@ export function serializeProduct(p, { variants = [], category = null, files = {}
       file: v.file_id ? (files[v.file_id] ?? { name: 'File' }) : null,
     })),
     file: p.file_id ? (files[p.file_id] ?? { name: 'File' }) : null,
+    buyMode: p.buy_mode ?? 'auto',
     onStore: Boolean(p.store_listed_at),
     status: p.status,
     sourceUrl: p.source_url,
@@ -304,6 +330,12 @@ export async function saveProduct(repo, workspace, input, existing = null) {
     utility: data.kind === 'utility' ? JSON.stringify(data.utility) : null,
     status: data.status,
     source_url: data.sourceUrl ?? existing?.source_url ?? null,
+    buy_mode:
+      data.buyMode === undefined
+        ? (existing?.buy_mode ?? null)
+        : data.buyMode === 'auto'
+          ? null
+          : data.buyMode,
   };
   let id = existing?.id;
   const wasOut = existing ? await isOutOfStock(existing) : false;

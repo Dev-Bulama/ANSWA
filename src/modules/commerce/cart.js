@@ -9,7 +9,7 @@ import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
 import { formatMoney } from '../../lib/money.js';
 import { scoped } from '../../lib/tenantRepo.js';
-import { imageUrls, lineKind, unlimitedStock } from './catalog.js';
+import { buyAction, hydrate, imageUrls, lineKind, unlimitedStock } from './catalog.js';
 import { commerceSettings } from './settings.js';
 import { lineName, validateInputs } from './utility.js';
 
@@ -96,6 +96,15 @@ export async function setItem(
     .first();
   if (!variantId && Number(variants.n) > 0)
     throw new AppError('CHOOSE_OPTION', `Choose an option for ${p.name} first.`, 422);
+  if (Number(qty) > 0 && p.kind !== 'utility') {
+    const [full] = await hydrate([p]);
+    if (buyAction(full) !== 'cart')
+      throw new AppError(
+        'NOT_FOR_CART',
+        `${p.name} isn’t bought online: ask us about it and we’ll help.`,
+        422,
+      );
+  }
   const items = json(cart.items) ?? [];
   if (p.kind === 'utility') {
     if (!Number(qty)) return cart;

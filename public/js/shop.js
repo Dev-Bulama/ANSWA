@@ -123,7 +123,7 @@
           show(c);
           add.textContent = 'Added ✓';
           setTimeout(function () {
-            add.textContent = 'Add';
+            add.textContent = 'Add to cart';
           }, 1200);
         })
         .catch(function (err) {
@@ -133,15 +133,63 @@
           add.disabled = false;
         });
     }
+    // "Ask about this" (D-199): the store's own chat when there's no WhatsApp number to open.
+    var ask = e.target.closest('[data-ask]');
+    if (ask && window.ChatWidget && ask.href.indexOf('https://wa.me/') !== 0) {
+      e.preventDefault();
+      window.ChatWidget.send(ask.dataset.ask);
+    }
+    var share = e.target.closest('[data-share]');
+    if (share && navigator.share) {
+      navigator
+        .share({ title: share.dataset.title, url: share.dataset.share })
+        .catch(function () {});
+    }
+    var copy = e.target.closest('[data-copy]');
+    if (copy) {
+      var done = function () {
+        copy.textContent = 'Link copied ✓';
+        setTimeout(function () {
+          copy.textContent = 'Copy link';
+        }, 1500);
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(copy.dataset.copy).then(done, done);
+      else window.prompt('Copy this link', copy.dataset.copy);
+    }
     var cat = e.target.closest('[data-cat]');
     if (cat && cat.tagName === 'BUTTON') {
       document.querySelectorAll('.cats button').forEach(function (b) {
         b.setAttribute('aria-pressed', String(b === cat));
         b.className = 'btn sm' + (b === cat ? '' : ' ghost');
       });
-      document.querySelectorAll('#products .prod').forEach(function (p) {
-        p.classList.toggle('hidden', !!cat.dataset.cat && p.dataset.cat !== cat.dataset.cat);
-      });
+      filter();
     }
+  });
+
+  // Category + search together; the search filters as you type (the form still works without JS).
+  function filter() {
+    var on = document.querySelector('.cats [aria-pressed="true"]');
+    var c = on ? on.dataset.cat : '';
+    var box = document.querySelector('[data-search]');
+    var words = box ? box.value.toLowerCase().split(/\s+/).filter(Boolean) : [];
+    var shown = 0;
+    document.querySelectorAll('#products .prod').forEach(function (p) {
+      var text = p.dataset.text || '';
+      var ok =
+        (!c || p.dataset.cat === c) &&
+        words.every(function (w) {
+          return text.indexOf(w) >= 0;
+        });
+      p.classList.toggle('hidden', !ok);
+      if (ok) shown++;
+    });
+    var none = document.getElementById('nomatch');
+    if (none)
+      none.classList.toggle('hidden', shown > 0 || !document.querySelector('#products .prod'));
+  }
+  var searchBox = document.querySelector('[data-search]');
+  if (searchBox) searchBox.addEventListener('input', filter);
+  document.querySelectorAll('[data-share]').forEach(function (b) {
+    if (navigator.share) b.classList.remove('hidden');
   });
 })();

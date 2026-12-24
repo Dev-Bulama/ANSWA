@@ -1,0 +1,40 @@
+<%# What a shopper can do with product `p` (D-199): utility form, Add to cart, Ask about this, or Book. %>
+<% var act = p.action === 'book' && !links.bookUrl ? 'enquire' : p.action; %>
+<% var pageUrl = links.base + '/p/' + p.id; %>
+<% var askText = 'Hi! I’m interested in ' + p.name + ': ' + pageUrl; %>
+<% var askHref = links.wa ? 'https://wa.me/' + links.wa + '?text=' + encodeURIComponent(askText) : (chatUrl || pageUrl); %>
+<div class="row">
+  <% if (act === 'utility') { %>
+    <% if (typeof compact !== 'undefined' && !compact) { %><a class="btn" href="/s/<%= slug %>">Buy on the shop page</a><% } else { %>
+    <form class="ubuy" data-ubuy="<%= p.id %>" novalidate>
+      <% if (p.variants.length) { %>
+      <select aria-label="Plan for <%= p.name %>" data-variants>
+        <% p.variants.forEach(function(v){ %><option value="<%= v.id %>"><%= v.name %> · <%= v.priceLabel %></option><% }) %>
+      </select>
+      <% } %>
+      <input name="account" inputmode="<%= p.utility.service === 'other' ? 'text' : 'numeric' %>" autocomplete="off" placeholder="<%= p.utility.accountLabel %>" aria-label="<%= p.utility.accountLabel %>">
+      <% if (p.utility.service === 'electricity' && p.utility.meterType === 'ask') { %>
+      <select name="meterType" aria-label="Meter type"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select>
+      <% } %>
+      <% if (p.utility.amountMode === 'custom' && !p.variants.length) { %>
+      <input name="amount" inputmode="decimal" placeholder="Amount (<%= p.priceLabel %>)" aria-label="Amount">
+      <% } %>
+      <% if (p.utility.fee) { %><span class="muted small">+ service charge</span><% } %>
+      <span class="err" role="alert"></span>
+      <button class="btn sm" type="submit">Buy</button>
+    </form>
+    <% } %>
+  <% } else if (act === 'enquire') { %>
+    <a class="btn sm" href="<%= askHref %>" data-ask="<%= askText %>" <%= links.wa ? 'target=_blank rel=noopener' : '' %>>Ask about this</a>
+  <% } else if (act === 'book') { %>
+    <a class="btn sm" href="<%= links.bookUrl %>">Book now</a>
+  <% } else if (!p.inStock) { %><span class="tag bad">Sold out</span>
+  <% } else { %>
+    <% if (p.variants.length) { %>
+    <select aria-label="<%= (p.options[0] && p.options[0].name) || 'Option' %> for <%= p.name %>" data-variants>
+      <% p.variants.forEach(function(v){ %><option value="<%= v.id %>" <%= v.inStock ? '' : 'disabled' %>><%= v.name %><%= v.format === 'ebook' || v.format === 'audiobook' ? ' (instant download)' : '' %> · <%= v.priceLabel %><%= v.inStock ? '' : ' (sold out)' %></option><% }) %>
+    </select>
+    <% } %>
+    <button class="btn sm" data-add="<%= p.id %>">Add to cart</button>
+  <% } %>
+</div>

@@ -2578,3 +2578,10 @@ setup. Each product has a page `/s/:slug/p/:productId` (full description, photos
 `store.offline` closes only the store pages; carts, checkout and order pages keep working so chat sales don't
 break. `DELETE /commerce/storefront` (`deleteStore`) resets the store settings and listing; products stay.
 Colour: native colour picker + swatches + hex field.
+
+D-199 (store buttons per product): `products.buy_mode` (null = automatic) and `buyAction()` in `commerce/catalog.js`
+decide the button everywhere: store, product page, chat cards (`shop:ask:<id>`) and the cart API (`NOT_FOR_CART`).
+Automatic: listings and unpriced products are enquiries, the rest go in the cart; 'book' falls back to asking when the
+booking page is off. "Ask about this" opens the business's WhatsApp number with a prefilled message, else the store
+chat (`ChatWidget.send`), else the chat page. Store search: `?q=` filters server-side (name/description, escaped
+LIKE) and the page filters as you type. Product pages carry Share on WhatsApp (`wa.me/?text=`), native Share, Copy link.

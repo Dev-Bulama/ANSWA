@@ -650,7 +650,9 @@ class Widget {
                       ? `Notify me about ${c.name}`
                       : c.buttonTitle === 'Buy now'
                         ? `Buy ${c.name}`
-                        : `Add ${c.name}`,
+                        : c.buttonTitle === 'Ask about this'
+                          ? `Tell me about ${c.name}`
+                          : `Add ${c.name}`,
                   ),
               },
               c.buttonTitle,

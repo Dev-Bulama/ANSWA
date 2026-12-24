@@ -15,23 +15,16 @@
     </div>
     <div>
       <h1><%= p.name %></h1>
-      <div><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %></div>
+      <div><% if (p.action === 'enquire' && !p.price && !p.variants.length) { %><span class="muted">Price on request</span><% } else { %><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %><% } %></div>
       <% if (p.description) { %><div class="fulldesc"><%= p.description %></div><% } %>
       <% var attrs = Object.entries(p.attributes || {}); if (attrs.length) { %>
       <dl><% attrs.forEach(function(a){ %><dt><%= a[0] %></dt><dd><%= a[1] %></dd><% }) %></dl>
       <% } %>
-      <div class="row">
-        <% if (p.utility) { %>
-        <a class="btn" href="/s/<%= slug %>">Buy on the shop page</a>
-        <% } else if (!p.inStock) { %><span class="tag bad">Sold out</span>
-        <% } else { %>
-          <% if (p.variants.length) { %>
-          <select aria-label="<%= (p.options[0] && p.options[0].name) || 'Option' %> for <%= p.name %>" data-variants>
-            <% p.variants.forEach(function(v){ %><option value="<%= v.id %>" <%= v.inStock ? '' : 'disabled' %>><%= v.name %><%= v.format === 'ebook' || v.format === 'audiobook' ? ' (instant download)' : '' %> · <%= v.priceLabel %><%= v.inStock ? '' : ' (sold out)' %></option><% }) %>
-          </select>
-          <% } %>
-          <button class="btn" data-add="<%= p.id %>">Add</button>
-        <% } %>
+      <%- include('../partials/buy-row', { p: p, compact: false }) %>
+      <div class="share">
+        <a class="btn ghost sm wa" href="https://wa.me/?text=<%= encodeURIComponent(p.name + ' ' + canonical) %>" target="_blank" rel="noopener">Share on WhatsApp</a>
+        <button class="btn ghost sm hidden" type="button" data-share="<%= canonical %>" data-title="<%= p.name %>">Share</button>
+        <button class="btn ghost sm" type="button" data-copy="<%= canonical %>">Copy link</button>
       </div>
     </div>
   </article>

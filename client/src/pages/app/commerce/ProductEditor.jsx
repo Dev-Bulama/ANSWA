@@ -2,7 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, BookOpen, ImagePlus, Link2, Plus, Trash2, Upload, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  ImagePlus,
+  Link2,
+  Plus,
+  Share2,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { api, uploadRaw } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +33,7 @@ const EMPTY = {
   name: '',
   description: '',
   kind: 'physical',
+  buyMode: 'auto',
   price: '',
   compareAt: '',
   sku: '',
@@ -116,6 +127,7 @@ export default function ProductEditor() {
       name: p.name,
       description: p.description ?? '',
       kind: p.kind,
+      buyMode: p.buyMode ?? 'auto',
       price: toMajorInput(p.price),
       compareAt: toMajorInput(p.compareAt),
       sku: p.sku ?? '',
@@ -195,6 +207,7 @@ export default function ProductEditor() {
         name: v.name,
         description: v.description || null,
         kind: v.kind,
+        buyMode: v.buyMode,
         utility: utility ? utilityToBody(v.utility) : null,
         price:
           utility && v.utility.amountMode === 'custom' && !v.variants.length
@@ -318,6 +331,22 @@ export default function ProductEditor() {
                 }}
               >
                 <Link2 className="size-4" /> Copy product link
+              </Button>
+            )}
+            {!isNew && p?.status === 'active' && storeQ.data?.store?.url && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={storeQ.data.store.setup && !p.onStore}
+                onClick={() =>
+                  window.open(
+                    `https://wa.me/?text=${encodeURIComponent(`${p.name} ${storeQ.data.store.url}/p/${p.id}`)}`,
+                    '_blank',
+                    'noopener',
+                  )
+                }
+              >
+                <Share2 className="size-4" /> Share on WhatsApp
               </Button>
             )}
             {!isNew && (
@@ -739,6 +768,31 @@ export default function ProductEditor() {
                   </Select>
                 )}
               </Field>
+              {v.kind !== 'utility' && (
+                <Field
+                  label="How customers get it"
+                  hint={
+                    v.buyMode === 'auto'
+                      ? v.kind === 'listing'
+                        ? 'Automatic: customers ask about it (for properties and other listings).'
+                        : 'Automatic: Add to cart when it has a price, otherwise Ask about this.'
+                      : v.buyMode === 'enquire'
+                        ? 'Customers message you on WhatsApp or chat. Good for made-to-order, viewings and price on request.'
+                        : v.buyMode === 'book'
+                          ? 'Opens your booking page so they pick a time.'
+                          : 'Customers add it to the cart and pay online.'
+                  }
+                >
+                  {(a) => (
+                    <Select {...a} value={v.buyMode} onChange={set('buyMode')}>
+                      <option value="auto">Automatic</option>
+                      <option value="cart">Add to cart and pay online</option>
+                      <option value="enquire">Ask about this (message us)</option>
+                      <option value="book">Book an appointment</option>
+                    </Select>
+                  )}
+                </Field>
+              )}
               {v.kind === 'digital' && !v.variants.length && (
                 <div className="space-y-1">
                   <p className="text-sm font-medium">File buyers download</p>

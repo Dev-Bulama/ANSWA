@@ -155,7 +155,7 @@ function card(p) {
       utility: true,
       blurb: blurb(p.description),
     };
-  return {
+  const base = {
     id: p.id,
     name: p.name,
     price: multi
@@ -164,6 +164,19 @@ function card(p) {
     image: p.images[0] ?? null,
     cardImage: cardImagePath(p),
     inStock: p.inStock,
+    ...(p.action && p.action !== 'cart'
+      ? {
+          buttonId: `shop:ask:${p.id}`,
+          buttonTitle: 'Ask about this',
+          verb: 'Ask',
+          multi,
+          blurb: blurb(p.description),
+        }
+      : {}),
+  };
+  if (base.buttonId) return base;
+  return {
+    ...base,
     buttonId: p.inStock ? `shop:add:${p.id}` : `shop:notify:${p.id}`,
     buttonTitle: p.inStock ? (multi ? 'Choose options' : 'Add to cart') : 'Notify me',
     verb: p.inStock ? 'Add' : 'Notify',
@@ -271,6 +284,17 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
 
   if (id?.startsWith('shop:') && commerceOn) {
     const [, action, productId, variantId] = id.split(':');
+    if (action === 'ask') {
+      const p = await db('products')
+        .where({ workspace_id: ws.id, public_id: productId, status: 'active' })
+        .whereNull('deleted_at')
+        .first();
+      if (!p) return reply(channel, 'Sorry, that isn’t available any more.');
+      return reply(
+        channel,
+        `Happy to help with ${p.name}! What would you like to know: the price, availability, or ${p.kind === 'listing' ? 'arranging a viewing' : 'how to get it'}? Ask me here and I’ll answer, or bring in the team.`,
+      );
+    }
     if (action === 'add' || action === 'notify' || action === 'buy') {
       const p = await db('products')
         .where({ workspace_id: ws.id, public_id: productId })
@@ -289,6 +313,15 @@ export async function chatAction({ workspace: ws, conv, text, buttonId = null, c
           reply,
         });
       const full = (await catalog.hydrate([p]))[0];
+      // Properties, made-to-order and price-on-request items are talked through, not carted (D-199).
+      if (action !== 'notify' && full.action !== 'cart')
+        return chatAction({
+          workspace: ws,
+          conv,
+          text,
+          buttonId: `shop:ask:${productId}`,
+          channel,
+        });
       if (action === 'notify') {
         if (contact)
           await db.raw(
