@@ -55,6 +55,7 @@ const FILLERS = {
   action: () => 'pause',
   dripId: (b) => b.dripId,
   reviewId: (b) => b.reviewId,
+  productReviewId: (b) => b.productReviewId,
   itemId: (b) => b.itemId,
   genId: (b) => b.genId,
   postId: (b) => b.postId,
@@ -245,6 +246,7 @@ const BODIES = {
   },
   'POST /reviews': { source: 'google', rating: 1, body: 'Pwned' },
   'PATCH /reviews/:reviewId': { replyDraft: 'Pwned', replied: true },
+  'PATCH /product-reviews/:productReviewId': { status: 'hidden', reply: 'Pwned' },
   'PUT /review-settings': { enabled: false, message: 'Pwned {{link}} pwned' },
   'POST /content/images': { prompt: 'pwned image' },
   'POST /content/copy': { kind: 'caption', topic: 'pwned topic' },
@@ -281,6 +283,7 @@ async function snapshot(wsId) {
       .select('question', 'answer', 'status'),
     db('unanswered_questions').where({ workspace_id: wsId }).orderBy('id').select('status'),
     db('ai_keys').where({ workspace_id: wsId }).orderBy('id').select('key_hint'),
+    db('product_reviews').where({ workspace_id: wsId }).orderBy('id').select('status', 'reply'),
     db('ai_feedback').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('kb_chunks').where({ workspace_id: wsId }).count({ n: '*' }).first(),
     db('usage_events').where({ workspace_id: wsId }).count({ n: '*' }).first(),
@@ -686,6 +689,16 @@ describe('tenant isolation', () => {
       subtotal: 1000,
       currency: 'NGN',
       customer_name: 'B buyer',
+    });
+    b.productReviewId = newPublicId();
+    await db('product_reviews').insert({
+      public_id: b.productReviewId,
+      workspace_id: b.ws.id,
+      product_id: prodRow,
+      order_id: orderRow,
+      name: 'B buyer',
+      rating: 5,
+      body: 'B review',
     });
     b.paymentId = newPublicId();
     await db('payments').insert({

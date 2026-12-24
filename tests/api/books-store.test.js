@@ -326,6 +326,123 @@ describe('bookstore and AI store setup', () => {
     expect((rel.match(/class="card prod rel"/g) ?? []).length).toBeLessThanOrEqual(4);
   });
 
+  it('lets paying buyers review products, shows them on the product page, owner moderates', async () => {
+    const guide = (
+      await a.post(W('/products')).send({ name: 'Reading Guide', price: 150000, kind: 'digital' })
+    ).body.product;
+    const other = (
+      await a.post(W('/products')).send({ name: 'Bookmark Pack', price: 50000, kind: 'digital' })
+    ).body.product;
+    await a.post(W('/commerce/storefront/sync'));
+    const order = async (name) => {
+      const cart = (await pub.post(S('/api/cart'))).body.token;
+      await pub.post(S(`/api/cart/${cart}/items`)).send({ productId: guide.id, qty: 1 });
+      const out = await pub
+        .post(S(`/api/cart/${cart}/checkout`))
+        .send({ name, phone: '08035550000' });
+      expect(out.status, JSON.stringify(out.body)).toBe(200);
+      const o = await db('orders')
+        .where({ workspace_id: owner.ws.id })
+        .orderBy('id', 'desc')
+        .first();
+      return { o, ref: out.body.redirect.split('/').pop() };
+    };
+    const review = (token, body) => pub.post(`/o/${token}/review`).type('form').send(body);
+
+    // Not paid yet: no form, and posting is refused.
+    const first = await order('Chiamaka Obi 0803');
+    expect((await pub.get(`/o/${first.o.token}`)).text).not.toContain('Rate what you bought');
+    let r = await review(first.o.token, { productId: guide.id, rating: 5 });
+    expect(r.status).toBe(303);
+    expect(decodeURIComponent(r.headers.location)).toContain('once it’s paid');
+    expect(
+      await db('product_reviews').where({ workspace_id: owner.ws.id }).count({ n: '*' }).first(),
+    ).toMatchObject({ n: 0 });
+
+    await pub.post(`/pay/demo/${first.ref}`).type('form').send({ action: 'pay' });
+    const page = await pub.get(`/o/${first.o.token}`);
+    expect(page.text).toContain('Rate what you bought');
+    expect(page.text).toContain('Reading Guide');
+    // Only products in this order.
+    r = await review(first.o.token, { productId: other.id, rating: 1 });
+    expect(decodeURIComponent(r.headers.location)).toContain('isn’t in this order');
+    r = await review(first.o.token, { productId: guide.id, rating: 9 });
+    expect(decodeURIComponent(r.headers.location)).toContain('1 to 5 stars');
+    r = await review(first.o.token, {
+      productId: guide.id,
+      rating: 4,
+      body: 'Helpful <b>guide</b>',
+    });
+    expect(r.headers.location).toContain('reviewed=1');
+    // Again = an edit, not a second review.
+    await review(first.o.token, {
+      productId: guide.id,
+      rating: 5,
+      body: 'Very helpful <b>guide</b>',
+    });
+    let rows = await db('product_reviews').where({ workspace_id: owner.ws.id });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ rating: 5, name: 'Chiamaka O.', status: 'published' });
+
+    // Product page: average, count, escaped text, JSON-LD rating; star on the shop card.
+    let pp = (await pub.get(S(`/p/${guide.id}`))).text;
+    expect(pp).toContain('Very helpful &lt;b&gt;guide&lt;/b&gt;');
+    expect(pp).toContain('Verified buyer');
+    expect(pp).toContain(
+      '"aggregateRating":{"@type":"AggregateRating","ratingValue":5,"reviewCount":1}',
+    );
+    expect((await pub.get(S(''))).text).toContain(`/p/${guide.id}#reviews`);
+    expect((await pub.get(S(`/p/${other.id}`))).text).toContain('No reviews yet');
+
+    // Owner: list, reply, hide.
+    let list = await a.get(W('/product-reviews'));
+    expect(list.body).toMatchObject({ average: 5, published: 1 });
+    const id = list.body.reviews[0].id;
+    expect(list.body.reviews[0]).toMatchObject({ product: { name: 'Reading Guide' } });
+    await a.patch(W(`/product-reviews/${id}`)).send({ reply: 'Thank you, Chiamaka!' });
+    expect((await pub.get(S(`/p/${guide.id}`))).text).toContain('Thank you, Chiamaka!');
+    await a.patch(W(`/product-reviews/${id}`)).send({ status: 'hidden' });
+    pp = (await pub.get(S(`/p/${guide.id}`))).text;
+    expect(pp).not.toContain('Very helpful');
+    expect(pp).not.toContain('aggregateRating');
+    // The buyer editing it doesn't bring it back.
+    await review(first.o.token, { productId: guide.id, rating: 5, body: 'Back again' });
+    expect((await db('product_reviews').where({ public_id: id }).first()).status).toBe('hidden');
+
+    // Approve first: new reviews wait.
+    await a.put(W('/commerce/settings')).send({ productReviews: { approve: true } });
+    const second = await order('Tunde');
+    await pub.post(`/pay/demo/${second.ref}`).type('form').send({ action: 'pay' });
+    r = await review(second.o.token, { productId: guide.id, rating: 2, body: 'Late' });
+    expect(r.headers.location).toContain('reviewed=pending');
+    expect((await pub.get(S(`/p/${guide.id}`))).text).not.toContain('Late');
+    list = await a.get(W('/product-reviews?status=pending'));
+    expect(list.body.reviews).toHaveLength(1);
+    expect(list.body.reviews[0].name).toBe('Tunde');
+    await a.patch(W(`/product-reviews/${list.body.reviews[0].id}`)).send({ status: 'published' });
+    expect((await pub.get(S(`/p/${guide.id}`))).text).toContain('Late');
+
+    // Switched off: no form, no section.
+    await a
+      .put(W('/commerce/settings'))
+      .send({ productReviews: { enabled: false, approve: false } });
+    expect((await pub.get(`/o/${second.o.token}`)).text).not.toContain('Rate what you bought');
+    expect((await pub.get(S(`/p/${guide.id}`))).text).not.toContain('id="reviews"');
+    await a.put(W('/commerce/settings')).send({ productReviews: { enabled: true } });
+
+    // Another business can't see or change them.
+    const stranger = await makeUser({ name: 'Nosy Shop', plan: 'growth' });
+    const sa = await loginAs(stranger);
+    const theirs = await sa.get(`/api/w/${stranger.ws.public_id}/product-reviews`);
+    expect(theirs.body.reviews).toHaveLength(0);
+    const poke = await sa
+      .patch(`/api/w/${stranger.ws.public_id}/product-reviews/${id}`)
+      .send({ status: 'published' });
+    expect(poke.status).toBe(404);
+    rows = await db('product_reviews').where({ public_id: id }).first();
+    expect(rows.status).toBe('hidden');
+  });
+
   it('leaves other businesses untouched: stock limits, shop listing, store settings', async () => {
     const other = await makeUser({ name: 'Mama Put Kitchen', plan: 'growth' });
     await db('workspaces').where({ id: other.ws.id }).update({ industry: 'restaurant' });

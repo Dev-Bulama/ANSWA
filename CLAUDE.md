@@ -708,3 +708,7 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   (`pages/product.ejs`). Buttons per product: `buyAction()` + `products.buy_mode` (D-199), partial `partials/buy-row.ejs`,
   `storeLinks()` in `commerce/public.js` (WhatsApp number, booking page); store search `?q=`; `relatedProducts()`. SPA `commerce/StorefrontCard.jsx`.
   Tests `tests/api/books-store.test.js`.
+- Product reviews (D-200): `commerce/reviews.js` (`submitReview`, `reviewableItems`, `productReviews`, `ratingsFor`,
+  `listReviews`, `updateReview`), table `product_reviews`, form on `/o/:token` (`POST /o/:token/review`), section on the
+  product page (`partials/stars.ejs`), routes `/product-reviews(/:productReviewId)`, setting `commerce.productReviews`,
+  SPA `reviews/ProductReviews.jsx` (`reviews/products`).

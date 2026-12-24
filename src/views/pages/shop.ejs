@@ -33,6 +33,7 @@
       <a class="img" href="/s/<%= slug %>/p/<%= p.id %>" tabindex="-1" aria-hidden="true"><% if (p.images[0]) { %><img src="<%= p.images[0] %>" alt="" loading="lazy"><% } else { %><span><%= p.name.slice(0,1) %></span><% } %></a>
       <b><a class="plink" href="/s/<%= slug %>/p/<%= p.id %>"><%= p.name %></a></b>
       <div><% if (p.action === 'enquire' && !p.price && !p.variants.length) { %><span class="muted">Price on request</span><% } else { %><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %><% } %></div>
+      <% if (p.rating) { %><a class="rating small" href="/s/<%= slug %>/p/<%= p.id %>#reviews"><%- include('../partials/stars', { value: p.rating.average }) %> <span class="muted"><%= p.rating.average %> (<%= p.rating.count %>)</span></a><% } %>
       <% if (p.description) { %><div class="desc"><%= p.description %></div><% } %>
       <%- include('../partials/buy-row', { p: p }) %>
     </article>

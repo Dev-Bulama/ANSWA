@@ -68,6 +68,7 @@ const BulkSms = lazy(() => import('@/pages/app/campaigns/BulkSms'));
 const Reviews = lazy(() => import('@/pages/app/reviews/Reviews'));
 const ReviewRequests = lazy(() => import('@/pages/app/reviews/ReviewRequests'));
 const ReviewSettings = lazy(() => import('@/pages/app/reviews/ReviewSettings'));
+const ProductReviews = lazy(() => import('@/pages/app/reviews/ProductReviews'));
 const Email = lazy(() => import('@/pages/app/email/Email'));
 const EmailSetup = lazy(() => import('@/pages/app/email/Setup'));
 const EmailDomains = lazy(() =>
@@ -355,6 +356,7 @@ export default function App() {
           <Route path="campaigns/:campaignId/edit" element={lazyPage(<CampaignEditor />)} />
           <Route path="campaigns/:campaignId" element={lazyPage(<CampaignDetail />)} />
           <Route path="reviews" element={lazyPage(<Reviews />)} />
+          <Route path="reviews/products" element={lazyPage(<ProductReviews />)} />
           <Route path="reviews/requests" element={lazyPage(<ReviewRequests />)} />
           <Route path="reviews/settings" element={lazyPage(<ReviewSettings />)} />
           <Route path="growth" element={lazyPage(<Growth />)} />

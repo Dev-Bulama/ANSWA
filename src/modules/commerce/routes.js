@@ -21,6 +21,7 @@ import * as cartSvc from './cart.js';
 import * as orders from './orders.js';
 import * as downloads from './downloads.js';
 import * as storefront from './storefront.js';
+import * as productReviews from './reviews.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
@@ -282,6 +283,41 @@ export function registerCommerceRoutes(r) {
     validate({ params: WS, body: storeFields.extend({ offline: z.boolean().optional() }) }),
     async (req, res) => {
       res.json({ store: await storefront.updateStore(await freshWs(req), req.valid.body) });
+    },
+  );
+  // D-200: reviews buyers left on products.
+  r.get(
+    '/product-reviews',
+    requirePermission('workspace.read'),
+    validate({
+      params: WS,
+      query: z.object({
+        status: z.enum(['published', 'pending', 'hidden']).optional(),
+        productId: z.string().max(26).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.json(await productReviews.listReviews(req.ctx.workspace, req.valid.query));
+    },
+  );
+  r.patch(
+    '/product-reviews/:productReviewId',
+    requirePermission('commerce.manage'),
+    validate({
+      params: WS.extend({ productReviewId: z.string().max(26) }),
+      body: z.object({
+        status: z.enum(['published', 'hidden']).optional(),
+        reply: z.string().max(2000).nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const review = await productReviews.updateReview(
+        req.ctx.workspace,
+        req.valid.params.productReviewId,
+        req.valid.body,
+      );
+      await audit(req, 'commerce.product_review_updated', { targetType: 'product_review' });
+      res.json({ review });
     },
   );
   r.delete(

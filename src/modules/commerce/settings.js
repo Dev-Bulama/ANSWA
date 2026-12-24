@@ -32,6 +32,8 @@ export const DEFAULT_COMMERCE = {
     botId: null, // assistant on the store: a bot's public id, 'none', or null = the first assistant
     offline: false, // store page closed; chat checkouts and order pages keep working
   },
+  // D-200: buyers review what they bought from their order page; approve = owner checks first.
+  productReviews: { enabled: true, approve: false },
 };
 
 export const DEFAULT_BOOKINGS = {
@@ -72,6 +74,7 @@ export const commerceSettingsSchema = z
       .partial(),
     restockMessage: z.string().max(500),
     shopEnabled: z.boolean(),
+    productReviews: z.object({ enabled: z.boolean(), approve: z.boolean() }).partial(),
     store: z
       .object({
         name: z.string().trim().max(80),

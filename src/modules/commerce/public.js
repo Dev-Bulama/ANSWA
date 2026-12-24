@@ -32,6 +32,15 @@ import { formatTime, formatDay, formatWhen, todayIn, addDays } from '../bookings
 import { catalogCsv } from './wa-catalog.js';
 import { orderDownloads, sendDownload } from './downloads.js';
 import { logoUrl, storeBot } from './storefront.js';
+import * as productReviewSvc from './reviews.js';
+
+/** Puts `rating` ({ average, count }) on hydrated products, from their db rows (D-200). */
+async function withRatings(rows, products) {
+  const map = await productReviewSvc.ratingsFor(rows.map((r) => r.id));
+  const byPublic = new Map(rows.map((r) => [r.public_id, map.get(Number(r.id)) ?? null]));
+  for (const p of products) p.rating = byPublic.get(p.id) ?? null;
+  return products;
+}
 
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
 const byIp = (name, limit, windowSec) =>
@@ -92,7 +101,10 @@ export async function relatedProducts(ws, row, limit = 4) {
           .whereNotIn('id', same.map((r) => r.id).concat(0))
           .limit(12)
       : [];
-  const products = await catalog.hydrate([...same, ...others]);
+  const products = await withRatings(
+    [...same, ...others],
+    await catalog.hydrate([...same, ...others]),
+  );
   // Stable sort: same category stays ahead; in-stock beats sold out inside each group.
   const sameIds = new Set(same.map((r) => r.public_id));
   return products
@@ -239,7 +251,7 @@ export function registerStorePages(router) {
       })
       .orderBy('name')
       .limit(300);
-    const products = await catalog.hydrate(rows);
+    const products = await withRatings(rows, await catalog.hydrate(rows));
     const categories = [
       ...new Map(
         products.filter((p) => p.category).map((p) => [p.category.id, p.category]),
@@ -283,6 +295,9 @@ export function registerStorePages(router) {
       slug: ws.slug,
       p,
       related: await relatedProducts(ws, row),
+      reviews: productReviewSvc.reviewSettings(ws).enabled
+        ? await productReviewSvc.productReviews(row.id)
+        : null,
       links: await storeLinks(ws),
       canonical: `${env.APP_URL}/s/${ws.slug}/p/${p.id}`,
     });
@@ -483,8 +498,34 @@ export function registerStorePages(router) {
       pickup: commerceSettings(ws).pickup,
       justPaid: backFromGateway(req.query),
       downloads: await orderDownloads(o),
+      reviewItems: productReviewSvc.canReview(ws, o)
+        ? await productReviewSvc.reviewableItems(o)
+        : [],
+      reviewed:
+        req.query.reviewed === '1' ? 'ok' : req.query.reviewed === 'pending' ? 'pending' : null,
+      reviewError:
+        typeof req.query.reviewError === 'string' ? req.query.reviewError.slice(0, 120) : null,
     });
   });
+
+  // D-200: the buyer rates a product from their order (form post; the order token is the key).
+  router.post(
+    '/o/:token/review',
+    byIp('order-review', 20, 600),
+    express.urlencoded({ extended: false, limit: '10kb' }),
+    async (req, res, next) => {
+      const found = await orderByToken(req.params.token);
+      if (!found) return next();
+      const back = `/o/${encodeURIComponent(req.params.token)}`;
+      try {
+        const r = await productReviewSvc.submitReview(found.ws, found.o, req.body ?? {});
+        res.redirect(303, `${back}?reviewed=${r.status === 'pending' ? 'pending' : '1'}#review`);
+      } catch (err) {
+        const msg = err instanceof z.ZodError ? 'Please choose 1 to 5 stars.' : err.message;
+        res.redirect(303, `${back}?reviewError=${encodeURIComponent(msg)}#review`);
+      }
+    },
+  );
 
   // D-197: an eBook / audiobook the buyer paid for.
   router.get(

@@ -27,6 +27,29 @@
   <% } else if (order.paymentStatus !== 'paid' && order.items.some(function(i){ return i.download; })) { %>
   <section class="u9 card"><p class="muted small">Your eBook / audiobook download appears here as soon as payment is confirmed.</p></section>
   <% } %>
+  <% if (reviewItems.length) { %>
+  <section class="u9 card" id="review" aria-labelledby="review-h">
+    <h2 id="review-h">Rate what you bought</h2>
+    <% if (reviewed === 'ok') { %><div class="notice ok" role="status">Thank you! Your review is on the product page.</div><% } %>
+    <% if (reviewed === 'pending') { %><div class="notice info" role="status">Thank you! Your review will show once the shop has checked it.</div><% } %>
+    <% if (reviewError) { %><div class="notice bad" role="alert"><%= reviewError %></div><% } %>
+    <p class="muted small">Your first name and the first letter of your surname are shown with your review.</p>
+    <% reviewItems.forEach(function(it, n){ %>
+    <form method="post" action="/o/<%= token %>/review" class="rv-form">
+      <input type="hidden" name="productId" value="<%= it.productId %>">
+      <fieldset>
+        <legend><b><%= it.name %></b><% if (it.review) { %> <span class="muted small">· <%= it.review.status === 'pending' ? 'waiting for approval' : it.review.status === 'hidden' ? 'not shown' : 'your review is live' %></span><% } %></legend>
+        <div class="rate">
+          <% [5,4,3,2,1].forEach(function(v){ %><input type="radio" id="r<%= n %>-<%= v %>" name="rating" value="<%= v %>" <%= it.review && it.review.rating === v ? 'checked' : '' %> required><label for="r<%= n %>-<%= v %>" title="<%= v %> star<%= v === 1 ? '' : 's' %>"><span class="sr-only"><%= v %> star<%= v === 1 ? '' : 's' %></span><span aria-hidden="true">★</span></label><% }) %>
+        </div>
+      </fieldset>
+      <label class="sr-only" for="rb<%= n %>">Your review of <%= it.name %></label>
+      <textarea id="rb<%= n %>" name="body" rows="3" maxlength="2000" placeholder="What did you like? How was the quality and delivery? (optional)"><%= it.review ? it.review.body : '' %></textarea>
+      <button class="btn sm"><%= it.review ? 'Update review' : 'Post review' %></button>
+    </form>
+    <% }) %>
+  </section>
+  <% } %>
   <section class="u9 card">
     <h2>Items</h2>
     <% order.items.forEach(function(i, n){ %><div class="line"><span class="name"><%= i.qty %> × <%= i.name %></span><span><%= i.totalLabel %></span></div>

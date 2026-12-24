@@ -2588,3 +2588,17 @@ LIKE) and the page filters as you type. Product pages carry Share on WhatsApp (`
 
 D-199 (you may also like): `relatedProducts(ws, row)` in `commerce/public.js`: up to 4 store products, same category
 first, in stock before sold out, newest first; never the product itself, utilities, unlisted or other workspaces' products.
+
+## D-200: Product reviews from verified buyers
+
+- Table `product_reviews` (one per product per order, unique `order_id + product_id`), service `commerce/reviews.js`.
+- Only buyers review: the form is on the order page `/o/:token` (`POST /o/:token/review`, a plain form post, rate limited)
+  once `payment_status = 'paid'` and the order isn't cancelled/refunded. Utility lines can't be reviewed. Posting again edits
+  the review; a review the owner hid stays hidden. The order token is the credential, like downloads and payments.
+- Names are first name + surname initial (`displayName`, digits/`@`/`+` stripped) so no phone numbers or emails leak.
+- No rating gating (as D-069): every star level is published unless the owner turns on `commerce.productReviews.approve`
+  (then all new reviews wait as `pending`). The owner can hide any review or reply (`GET /product-reviews`,
+  `PATCH /product-reviews/:productReviewId`, SPA Reviews → Products).
+- Product page: average, star breakdown, newest 10 reviews with replies, JSON-LD `Product` + `AggregateRating` (nonce script,
+  `<` escaped). Shop and related cards show the average when there are published reviews.
+- The "order completed" message links to `/o/:token#review` when the order has something to review.

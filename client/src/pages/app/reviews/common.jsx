@@ -8,6 +8,7 @@ export function ReviewTabs() {
       label="Reviews"
       tabs={[
         ['reviews', 'Reviews', true],
+        ['reviews/products', 'Products'],
         ['reviews/requests', 'Requests'],
         ['reviews/settings', 'Settings'],
       ]}

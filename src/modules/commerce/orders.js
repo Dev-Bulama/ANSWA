@@ -4,6 +4,7 @@
  * with a public status page and a PDF receipt.
  */
 import { db } from '../../db/knex.js';
+import { canReview, reviewableItems } from './reviews.js';
 import { itemFileId, orderDownloads } from './downloads.js';
 import { env } from '../../config/env.js';
 import { AppError, notFound } from '../../lib/errors.js';
@@ -216,7 +217,10 @@ const CUSTOMER_TEXT = {
   ready: (o, s) =>
     `Your order #${o.number} is ready for pickup${s.pickup.address ? ` at ${s.pickup.address}` : ''}. See you soon!`,
   out_for_delivery: (o) => `Your order #${o.number} is on its way! 🚚`,
-  completed: (o) => `Order #${o.number} is complete. Thank you for shopping with us!`,
+  completed: (o, s) =>
+    !s?.reviewable
+      ? `Order #${o.number} is complete. Thank you for shopping with us!`
+      : `Order #${o.number} is complete. Thank you for shopping with us! How did you like it? Rate your items here: ${orderUrl(o)}#review`,
   cancelled: (o, s, note) =>
     `Your order #${o.number} was cancelled.${note ? ` ${note}` : ''} Reply here if you have any questions.`,
   refunded: (o) =>
@@ -267,6 +271,9 @@ export async function setOrderStatus(
     const s = { ...commerceSettings(ws) };
     // D-197: eBooks / audiobooks are ready the moment payment lands.
     if (status === 'paid') s.downloads = (await orderDownloads(fresh)).length;
+    // D-200: ask for a review only when something in the order can be reviewed.
+    if (status === 'completed')
+      s.reviewable = canReview(ws, fresh) && (await reviewableItems(fresh)).length > 0;
     const sent = await messageCustomer({
       workspace: ws,
       conversationId: fresh.conversation_id,

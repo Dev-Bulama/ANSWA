@@ -212,6 +212,8 @@ export const ARTICLES = [
       'Click **Edit store** to change the name, logo, colour, welcome text or chat assistant at any time.',
       'Every product has its own page with the full description and all photos. Open the product and click **Copy product link** or **Share on WhatsApp** to use it in an ad or a status post.',
       'Shoppers can search your store by name or description, and each product page suggests up to four others under **You may also like** (same category first).',
+      '**Product reviews:** once a customer has paid, their order page asks them to rate each item (1 to 5 stars and a comment). Reviews show on the product page with the average, and stars appear on your store. Only buyers can review, so every review is real. When you mark an order **Completed**, the customer’s message includes the link.',
+      'See and answer them under **Reviews → Products**: reply (your reply shows under the review), hide one that breaks your rules, or switch on **Check reviews before they show**. Low ratings are never hidden automatically.',
       'Not everything should go in a cart. In each product, **How customers get it** chooses the button: **Add to cart** (pay online), **Ask about this** (they message you on WhatsApp or chat: good for property, cars, made-to-order and price on request) or **Book an appointment** (opens your booking page). Automatic picks Ask about this for listings and anything without a price.',
       'Need a break? Switch off **Store open to customers**: visitors see “closed for now”, and orders started in chat still work.',
       '**Delete store** removes the store’s name, logo and product list. Your products, orders and customers stay, and you can set the store up again any time.',

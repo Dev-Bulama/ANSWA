@@ -631,6 +631,20 @@ export const TOURS = {
       },
     ],
   },
+  'reviews/products': {
+    title: 'Product reviews',
+    steps: [
+      {
+        title: 'Reviews from real buyers',
+        text: 'Once a customer pays, their order page asks them to rate each product. Only buyers can review, so every review is genuine.',
+        target: 'title',
+      },
+      {
+        title: 'Reply, hide or approve',
+        text: 'Thank people with a reply that shows on the product page. Hide a review that breaks your rules, or switch on checking before reviews go live.',
+      },
+    ],
+  },
   'reviews/requests': {
     title: 'Review requests',
     steps: [
