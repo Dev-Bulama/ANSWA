@@ -9,7 +9,7 @@ import { AppError, notFound } from '../../lib/errors.js';
 import { newPublicId } from '../../lib/ids.js';
 import { formatMoney } from '../../lib/money.js';
 import { scoped } from '../../lib/tenantRepo.js';
-import { imageUrls, lineKind } from './catalog.js';
+import { imageUrls, lineKind, unlimitedStock } from './catalog.js';
 import { commerceSettings } from './settings.js';
 import { lineName, validateInputs } from './utility.js';
 
@@ -117,11 +117,7 @@ export async function setItem(
   );
   const next = Math.max(0, Math.min(999, (add && i >= 0 ? items[i].qty : 0) + Number(qty)));
   const left =
-    p.track_stock && lineKind(p, v) !== 'digital'
-      ? v
-        ? (v.stock ?? 0)
-        : (p.stock ?? 0)
-      : Infinity;
+    p.track_stock && !unlimitedStock(v) ? (v ? (v.stock ?? 0) : (p.stock ?? 0)) : Infinity;
   if (next > left)
     throw new AppError(
       'OUT_OF_STOCK',
@@ -185,7 +181,7 @@ export async function totals(ws, cart, { fulfilment = 'delivery', zoneId = null 
     const unit = u ? u.amount + u.fee : Number(v?.price ?? p.price);
     currency = p.currency;
     const kind = lineKind(p, v);
-    const left = p.track_stock && kind !== 'digital' ? (v ? (v.stock ?? 0) : (p.stock ?? 0)) : null;
+    const left = p.track_stock && !unlimitedStock(v) ? (v ? (v.stock ?? 0) : (p.stock ?? 0)) : null;
     if (left != null && it.qty > left)
       warnings.push(left > 0 ? `Only ${left} of ${p.name} left.` : `${p.name} is out of stock.`);
     lines.push({

@@ -140,6 +140,40 @@ describe('bookstore and AI store setup', () => {
     expect((await pub.get(S(''))).text).toContain('Short Tales');
   });
 
+  it('leaves other businesses untouched: stock limits, shop listing, store settings', async () => {
+    const other = await makeUser({ name: 'Mama Put Kitchen', plan: 'growth' });
+    await db('workspaces').where({ id: other.ws.id }).update({ industry: 'restaurant' });
+    const b = await loginAs(other);
+    const OW = (p) => `/api/w/${other.ws.public_id}${p}`;
+    // An existing kind of digital product that tracks stock keeps its limit.
+    const seats = await b.post(OW('/products')).send({
+      name: 'Cooking class seat',
+      price: 1000000,
+      kind: 'digital',
+      trackStock: true,
+      stock: 1,
+    });
+    expect(seats.status, JSON.stringify(seats.body)).toBe(201);
+    const cart = (await pub.post(`/s/${other.ws.slug}/api/cart`)).body.token;
+    const add = await pub
+      .post(`/s/${other.ws.slug}/api/cart/${cart}/items`)
+      .send({ productId: seats.body.product.id, qty: 2 });
+    expect(add.body.error?.code).toBe('OUT_OF_STOCK');
+    // Its shop isn't affected by the bookstore's store setup: every active product shows.
+    const shop = await pub.get(`/s/${other.ws.slug}`);
+    expect(shop.text).toContain('Cooking class seat');
+    expect(shop.text).not.toContain('Page Turners');
+    expect(shop.text).not.toContain('Stories for every reader');
+    expect((await b.get(OW('/commerce/storefront'))).body.store).toMatchObject({
+      setup: false,
+      waiting: 0,
+    });
+    // And the bookstore's routes can't touch it.
+    expect(
+      (await a.post(`/api/w/${other.ws.public_id}/commerce/storefront/sync`)).status,
+    ).toBeGreaterThanOrEqual(403);
+  });
+
   it('has the new industries and countries', async () => {
     const meta = (await a.get('/api/workspaces/meta')).body;
     expect(meta.industries).toEqual(expect.arrayContaining(['bookstore', 'home_care']));

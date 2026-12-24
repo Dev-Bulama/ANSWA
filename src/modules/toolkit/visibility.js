@@ -47,7 +47,7 @@ export const nounFor = (category) => {
   const c = String(category ?? '')
     .trim()
     .toLowerCase();
-  return NOUNS[c] ?? (c.replace(/[_-]+/g, ' ') || 'business');
+  return (Object.hasOwn(NOUNS, c) && NOUNS[c]) || c.replace(/[_-]+/g, ' ') || 'business';
 };
 
 /** The questions a customer would ask. */

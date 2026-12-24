@@ -25,6 +25,9 @@ export const FORMAT_LABEL = {
   audiobook: 'Audiobook (download)',
 };
 
+/** eBook/audiobook variants never run out. Every other product keeps its own stock rules (D-197). */
+export const unlimitedStock = (variant) => DIGITAL_FORMATS.includes(variant?.format);
+
 /** What a cart line is: a digital format variant is digital, a paperback physical, else the product's kind. */
 export function lineKind(product, variant) {
   if (variant?.format) return DIGITAL_FORMATS.includes(variant.format) ? 'digital' : 'physical';
@@ -135,7 +138,7 @@ export function serializeProduct(p, { variants = [], category = null, files = {}
       price: v.price == null ? Number(p.price) : Number(v.price),
       priceLabel: formatMoney(v.price ?? p.price, p.currency),
       stock: v.stock,
-      inStock: !p.track_stock || DIGITAL_FORMATS.includes(v.format) || (v.stock ?? 0) > 0,
+      inStock: !p.track_stock || unlimitedStock(v) || (v.stock ?? 0) > 0,
       format: v.format ?? null,
       file: v.file_id ? (files[v.file_id] ?? { name: 'File' }) : null,
     })),
@@ -363,7 +366,7 @@ export async function isOutOfStock(p) {
 /** Change stock by delta (negative to reserve). Returns false if not enough stock. */
 export async function adjustStock(trx, product, variant, delta) {
   if (!product.track_stock) return true;
-  if (DIGITAL_FORMATS.includes(variant?.format)) return true; // downloads never run out
+  if (unlimitedStock(variant)) return true; // downloads never run out
   const table = variant ? 'product_variants' : 'products';
   const id = variant ? variant.id : product.id;
   const q = trx(table).where({ id });

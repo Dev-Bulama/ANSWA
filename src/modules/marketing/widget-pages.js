@@ -66,7 +66,9 @@ function siteFromWorkspace(ws, bot) {
       'Questions about prices, opening hours or orders? Our assistant answers instantly, day and night.',
     cta: settings.profile?.phone || 'Open today',
     topics: ['Home', 'About', 'Services', 'Contact'],
-    cards: (CARDS[ws.industry] ?? CARDS.default).map(([title, body]) => ({ title, body })),
+    cards: (Object.hasOwn(CARDS, ws.industry ?? '') ? CARDS[ws.industry] : CARDS.default).map(
+      ([title, body]) => ({ title, body }),
+    ),
     city: settings.city ?? '',
   };
 }

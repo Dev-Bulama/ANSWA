@@ -2565,3 +2565,9 @@ every active product on the store (`products.store_listed_at`). After setup the 
 so new products wait until the owner presses **Sync recently added products** (`syncStore`), unless
 `store.autoSync` lists them on create (`saveProduct`). Before setup, nothing changes (every active product shows).
 Card `StorefrontCard.jsx` on Products and Website builder.
+
+Audit follow-up (D-197): industry rules are looked up with `Object.hasOwn` (agency clients may store any industry
+text, so names like `constructor` must not match object built-ins; same for widget-page cards and `nounFor`).
+Only eBook/audiobook variants skip stock (`unlimitedStock`); existing `digital` products keep their stock rules.
+Rules never state formats or free offers the business didn't list. `tests/unit/industry-isolation.test.js` checks
+that every industry without a rule gets exactly the old prompt.
