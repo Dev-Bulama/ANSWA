@@ -1,4 +1,5 @@
 /** Growth Agent API for a workspace (D-100): settings, pause/resume, prospects, approvals. */
+import { suggestPlaces } from './places.js';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
@@ -121,6 +122,23 @@ export function registerGrowthRoutes(r) {
     async (req, res) => {
       res.json({ plan: await planSearch(req.ctx.workspace, req.valid.body.text) });
     },
+  );
+
+  // D-196: "Suggest places": cities for "Where to look" (AI, else a built-in list) + fixes for wrong entries.
+  r.post(
+    '/growth/places/suggest',
+    MANAGE,
+    validate({
+      params: WS,
+      body: z.object({
+        area: z.string().trim().max(200).default(''),
+        count: z.coerce.number().int().min(1).max(40).default(15),
+        existing: z.array(z.string().trim().max(160)).max(100).default([]),
+        service: z.string().trim().max(200).default(''),
+        categories: z.array(z.string().max(40)).max(20).default([]),
+      }),
+    }),
+    async (req, res) => res.json(await suggestPlaces(req.ctx.workspace, req.valid.body)),
   );
 
   // D-165: re-read the business (products, services, knowledge) and rebuild who buys from it.

@@ -2534,3 +2534,14 @@ unhooks, never deletes) or a new local one bought on their account. Lines are `o
 `twilio`; `numberDriver()` builds their driver (webhook signatures use their token), so every existing-number
 path (webhooks, realtime, routing, release, SMS credentials) goes through `numberDriver`. Telnyx own accounts are
 left out: its webhooks are verified with the platform's public key. Setting `voice.ownTwilio.allowed`.
+
+## D-196: "Suggest places" and keeping the business's existing number
+
+Owners typed places like "Ohio, Canada" or whole countries (searched only around their centre). `growth/places.js`
+(`suggestPlaces`, route `POST /growth/places/suggest`) lists cities for an area the owner types, else the brand
+kit location or the workspace country: AI picks towns that fit the business, otherwise a built-in list of large
+cities per country (region named first). `checkPlaces` flags impossible entries (a US state in Canada, a
+Canadian province in the USA); AI may add other fixes, but only for lines the owner already has. Nothing is
+saved until the owner adds the picks and presses Save. The phone dialog gains "Use the business number I already
+have": forward calls (any carrier; Canadian landline codes added), connect a Twilio/Voicebip number directly, or
+port it to Twilio and then connect it.

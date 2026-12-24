@@ -633,6 +633,45 @@ function ConnectDialog({ open, onClose, workspace, voicebip }) {
           </Button>
         </div>
       )}
+      <details className="mt-4 rounded-lg border border-border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">
+          Use the business number I already have
+        </summary>
+        <ul className="mt-2 list-disc space-y-2 pl-5 text-muted-foreground">
+          <li>
+            <b className="text-foreground">Any phone (mobile, landline, office system):</b> keep it.
+            Get an AI line here first, then forward the calls you don’t answer to it with the codes
+            under <b>Keep your number: forward it</b>. Customers still call your usual number. Pick
+            an AI line in {countryName(country)} so forwarding stays a local call.
+          </li>
+          {twilioOk && (
+            <li>
+              <b className="text-foreground">Your number is on Twilio:</b> the assistant can answer
+              it directly.{' '}
+              <button type="button" className="underline" onClick={() => setTwilio(true)}>
+                Use my own Twilio
+              </button>
+              , then <b>A number I already have</b>.
+            </li>
+          )}
+          {voicebip?.allowed && country === 'NG' && (
+            <li>
+              <b className="text-foreground">Your number is on Voicebip:</b>{' '}
+              <button type="button" className="underline" onClick={() => setOwn(true)}>
+                Use my own Voicebip
+              </button>
+              .
+            </li>
+          )}
+          {twilioOk && (
+            <li>
+              <b className="text-foreground">Move it for good:</b> most phone companies let you move
+              (“port”) a number to Twilio. In Twilio open <b>Phone Numbers → Port &amp; Host</b>;
+              once it arrives, connect it the Twilio way above.
+            </li>
+          )}
+        </ul>
+      </details>
       {voicebip?.allowed && country === 'NG' && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
           <p className="min-w-0 text-sm text-muted-foreground">

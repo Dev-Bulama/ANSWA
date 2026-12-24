@@ -1287,6 +1287,38 @@ function Setup({ base, data }) {
     },
     onError: errorToast,
   });
+  const placeLines = () =>
+    places
+      .split(/\n|;/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  const [area, setArea] = useState('');
+  const [found, setFound] = useState(null);
+  const suggestPlaces = useMutation({
+    mutationFn: () =>
+      api.post(`${base}/places/suggest`, {
+        area,
+        count: 15,
+        existing: placeLines(),
+        service: s.service ?? '',
+        categories: s.categories,
+      }),
+    onSuccess: (r) => {
+      setFound({ ...r, picked: r.places });
+      if (!r.places.length && !r.fixes.length) toast.info('No new places to add for that area');
+    },
+    onError: errorToast,
+  });
+  const addFound = () => {
+    const now = placeLines();
+    const fixed = now.map(
+      (p) => found.fixes.find((f) => f.from === p && f.apply !== false)?.to ?? p,
+    );
+    const merged = [...new Set([...fixed, ...found.picked])].slice(0, 100);
+    setPlaces(merged.join('\n'));
+    setFound(null);
+    toast.success('Places added. Press Save to keep them.');
+  };
   const rebuild = useMutation({
     mutationFn: () => api.post(`${base}/icp`),
     onSuccess: () => {
@@ -1497,7 +1529,7 @@ function Setup({ base, data }) {
           <Field
             label="Where to look"
             error={errors.places}
-            hint="Up to 100, one city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Austin, Texas”. A whole country or state is only searched around its centre, so list cities. Countries that need prior consent for cold email (UK, EU, Canada, Australia, South Africa) are skipped."
+            hint="Up to 100, one city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Hamilton, Ontario, Canada”. A whole country or state is only searched around its centre, so list cities (or let Suggest places do it). In Canada, Australia and New Zealand only addresses a business publishes itself are emailed; in the UK only companies; most EU countries are skipped."
           >
             {(p) => (
               <Textarea
@@ -1508,6 +1540,103 @@ function Setup({ base, data }) {
               />
             )}
           </Field>
+          <div className="min-w-0 rounded-lg border border-border p-3">
+            <p className="text-sm font-medium">Suggest places</p>
+            <p className="text-xs text-muted-foreground">
+              Type a country, state or region (or leave it empty for your own area) and we list the
+              cities worth searching. We also point out entries that look wrong.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Input
+                className="min-w-0 flex-1"
+                aria-label="Area to suggest places in"
+                placeholder="e.g. Ontario, Canada"
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    suggestPlaces.mutate();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                onClick={() => suggestPlaces.mutate()}
+                loading={suggestPlaces.isPending}
+              >
+                <Sparkles className="size-4" /> Suggest places
+              </Button>
+            </div>
+            {found && (found.places.length > 0 || found.fixes.length > 0) && (
+              <div className="mt-3 space-y-3">
+                {found.fixes.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium">Looks wrong</p>
+                    {found.fixes.map((f, i) => (
+                      <label key={f.from} className="flex min-w-0 items-start gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={f.apply !== false}
+                          onChange={(e) =>
+                            setFound((cur) => ({
+                              ...cur,
+                              fixes: cur.fixes.map((x, j) =>
+                                j === i ? { ...x, apply: e.target.checked } : x,
+                              ),
+                            }))
+                          }
+                        />
+                        <span className="min-w-0">
+                          Change “{f.from}” to “{f.to}”
+                          {f.why && <span className="text-muted-foreground"> ({f.why})</span>}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {found.places.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium">
+                      Places in {found.area} ({found.picked.length} picked)
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {found.places.map((p) => {
+                        const on = found.picked.includes(p);
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() =>
+                              setFound((cur) => ({
+                                ...cur,
+                                picked: on ? cur.picked.filter((x) => x !== p) : [...cur.picked, p],
+                              }))
+                            }
+                            className={`rounded-full border px-3 py-1 text-sm ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}
+                          >
+                            {p}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={addFound}>
+                    Add to the list
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setFound(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 

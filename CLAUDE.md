@@ -410,6 +410,7 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   D-191: `soloName` (solo-trade trading names are people), people-only agents fall back to every solo kind,
   `termForms` in `posts.js`, prospects `postsWaiting` + `searchReady`, posts with a phone → Contacts (`onPhone`),
   Google key falls back to `integrations.googlePlaces.apiKey`.
+  D-196: `places.js` (`suggestPlaces`, `checkPlaces`, `builtinPlaces`), route `POST /growth/places/suggest`.
   D-194: `consentProblem()` (setting `publishedCountries`: CA/AU/NZ published address, GB companies only) replaces
   the blanket `blockedCountries` check; `placesKeyRefused` alerts staff.
   D-192: posts/intent run even when the map fails (`askPlaces` falls back to `s.places`) or no prospects can be

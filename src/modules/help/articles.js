@@ -164,6 +164,7 @@ export const ARTICLES = [
     tips: [
       'Turn on **Missed-call text-back** so anyone the AI couldn’t reach gets an SMS or WhatsApp right away.',
       'In Nigeria and already on Voicebip? In **Get your AI phone line**, click **Use my own Voicebip**, paste your API key and get a +234 line billed to your Voicebip account. It doesn’t use your plan’s lines or minutes.',
+      'Want customers to keep calling the number you already have? Get an AI line, then forward the calls you don’t answer to it with the codes under **Keep your number: forward it** (pick an AI line in your own country so forwarding stays a local call). If your number is already on Twilio, the assistant can answer it directly: **Use my own Twilio → A number I already have**.',
       'Outside the countries we have numbers for (the dialog says so), or already on Twilio? Click **Use my own Twilio**: sign in at console.twilio.com, upgrade the account and add credit, then copy the **Account SID** and **Auth Token** from the Console home page and paste them. Pick **A number I already have** (we point it at your assistant; releasing it later only unhooks it) or **A new number** in your country. Twilio bills you directly, and these lines don’t use your plan’s lines or minutes. If Twilio asks for your address or ID first, add it under **Phone Numbers → Regulatory Compliance** in Twilio.',
     ],
   },
@@ -325,6 +326,7 @@ export const ARTICLES = [
       'The agent only reads public pages, respects robots.txt, never guesses email addresses and stops at the first unsubscribe.',
       'Phone numbers found on business websites are saved to **Contacts** (they are never cold-texted automatically). To text them yourself, open **Campaigns → Bulk SMS** and choose **From the Growth Agent**.',
       'Want individuals, not companies? Set **Who to find** to **Individuals only**. The agent then looks for self-employed people (tutors, photographers, tailors, artisans, health workers) and people asking for what you sell in public posts. Most people don’t publish an email in a post, so they wait on the **Buyer posts** tab for you to reply there; a phone number in the post is saved to **Contacts**.',
+      'Not sure where to look? Under **Where to look**, type a country, state or region (or leave it empty for your own area) and click **Suggest places**. Tick the cities you want and click **Add to the list**, then **Save**. It also points out entries that look wrong, like a US state listed under Canada.',
       'Canada, Australia and New Zealand: the agent only writes to an address the business publishes on its own website (or its own email domain), about their work, as the law there allows. UK: companies on their own email domain only, never sole traders. Most EU countries need prior consent, so businesses there are skipped with the reason shown.',
     ],
   },

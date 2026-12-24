@@ -456,7 +456,8 @@ export async function getNumber(repo, publicId) {
 /** Carrier codes for "forward when busy / unanswered" (GSM standard + common US carriers). */
 export const FORWARDING_GUIDES = [
   {
-    carrier: 'Most GSM networks (MTN, Airtel, Glo, 9mobile, T-Mobile, AT&T)',
+    carrier:
+      'Most mobile networks (MTN, Airtel, Glo, 9mobile, Safaricom, Vodacom, Rogers, Bell, Telus, Fido, T-Mobile, AT&T, EE, Vodafone)',
     noAnswer: '**61*{number}#',
     busy: '**67*{number}#',
     unreachable: '**62*{number}#',
@@ -468,6 +469,10 @@ export const FORWARDING_GUIDES = [
     busy: '*71{number}',
     unreachable: '*71{number}',
     cancel: '*73',
+  },
+  {
+    carrier: 'Home phone in Canada (Bell, Telus, Rogers)',
+    note: 'Dial *92 then {number} for calls you don’t answer, and *90 then {number} when the line is busy. *93 and *91 turn them off.',
   },
   {
     carrier: 'Landline / VoIP / PBX',
