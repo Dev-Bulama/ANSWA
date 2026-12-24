@@ -2,7 +2,18 @@
  * Phone numbers → E.164 for de-duplication. Handles the formats our customers
  * type: "+234 803 555 0100", "0803 555 0100" (NG local), "(214) 555-0190" (US).
  */
-const DIAL = { NG: '234', US: '1', GH: '233', KE: '254', ZA: '27', GB: '44', CA: '1' };
+const DIAL = {
+  NG: '234',
+  US: '1',
+  GH: '233',
+  KE: '254',
+  ZA: '27',
+  GB: '44',
+  CA: '1',
+  AU: '61',
+  NZ: '64',
+  IE: '353',
+};
 
 /** @returns {string|null} E.164 (e.g. +2348035550100) or null if it doesn't look like a phone number. */
 export function normalizePhone(raw, country = 'NG') {

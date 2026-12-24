@@ -30,6 +30,7 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
     provider: 'twilio',
     dialect: 'twiml',
     canRecordLiveCalls: true,
+    accountSid,
     authToken,
     async testConnection() {
       await providerFetch(`${base}.json`, { headers: { authorization: auth } });
@@ -72,6 +73,23 @@ export function twilioVoiceDriver({ accountSid, authToken, apiBase }) {
         }),
       });
       return { sid: json?.sid, meta: {} };
+    },
+    /** The account's own numbers (D-195: a business connecting its Twilio account picks one). */
+    async listOwnNumbers({ limit = 50 } = {}) {
+      const { json } = await providerFetch(
+        `${base}/IncomingPhoneNumbers.json?PageSize=${Number(limit) || 50}`,
+        { headers: { authorization: auth } },
+      );
+      return (json?.incoming_phone_numbers ?? []).map((n) => ({
+        sid: n.sid,
+        e164: n.phone_number,
+        friendlyName: n.friendly_name,
+        voiceUrl: n.voice_url || null,
+        capabilities: {
+          voice: Boolean(n.capabilities?.voice),
+          sms: Boolean(n.capabilities?.sms ?? n.capabilities?.SMS),
+        },
+      }));
     },
     async updateNumber(sid, { voiceUrl, statusCallback, smsUrl }) {
       await providerFetch(`${base}/IncomingPhoneNumbers/${sid}.json`, {

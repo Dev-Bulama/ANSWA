@@ -19,6 +19,8 @@ import {
 } from './settings.js';
 import * as numbers from './numbers.js';
 import * as voicebip from './voicebip.js';
+import * as ownTwilio from './own-twilio.js';
+import { normalizePhone } from '../../lib/phone.js';
 import * as waCalls from './whatsapp-calls.js';
 import { applyPhoneVoice, phoneVoices } from './phone-voices.js';
 import { callBack } from './callback.js';
@@ -161,10 +163,7 @@ export function registerReceptionistRoutes(r) {
       params: WS,
       body: z.object({
         // Provider results can be formatted ("+1 214-555-0142"): keep + and digits.
-        e164: z
-          .string()
-          .transform((v) => v.replace(/[^\d+]/g, ''))
-          .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, 'Not a full international number')),
+        e164: z.string().trim().min(5).max(40),
         type: z.enum(['local', 'toll_free', 'mobile']).default('local'),
         country: z
           .string()
@@ -183,8 +182,19 @@ export function registerReceptionistRoutes(r) {
     }),
     async (req, res) => {
       const b = req.valid.body;
+      // Providers can format numbers ("+1 214-555-0142", "12145550142"): read it for the chosen country.
+      const e164 = normalizePhone(b.e164, b.country);
+      if (!e164)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'That number doesn’t look right. Pick another one.',
+          422,
+          {
+            details: { fields: { e164: 'Not a full international number' } },
+          },
+        );
       const s = receptionistSettings(req.ctx.workspace);
-      const row = await numbers.buyNumber(req.ctx.workspace, b, { botId: s.botId });
+      const row = await numbers.buyNumber(req.ctx.workspace, { ...b, e164 }, { botId: s.botId });
       if (b.forwardedFrom)
         await db('phone_numbers').where({ id: row.id }).update({ forwarded_from: b.forwardedFrom });
       await audit(req, 'receptionist.number.buy', {
@@ -254,6 +264,98 @@ export function registerReceptionistRoutes(r) {
       await voicebip.disconnectOwn(req.ctx.workspace);
       await audit(req, 'receptionist.voicebip.disconnect', { targetType: 'integration' });
       res.json(await voicebip.ownStatus(req.ctx.workspace));
+    },
+  );
+  // D-195: what this business can do for a line in a country (ours, or its own Twilio/Voicebip account).
+  r.get(
+    '/receptionist/numbers/options',
+    requirePermission('workspace.read'),
+    validate({
+      params: WS,
+      query: z.object({
+        country: z
+          .string()
+          .transform((v) => v.toUpperCase())
+          .pipe(z.string().regex(/^[A-Z]{2}$/))
+          .optional(),
+      }),
+    }),
+    async (req, res) =>
+      res.json(
+        await numbers.lineOptions(
+          req.ctx.workspace,
+          req.valid.query.country ?? req.ctx.workspace.country ?? 'US',
+        ),
+      ),
+  );
+  // The business's own Twilio account (D-195): any country Twilio sells numbers in, on their bill.
+  r.get('/receptionist/twilio', requirePermission('workspace.read'), async (req, res) =>
+    res.json(await ownTwilio.twilioStatus(req.ctx.workspace)),
+  );
+  r.post(
+    '/receptionist/twilio',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        accountSid: z
+          .string()
+          .trim()
+          .regex(/^AC[0-9a-fA-F]{32}$/, 'Starts with AC, then 32 letters and numbers'),
+        authToken: z.string().trim().min(16).max(128),
+      }),
+    }),
+    async (req, res) => {
+      const out = await ownTwilio.connectTwilio(req.ctx.workspace, req.valid.body);
+      await audit(req, 'receptionist.twilio.connect', { targetType: 'integration' });
+      res.status(201).json(out);
+    },
+  );
+  r.delete(
+    '/receptionist/twilio',
+    requirePermission('channels.manage'),
+    validate({ params: WS }),
+    async (req, res) => {
+      const out = await ownTwilio.disconnectTwilio(req.ctx.workspace);
+      await audit(req, 'receptionist.twilio.disconnect', { targetType: 'integration' });
+      res.json(out);
+    },
+  );
+  r.get('/receptionist/twilio/numbers', requirePermission('channels.manage'), async (req, res) =>
+    res.json({ numbers: await ownTwilio.listTwilioNumbers(req.ctx.workspace) }),
+  );
+  r.post(
+    '/receptionist/numbers/connect-twilio',
+    requirePermission('channels.manage'),
+    validate({
+      params: WS,
+      body: z.object({
+        sid: z
+          .string()
+          .regex(/^PN[0-9a-fA-F]{32}$/)
+          .nullish(),
+        country: z
+          .string()
+          .transform((v) => v.toUpperCase())
+          .pipe(z.string().regex(/^[A-Z]{2}$/))
+          .default('US'),
+        areaCode: z
+          .string()
+          .regex(/^\d{2,5}$/)
+          .nullish(),
+      }),
+    }),
+    async (req, res) => {
+      const s = receptionistSettings(req.ctx.workspace);
+      const row = await ownTwilio.connectTwilioLine(req.ctx.workspace, req.valid.body, {
+        botId: s.botId,
+      });
+      await audit(req, 'receptionist.number.connect', {
+        targetType: 'phone_number',
+        targetId: row.public_id,
+        meta: { e164: row.e164, ownAccount: true, provider: 'twilio' },
+      });
+      res.status(201).json({ number: numbers.serializeNumber(row) });
     },
   );
   // WhatsApp calls answered by the AI receptionist (D-178).

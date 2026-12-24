@@ -82,7 +82,37 @@ export async function searchNumbers({
   const results = await driver.searchNumbers({ country, type, areaCode, contains, limit });
   return {
     demo: Boolean(driver.isMock),
-    numbers: results.map(({ cost: _cost, block: _block, ...n }) => n),
+    // Providers don't always answer in strict E.164 ("1 905…", "+1 (905) …"): fix it here, drop the rest.
+    numbers: results
+      .map(({ cost: _cost, block: _block, ...n }) => ({
+        ...n,
+        e164: normalizePhone(n.e164, country),
+      }))
+      .filter((n) => n.e164),
+  };
+}
+
+/**
+ * D-195: what a business in `country` can do for a phone line: a line from us (a real provider covers the
+ * country), or its own account (Twilio anywhere, Voicebip for Nigeria).
+ */
+export async function lineOptions(ws, country) {
+  const driver = await voiceDriver(null, { country }).catch(() => null);
+  const configured = Object.values(await providerStatus()).some((p) => p.configured);
+  const { twilioStatus } = await import('./own-twilio.js');
+  const { ownStatus } = await import('./voicebip.js');
+  const [twilio, voicebip] = await Promise.all([twilioStatus(ws), ownStatus(ws)]);
+  return {
+    country,
+    // A real line from the platform in this country (not demo numbers).
+    platform: Boolean(driver && !driver.isMock),
+    // Demo numbers only because nothing real covers this country while real providers exist elsewhere.
+    uncovered: Boolean(configured && (!driver || driver.isMock)),
+    demo: Boolean(driver?.isMock),
+    own: {
+      twilio,
+      voicebip: { ...voicebip, fits: country === 'NG' },
+    },
   };
 }
 
@@ -95,6 +125,7 @@ export function serializeNumber(n) {
     locality: n.locality,
     isDemo: n.provider === 'demo',
     ownAccount: Boolean(n.own_account),
+    provider: n.own_account ? n.provider : undefined,
     lineKind: n.line_kind ?? 'phone',
     capabilities: typeof n.capabilities === 'string' ? JSON.parse(n.capabilities) : n.capabilities,
     forwardedFrom: n.forwarded_from,
@@ -115,7 +146,7 @@ export function serializeNumber(n) {
 export async function buyNumber(
   ws,
   { e164, type = 'local', country = 'US', locality = null },
-  { botId = null, found = null, driver: chosen = null } = {},
+  { botId = null, found = null, driver: chosen = null, existing = null } = {},
 ) {
   const own = Boolean(chosen?.own);
   // Lines on the business's own provider account are on their bill: no plan limit.
@@ -160,14 +191,19 @@ export async function buyNumber(
       : null;
   let bought;
   try {
-    bought = await driver.buyNumber(number, {
-      ...voiceUrls(row),
-      smsUrl: null,
-      name: `${ws.name} · ${number}`,
-      providerId: found?.providerId ?? null,
-      greeting: `Hello, this is ${ws.name}.`,
-      voice: pinned || receptionistSettings(ws).phoneVoice || undefined,
-    });
+    // D-195: a number the business already has on its own account: point it at us, don't buy one.
+    if (existing?.sid) {
+      await driver.updateNumber(existing.sid, { ...voiceUrls(row), smsUrl: null });
+      bought = { sid: existing.sid, meta: { attached: true } };
+    } else
+      bought = await driver.buyNumber(number, {
+        ...voiceUrls(row),
+        smsUrl: null,
+        name: `${ws.name} · ${number}`,
+        providerId: found?.providerId ?? null,
+        greeting: `Hello, this is ${ws.name}.`,
+        voice: pinned || receptionistSettings(ws).phoneVoice || undefined,
+      });
   } catch (err) {
     logger.warn({ err: err.message, provider: driver.provider }, 'number purchase failed');
     // The business's own account: let the caller explain a bad key or low balance.
@@ -201,8 +237,8 @@ export async function buyNumber(
     driver.provider === 'twilio'
       ? encrypt(
           JSON.stringify({
-            accountSid: cfg.twilio.accountSid,
-            authToken: await getSecret('voice.twilio.authToken'),
+            accountSid: driver.accountSid ?? cfg.twilio.accountSid,
+            authToken: driver.authToken ?? (await getSecret('voice.twilio.authToken')),
             from: number,
           }),
         )
@@ -376,7 +412,7 @@ async function connectLineIn(
 registerJob('voice.route', async ({ publicId }) => {
   const n = await db('phone_numbers').where({ public_id: publicId, status: 'active' }).first();
   if (!n) return;
-  const driver = await voiceDriver(n.provider);
+  const driver = await numberDriver(n);
   if (!driver?.routeNumber) return;
   if (!(await driver.routeNumber(n))) throw new Error('Number not active yet');
   const meta =
@@ -388,7 +424,17 @@ registerJob('voice.route', async ({ publicId }) => {
 
 export async function releaseNumber(n) {
   const driver = await numberDriver(n);
-  if (driver && n.provider_sid && n.provider !== 'demo') await driver.releaseNumber(n);
+  const meta =
+    typeof n.provider_meta === 'string'
+      ? JSON.parse(n.provider_meta || '{}')
+      : (n.provider_meta ?? {});
+  // D-195: a number the business brought from its own account stays theirs: we only unhook it.
+  if (meta?.attached) {
+    if (driver?.updateNumber && n.provider_sid)
+      await driver
+        .updateNumber(n.provider_sid, { voiceUrl: '', statusCallback: '', smsUrl: '' })
+        .catch((err) => logger.warn({ err: err.message }, 'unhooking own number failed'));
+  } else if (driver && n.provider_sid && n.provider !== 'demo') await driver.releaseNumber(n);
   await db('phone_numbers')
     .where({ id: n.id })
     .update({ status: 'released', released_at: new Date() });

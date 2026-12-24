@@ -78,6 +78,19 @@ function HousePicker({ house, value, onPick, saving }) {
   );
 }
 
+const codes = (v) =>
+  String(v ?? '')
+    .split(/[\s,]+/)
+    .map((c) => c.trim().toUpperCase())
+    .filter((c) => /^[A-Z]{2}$/.test(c));
+/** D-194: the two country lists back into rules; countries removed from both are switched off. */
+function publishedRules(s, before = {}) {
+  const out = Object.fromEntries(Object.keys(before).map((k) => [k, 'off']));
+  for (const c of codes(s.published)) out[c] = 'published';
+  for (const c of codes(s.corporate)) out[c] = 'corporate';
+  return out;
+}
+
 export default function AdminGrowth() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['admin-growth'], queryFn: () => api.get('/admin/growth') });
@@ -85,7 +98,20 @@ export default function AdminGrowth() {
   const [braveKey, setBraveKey] = useState('');
   const [googleKey, setGoogleKey] = useState('');
   useEffect(() => {
-    if (q.data) setS({ ...q.data.settings, blocked: q.data.settings.blockedCountries.join(', ') });
+    if (q.data) {
+      const pub = q.data.settings.publishedCountries ?? {};
+      const of = (rule) =>
+        Object.entries(pub)
+          .filter(([, v]) => v === rule)
+          .map(([k]) => k)
+          .join(', ');
+      setS({
+        ...q.data.settings,
+        blocked: q.data.settings.blockedCountries.join(', '),
+        published: of('published'),
+        corporate: of('corporate'),
+      });
+    }
   }, [q.data]);
   const put = useMutation({
     mutationFn: (body) => api.put('/admin/growth', body),
@@ -118,6 +144,7 @@ export default function AdminGrowth() {
         .split(/[\s,]+/)
         .map((c) => c.trim().toUpperCase())
         .filter(Boolean),
+      publishedCountries: publishedRules(s, q.data.settings.publishedCountries),
       brave: { enabled: s.brave.enabled },
       ...(braveKey ? { braveApiKey: braveKey } : {}),
       google: { enabled: s.google?.enabled !== false },
@@ -233,7 +260,7 @@ export default function AdminGrowth() {
             </div>
             <Field
               label="Countries we never cold-email"
-              hint="Two-letter codes. These require prior consent for marketing email (EU/EEA, UK, Canada, Australia, South Africa…)."
+              hint="Two-letter codes. These require prior consent for marketing email (EU/EEA, UK, Canada, Australia, South Africa…). The two lists below let published business addresses through in some of them."
             >
               {(p) => (
                 <Textarea
@@ -244,6 +271,32 @@ export default function AdminGrowth() {
                 />
               )}
             </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Allowed: address on their own website"
+                hint="Canada (CASL), Australia, New Zealand: a relevant email to an address the business publishes itself. Wins over the list above."
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={s.published}
+                    onChange={(e) => set({ published: e.target.value })}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Allowed: companies on their own domain"
+                hint="UK (PECR): companies only, never sole traders or personal mailboxes."
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={s.corporate}
+                    onChange={(e) => set({ corporate: e.target.value })}
+                  />
+                )}
+              </Field>
+            </div>
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-sm font-medium">Use Google Places first</p>

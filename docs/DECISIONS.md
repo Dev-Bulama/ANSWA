@@ -2510,3 +2510,27 @@ as empty rows that could never be sent to, and a business with no contacts had n
 only reachable contacts (and says how many visitors are hidden), explains what to do when there are none, and
 lets the owner type customers in (`people: [{ name?, phone?, email? }]` on `POST /review-requests`). Typed
 people reuse a contact with the same phone/email (`findDuplicate`) or become a manual contact first.
+
+## D-194: Cold email by country: published business addresses
+
+Canada was on the blanket "needs prior consent" list, so every Canadian prospect was skipped. CASL allows a
+relevant business message to an address the person conspicuously published (implied consent), as do the
+Australian Spam Act and New Zealand's UEMA; UK PECR allows email to corporate subscribers (not sole traders).
+`growth.publishedCountries` (`published` | `corporate` | `off`) wins over `blockedCountries`; `consentProblem()`
+in `growth/service.js` checks the first address, any alternate the verifier picks and the decision-maker's.
+`published`: the address is on the business's own website (`signals.emails`) or its own domain. `corporate`:
+`party` business, own domain, not a free mailbox. Admin edits both lists on Admin → Growth. A refused Google
+Places key now alerts staff (`placesKeyRefused`, every 6 h) and tells businesses it isn't theirs to fix.
+
+## D-195: Phone lines on the business's own Twilio account
+
+The platform's voice providers don't cover every country (a Canadian business got demo numbers, and picking
+one failed on a strict E.164 check). Numbers are now normalised for the chosen country (search results and
+`POST /receptionist/numbers`), and `GET /receptionist/numbers/options?country=` says whether we have real
+lines there (`uncovered` = real providers exist, none for this country). The dialog then leads with
+"Use my own Twilio": Account SID + Auth Token (checked, encrypted in `integrations` `twilio_voice`), then a
+number already on their account (only its webhooks change: `existing.sid`, `provider_meta.attached`; release
+unhooks, never deletes) or a new local one bought on their account. Lines are `own_account` with provider
+`twilio`; `numberDriver()` builds their driver (webhook signatures use their token), so every existing-number
+path (webhooks, realtime, routing, release, SMS credentials) goes through `numberDriver`. Telnyx own accounts are
+left out: its webhooks are verified with the platform's public key. Setting `voice.ownTwilio.allowed`.

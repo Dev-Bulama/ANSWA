@@ -17,10 +17,236 @@ const COUNTRIES = [
   ['US', 'United States'],
   ['CA', 'Canada'],
   ['GB', 'United Kingdom'],
+  ['AU', 'Australia'],
+  ['IE', 'Ireland'],
   ['NG', 'Nigeria'],
   ['ZA', 'South Africa'],
   ['KE', 'Kenya'],
 ];
+const countryName = (c) => COUNTRIES.find(([k]) => k === c)?.[1] ?? c;
+
+/**
+ * The business's own Twilio account (D-195): any country Twilio sells numbers in. Paste the Account SID and
+ * Auth Token, then use a number already on the account or get a new local one, billed by Twilio.
+ */
+function OwnTwilio({ workspace, country, onDone, onBack }) {
+  const qc = useQueryClient();
+  const [sid, setSid] = useState('');
+  const [token, setToken] = useState('');
+  const [error, setError] = useState(null);
+  const [tab, setTab] = useState('existing');
+  const [where, setWhere] = useState(country);
+  const [areaCode, setAreaCode] = useState('');
+  const status = useQuery({
+    queryKey: ['twilio-own', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/receptionist/twilio`),
+  });
+  const connected = status.data?.connected;
+  const mine = useQuery({
+    queryKey: ['twilio-own-numbers', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/receptionist/twilio/numbers`),
+    enabled: Boolean(connected),
+  });
+  const link = useMutation({
+    mutationFn: () =>
+      api.post(`/w/${workspace.id}/receptionist/twilio`, {
+        accountSid: sid.trim(),
+        authToken: token.trim(),
+      }),
+    onSuccess: () => {
+      setError(null);
+      qc.invalidateQueries({ queryKey: ['twilio-own', workspace.id] });
+      toast.success('Twilio connected');
+    },
+    onError: (err) => setError(err.fields?.accountSid ?? err.message),
+  });
+  const line = useMutation({
+    mutationFn: (body) => api.post(`/w/${workspace.id}/receptionist/numbers/connect-twilio`, body),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['twilio-own-numbers', workspace.id] });
+      onDone(r);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  if (status.isLoading) return <Skeleton className="h-40" />;
+  if (!connected)
+    return (
+      <div className="space-y-4" data-testid="own-twilio">
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>
+            Sign up or sign in at{' '}
+            <a
+              href="https://console.twilio.com"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline"
+            >
+              console.twilio.com
+            </a>
+            .
+          </li>
+          <li>
+            <b>Upgrade</b> the account and add some credit (trial accounts can only call numbers you
+            verify).
+          </li>
+          <li>
+            On the Console home page, under <b>Account Info</b>, copy the <b>Account SID</b> and the{' '}
+            <b>Auth Token</b> and paste them below.
+          </li>
+          <li>Then pick a number you already have, or get a new one. We connect it for you.</li>
+        </ol>
+        <Field label="Account SID" error={error}>
+          {(p) => (
+            <Input
+              {...p}
+              autoComplete="off"
+              placeholder="AC…"
+              value={sid}
+              onChange={(e) => setSid(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Auth Token">
+          {(p) => (
+            <Input
+              {...p}
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+            />
+          )}
+        </Field>
+        <p className="text-xs text-muted-foreground">
+          Your number and calls are billed by Twilio to your account, and don’t count against your
+          plan. We keep the token encrypted.
+        </p>
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button variant="ghost" onClick={onBack}>
+            Back
+          </Button>
+          <Button
+            onClick={() => link.mutate()}
+            loading={link.isPending}
+            disabled={!/^AC[0-9a-fA-F]{32}$/.test(sid.trim()) || token.trim().length < 16}
+          >
+            <KeyRound className="size-4" /> Connect Twilio
+          </Button>
+        </div>
+      </div>
+    );
+  const list = mine.data?.numbers ?? [];
+  return (
+    <div className="space-y-4" data-testid="own-twilio">
+      <Alert variant="success" title="Your Twilio account is connected">
+        {status.data.accountSid} · the number and calls are billed by Twilio.
+      </Alert>
+      <div className="flex gap-2" role="tablist">
+        {[
+          ['existing', 'A number I already have'],
+          ['new', 'A new number'],
+        ].map(([k, l]) => (
+          <Button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            size="sm"
+            variant={tab === k ? 'default' : 'outline'}
+            onClick={() => setTab(k)}
+          >
+            {l}
+          </Button>
+        ))}
+      </div>
+      {tab === 'existing' ? (
+        mine.isLoading ? (
+          <Skeleton className="h-24" />
+        ) : mine.error ? (
+          <Alert variant="danger" title="Couldn’t read your Twilio numbers">
+            {mine.error.message}
+          </Alert>
+        ) : !list.length ? (
+          <p className="rounded-lg border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
+            No numbers on this Twilio account yet. Choose <b>A new number</b>, or buy one in the
+            Twilio Console (Phone Numbers → Buy a number) and come back.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {list.map((n) => (
+              <li key={n.sid} className="flex items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium tabular-nums">{phone(n.e164)}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {n.inUse
+                      ? 'Already connected here'
+                      : n.elsewhere
+                        ? 'Answers somewhere else now: using it moves its calls to your assistant'
+                        : n.name}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={n.inUse || line.isPending}
+                  loading={line.isPending && line.variables?.sid === n.sid}
+                  onClick={() => line.mutate({ sid: n.sid, country: where })}
+                >
+                  Use this
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Country" hint="Any country Twilio sells numbers in.">
+            {(p) => (
+              <Input
+                {...p}
+                list="twilio-countries"
+                maxLength={2}
+                value={where}
+                onChange={(e) => setWhere(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+              />
+            )}
+          </Field>
+          <datalist id="twilio-countries">
+            {COUNTRIES.map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </datalist>
+          <Field label="Area code" optional hint="Leave empty for any number.">
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="numeric"
+                value={areaCode}
+                onChange={(e) => setAreaCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        {tab === 'new' && (
+          <Button
+            onClick={() => line.mutate({ country: where, areaCode: areaCode || null })}
+            loading={line.isPending}
+            disabled={where.length !== 2}
+          >
+            <PhoneCall className="size-4" /> Get a {countryName(where)} number on my Twilio
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * The business's own Voicebip account (D-128): paste the API key, we create the webhook
@@ -157,9 +383,18 @@ function OwnVoicebip({ workspace, status, areaCode, setAreaCode, onDone, onBack 
 function ConnectDialog({ open, onClose, workspace, voicebip }) {
   const qc = useQueryClient();
   const [own, setOwn] = useState(false);
+  const [twilio, setTwilio] = useState(false);
   const [country, setCountry] = useState(
     COUNTRIES.some(([k]) => k === workspace.country) ? workspace.country : 'US',
   );
+  // D-195: can we give a real line in this country, or should they use their own account?
+  const options = useQuery({
+    queryKey: ['line-options', workspace.id, country],
+    queryFn: () => api.get(`/w/${workspace.id}/receptionist/numbers/options?country=${country}`),
+    enabled: open,
+  });
+  const uncovered = Boolean(options.data?.uncovered);
+  const twilioOk = options.data?.own?.twilio?.allowed !== false;
   const [areaCode, setAreaCode] = useState('');
   const [results, setResults] = useState(null);
   const [done, setDone] = useState(null);
@@ -242,6 +477,22 @@ function ConnectDialog({ open, onClose, workspace, voicebip }) {
         </div>
       </Dialog>
     );
+  if (twilio)
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Use my own Twilio account"
+        description="A local number in your country on your own Twilio account. You pay Twilio directly."
+      >
+        <OwnTwilio
+          workspace={workspace}
+          country={country}
+          onDone={finish}
+          onBack={() => setTwilio(false)}
+        />
+      </Dialog>
+    );
   if (own)
     return (
       <Dialog
@@ -271,13 +522,19 @@ function ConnectDialog({ open, onClose, workspace, voicebip }) {
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            onClick={() => connect.mutate()}
-            loading={connect.isPending}
-            disabled={choose.isPending}
-          >
-            <PhoneCall className="size-4" /> Get my number
-          </Button>
+          {uncovered && twilioOk ? (
+            <Button onClick={() => setTwilio(true)}>
+              <KeyRound className="size-4" /> Use my own Twilio
+            </Button>
+          ) : (
+            <Button
+              onClick={() => connect.mutate()}
+              loading={connect.isPending}
+              disabled={choose.isPending || uncovered}
+            >
+              <PhoneCall className="size-4" /> Get my number
+            </Button>
+          )}
         </>
       }
     >
@@ -312,52 +569,71 @@ function ConnectDialog({ open, onClose, workspace, voicebip }) {
           )}
         </Field>
       </div>
-      <details className="mt-4" onToggle={(e) => e.currentTarget.open && !results && search()}>
-        <summary className="cursor-pointer text-sm text-muted-foreground">
-          I’d like to pick the number myself
-        </summary>
-        {results && (
-          <div className="mt-3">
-            {results.demo && (
-              <Alert className="mb-3" title="Demo numbers">
-                Fictional numbers for trying things out.
-              </Alert>
-            )}
-            {!results.numbers.length ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                No numbers free here. Try another area code.
-              </p>
-            ) : (
-              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                {results.numbers.map((n) => (
-                  <li key={n.e164} className="flex items-center gap-3 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium tabular-nums">{phone(n.e164)}</p>
-                      {n.locality && (
-                        <p className="truncate text-xs text-muted-foreground">{n.locality}</p>
-                      )}
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="shrink-0"
-                      onClick={() => choose.mutate(n)}
-                      loading={choose.isPending && choose.variables?.e164 === n.e164}
-                      disabled={choose.isPending || connect.isPending}
-                    >
-                      Use this
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Button variant="link" size="sm" className="mt-1 px-0" onClick={search}>
-              <Search className="size-4" /> Show other numbers
-            </Button>
-          </div>
-        )}
-      </details>
-      {voicebip?.allowed && (
+      {uncovered && (
+        <Alert className="mt-4" title={`We don’t have ${countryName(country)} numbers yet`}>
+          You can still get a local line today: connect your own Twilio account (about 5 minutes)
+          and use a number you already have there, or get a new one. Twilio bills you directly; the
+          AI answers exactly the same way.
+        </Alert>
+      )}
+      {!uncovered && (
+        <details className="mt-4" onToggle={(e) => e.currentTarget.open && !results && search()}>
+          <summary className="cursor-pointer text-sm text-muted-foreground">
+            I’d like to pick the number myself
+          </summary>
+          {results && (
+            <div className="mt-3">
+              {results.demo && (
+                <Alert className="mb-3" title="Demo numbers">
+                  Fictional numbers for trying things out.
+                </Alert>
+              )}
+              {!results.numbers.length ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  No numbers free here. Try another area code.
+                </p>
+              ) : (
+                <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                  {results.numbers.map((n) => (
+                    <li key={n.e164} className="flex items-center gap-3 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium tabular-nums">{phone(n.e164)}</p>
+                        {n.locality && (
+                          <p className="truncate text-xs text-muted-foreground">{n.locality}</p>
+                        )}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => choose.mutate(n)}
+                        loading={choose.isPending && choose.variables?.e164 === n.e164}
+                        disabled={choose.isPending || connect.isPending}
+                      >
+                        Use this
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button variant="link" size="sm" className="mt-1 px-0" onClick={search}>
+                <Search className="size-4" /> Show other numbers
+              </Button>
+            </div>
+          )}
+        </details>
+      )}
+      {twilioOk && !uncovered && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+          <p className="min-w-0 text-sm text-muted-foreground">
+            Have a Twilio account, or a number on Twilio already? Use it and pay Twilio directly.
+          </p>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => setTwilio(true)}>
+            <KeyRound className="size-4" /> Use my own Twilio
+          </Button>
+        </div>
+      )}
+      {voicebip?.allowed && country === 'NG' && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
           <p className="min-w-0 text-sm text-muted-foreground">
             Have a Voicebip account? Use your own key and pay Voicebip directly.
@@ -453,7 +729,11 @@ export default function Numbers() {
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-2 font-medium tabular-nums">
                           {phone(n.e164)} {n.isDemo && <Badge variant="secondary">Demo</Badge>}
-                          {n.ownAccount && <Badge variant="outline">Your Voicebip account</Badge>}
+                          {n.ownAccount && (
+                            <Badge variant="outline">
+                              Your {n.provider === 'twilio' ? 'Twilio' : 'Voicebip'} account
+                            </Badge>
+                          )}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
                           {[

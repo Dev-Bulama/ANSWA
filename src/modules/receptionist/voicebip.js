@@ -32,17 +32,18 @@ async function buildOwn(creds) {
   return voicebipVoiceDriver({ ...cfg, ...creds, own: true });
 }
 
-/** The business's own Voicebip driver, or null when it hasn't connected one. */
-export async function ownDriver(wsId) {
+/** The business's own provider driver (Voicebip by default, Twilio D-195), or null when not connected. */
+export async function ownDriver(wsId, provider = PROVIDER) {
+  if (provider === 'twilio') return (await import('./own-twilio.js')).ownTwilioDriver(wsId);
   const r = await row(wsId);
   if (!r?.credentials_enc) return null;
   return buildOwn(JSON.parse(decrypt(r.credentials_enc)));
 }
 
-/** The driver that owns this number: the business's own Voicebip account, or the platform's. */
+/** The driver that owns this number: the business's own account (Voicebip or Twilio), or the platform's. */
 export async function numberDriver(number) {
   if (!number) return null;
-  if (number.own_account) return ownDriver(number.workspace_id);
+  if (number.own_account) return ownDriver(number.workspace_id, number.provider);
   return voiceDriver(number.provider);
 }
 

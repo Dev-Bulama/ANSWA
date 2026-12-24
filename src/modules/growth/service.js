@@ -995,6 +995,35 @@ export function scoreProspect(p, agent, pitch = 'engagement') {
   return { score: Math.min(100, score), reason: why.join(', ') || 'matches your ideal customer' };
 }
 
+/**
+ * D-194: may this address get a first business email without prior consent? Null when yes, else the reason.
+ * `publishedCountries` (CASL, Spam Act, PECR) allow an address the business published itself, for an email
+ * about their work; every other country in `blockedCountries` needs consent first.
+ */
+export function consentProblem(p, cfg) {
+  const country = p.country ? String(p.country).toUpperCase() : null;
+  if (!country || !p.email) return null;
+  const rule = cfg.publishedCountries?.[country];
+  const email = String(p.email).toLowerCase();
+  const domain = email.split('@')[1] ?? '';
+  const ownDomain = Boolean(
+    p.domain &&
+    (domain === p.domain || domain.endsWith(`.${p.domain}`) || p.domain.endsWith(`.${domain}`)),
+  );
+  const onSite = (json(p.signals)?.emails ?? []).some((e) => String(e).toLowerCase() === email);
+  if (rule === 'published') {
+    if (ownDomain || (onSite && p.website)) return null;
+    return `In ${country} we only write to an address the business publishes on its own website`;
+  }
+  if (rule === 'corporate') {
+    if ((p.party ?? 'business') === 'business' && ownDomain && !FREE_MAIL.test(email)) return null;
+    return `In ${country} we only write to companies on their own email domain (not sole traders)`;
+  }
+  if ((cfg.blockedCountries ?? []).includes(country))
+    return `Cold email needs prior consent in ${country}`;
+  return null;
+}
+
 async function skip(p, reason) {
   await db('growth_prospects')
     .where({ id: p.id })
@@ -1070,14 +1099,17 @@ export async function qualify(prospectId) {
   }
   const local = p.email.split('@')[0];
   if (cfg.skipLocalParts.includes(local)) return skip(p, 'Only a no-reply or legal address');
-  if (p.country && cfg.blockedCountries.includes(p.country))
-    return skip(p, `Cold email needs prior consent in ${p.country}`);
+  const refused = consentProblem(p, cfg);
+  if (refused) return skip(p, refused);
   if ((await suppressed(p.workspace_id, [p.email])).size)
     return skip(p, 'Unsubscribed or bounced before');
   // D-165: check the address (and the site's other addresses when it fails) before writing to it.
   const check = await verifiedEmail(p);
   if (!check) return skip(p, 'Email address can’t receive mail');
   p = check.prospect;
+  // The working address may be a different one from the site: same consent rule (D-194).
+  const stillRefused = consentProblem(p, cfg);
+  if (stillRefused) return skip(p, stillRefused);
   if (p.source === 'manual' || p.source === 'referral') {
     // Added by the user (someone they know), or suggested by someone at the business: no fit score or
     // CRM check, the safety rules above still apply.
@@ -1160,7 +1192,12 @@ export async function qualify(prospectId) {
       });
   // A decision-maker whose own address the business published gets the email.
   // Same safety rules as the first address: not unsubscribed or bounced before, not already a customer.
-  if (contact?.email && contact.email !== p.email && (await usableAddress(p, contact.email))) {
+  if (
+    contact?.email &&
+    contact.email !== p.email &&
+    !consentProblem({ ...p, email: contact.email }, cfg) &&
+    (await usableAddress(p, contact.email))
+  ) {
     const theirs = await checkEmail(contact.email, { siteHost: p.domain });
     if (theirs.status !== 'invalid')
       try {

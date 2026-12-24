@@ -77,7 +77,7 @@ export function osmProblem(err) {
   const s = Number(err?.status);
   if (err?.source === 'google') {
     if (s === 400 || s === 401 || s === 403)
-      return 'Google Places refused the key: check it and that “Places API (New)” is enabled';
+      return 'Google Places refused the platform’s key (we’ve told the admin: it needs “Places API (New)” enabled), so only the free map was searched';
     if (s === 429) return 'Google Places usage limit reached for today';
     return 'Google Places is busy';
   }
@@ -396,6 +396,20 @@ export async function searchIntent({ query, count = 8 }) {
  * businesses; `rotate` changes which kind of business is searched first.
  * @param {{categories: {key:string,label:string,osm:string[]}[], place: string, limit: number, exclude?: Set<string>, rotate?: number}} q
  */
+let placesAlertAt = 0;
+/** The platform's Places key was refused: tell staff (once every 6 hours), since businesses can't fix it. */
+async function placesKeyRefused(err) {
+  if (Date.now() - placesAlertAt < 6 * 3600_000) return;
+  placesAlertAt = Date.now();
+  const { notifyStaff } = await import('../../modules/notifications/service.js');
+  await notifyStaff({
+    type: 'growth.places_key',
+    title: 'Google Places refused the Growth Agent key',
+    body: `Enable “Places API (New)” for the key (Google Cloud → APIs & Services → Credentials → the key → API restrictions) and make sure billing is on. Google said: ${String(err.message ?? '').slice(0, 200)}`,
+    link: '/app/admin/growth',
+  });
+}
+
 export async function findBusinesses(q) {
   const fresh = (r) =>
     r && !r.notFound
@@ -427,6 +441,7 @@ export async function findBusinesses(q) {
     } catch (err) {
       err.source = 'google';
       firstError = err;
+      if ([400, 401, 403].includes(Number(err.status))) placesKeyRefused(err).catch(() => {});
     }
   }
   // OpenStreetMap: free, tops up Google (or is the only source without a key).

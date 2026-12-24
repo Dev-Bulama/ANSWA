@@ -41,6 +41,9 @@ const SETTINGS = z.object({
   maxSteps: z.coerce.number().int().min(1).max(4).optional(),
   stepDays: z.array(z.coerce.number().int().min(0).max(60)).length(4).optional(),
   blockedCountries: z.array(COUNTRY).max(100).optional(),
+  publishedCountries: z
+    .partialRecord(COUNTRY, z.enum(['published', 'corporate', 'off']))
+    .optional(),
   brave: z.object({ enabled: z.boolean() }).optional(),
   braveApiKey: z.string().trim().max(200).optional(),
   google: z.object({ enabled: z.boolean() }).optional(),

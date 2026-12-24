@@ -51,7 +51,7 @@ const LISTINGS = [
   listing('Suya Corner'),
   listing('Pepper Soup Place'),
   listing('Amala Spot'),
-  listing('London Grill', { country: 'GB' }),
+  listing('Berlin Grill', { country: 'DE' }),
   listing('Quiet Kitchen', { email: 'noreply@quietkitchen.example' }),
   // Needs its website read to find an address.
   listing('Bole Hub', { email: null, signals: {} }),
@@ -234,8 +234,8 @@ describe('growth agent', () => {
     const by = Object.fromEntries(rows.map((r) => [r.name, r]));
     expect(by['Jollof House']).toMatchObject({ status: 'qualified' });
     expect(by['Jollof House'].fit_score).toBeGreaterThanOrEqual(50);
-    expect(by['London Grill']).toMatchObject({ status: 'skipped' });
-    expect(by['London Grill'].skip_reason).toMatch(/consent/);
+    expect(by['Berlin Grill']).toMatchObject({ status: 'skipped' });
+    expect(by['Berlin Grill'].skip_reason).toMatch(/consent/);
     expect(by['Quiet Kitchen'].skip_reason).toMatch(/no-reply/);
     expect(by['Amala Spot'].skip_reason).toMatch(/Unsubscribed/);
     expect(by['Bole Hub']).toMatchObject({ status: 'qualified', email: 'orders@bolehub.example' });

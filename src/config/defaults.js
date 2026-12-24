@@ -343,6 +343,8 @@ export const SETTING_DEFAULTS = {
       projectId: '',
     },
     twilio: { accountSid: '', apiBase: 'https://api.twilio.com/2010-04-01' },
+    // D-195: a business may connect its own Twilio account for lines in countries we don't cover.
+    ownTwilio: { allowed: true },
     // Voicebip (Nigerian numbers, D-128): our AI answers every turn over a webhook (BYOM agents).
     voicebip: {
       apiBase: 'https://api.voicebip.com',
@@ -746,6 +748,11 @@ export const SETTING_DEFAULTS = {
       'NO',
       'CH',
     ],
+    // D-194: countries where an address the business publishes itself may get a relevant business email
+    // without prior consent. These win over blockedCountries. 'published' = CASL (CA), Spam Act (AU), UEMA (NZ):
+    // the address is on their own website (or their own domain) and the email is about their work.
+    // 'corporate' = PECR (GB): companies only, on their own domain (not sole traders or personal mailboxes).
+    publishedCountries: { CA: 'published', AU: 'published', NZ: 'published', GB: 'corporate' },
     // Senders and generic inboxes we never write to.
     skipLocalParts: [
       'noreply',

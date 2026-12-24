@@ -17,7 +17,6 @@ import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../lib/logger.js';
 import { enqueue } from '../../jobs/queue.js';
-import { voiceDriver } from '../../adapters/voice/index.js';
 import { receptionistSettings, isOpen, fill } from './settings.js';
 import { voiceAllowance } from '../billing/limits.js';
 import { startCall, finishCall, patchCall, appendTranscript } from './calls.js';
@@ -71,7 +70,7 @@ async function dropCall(call) {
 
 /** The number's provider signed this request (demo numbers: only while Demo Mode allows). */
 async function verified(req, number) {
-  const driver = await voiceDriver(number.provider);
+  const driver = await numberDriver(number);
   if (!driver) return false;
   return driver.verifyWebhook({
     url: `${base()}${req.originalUrl}`,
@@ -173,7 +172,7 @@ voiceRouter.post(
     }
     const s = receptionistSettings(ws);
     const open = isOpen(ws);
-    const driver = await voiceDriver(number.provider);
+    const driver = await numberDriver(number);
     // Whole-call recording needs the provider to start one on a live call (not Signals, not demo).
     const recording = Boolean(s.recording.enabled && driver?.canRecordLiveCalls);
     if (recording)

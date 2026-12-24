@@ -152,7 +152,9 @@ describe('OSM business discovery', () => {
   });
 
   it('reports a bad Google key in plain words', () => {
-    expect(osmProblem({ status: 403, source: 'google' })).toMatch(/Google Places refused the key/);
+    expect(osmProblem({ status: 403, source: 'google' })).toMatch(
+      /Google Places refused the platform’s key/,
+    );
   });
 
   it('says what went wrong in plain words', () => {

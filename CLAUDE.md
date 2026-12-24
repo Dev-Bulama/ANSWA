@@ -410,6 +410,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   D-191: `soloName` (solo-trade trading names are people), people-only agents fall back to every solo kind,
   `termForms` in `posts.js`, prospects `postsWaiting` + `searchReady`, posts with a phone → Contacts (`onPhone`),
   Google key falls back to `integrations.googlePlaces.apiKey`.
+  D-194: `consentProblem()` (setting `publishedCountries`: CA/AU/NZ published address, GB companies only) replaces
+  the blanket `blockedCountries` check; `placesKeyRefused` alerts staff.
   D-192: posts/intent run even when the map fails (`askPlaces` falls back to `s.places`) or no prospects can be
   added (`postsOnly`, `searchBuyerPosts`); `postOffset` is saved at the end of `discover`.
 - Buyer posts (D-171): `posts.js` (`postQueries`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,
@@ -520,6 +522,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Understanding callers (D-164): `receptionist/understanding.js` (`looksIncomplete`, `isFiller`, `isGoodbye`, `nameFrom`,
   `wantsBooking`, `searchTextFor`, `REASK`) used by `ivrTurn`; held answers + new questions in `timedTurn`; Nigerian/Pidgin
   phone rules in `buildSystemPrompt({ channel: 'voice' })`. Transcript writes are queued per call (`appendTranscript`).
+- Own Twilio lines (D-195): `receptionist/own-twilio.js` (`twilioStatus`, `connectTwilio`, `listTwilioNumbers`,
+  `connectTwilioLine` existing `sid` or new; tests `setOwnTwilioFactory`), `lineOptions()` in `numbers.js` (route
+  `/receptionist/numbers/options`), routes `/receptionist/twilio*`, `/receptionist/numbers/connect-twilio`; SPA `OwnTwilio`
+  in `Numbers.jsx`. Existing numbers always via `numberDriver()` (own accounts sign webhooks with their own token).
 - Call-backs (D-155): `receptionist/callback.js` (`callBack`, `callbackOpening`), route
   `POST /receptionist/calls/:callId/call-back` (`connect` | `ai`), card in `CallDetail.jsx`.
 

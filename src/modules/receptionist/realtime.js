@@ -12,6 +12,7 @@ import { botConfig } from '../ai/guardrails.js';
 import { respond } from '../ai/chat.service.js';
 import { recordUsage } from '../ai/metering.js';
 import { voiceDriver } from '../../adapters/voice/index.js';
+import { numberDriver } from './voicebip.js';
 import { appendTranscript, patchCall, finishCall, markTransferred } from './calls.js';
 import { receptionistSettings, isOpen } from './settings.js';
 import { greeting, receptionistBot } from './ivr.js';
@@ -189,7 +190,7 @@ async function callTools(call, ws) {
   const number = call.phone_number_id
     ? await db('phone_numbers').where({ id: call.phone_number_id }).first()
     : null;
-  const driver = await voiceDriver(number?.provider ?? null);
+  const driver = number ? await numberDriver(number) : await voiceDriver(null);
   const M = T.markup(
     DIALECT[number?.provider] ?? 'twiml',
     (await getSetting('voice')).ivr,
