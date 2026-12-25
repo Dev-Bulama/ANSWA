@@ -2602,3 +2602,32 @@ first, in stock before sold out, newest first; never the product itself, utiliti
 - Product page: average, star breakdown, newest 10 reviews with replies, JSON-LD `Product` + `AggregateRating` (nonce script,
   `<` escaped). Shop and related cards show the average when there are published reviews.
 - The "order completed" message links to `/o/:token#review` when the order has something to review.
+
+## D-201: Sample products
+
+- `commerce/samples.js`: seven ready-made catalogues (`CATALOGUES`: fashion, electronics, beauty, food, books, home,
+  general), each 12 products with categories, descriptions, prices (some with an old price, some sold out, some with
+  size options) and a picture. `catalogueFor(industry)` picks the suggested one. Prices are written in naira and
+  converted with a rough rate table (`samplePrice`) to realistic-looking prices in the workspace currency.
+- Pictures are our own illustrations: `npm run samples:images` draws open-source (ISC) icons onto pastel squares
+  with sharp into `public/img/samples/*.jpg` (committed). Product image refs are relative `/img/samples/x.jpg`;
+  `card-image.js` reads `/img/…` refs from disk instead of fetching, so WhatsApp/Messenger cards still work.
+- Samples are normal products marked `external_source = 'sample'` (SPA badge "Sample"). Saving a sample in the
+  editor clears the mark: it's the owner's product now. Adding a set again skips names that already exist; samples
+  are listed on the store at once when the store is set up.
+- `DELETE /commerce/samples` deletes untouched samples, archives any that appear in orders (history stays readable),
+  and drops sample-named categories left empty. Routes `GET|POST|DELETE /commerce/samples`.
+
+## D-202: Marketplace-style store pages
+
+- `/s/:slug` and `/s/:slug/p/:id` use a generic marketplace layout (our own design, no third-party branding): sticky
+  header (`partials/store-header.ejs`: logo, big search, Help, cart badge) with a category menu in the brand colour,
+  hero with three product photos, trust strip (delivery/pickup only when set up), category tiles, rows (Top deals =
+  old price above price; New arrivals with 8+ products; Top rated), then the full grid with Sort (client-side).
+- One card partial `partials/prod-card.ejs` (`rail` = compact, no buttons). `cardView()` in `commerce/public.js`
+  computes the lowest price label, formatted old price (fixes old prices shown in minor units), % off, "only N left",
+  and created time; `withRatings()` attaches it as `p.view`.
+- Product page: breadcrumbs, photo thumbnails, price box with savings and stock status, delivery/pickup/payment perks,
+  "Sold by" seller box, details + specifications table, reviews, then "You may also like" (up to 8, scrolling row).
+- Category links work without JS (`?cat=`); with JS they filter in place and hide the rows. All CSS stays in
+  `store-head.ejs` (`mk-` classes) and all behaviour in `public/js/shop.js` (nonce CSP).

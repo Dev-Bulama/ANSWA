@@ -22,6 +22,7 @@ import * as orders from './orders.js';
 import * as downloads from './downloads.js';
 import * as storefront from './storefront.js';
 import * as productReviews from './reviews.js';
+import * as samples from './samples.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
@@ -285,6 +286,29 @@ export function registerCommerceRoutes(r) {
       res.json({ store: await storefront.updateStore(await freshWs(req), req.valid.body) });
     },
   );
+  // D-201: sample products to try the store with.
+  r.get('/commerce/samples', requirePermission('workspace.read'), async (req, res) => {
+    const ws = req.ctx.workspace;
+    res.json({ ...samples.sampleOptions(ws), samples: await samples.sampleCount(ws) });
+  });
+  r.post(
+    '/commerce/samples',
+    requirePermission('commerce.manage'),
+    validate({
+      params: WS,
+      body: z.object({ set: z.enum(Object.keys(samples.CATALOGUES)).optional() }),
+    }),
+    async (req, res) => {
+      const out = await samples.addSamples(req.ctx.workspace, req.valid.body.set);
+      await audit(req, 'commerce.samples_added', { targetType: 'workspace' });
+      res.status(201).json(out);
+    },
+  );
+  r.delete('/commerce/samples', requirePermission('commerce.manage'), async (req, res) => {
+    const out = await samples.removeSamples(req.ctx.workspace);
+    await audit(req, 'commerce.samples_removed', { targetType: 'workspace' });
+    res.json(out);
+  });
   // D-200: reviews buyers left on products.
   r.get(
     '/product-reviews',

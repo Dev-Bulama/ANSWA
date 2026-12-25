@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { Package, Plus, Tv, Upload, Wifi, Zap, Smartphone } from 'lucide-react';
+import { Package, Plus, Sparkles, Tv, Upload, Wifi, Zap, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
@@ -16,6 +16,7 @@ import ImportProductsDialog from './ImportProductsDialog';
 import UtilityImportDialog from './UtilityImportDialog';
 import StoreSyncCard from './StoreSyncCard';
 import StorefrontCard from './StorefrontCard';
+import { SampleDialog, SamplesBanner, useSamples } from './SampleProducts';
 
 const UTILITY_TILES = [
   ['electricity', Zap, 'Electricity token', 'Prepaid/postpaid meters, any amount'],
@@ -44,6 +45,9 @@ export default function Products() {
   }, [params, setParams]);
   const [utilities, setUtilities] = useState(false);
   const [filling, setFilling] = useState(false);
+  const [sampling, setSampling] = useState(false);
+  const samplesQ = useSamples();
+  const hasSamples = (samplesQ.data?.samples ?? 0) > 0;
   const storeQ = useQuery({
     queryKey: ['storefront', workspace.id],
     queryFn: () => api.get(`/w/${workspace.id}/commerce/storefront`),
@@ -71,6 +75,11 @@ export default function Products() {
               <Button variant="outline" onClick={() => setImporting(true)}>
                 <Upload className="size-4" /> Import
               </Button>
+              {!hasSamples && (
+                <Button variant="outline" onClick={() => setSampling(true)}>
+                  <Sparkles className="size-4" /> Try sample products
+                </Button>
+              )}
               <Link to={wsPath(workspace, 'orders/products/new')} className={buttonVariants()}>
                 <Plus className="size-4" /> Add product
               </Link>
@@ -80,6 +89,7 @@ export default function Products() {
       />
       <CommerceTabs />
       <div className="mb-4 space-y-4">
+        <SamplesBanner canManage={canManage} />
         <StorefrontCard />
         <StoreSyncCard compact />
       </div>
@@ -139,10 +149,15 @@ export default function Products() {
         <EmptyState
           icon={Package}
           title={q || category || status ? 'No products match' : 'Add your first product'}
-          description="Add products one by one, upload a CSV, or import them from your website or Shopify / WooCommerce store."
+          description="Add products one by one, upload a CSV, or import them from your website or Shopify / WooCommerce store. Not ready yet? Start with sample products to see how your store looks."
           action={
             canManage && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
+                {!(q || category || status) && (
+                  <Button variant="outline" onClick={() => setSampling(true)}>
+                    <Sparkles className="size-4" /> Try sample products
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setImporting(true)}>
                   Import
                 </Button>
@@ -187,6 +202,7 @@ export default function Products() {
                       </p>
                       <div className="mt-auto flex flex-wrap gap-1 pt-1">
                         {p.status !== 'active' && <Badge variant="secondary">{p.status}</Badge>}
+                        {p.sample && <Badge variant="warning">Sample</Badge>}
                         {storeOn && p.status === 'active' && !p.onStore && (
                           <Badge variant="warning">Not on store yet</Badge>
                         )}
@@ -218,6 +234,7 @@ export default function Products() {
           </Card>
         </>
       )}
+      {sampling && <SampleDialog open onClose={() => setSampling(false)} />}
       {importing && (
         <ImportProductsDialog
           initialTab={importing === 'store' ? 'store' : 'url'}

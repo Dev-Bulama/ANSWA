@@ -7,6 +7,9 @@
  * caches on the provider side). Rendered once per photo (on save, or while the answer is being
  * sent), kept on local disk and in memory.
  */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
@@ -19,6 +22,7 @@ import { safeFetch } from '../../lib/ssrf.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const secret = () => `card-image:${env.SESSION_SECRET || 'dev-insecure-session-secret'}`;
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../public');
 const refKey = (ref) => ref?.storageKey ?? ref?.url ?? null;
 
 /** Short fingerprint of the photo, so a new photo gets a new link. */
@@ -80,6 +84,9 @@ async function render(id, v) {
   if (!refKey(ref) || versionOf(ref) !== v) return null;
   let data = null;
   if (ref.storageKey) data = await readStored(ref.storageKey);
+  else if (/^\/img\/[\w/.-]+$/.test(ref.url) && !ref.url.includes('..'))
+    // Our own pictures (sample products, D-201): read from disk, never over the network.
+    data = await fs.readFile(path.join(PUBLIC_DIR, ref.url)).catch(() => null);
   else {
     const r = await safeFetch(ref.url, { timeoutMs: 10_000, maxBytes: 15 * 1024 * 1024 });
     if (r.status >= 200 && r.status < 300 && !r.truncated) data = r.body;

@@ -1,0 +1,16 @@
+<%# One product on the store (D-202). `rail` = compact card in a scrolling row (no buy buttons). %>
+<% var v = p.view; var href = '/s/' + slug + '/p/' + p.id; var isRail = typeof rail !== 'undefined' && rail; %>
+<article class="mk-card prod<%= isRail ? ' rail' : '' %>" <% if (!isRail) { %>data-cat="<%= p.category ? p.category.id : '' %>" data-text="<%= [p.name, p.description || '', p.category ? p.category.name : '', Object.values(p.attributes || {}).join(' ')].join(' ').toLowerCase().slice(0, 600) %>" data-price="<%= v.onRequest ? 0 : v.min %>" data-rating="<%= p.rating ? p.rating.average : 0 %>" data-new="<%= v.created %>" data-stock="<%= p.inStock ? 1 : 0 %>"<% } %>>
+  <a class="mk-img" href="<%= href %>" tabindex="-1" aria-hidden="true">
+    <% if (p.images[0]) { %><img src="<%= p.images[0] %>" alt="" loading="lazy"><% } else { %><span><%= p.name.slice(0,1) %></span><% } %>
+    <% if (v.off >= 1) { %><span class="mk-off">-<%= v.off %>%</span><% } %>
+    <% if (!p.inStock && p.action === 'cart') { %><span class="mk-out">Sold out</span><% } %>
+  </a>
+  <div class="mk-body">
+    <a class="mk-name plink" href="<%= href %>"><%= p.name %></a>
+    <div class="mk-price"><% if (v.onRequest) { %><span class="muted">Price on request</span><% } else { %><b class="price"><%= v.priceLabel %></b><% if (v.was) { %><s class="was"><%= v.was %></s><% } %><% } %></div>
+    <% if (p.rating) { %><a class="rating small" href="<%= href %>#reviews"><%- include('stars', { value: p.rating.average }) %> <span class="muted">(<%= p.rating.count %>)</span></a><% } %>
+    <% if (v.left) { %><span class="mk-left">Only <%= v.left %> left</span><% } %>
+    <% if (!isRail) { %><%- include('buy-row', { p: p }) %><% } %>
+  </div>
+</article>

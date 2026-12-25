@@ -1,0 +1,27 @@
+<%# Store footer (D-202). %>
+<footer class="mk-foot">
+  <div class="wrap mk-foot-grid">
+    <div>
+      <b><%= business %></b>
+      <% if (typeof about !== 'undefined' && about) { %><p class="muted small"><%= about.length > 220 ? about.slice(0, 217) + '…' : about %></p><% } %>
+    </div>
+    <div>
+      <b>Need help?</b>
+      <ul>
+        <% if (chatUrl) { %><li><a href="<%= chatUrl %>">Chat with us</a></li><% } %>
+        <% if (links.wa) { %><li><a href="https://wa.me/<%= links.wa %>" target="_blank" rel="noopener">WhatsApp</a></li><% } %>
+        <% if (links.bookUrl) { %><li><a href="<%= links.bookUrl %>">Book an appointment</a></li><% } %>
+      </ul>
+    </div>
+    <div>
+      <b>Shopping with us</b>
+      <ul class="muted small">
+        <% if (facts.delivery) { %><li>Delivery to your door</li><% } %>
+        <% if (facts.pickup) { %><li>Pickup: <%= facts.pickup %></li><% } %>
+        <li>Pay online securely<%= facts.payOnDelivery ? ' or on delivery' : '' %></li>
+        <li>Track your order from the link we send you</li>
+      </ul>
+    </div>
+  </div>
+  <p class="wrap mk-copy muted small">© <%= new Date().getFullYear() %> <%= business %> · Secure checkout powered by <%= branding.name %></p>
+</footer>

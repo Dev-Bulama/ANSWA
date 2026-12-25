@@ -170,6 +170,7 @@ function serializeProductFields(p, { variants = [], category = null, files = {} 
     file: p.file_id ? (files[p.file_id] ?? { name: 'File' }) : null,
     buyMode: p.buy_mode ?? 'auto',
     onStore: Boolean(p.store_listed_at),
+    sample: p.external_source === 'sample',
     status: p.status,
     sourceUrl: p.source_url,
     updatedAt: p.updated_at,
@@ -341,6 +342,8 @@ export async function saveProduct(repo, workspace, input, existing = null) {
   const wasOut = existing ? await isOutOfStock(existing) : false;
   if (existing) {
     if (existing.name !== data.name) row.slug = await uniqueSlug(repo, data.name, existing.id);
+    // D-201: an edited sample product is the owner's own now ("Remove samples" leaves it alone).
+    if (existing.external_source === 'sample') row.external_source = null;
     await repo.table('products').where({ id }).update(row);
   } else {
     const store = commerceSettings(workspace).store; // D-198: auto-sync puts it straight on the store

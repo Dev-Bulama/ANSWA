@@ -81,6 +81,8 @@ api.post = (p, body) => api(p, { method: 'POST', body: body ?? {} });
 api.patch = (p, body) => api(p, { method: 'PATCH', body });
 api.put = (p, body) => api(p, { method: 'PUT', body });
 api.del = (p, body) => api(p, { method: 'DELETE', body });
+// Same as del: both spellings are used across the SPA.
+api.delete = api.del;
 
 /**
  * POST and read a Server-Sent Events response, calling onEvent({event, data}) per event.

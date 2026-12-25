@@ -239,7 +239,8 @@ describe('bookstore and AI store setup', () => {
 
     let shop = await pub.get(S(''));
     const card = (name) => {
-      const i = shop.text.indexOf(`>${name}</a>`);
+      // The full grid (the rows above it are compact cards without buttons).
+      const i = shop.text.indexOf(`>${name}</a>`, shop.text.indexOf('id="products"'));
       return shop.text.slice(i, shop.text.indexOf('</article>', i));
     };
     expect(card('Three Bedroom Duplex, Lekki')).toContain('Ask about this');
@@ -323,7 +324,9 @@ describe('bookstore and AI store setup', () => {
     expect(rel).not.toContain('Stranger Novel');
     // Same category first, in stock before sold out.
     expect(rel.indexOf(`/p/${sameCat.id}`)).toBeLessThan(rel.indexOf(`/p/${sold.id}`));
-    expect((rel.match(/class="card prod rel"/g) ?? []).length).toBeLessThanOrEqual(4);
+    const cards = (rel.match(/class="mk-card prod rail"/g) ?? []).length;
+    expect(cards).toBeGreaterThan(0);
+    expect(cards).toBeLessThanOrEqual(8);
   });
 
   it('lets paying buyers review products, shows them on the product page, owner moderates', async () => {

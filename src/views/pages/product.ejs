@@ -3,33 +3,54 @@
 <head><%- include('../partials/store-head') %>
 <link rel="canonical" href="<%= canonical %>">
 <script type="application/ld+json" nonce="<%= cspNonce %>"><%- JSON.stringify(Object.assign({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: p.description || undefined, image: p.images.length ? p.images : undefined, url: canonical }, reviews && reviews.count ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: reviews.average, reviewCount: reviews.count } } : {}, p.price > 0 ? { offers: { '@type': 'Offer', price: (p.price / 100).toFixed(2), priceCurrency: p.currency, availability: p.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } } : {})).replace(/</g, '\\u003c') %></script></head>
-<body>
-<%- include('../partials/store-top', { homeHref: '/s/' + slug }) %>
-<main class="wrap">
-  <a class="back" href="/s/<%= slug %>">← All products</a>
-  <article class="pp prod">
+<body class="mk">
+<%- include('../partials/store-header') %>
+<main class="wrap mk-main">
+  <% var v = p.view; %>
+  <nav class="mk-crumbs" aria-label="Breadcrumb"><a href="/s/<%= slug %>">Home</a><% if (p.category) { %> <span aria-hidden="true">›</span> <a href="/s/<%= slug %>?cat=<%= p.category.id %>"><%= p.category.name %></a><% } %> <span aria-hidden="true">›</span> <span aria-current="page"><%= p.name %></span></nav>
+  <article class="pp prod mk-pp">
     <div class="gallery">
-      <% if (p.images.length) { %>
-      <img class="main-img" src="<%= p.images[0] %>" alt="<%= p.name %>">
-      <% if (p.images.length > 1) { %><div class="thumbs"><% p.images.slice(1, 9).forEach(function(src){ %><img src="<%= src %>" alt="" loading="lazy"><% }) %></div><% } %>
-      <% } else { %><div class="main-img" aria-hidden="true"><%= p.name.slice(0,1) %></div><% } %>
+      <div class="mk-main-img">
+        <% if (p.images.length) { %><img id="mainimg" src="<%= p.images[0] %>" alt="<%= p.name %>"><% } else { %><span aria-hidden="true"><%= p.name.slice(0,1) %></span><% } %>
+        <% if (v.off >= 1) { %><span class="mk-off">-<%= v.off %>%</span><% } %>
+      </div>
+      <% if (p.images.length > 1) { %><div class="thumbs"><% p.images.slice(0, 8).forEach(function(src, i){ %><button type="button" class="mk-thumb" data-thumb="<%= src %>" aria-label="Show photo <%= i + 1 %>" aria-pressed="<%= i === 0 %>"><img src="<%= src %>" alt="" loading="lazy"></button><% }) %></div><% } %>
     </div>
-    <div>
+    <div class="mk-info">
+      <% if (p.category) { %><a class="mk-catlink" href="/s/<%= slug %>?cat=<%= p.category.id %>"><%= p.category.name %></a><% } %>
       <h1><%= p.name %></h1>
       <% if (reviews && reviews.count) { %><a class="rating-link" href="#reviews"><%- include('../partials/stars', { value: reviews.average }) %> <b><%= reviews.average %></b> <span class="muted">(<%= reviews.count %> review<%= reviews.count === 1 ? '' : 's' %>)</span></a><% } %>
-      <div><% if (p.action === 'enquire' && !p.price && !p.variants.length) { %><span class="muted">Price on request</span><% } else { %><span class="price"><%= p.variants.length ? 'from ' : '' %><%= p.variants.length ? p.variants.reduce(function(a,v){return v.price < a.price ? v : a}, p.variants[0]).priceLabel : p.priceLabel %></span><% if (p.compareAt && p.compareAt > p.price) { %><span class="was"><%= p.compareAt %></span><% } %><% } %></div>
-      <% if (p.description) { %><div class="fulldesc"><%= p.description %></div><% } %>
-      <% var attrs = Object.entries(p.attributes || {}); if (attrs.length) { %>
-      <dl><% attrs.forEach(function(a){ %><dt><%= a[0] %></dt><dd><%= a[1] %></dd><% }) %></dl>
-      <% } %>
+      <div class="mk-pricebox">
+        <% if (v.onRequest) { %><span class="muted">Price on request</span><% } else { %>
+        <b class="price"><%= v.priceLabel %></b><% if (v.was) { %> <s class="was"><%= v.was %></s> <span class="mk-off inline">-<%= v.off %>%</span><div class="mk-save">You save <%= v.save %></div><% } %>
+        <% } %>
+        <% if (p.action === 'cart') { %><div class="mk-stock <%= p.inStock ? (v.left ? 'low' : 'ok') : 'out' %>"><%= !p.inStock ? 'Sold out' : v.left ? 'Only ' + v.left + ' left, order soon' : 'In stock' %></div><% } %>
+      </div>
       <%- include('../partials/buy-row', { p: p, compact: false }) %>
+      <ul class="mk-perks">
+        <% if (facts.delivery) { %><li><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span><b>Delivery</b> to your door. The fee shows at checkout.</span></li><% } %>
+        <% if (facts.pickup) { %><li><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span><b>Pickup</b>: <%= facts.pickup %></span></li><% } %>
+        <li><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span><b>Secure payment</b>: card, bank transfer<%= facts.payOnDelivery ? ' or pay on delivery' : ' or USSD' %>.</span></li>
+      </ul>
       <div class="share">
         <a class="btn ghost sm wa" href="https://wa.me/?text=<%= encodeURIComponent(p.name + ' ' + canonical) %>" target="_blank" rel="noopener">Share on WhatsApp</a>
         <button class="btn ghost sm hidden" type="button" data-share="<%= canonical %>" data-title="<%= p.name %>">Share</button>
         <button class="btn ghost sm" type="button" data-copy="<%= canonical %>">Copy link</button>
       </div>
+      <div class="mk-seller">
+        <% if (typeof logo !== 'undefined' && logo) { %><img class="logo" src="<%= logo %>" alt=""><% } else { %><span class="dot" aria-hidden="true"><%= business.slice(0,1) %></span><% } %>
+        <div><span class="muted small">Sold by</span><b><%= business %></b></div>
+        <a class="btn ghost sm" href="/s/<%= slug %>">Visit store</a>
+      </div>
     </div>
   </article>
+  <% var attrs = Object.entries(p.attributes || {}); if (p.description || attrs.length) { %>
+  <section class="mk-sec card mk-details" aria-labelledby="details-h">
+    <h2 id="details-h">Product details</h2>
+    <% if (p.description) { %><div class="fulldesc"><%= p.description %></div><% } %>
+    <% if (attrs.length) { %><h3>Specifications</h3><dl><% attrs.forEach(function(a){ %><dt><%= a[0] %></dt><dd><%= a[1] %></dd><% }) %></dl><% } %>
+  </section>
+  <% } %>
   <% if (reviews) { %>
   <section class="reviews" id="reviews" aria-labelledby="reviews-h">
     <h2 id="reviews-h">Reviews</h2>
@@ -55,24 +76,16 @@
   </section>
   <% } %>
   <% if (related.length) { %>
-  <section class="related" aria-labelledby="related-h">
-    <h2 id="related-h">You may also like</h2>
-    <div class="grid rel-grid">
-      <% related.forEach(function(r){ %>
-      <a class="card prod rel" href="/s/<%= slug %>/p/<%= r.id %>">
-        <span class="img"><% if (r.images[0]) { %><img src="<%= r.images[0] %>" alt="" loading="lazy"><% } else { %><span aria-hidden="true"><%= r.name.slice(0,1) %></span><% } %></span>
-        <b><%= r.name %></b>
-        <% if (r.rating) { %><span class="rating small"><%- include('../partials/stars', { value: r.rating.average }) %> <span class="muted">(<%= r.rating.count %>)</span></span><% } %>
-        <% if (r.action === 'enquire' && !r.price && !r.variants.length) { %><span class="muted small">Price on request</span><% } else { %><span class="price"><%= r.variants.length ? 'from ' + r.variants.reduce(function(a,v){return v.price < a.price ? v : a}, r.variants[0]).priceLabel : r.priceLabel %></span><% } %>
-        <% if (!r.inStock && r.action === 'cart') { %><span class="tag bad">Sold out</span><% } %>
-      </a>
-      <% }) %>
+  <section class="mk-sec related" aria-labelledby="related-h">
+    <div class="mk-sec-head"><h2 id="related-h">You may also like</h2></div>
+    <div class="mk-rail">
+      <% related.forEach(function(r){ %><%- include('../partials/prod-card', { p: r, rail: true }) %><% }) %>
     </div>
   </section>
   <% } %>
 </main>
 <div class="cartbar" id="cartbar" role="region" aria-label="Cart"><div class="wrap"><div><b id="cartcount">0 items</b><div class="muted small" id="carttotal"></div></div><a class="btn" id="checkout" href="#">Checkout</a></div></div>
-<footer class="foot">Secure checkout powered by <%= branding.name %></footer>
+<%- include('../partials/store-foot', { about: '' }) %>
 <script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug }).replace(/</g, '\\u003c') %></script>
 <script src="/js/shop.js?v=<%= assetVersion %>" defer></script>
 <% if (typeof botKey !== 'undefined' && botKey) { %><script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= botKey %>" data-lift="84" nonce="<%= cspNonce %>" async></script><% } %>

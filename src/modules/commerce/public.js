@@ -34,12 +34,59 @@ import { orderDownloads, sendDownload } from './downloads.js';
 import { logoUrl, storeBot } from './storefront.js';
 import * as productReviewSvc from './reviews.js';
 
-/** Puts `rating` ({ average, count }) on hydrated products, from their db rows (D-200). */
+/**
+ * Puts `rating` ({ average, count }, D-200) and `view` (what the store cards show, D-202) on hydrated
+ * products, from their db rows.
+ */
 async function withRatings(rows, products) {
   const map = await productReviewSvc.ratingsFor(rows.map((r) => r.id));
-  const byPublic = new Map(rows.map((r) => [r.public_id, map.get(Number(r.id)) ?? null]));
-  for (const p of products) p.rating = byPublic.get(p.id) ?? null;
+  const byPublic = new Map(rows.map((r) => [r.public_id, r]));
+  for (const p of products) {
+    const row = byPublic.get(p.id);
+    p.rating = row ? (map.get(Number(row.id)) ?? null) : null;
+    p.view = cardView(p, row);
+  }
   return products;
+}
+
+/** Price, old price, discount and stock wording for a store card or product page (D-202). */
+export function cardView(p, row) {
+  const prices = p.variants.length ? p.variants.map((v) => v.price) : [p.price];
+  const min = Math.min(...prices);
+  const was = p.compareAt && p.compareAt > min ? p.compareAt : null;
+  return {
+    min,
+    priceLabel: `${new Set(prices).size > 1 ? 'from ' : ''}${formatMoney(min, p.currency)}`,
+    onRequest: p.action === 'enquire' && !p.price && !p.variants.length,
+    was: was ? formatMoney(was, p.currency) : null,
+    off: was ? Math.round(((was - min) / was) * 100) : 0,
+    save: was ? formatMoney(was - min, p.currency) : null,
+    left: p.trackStock && p.stockTotal > 0 && p.stockTotal <= 5 ? p.stockTotal : null,
+    created: row?.created_at ? new Date(row.created_at).getTime() : 0,
+  };
+}
+
+/** Categories that have something on the store (for the header menu on product pages). */
+async function storeCategories(ws) {
+  const store = commerceSettings(ws).store;
+  const rows = await db('product_categories as c')
+    .join('products as p', 'p.category_id', 'c.id')
+    .where({ 'c.workspace_id': ws.id, 'p.status': 'active' })
+    .whereNull('p.deleted_at')
+    .modify((q) => store.setupAt && q.whereNotNull('p.store_listed_at'))
+    .distinct('c.public_id', 'c.name')
+    .orderBy('c.name');
+  return rows.map((r) => ({ id: r.public_id, name: r.name }));
+}
+
+/** What the store can promise shoppers: delivery, pickup, pay on delivery (D-202). */
+function storeFacts(ws) {
+  const s = commerceSettings(ws);
+  return {
+    delivery: Boolean(s.delivery),
+    pickup: s.pickup?.enabled ? s.pickup.address || 'Pickup available' : null,
+    payOnDelivery: Boolean(s.payOnDelivery),
+  };
 }
 
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? {}));
@@ -230,6 +277,7 @@ export function registerStorePages(router) {
         tagline: '',
         about: '',
         closed: true,
+        facts: storeFacts(ws),
         q: '',
         links: await storeLinks(ws),
         slug: ws.slug,
@@ -268,6 +316,7 @@ export function registerStorePages(router) {
       slug: ws.slug,
       products,
       categories,
+      facts: storeFacts(ws),
       q: String(req.query.q ?? '').slice(0, 80),
       links: await storeLinks(ws),
       canonical: `${env.APP_URL}/s/${ws.slug}`,
@@ -286,15 +335,19 @@ export function registerStorePages(router) {
       .modify((q) => store.setupAt && q.whereNotNull('store_listed_at'))
       .first();
     if (!row) return next();
-    const [p] = await catalog.hydrate([row]);
+    const [p] = await withRatings([row], await catalog.hydrate([row]));
     res.render('pages/product', {
       ...(await brand(ws)),
       title: `${p.name} · ${store.setupAt ? store.name || ws.name : ws.name}`,
       description: p.description ? p.description.slice(0, 200) : store.tagline || null,
-      ogImage: p.images[0] ?? null,
+      ogImage: p.images[0]?.startsWith('/')
+        ? `${env.APP_URL}${p.images[0]}`
+        : (p.images[0] ?? null),
       slug: ws.slug,
       p,
-      related: await relatedProducts(ws, row),
+      related: await relatedProducts(ws, row, 8),
+      categories: await storeCategories(ws),
+      facts: storeFacts(ws),
       reviews: productReviewSvc.reviewSettings(ws).enabled
         ? await productReviewSvc.productReviews(row.id)
         : null,

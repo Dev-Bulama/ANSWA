@@ -36,7 +36,18 @@
   }
   function show(c) {
     var bar = document.getElementById('cartbar');
-    if (!c || !c.count) {
+    var badge = document.getElementById('hdrcount');
+    var hdr = document.getElementById('hdrcart');
+    var n = c && c.count ? c.count : 0;
+    if (badge) {
+      badge.textContent = String(n);
+      badge.classList.toggle('hidden', !n);
+    }
+    if (hdr) {
+      hdr.setAttribute('aria-label', 'Cart, ' + n + (n === 1 ? ' item' : ' items'));
+      hdr.href = n ? '/s/' + cfg.slug + '/checkout/' + c.token : '#';
+    }
+    if (!n) {
       bar.classList.remove('on');
       return;
     }
@@ -156,20 +167,53 @@
       if (navigator.clipboard) navigator.clipboard.writeText(copy.dataset.copy).then(done, done);
       else window.prompt('Copy this link', copy.dataset.copy);
     }
-    var cat = e.target.closest('[data-cat]');
-    if (cat && cat.tagName === 'BUTTON') {
-      document.querySelectorAll('.cats button').forEach(function (b) {
-        b.setAttribute('aria-pressed', String(b === cat));
-        b.className = 'btn sm' + (b === cat ? '' : ' ghost');
+    // Header menu and category tiles: filter in place on the store page; elsewhere they're plain links.
+    var cat = e.target.closest('a[data-cat]');
+    if (cat && grid) {
+      e.preventDefault();
+      pickCat(cat.dataset.cat);
+      var all = document.getElementById('all');
+      if (all && cat.closest('.mk-tile, .mk-nav')) all.scrollIntoView({ block: 'start' });
+      try {
+        history.replaceState(
+          null,
+          '',
+          cat.dataset.cat ? '?cat=' + cat.dataset.cat : location.pathname,
+        );
+      } catch (x) {
+        /* old browsers: the filter still works */
+      }
+    }
+    var thumb = e.target.closest('[data-thumb]');
+    var main = document.getElementById('mainimg');
+    if (thumb && main) {
+      main.src = thumb.dataset.thumb;
+      document.querySelectorAll('[data-thumb]').forEach(function (t) {
+        t.setAttribute('aria-pressed', String(t === thumb));
       });
-      filter();
+    }
+    if (!add && !ask && !share && !copy && !cat && !thumb) {
+      var help = e.target.closest('[data-chat]');
+      if (help && window.ChatWidget && window.ChatWidget.open) {
+        e.preventDefault();
+        window.ChatWidget.open();
+      }
     }
   });
 
+  var grid = document.getElementById('products');
+  var current = '';
+  function pickCat(id) {
+    current = id || '';
+    document.querySelectorAll('.mk-nav a[data-cat]').forEach(function (a) {
+      a.setAttribute('aria-current', String(a.dataset.cat === current));
+    });
+    filter();
+  }
+
   // Category + search together; the search filters as you type (the form still works without JS).
   function filter() {
-    var on = document.querySelector('.cats [aria-pressed="true"]');
-    var c = on ? on.dataset.cat : '';
+    var c = current;
     var box = document.querySelector('[data-search]');
     var words = box ? box.value.toLowerCase().split(/\s+/).filter(Boolean) : [];
     var shown = 0;
@@ -186,9 +230,44 @@
     var none = document.getElementById('nomatch');
     if (none)
       none.classList.toggle('hidden', shown > 0 || !document.querySelector('#products .prod'));
+    // While filtering, the deals/new/category rows step aside so the results come first.
+    var narrowed = Boolean(c || words.length);
+    document.querySelectorAll('[data-rail]').forEach(function (r) {
+      r.classList.toggle('hidden', narrowed);
+    });
+    var count = document.getElementById('shown');
+    if (count) count.textContent = shown + (shown === 1 ? ' item' : ' items');
   }
+
+  // Sort: price, newest, rating; "Recommended" puts things in stock first, then the server's order.
+  var sorter = document.querySelector('[data-sort]');
+  if (grid) {
+    Array.prototype.forEach.call(grid.children, function (el, i) {
+      el.dataset.i = String(i);
+    });
+  }
+  if (sorter && grid)
+    sorter.addEventListener('change', function () {
+      var how = sorter.value;
+      var num = function (el, k) {
+        return Number(el.dataset[k] || 0);
+      };
+      var items = Array.prototype.slice.call(grid.children);
+      items.sort(function (a, b) {
+        if (how === 'low') return (num(a, 'price') || 1e15) - (num(b, 'price') || 1e15);
+        if (how === 'high') return num(b, 'price') - num(a, 'price');
+        if (how === 'new') return num(b, 'new') - num(a, 'new');
+        if (how === 'rated') return num(b, 'rating') - num(a, 'rating');
+        return num(b, 'stock') - num(a, 'stock') || num(a, 'i') - num(b, 'i');
+      });
+      items.forEach(function (el) {
+        grid.appendChild(el);
+      });
+    });
   var searchBox = document.querySelector('[data-search]');
-  if (searchBox) searchBox.addEventListener('input', filter);
+  if (searchBox && grid) searchBox.addEventListener('input', filter);
+  var startCat = new URLSearchParams(location.search).get('cat');
+  if (startCat && grid) pickCat(startCat);
   document.querySelectorAll('[data-share]').forEach(function (b) {
     if (navigator.share) b.classList.remove('hidden');
   });

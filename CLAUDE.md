@@ -712,3 +712,8 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `listReviews`, `updateReview`), table `product_reviews`, form on `/o/:token` (`POST /o/:token/review`), section on the
   product page (`partials/stars.ejs`), routes `/product-reviews(/:productReviewId)`, setting `commerce.productReviews`,
   SPA `reviews/ProductReviews.jsx` (`reviews/products`).
+- Sample products (D-201): `commerce/samples.js` (`CATALOGUES`, `catalogueFor`, `addSamples`, `removeSamples`; products with
+  `external_source = 'sample'`, cleared on edit), routes `/commerce/samples`, pictures `public/img/samples` from
+  `npm run samples:images`, SPA `commerce/SampleProducts.jsx`. Tests `tests/api/sample-products.test.js`.
+- Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
+  `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.
