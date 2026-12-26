@@ -2650,3 +2650,34 @@ first, in stock before sold out, newest first; never the product itself, utiliti
   reactivate). `src/lib/suspension.js` builds the messages: sign-in shows "suspended" (or "closed" for banned)
   - reason + support email, still only after the right password (no account probing); suspended workspaces get
     the reason on blocked changes and a `SuspendedBanner` in the dashboard.
+
+## D-204: Sign-up protection against fake and fraud accounts
+
+A fraudster signed up with a Gmail address that had been reported online (along with numbered variants of
+the same address), a made-up name and no real setup. Registration had no defences beyond the IP rate limit.
+`src/modules/auth/signup-guard.js` now adds layers that real customers barely notice:
+
+- **Blocklist** (admin Settings → Security, `security.signup.blocklist`): one rule per line, `#` for notes. Emails
+  are compared by family (Gmail dots and `+tags` removed, `googlemail` → `gmail`, trailing digits dropped), so
+  one reported address also stops its numbered variants. Also `@domain`, `name*@gmail.com` patterns, IPs and phones.
+  A new account in the same family as a **banned** user is refused too. Refusals are generic ("contact support")
+  so a fraudster can't learn which rule matched.
+- **Temporary inboxes** refused (`DISPOSABLE`; switch `blockDisposable`).
+- **Sign-ups per network per day** (`perIpPerDay`, default 3; local addresses and invited people skip it).
+- **Bot trap**: hidden `website2` field on the sign-up form; filled → refused like a block.
+- **Confirm email**: unconfirmed accounts can use everything for `verifyWithinHours` (48); after that every
+  non-GET tenant request answers 403 `EMAIL_NOT_VERIFIED` (reading still works; the existing banner resends the
+  link). Staff and impersonation are exempt. The clock starts at `security.signup.since` (set the first time the
+  code runs) for accounts that existed before, so nobody on the live site is locked out on deploy day.
+- **Clean-up** job `auth.signup.cleanup` (every 6 h): unconfirmed accounts older than `purgeUnverifiedDays` (30)
+  whose businesses have no assistant, products, conversations or paid invoices are soft-deleted (`deleteAccount`).
+- **Warning signs** for staff (`riskOf`): matches blocklist, email not confirmed, made-up name (`looksLikeMash`:
+  no vowels, long consonant runs, few distinct letters), temporary email, other sign-ups from the same IP, no
+  assistant, missing or placeholder phone (`looksFakePhone`). Shown in admin Users (list + detail).
+- **Block fraud** (`POST /api/admin/users/:id/block`, `blockUser`): bans the user with a reason, suspends the
+  businesses they own, revokes sessions, and appends their email family, sign-up IP and real business phone to the
+  blocklist (no duplicates).
+
+Not done: phone OTP at sign-up (costs money per SMS and adds friction; can be added later through platform SMS)
+and CAPTCHA (needs a third-party script on the nonce CSP; the bot trap + per-IP limit cover the bulk-bot case).
+Reported addresses are never hardcoded: staff paste them into the blocklist.

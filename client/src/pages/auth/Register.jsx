@@ -37,10 +37,18 @@ export default function Register() {
   const [showPw, setShowPw] = useState(false);
 
   const form = useForm(
-    { name: '', email: '', password: '', workspaceName: '', country: guessCountry() },
+    {
+      name: '',
+      email: '',
+      password: '',
+      workspaceName: '',
+      country: guessCountry(),
+      website2: '',
+    },
     (v) =>
       api.post('/auth/register', {
         ...v,
+        website2: v.website2 || undefined,
         workspaceName: v.workspaceName || undefined,
         inviteToken: inviteToken || undefined,
       }),
@@ -98,6 +106,23 @@ export default function Register() {
     >
       <form onSubmit={form.onSubmit} className="space-y-4" noValidate>
         {form.formError && <Alert variant="danger" title={form.formError.message} />}
+        {/* Bot trap (D-204): off-screen and skipped by keyboard and screen readers; people never fill it. */}
+        <div
+          className="pointer-events-none absolute -left-[9999px] h-px w-px overflow-hidden"
+          aria-hidden="true"
+        >
+          <label>
+            Website
+            <input
+              type="text"
+              name="website2"
+              tabIndex={-1}
+              autoComplete="off"
+              value={form.values.website2}
+              onChange={(e) => form.setValues((v) => ({ ...v, website2: e.target.value }))}
+            />
+          </label>
+        </div>
         <Field label="Your name" error={form.errors.name}>
           {(a) => <Input {...a} {...form.bind('name')} autoComplete="name" autoFocus />}
         </Field>

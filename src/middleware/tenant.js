@@ -5,6 +5,7 @@
  */
 import { db } from '../db/knex.js';
 import { workspaceBlocked } from '../lib/suspension.js';
+import { assertVerified } from '../modules/auth/signup-guard.js';
 import { notFound, forbidden } from '../lib/errors.js';
 import { scoped } from '../lib/tenantRepo.js';
 import { workspaceCan } from '../config/permissions.js';
@@ -25,6 +26,9 @@ export function resolveWorkspace() {
       if (row.status === 'suspended' && req.method !== 'GET') {
         return next(await workspaceBlocked(row));
       }
+      // D-204: unconfirmed accounts get a grace period, then must confirm their email to change things.
+      if (req.method !== 'GET')
+        await assertVerified(req.ctx.user, { impersonating: Boolean(req.ctx.impersonatorId) });
       const { member_role: role, ...workspace } = row;
       req.ctx.workspace = workspace;
       req.ctx.role = role;

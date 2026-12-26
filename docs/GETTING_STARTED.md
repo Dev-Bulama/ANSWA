@@ -71,7 +71,7 @@ public website at `/guide`.
 _Sign up, tell the app about your business and get your AI assistant in about 5 minutes._
 
 1. Go to the website and click **Start free**. Enter your name, email and a password (at least 10 characters). No card is needed.
-2. Check your email and click **Confirm email**. If you don’t see it in 2 minutes, look in Spam or Promotions.
+2. Check your email and click **Confirm email**. If you don’t see it in 2 minutes, look in Spam or Promotions, or click **Resend email** on the yellow bar in your dashboard. You can set up for 2 days without confirming; after that, changes wait until you confirm.
 3. The setup wizard opens. Type your **business name**, pick your **industry** and your **country** (this sets your currency and time zone).
 4. If you have a website, paste its address (for example `www.mybusiness.com`). The app reads it and learns your products, prices, opening hours and FAQs. No website? Skip it: you can type the details instead.
 5. Check the answers your assistant suggests. Edit anything that is wrong, then click **Looks good**.
@@ -80,7 +80,7 @@ _Sign up, tell the app about your business and get your AI assistant in about 5 
 
 **Good to know**
 
-- Use your real business email so customers’ receipts and your alerts reach you.
+- Use your real business email so customers’ receipts and your alerts reach you. Temporary inboxes (like 10-minute mail) can’t be used to sign up.
 - You can run several businesses from one login: use the business switcher at the top left.
 - To sign in with a different email, open **Settings → My profile → Change email**, enter the new address and your password, then click the link we send to the new address.
 

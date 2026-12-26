@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Eye, Search, ShieldCheck, Users as UsersIcon } from 'lucide-react';
+import { AlertTriangle, Ban, Eye, Search, ShieldCheck, Users as UsersIcon } from 'lucide-react';
 import { api } from '@/lib/api';
 import { describeUserAgent, formatDate, timeAgo } from '@/lib/utils';
 import { useAdminList } from '@/hooks/useAdminList';
@@ -38,6 +38,26 @@ function UserDetail({ id, onClose }) {
       qc.invalidateQueries({ queryKey: ['admin-user', id] });
       qc.invalidateQueries({ queryKey: ['/admin/users'] });
       setConfirm(null);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [blocking, setBlocking] = useState(false);
+  const block = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post(`/admin/users/${id}/block`, { reason: reason.trim() || null });
+      toast.success(
+        r.added.length
+          ? `Blocked. Added to the sign-up blocklist: ${r.added.map((l) => l.split('#')[0].trim()).join(', ')}`
+          : 'Blocked',
+      );
+      setReason('');
+      setBlocking(false);
+      qc.invalidateQueries({ queryKey: ['admin-user', id] });
+      qc.invalidateQueries({ queryKey: ['/admin/users'] });
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -84,6 +104,21 @@ function UserDetail({ id, onClose }) {
               {u.twoFactorEnabled ? '2FA on' : '2FA off'}
             </Badge>
           </div>
+          {u.risk?.length > 0 && (
+            <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+              <p className="mb-1 flex items-center gap-1.5 font-medium">
+                <AlertTriangle className="size-4 text-warning" aria-hidden /> Warning signs
+              </p>
+              <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+                {u.risk.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+              {u.signupIp && (
+                <p className="mt-1 text-xs text-muted-foreground">Signed up from {u.signupIp}</p>
+              )}
+            </div>
+          )}
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <dt className="text-muted-foreground">Joined</dt>
@@ -144,6 +179,11 @@ function UserDetail({ id, onClose }) {
                 Reactivate
               </Button>
             )}
+            {!u.platformRole && u.status !== 'banned' && (
+              <Button variant="destructive" onClick={() => setBlocking(true)}>
+                <Ban /> Block fraud
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -168,6 +208,26 @@ function UserDetail({ id, onClose }) {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Unpaid invoice, or messages reported as spam"
+          />
+        </Field>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={blocking}
+        onClose={() => setBlocking(false)}
+        onConfirm={block}
+        loading={busy}
+        destructive
+        title={`Block ${u?.name}?`}
+        description="Bans the account, pauses their business, signs them out, and adds their email (with numbered variants), sign-up IP and business phone to the sign-up blocklist so they can’t come back."
+        confirmLabel="Block"
+      >
+        <Field label="Reason shown to them" optional>
+          <Textarea
+            rows={2}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Fraud reports"
           />
         </Field>
       </ConfirmDialog>
@@ -256,6 +316,15 @@ export default function AdminUsers() {
                             )}
                           </p>
                           <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                          {u.risk?.length > 0 && (
+                            <p
+                              className="mt-0.5 flex items-center gap-1 truncate text-xs text-warning"
+                              title={u.risk.join(' · ')}
+                            >
+                              <AlertTriangle className="size-3 shrink-0" aria-hidden />
+                              <span className="truncate">{u.risk.join(' · ')}</span>
+                            </p>
+                          )}
                         </div>
                       </div>
                     </TD>

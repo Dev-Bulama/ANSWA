@@ -25,6 +25,14 @@ export const SETTING_DEFAULTS = {
     sessionDays: 30,
     passwordMinLength: 10,
     allowRegistration: true,
+    // D-204 sign-up protection (see src/modules/auth/signup-guard.js).
+    signup: {
+      blockDisposable: true,
+      perIpPerDay: 3,
+      verifyWithinHours: 48,
+      purgeUnverifiedDays: 30,
+      blocklist: '',
+    },
   },
   email: {
     // auto = mock in Demo Mode when the selected provider has no credentials

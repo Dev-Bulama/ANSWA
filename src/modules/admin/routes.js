@@ -30,6 +30,7 @@ import { registerAdminGrowthRoutes } from '../growth/admin.routes.js';
 import { resolveStorage } from '../../adapters/storage/index.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import { publicUser } from '../auth/service.js';
+import * as signupGuard from '../auth/signup-guard.js';
 import { switchSession } from '../auth/session.js';
 import { DEFAULT_TEMPLATES } from '../mail/templates.js';
 import { env } from '../../config/env.js';
@@ -154,15 +155,19 @@ adminRouter.get(
     if (status === 'staff') query.whereNotNull('u.platform_role');
     else if (status) query.where('u.status', status);
     const r = await paginate(query, req.valid.query);
+    const rules = signupGuard.parseBlocklist((await signupGuard.signupSettings()).blocklist);
     res.json({
       ...r,
-      rows: r.rows.map((u) => ({
-        ...publicUser({ ...u, two_factor_enabled: Boolean(u.tf_enabled) }),
-        status: u.status,
-        suspensionReason: u.suspension_reason ?? null,
-        lastLoginAt: u.last_login_at,
-        workspaceCount: Number(u.workspace_count),
-      })),
+      rows: await Promise.all(
+        r.rows.map(async (u) => ({
+          ...publicUser({ ...u, two_factor_enabled: Boolean(u.tf_enabled) }),
+          status: u.status,
+          suspensionReason: u.suspension_reason ?? null,
+          lastLoginAt: u.last_login_at,
+          workspaceCount: Number(u.workspace_count),
+          risk: u.platform_role ? [] : await signupGuard.riskOf(u, { rules }),
+        })),
+      ),
     });
   },
 );
@@ -182,12 +187,50 @@ adminRouter.get(
       db('login_history').where({ user_id: u.id }).orderBy('created_at', 'desc').limit(20),
       db('two_factor').where({ user_id: u.id }).whereNotNull('enabled_at').first('id'),
     ]);
+    // D-204 warning signs: other sign-ups from the same IP, nothing built, placeholder phone.
+    const regIp = logins.findLast?.((l) => l.reason === 'register')?.ip ?? null;
+    const sameIp =
+      regIp && !/^(127\.|::1$|::ffff:127\.)/.test(regIp)
+        ? Number(
+            (
+              await db('login_history')
+                .where({ ip: regIp, reason: 'register', success: true })
+                .whereNot('user_id', u.id)
+                .countDistinct({ n: 'user_id' })
+                .first()
+            )?.n ?? 0,
+          )
+        : 0;
+    const wsIds = await db('workspace_members').where({ user_id: u.id }).pluck('workspace_id');
+    const hasBot = wsIds.length
+      ? await db('bots').whereIn('workspace_id', wsIds).first('id')
+      : null;
+    const owned = wsIds.length
+      ? await db('workspaces').whereIn('id', wsIds).select('settings')
+      : [];
+    const phones = owned
+      .map((w) =>
+        typeof w.settings === 'string' ? JSON.parse(w.settings || '{}') : (w.settings ?? {}),
+      )
+      .map((s2) => s2?.profile?.phone)
+      .filter(Boolean);
+    const risk = u.platform_role
+      ? []
+      : await signupGuard.riskOf(u, {
+          extra: {
+            sameIp,
+            noAssistant: !hasBot,
+            fakePhone: !phones.length || phones.some((p) => signupGuard.looksFakePhone(p)),
+          },
+        });
     res.json({
       user: {
         ...publicUser({ ...u, two_factor_enabled: Boolean(tf) }),
         status: u.status,
         suspensionReason: u.suspension_reason ?? null,
         lastLoginAt: u.last_login_at,
+        risk,
+        signupIp: regIp,
       },
       memberships,
       logins: logins.map((l) => ({
@@ -243,6 +286,35 @@ adminRouter.patch(
     }
     await audit(req, 'admin.user.updated', { targetType: 'user', targetId: u.public_id, meta: b });
     res.json({ ok: true });
+  },
+);
+
+// D-204: ban + add their email family, sign-up IP and business phone to the sign-up blocklist.
+adminRouter.post(
+  '/users/:id/block',
+  requirePlatform('admin.users.write'),
+  validate({
+    params: z.object({ id: ULID }),
+    body: z.object({ reason: z.string().trim().max(500).nullable().optional() }),
+  }),
+  async (req, res) => {
+    const u = await db('users')
+      .where({ public_id: req.valid.params.id })
+      .whereNull('deleted_at')
+      .first();
+    if (!u) throw notFound('User');
+    if (u.platform_role || Number(u.id) === Number(req.ctx.user.id))
+      throw new AppError('SELF_CHANGE', 'Staff accounts can’t be blocked here', 400);
+    const r = await signupGuard.blockUser(u.id, {
+      reason: req.valid.body.reason,
+      actorId: req.ctx.user.id,
+    });
+    await audit(req, 'admin.user.blocked', {
+      targetType: 'user',
+      targetId: u.public_id,
+      meta: { added: r.added.length },
+    });
+    res.json({ ok: true, added: r.added });
   },
 );
 
@@ -1067,6 +1139,20 @@ const GROUP_SCHEMAS = {
       sessionDays: z.number().int().min(1).max(365),
       passwordMinLength: z.number().int().min(8).max(64),
       allowRegistration: z.boolean(),
+      signup: z
+        .object({
+          blockDisposable: z.boolean(),
+          perIpPerDay: z.number().int().min(0).max(1000),
+          verifyWithinHours: z
+            .number()
+            .int()
+            .min(0)
+            .max(24 * 60),
+          purgeUnverifiedDays: z.number().int().min(0).max(3650),
+          blocklist: z.string().max(50_000),
+          since: z.string().max(40),
+        })
+        .partial(),
     })
     .partial(),
   email: z

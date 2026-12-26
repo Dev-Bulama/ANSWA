@@ -14,6 +14,7 @@ export const TASKS = {
   'system.heartbeat': { every: 1, job: 'system.heartbeat' },
   'kb.resync': { every: 30, job: 'kb.resync' },
   'trial.cleanup': { every: 60, job: 'trial.cleanup' },
+  'auth.signup.cleanup': { every: 360, job: 'auth.signup.cleanup' },
   'inbox.wake': { every: 1, job: 'inbox.wake' },
   'social.tick': { every: 1, job: 'social.tick' },
   'integrations.hubspot.tick': { every: 5, job: 'integrations.hubspot.tick' },

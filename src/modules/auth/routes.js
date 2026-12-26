@@ -22,6 +22,8 @@ import {
 import { sendTemplate } from '../mail/mailer.js';
 import { env } from '../../config/env.js';
 
+import { checkSignup } from './signup-guard.js';
+
 export const authRouter = Router();
 
 const emailKey = (req) => `${req.ip}:${String(req.body?.email ?? '').toLowerCase()}`;
@@ -81,6 +83,9 @@ authRouter.post('/register', ipLimiter, validate({ body: s.registerSchema }), as
     throw new AppError('REGISTRATION_CLOSED', 'Sign-ups are currently closed', 403);
   }
   await auth.assertPasswordPolicy(body.password);
+  // D-204: blocklist, throwaway emails, sign-ups per network, bot trap. Invited people skip the limits.
+  if (!body.inviteToken)
+    await checkSignup({ email: body.email, name: body.name, ip: req.ip, honeypot: body.website2 });
   let invite = null;
   if (body.inviteToken) invite = await previewInvitation(body.inviteToken);
 

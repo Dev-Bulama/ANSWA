@@ -670,6 +670,80 @@ function SecurityTab({ settings }) {
               )}
             </Field>
           </div>
+          <div className="space-y-4 border-t border-border pt-5">
+            <div>
+              <p className="font-medium">Sign-up protection</p>
+              <p className="text-sm text-muted-foreground">
+                Keeps fake and fraud accounts out. Use <b>Block fraud</b> on a user to add them here
+                automatically.
+              </p>
+            </div>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">Refuse temporary email addresses</p>
+                <p className="text-sm text-muted-foreground">
+                  Mailinator, 10minutemail, yopmail and other throwaway inboxes.
+                </p>
+              </div>
+              <Switch
+                checked={g.values.signup?.blockDisposable !== false}
+                onChange={(v) => g.setPath('signup.blockDisposable', v)}
+                label="Refuse temporary email addresses"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Sign-ups per network per day" hint="0 = no limit">
+                {(a) => (
+                  <Input
+                    {...a}
+                    {...g.bind('signup.perIpPerDay', { type: 'number' })}
+                    type="number"
+                    min={0}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Hours to confirm email"
+                hint="Then changes pause until confirmed. 0 = off"
+              >
+                {(a) => (
+                  <Input
+                    {...a}
+                    {...g.bind('signup.verifyWithinHours', { type: 'number' })}
+                    type="number"
+                    min={0}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Delete unconfirmed after (days)"
+                hint="Only accounts that built nothing. 0 = never"
+              >
+                {(a) => (
+                  <Input
+                    {...a}
+                    {...g.bind('signup.purgeUnverifiedDays', { type: 'number' })}
+                    type="number"
+                    min={0}
+                  />
+                )}
+              </Field>
+            </div>
+            <Field
+              label="Blocklist"
+              hint="One per line: an email (numbered variants are blocked too), @domain.com, a pattern like name*@gmail.com, an IP address or a phone number. Add notes after #."
+            >
+              {(a) => (
+                <Textarea
+                  {...a}
+                  {...g.bind('signup.blocklist')}
+                  rows={6}
+                  className="font-mono text-xs"
+                  placeholder={'scammer@gmail.com  # fraud report\n@spam-domain.com\n102.89.0.1'}
+                />
+              )}
+            </Field>
+          </div>
         </CardContent>
         <CardFooter>
           <Button type="submit" loading={g.saving}>

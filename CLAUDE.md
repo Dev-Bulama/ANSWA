@@ -719,5 +719,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `db/seeds/legal-ai.js` (page `/legal/ai-use`, Terms section 11). Suspension messages: `src/lib/suspension.js`
   (`accountBlocked`, `workspaceBlocked`), columns `suspension_reason`, SPA `SuspendedBanner` in `layout/Banners.jsx`.
   Tests `tests/api/ai-policy-suspension.test.js`.
+- Sign-up protection (D-204): `auth/signup-guard.js` (`checkSignup` in `POST /api/auth/register`, `emailKeys` families,
+  `parseBlocklist`/`blockedBy`, `assertVerified` in `middleware/tenant.js` for non-GET, `riskOf`, `blockUser` →
+  `POST /api/admin/users/:id/block`, job `auth.signup.cleanup`), settings `security.signup`, hidden `website2` on
+  `Register.jsx`, admin `SecurityTab` + `Users.jsx`. Tests `tests/api/signup-guard.test.js`.
 - Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
   `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.
