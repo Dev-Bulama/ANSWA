@@ -159,6 +159,7 @@ adminRouter.get(
       rows: r.rows.map((u) => ({
         ...publicUser({ ...u, two_factor_enabled: Boolean(u.tf_enabled) }),
         status: u.status,
+        suspensionReason: u.suspension_reason ?? null,
         lastLoginAt: u.last_login_at,
         workspaceCount: Number(u.workspace_count),
       })),
@@ -185,6 +186,7 @@ adminRouter.get(
       user: {
         ...publicUser({ ...u, two_factor_enabled: Boolean(tf) }),
         status: u.status,
+        suspensionReason: u.suspension_reason ?? null,
         lastLoginAt: u.last_login_at,
       },
       memberships,
@@ -207,6 +209,8 @@ adminRouter.patch(
     body: z.object({
       name: z.string().trim().min(2).max(120).optional(),
       status: z.enum(['active', 'suspended', 'banned']).optional(),
+      // Shown to the person at sign-in (D-203).
+      reason: z.string().trim().max(500).nullable().optional(),
       platformRole: z.enum(['owner', 'admin', 'support', 'finance']).nullable().optional(),
     }),
   }),
@@ -225,6 +229,8 @@ adminRouter.patch(
     const patch = {};
     if (b.name) patch.name = b.name;
     if (b.status) patch.status = b.status;
+    if (b.status === 'active') patch.suspension_reason = null;
+    else if (b.status || b.reason !== undefined) patch.suspension_reason = b.reason || null;
     if (b.platformRole !== undefined) patch.platform_role = b.platformRole;
     await db('users').where({ id: u.id }).update(patch);
     if (b.status && b.status !== 'active') {
@@ -351,6 +357,7 @@ adminRouter.get(
         timezone: w.timezone,
         industry: w.industry,
         status: w.status,
+        suspensionReason: w.suspension_reason ?? null,
         websiteUrl: w.website_url,
         plan: { code: w.plan_code, name: w.plan_name },
         agency: w.agency_name,
@@ -385,6 +392,7 @@ adminRouter.patch(
     params: z.object({ id: ULID }),
     body: z.object({
       status: z.enum(['active', 'suspended']).optional(),
+      reason: z.string().trim().max(500).nullable().optional(),
       planCode: z.string().max(32).optional(),
       trialEndsAt: z.coerce.date().nullable().optional(),
       // Platform-key trial (D-084): an exact end date (null = back to the platform default), or days to add
@@ -408,6 +416,8 @@ adminRouter.patch(
     const b = req.valid.body;
     const patch = {};
     if (b.status) patch.status = b.status;
+    if (b.status === 'active') patch.suspension_reason = null;
+    else if (b.status || b.reason !== undefined) patch.suspension_reason = b.reason || null;
     if (b.trialEndsAt !== undefined) patch.trial_ends_at = b.trialEndsAt;
     if (b.platformKeysUntil !== undefined) patch.platform_keys_until = b.platformKeysUntil;
     if (b.platformKeysEndNow) patch.platform_keys_until = new Date();

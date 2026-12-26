@@ -32,7 +32,13 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
 import { BrandMark } from './Brand';
 import { UpgradeDialog } from './UpgradeDialog';
 import { PaymentAlarm } from './PaymentAlarm';
-import { DemoBadge, ImpersonationBanner, MaintenanceBanner, VerifyEmailBanner } from './Banners';
+import {
+  DemoBadge,
+  ImpersonationBanner,
+  MaintenanceBanner,
+  SuspendedBanner,
+  VerifyEmailBanner,
+} from './Banners';
 
 function SidebarNav({ onNavigate }) {
   const { workspace } = useWorkspace();
@@ -367,6 +373,7 @@ export function AppShell() {
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <VerifyEmailBanner />
+          <SuspendedBanner />
           <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-6">
             <Button
               variant="ghost"

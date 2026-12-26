@@ -22,6 +22,7 @@ export function publicWorkspace(w, role) {
     timezone: w.timezone,
     locale: w.locale,
     status: w.status,
+    suspensionReason: w.status === 'suspended' ? (w.suspension_reason ?? null) : null,
     websiteUrl: w.website_url,
     trialEndsAt: w.trial_ends_at,
     plan: w.plan_code ? { code: w.plan_code, name: w.plan_name } : undefined,

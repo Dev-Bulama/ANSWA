@@ -9,6 +9,7 @@ import { sendTemplate } from '../mail/mailer.js';
 import { brandName, getSetting } from '../platform/settings.service.js';
 import { env } from '../../config/env.js';
 import { emit } from '../../lib/events.js';
+import { accountBlocked } from '../../lib/suspension.js';
 
 const VERIFY_TTL_MS = 48 * 3600_000;
 const EMAIL_CHANGE_TTL_MS = 24 * 3600_000;
@@ -207,9 +208,7 @@ export async function checkCredentials(email, password) {
     throw new AppError('INVALID_CREDENTIALS', 'Incorrect email or password', 401, {
       details: { userId: user.id },
     });
-  if (user.status !== 'active') {
-    throw new AppError('ACCOUNT_SUSPENDED', 'This account is suspended. Contact support.', 403);
-  }
+  if (user.status !== 'active') throw await accountBlocked(user);
   return user;
 }
 

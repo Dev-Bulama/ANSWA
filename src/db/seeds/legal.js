@@ -3,6 +3,7 @@
  * the platform owner must review them with counsel (noted in the admin UI).
  */
 import { GOOGLE_DATA_SECTION } from './legal-google.js';
+import { aiTermsSection, aiUsePage } from './legal-ai.js';
 
 export function legalPages({ brand, entity, email }) {
   const who = entity || brand;
@@ -21,7 +22,8 @@ export function legalPages({ brand, entity, email }) {
 <h2>7. Availability</h2><p>We work hard to keep ${brand} available but do not guarantee uninterrupted service. Planned maintenance is announced in the app.</p>
 <h2>8. Liability</h2><p>To the extent allowed by law, our total liability is limited to the fees you paid in the 12 months before the claim.</p>
 <h2>9. Changes</h2><p>We will notify you of material changes at least 14 days before they take effect.</p>
-<h2>10. Contact</h2><p>Questions? Contact ${contact}.</p>`,
+<h2>10. Contact</h2><p>Questions? Contact ${contact}.</p>
+${aiTermsSection({ brand, email })}`,
     },
     {
       slug: 'privacy',
@@ -40,7 +42,7 @@ ${GOOGLE_DATA_SECTION}`,
       slug: 'acceptable-use',
       title: 'Acceptable Use Policy',
       body: `<p>To keep ${brand} safe and keep our channels in good standing, you must not use it to:</p>
-<ul><li>send messages to people who have not opted in, or ignore opt-out requests (STOP);</li><li>send spam, phishing, malware or deceptive content;</li><li>use purchased or scraped contact lists;</li><li>promote illegal goods or services, or anything prohibited by WhatsApp's Commerce and Business policies;</li><li>harass, threaten or discriminate against anyone;</li><li>impersonate another person or business;</li><li>scan, probe or test websites you do not own or are not authorised to test;</li><li>generate sexual content involving minors, violent extremist content, or other prohibited content;</li><li>attempt to break, overload or reverse-engineer the service.</li></ul>
+<ul><li>send messages to people who have not opted in, or ignore opt-out requests (STOP);</li><li>send spam, phishing, malware or deceptive content;</li><li>use purchased or scraped contact lists;</li><li>promote illegal goods or services, or anything prohibited by WhatsApp's Commerce and Business policies;</li><li>harass, threaten or discriminate against anyone;</li><li>impersonate another person or business;</li><li>scan, probe or test websites you do not own or are not authorised to test;</li><li>generate sexual content involving minors, violent extremist content, or other prohibited content;</li><li>attempt to break, overload or reverse-engineer the service;</li><li>copy, clone or scrape the service, or use it (yourself or through an AI agent) to build a competing product (see our <a href="/legal/ai-use">AI &amp; Automated Access Policy</a>).</li></ul>
 <p>We may suspend workspaces that break this policy, especially where channel providers or recipients complain. Report abuse to ${contact}.</p>`,
     },
     {
@@ -67,5 +69,6 @@ ${GOOGLE_DATA_SECTION}`,
 <h2>For businesses using ${brand}</h2><p>Workspace owners can export or delete an individual contact's data, or an entire workspace, from the dashboard, and set retention periods for conversations.</p>
 <h2>Contact</h2><p>Our data protection contact: ${contact}.</p>`,
     },
+    aiUsePage({ brand, email }),
   ];
 }

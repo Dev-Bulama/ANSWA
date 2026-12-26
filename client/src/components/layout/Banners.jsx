@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Eye, FlaskConical, MailWarning } from 'lucide-react';
+import { Ban, Eye, FlaskConical, MailWarning } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useBootstrap, useMe } from '@/hooks/useSession';
 import { Button } from '@/components/ui/button';
+import { useWorkspace } from '@/hooks/useWorkspace';
 
 export function ImpersonationBanner() {
   const { data } = useMe();
@@ -70,6 +71,32 @@ export function VerifyEmailBanner() {
       <Button size="sm" variant="link" className="h-auto p-0" onClick={resend} disabled={sent}>
         {sent ? 'Sent. Check your inbox' : 'Resend email'}
       </Button>
+    </div>
+  );
+}
+
+/** A suspended business can look but not change anything (D-203). */
+export function SuspendedBanner() {
+  const ctx = useWorkspace();
+  const { data } = useBootstrap();
+  const ws = ctx?.workspace;
+  if (!ws || ws.status !== 'suspended') return null;
+  const email = data?.branding?.supportEmail;
+  return (
+    <div
+      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-danger/30 bg-danger/10 px-4 py-2 text-sm"
+      role="alert"
+    >
+      <Ban className="size-4 shrink-0 text-danger" aria-hidden />
+      <span className="min-w-0">
+        <b>This business account is suspended.</b> You can view it, but changes, chats and public
+        pages are paused.{ws.suspensionReason ? ` Reason: ${ws.suspensionReason}` : ''}
+      </span>
+      {email && (
+        <a className="font-medium text-danger underline" href={`mailto:${email}`}>
+          Contact {email}
+        </a>
+      )}
     </div>
   );
 }

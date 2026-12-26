@@ -350,4 +350,12 @@ export const INTEGRATIONS = [
   { name: 'Zoho Mail', category: 'Email' },
 ];
 
-export const LEGAL_SLUGS = ['terms', 'privacy', 'acceptable-use', 'dpa', 'cookies', 'ndpr-gdpr'];
+export const LEGAL_SLUGS = [
+  'terms',
+  'privacy',
+  'acceptable-use',
+  'dpa',
+  'cookies',
+  'ndpr-gdpr',
+  'ai-use',
+];

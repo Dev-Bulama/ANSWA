@@ -715,5 +715,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - Sample products (D-201): `commerce/samples.js` (`CATALOGUES`, `catalogueFor`, `addSamples`, `removeSamples`; products with
   `external_source = 'sample'`, cleared on edit), routes `/commerce/samples`, pictures `public/img/samples` from
   `npm run samples:images`, SPA `commerce/SampleProducts.jsx`. Tests `tests/api/sample-products.test.js`.
+- AI crawlers + anti-cloning (D-203): `robotsTxt()` + `/llms.txt`/`/ai.txt` in `marketing/routes.js`, texts in
+  `db/seeds/legal-ai.js` (page `/legal/ai-use`, Terms section 11). Suspension messages: `src/lib/suspension.js`
+  (`accountBlocked`, `workspaceBlocked`), columns `suspension_reason`, SPA `SuspendedBanner` in `layout/Banners.jsx`.
+  Tests `tests/api/ai-policy-suspension.test.js`.
 - Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
   `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.

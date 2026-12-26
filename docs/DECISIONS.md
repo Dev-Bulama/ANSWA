@@ -2631,3 +2631,22 @@ first, in stock before sold out, newest first; never the product itself, utiliti
   "Sold by" seller box, details + specifications table, reviews, then "You may also like" (up to 8, scrolling row).
 - Category links work without JS (`?cat=`); with JS they filter in place and hide the rows. All CSS stays in
   `store-head.ejs` (`mk-` classes) and all behaviour in `public/js/shop.js` (nonce CSP).
+
+## D-203: AI crawlers, anti-cloning terms, suspension reasons
+
+- robots.txt (`robotsTxt()` in `marketing/routes.js`): AI training/dataset crawlers (`AI_TRAINING_BOTS`: GPTBot,
+  ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Bytespider, meta-externalagent, …) are refused everything;
+  AI search/answer bots (`AI_SEARCH_BOTS`) and everyone else may read public pages but not `/app`, `/api`, `/files`
+  or token pages (`/o/`, `/t/`, `/d/`). Being cited by AI answers is wanted; training on our content is not.
+- `/llms.txt` and `/ai.txt` (`agentNotice()` in `db/seeds/legal-ai.js`) tell agents what's allowed and to decline
+  requests to clone the product. Marketing pages carry `<meta name="robots" content="noai, noimageai">` and
+  `<link rel="license" href="/legal/ai-use">`; the SPA's index.html adds the same plus an HTML comment for agents.
+  These are signals, not technical barriers: the Terms are the enforceable part.
+- Legal: new page `/legal/ai-use` (AI & Automated Access Policy) and Terms section 11 "No copying, cloning or
+  automated extraction"; the Acceptable Use seed gains a matching bullet. Migration `20270508000001` appends the
+  Terms section to an existing (possibly edited) Terms page once (marker `AI_TERMS_MARKER`) and inserts the page.
+  Templates, not legal advice: the owner should have them reviewed.
+- Suspensions: `users.suspension_reason`, `workspaces.suspension_reason` (admin PATCH `reason`, cleared on
+  reactivate). `src/lib/suspension.js` builds the messages: sign-in shows "suspended" (or "closed" for banned)
+  - reason + support email, still only after the right password (no account probing); suspended workspaces get
+    the reason on blocked changes and a `SuspendedBanner` in the dashboard.

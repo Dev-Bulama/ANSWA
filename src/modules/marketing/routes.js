@@ -2,7 +2,8 @@ import { voiceIntroFor } from './voice-intro.js';
 import { Router } from 'express';
 import express from 'express';
 import { db } from '../../db/knex.js';
-import { getSetting } from '../platform/settings.service.js';
+import { brandName, getSetting } from '../platform/settings.service.js';
+import { agentNotice } from '../../db/seeds/legal-ai.js';
 import { env } from '../../config/env.js';
 import { FEATURES, INDUSTRIES, INTEGRATIONS, LEGAL_SLUGS } from './content.js';
 import { contactSchema, saveContactMessage } from '../platform/public.routes.js';
@@ -236,12 +237,64 @@ marketingRouter.get('/legal/:slug', async (req, res, next) => {
   res.render('pages/legal', { ...(await base(req, { title: page.title })), page, legalPages: all });
 });
 
+// D-203: AI search/answer crawlers may read public pages (so we're cited and linked); AI training and
+// dataset crawlers may not read anything. Everyone stays out of the app, API and private files.
+const AI_TRAINING_BOTS = [
+  'GPTBot',
+  'ClaudeBot',
+  'anthropic-ai',
+  'CCBot',
+  'Google-Extended',
+  'Applebot-Extended',
+  'Bytespider',
+  'meta-externalagent',
+  'FacebookBot',
+  'Amazonbot',
+  'cohere-ai',
+  'cohere-training-data-crawler',
+  'Diffbot',
+  'Omgilibot',
+  'ImagesiftBot',
+  'Timpibot',
+  'img2dataset',
+];
+const AI_SEARCH_BOTS = [
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'Claude-SearchBot',
+  'Claude-User',
+  'PerplexityBot',
+  'Perplexity-User',
+];
+
+export function robotsTxt(base) {
+  const closed =
+    'Disallow: /app/\nDisallow: /api/\nDisallow: /files/\nDisallow: /o/\nDisallow: /t/\nDisallow: /d/\n';
+  return [
+    `# AI use of this site is governed by ${base}/legal/ai-use (summary: ${base}/llms.txt)`,
+    '',
+    ...AI_TRAINING_BOTS.map((b) => `User-agent: ${b}`),
+    'Disallow: /',
+    '',
+    ...AI_SEARCH_BOTS.map((b) => `User-agent: ${b}`),
+    `Allow: /\n${closed}`,
+    'User-agent: *',
+    `Allow: /\n${closed}`,
+    `Sitemap: ${base}/sitemap.xml`,
+    '',
+  ].join('\n');
+}
+
 marketingRouter.get('/robots.txt', (req, res) => {
-  res
-    .type('text/plain')
-    .send(
-      `User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /api/\nDisallow: /files/\n\nSitemap: ${env.APP_URL}/sitemap.xml\n`,
-    );
+  res.type('text/plain').send(robotsTxt(env.APP_URL));
+});
+
+const agentNoticeText = async () => {
+  const b = await getSetting('branding');
+  return agentNotice({ brand: await brandName(), url: env.APP_URL, email: b?.supportEmail });
+};
+marketingRouter.get(['/llms.txt', '/ai.txt'], async (req, res) => {
+  res.type('text/plain').send(await agentNoticeText());
 });
 
 marketingRouter.get('/sitemap.xml', async (req, res) => {

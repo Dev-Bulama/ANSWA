@@ -4,7 +4,8 @@
  * req.ctx.role and req.ctx.repo (tenant-scoped query helper).
  */
 import { db } from '../db/knex.js';
-import { AppError, notFound, forbidden } from '../lib/errors.js';
+import { workspaceBlocked } from '../lib/suspension.js';
+import { notFound, forbidden } from '../lib/errors.js';
 import { scoped } from '../lib/tenantRepo.js';
 import { workspaceCan } from '../config/permissions.js';
 
@@ -22,9 +23,7 @@ export function resolveWorkspace() {
         .first('w.*', 'm.role as member_role');
       if (!row) return next(notFound('Workspace'));
       if (row.status === 'suspended' && req.method !== 'GET') {
-        return next(
-          new AppError('WORKSPACE_SUSPENDED', 'This workspace is suspended. Contact support.', 403),
-        );
+        return next(await workspaceBlocked(row));
       }
       const { member_role: role, ...workspace } = row;
       req.ctx.workspace = workspace;

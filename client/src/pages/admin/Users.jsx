@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { describeUserAgent, formatDate, timeAgo } from '@/lib/utils';
 import { useAdminList } from '@/hooks/useAdminList';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/form';
+import { Field, Input, Textarea } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -25,10 +25,15 @@ function UserDetail({ id, onClose }) {
   });
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
   const setStatus = async (status) => {
     setBusy(true);
     try {
-      await api.patch(`/admin/users/${id}`, { status });
+      await api.patch(`/admin/users/${id}`, {
+        status,
+        ...(status === 'active' ? {} : { reason: reason.trim() || null }),
+      });
+      setReason('');
       toast.success(`User ${status === 'active' ? 'reactivated' : status}`);
       qc.invalidateQueries({ queryKey: ['admin-user', id] });
       qc.invalidateQueries({ queryKey: ['/admin/users'] });
@@ -68,6 +73,9 @@ function UserDetail({ id, onClose }) {
             <Badge variant={STATUS_VARIANT[u.status]} className="capitalize">
               {u.status}
             </Badge>
+            {u.status !== 'active' && u.suspensionReason && (
+              <span className="text-sm text-muted-foreground">Reason: {u.suspensionReason}</span>
+            )}
             {u.platformRole && <Badge className="capitalize">Staff: {u.platformRole}</Badge>}
             <Badge variant={u.emailVerified ? 'success' : 'secondary'}>
               {u.emailVerified ? 'Email verified' : 'Email unverified'}
@@ -148,7 +156,21 @@ function UserDetail({ id, onClose }) {
         title={`Suspend ${u?.name}?`}
         description="They’ll be signed out everywhere and can’t sign in until reactivated. This is logged."
         confirmLabel="Suspend"
-      />
+      >
+        <Field
+          label="Reason shown to them"
+          optional
+          hint="They see this when they try to sign in, with your support email."
+        >
+          <Textarea
+            rows={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Unpaid invoice, or messages reported as spam"
+          />
+        </Field>
+      </ConfirmDialog>
     </Dialog>
   );
 }

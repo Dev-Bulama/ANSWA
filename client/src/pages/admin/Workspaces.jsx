@@ -7,12 +7,12 @@ import { api } from '@/lib/api';
 import { formatDate, timeAgo, titleCase } from '@/lib/utils';
 import { useAdminList } from '@/hooks/useAdminList';
 import { Card } from '@/components/ui/card';
-import { Field, Input, Select } from '@/components/ui/form';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
-import { Dialog } from '@/components/ui/dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 
 /** Gift AI messages, voice minutes or image credits for this month (support goodwill). */
 function GrantCredits({ id }) {
@@ -81,11 +81,15 @@ function WorkspaceDetail({ id, onClose }) {
   const [waCap, setWaCap] = useState('');
   const [busy, setBusy] = useState(false);
   const w = data?.workspace;
+  const [suspending, setSuspending] = useState(false);
+  const [reason, setReason] = useState('');
   const save = async (body, msg) => {
     setBusy(true);
     try {
       await api.patch(`/admin/workspaces/${id}`, body);
       toast.success(msg);
+      setSuspending(false);
+      setReason('');
       qc.invalidateQueries({ queryKey: ['admin-ws', id] });
       qc.invalidateQueries({ queryKey: ['/admin/workspaces'] });
     } catch (e) {
@@ -110,6 +114,9 @@ function WorkspaceDetail({ id, onClose }) {
             <Badge variant={w.status === 'active' ? 'success' : 'warning'} className="capitalize">
               {w.status}
             </Badge>
+            {w.status !== 'active' && w.suspensionReason && (
+              <span className="text-sm text-muted-foreground">Reason: {w.suspensionReason}</span>
+            )}
             <Badge>{w.plan.name}</Badge>
             {w.agency && <Badge variant="outline">Agency: {w.agency}</Badge>}
             {w.industry && <Badge variant="secondary">{titleCase(w.industry)}</Badge>}
@@ -368,11 +375,7 @@ function WorkspaceDetail({ id, onClose }) {
           </div>
           <div className="flex gap-2 border-t border-border pt-4">
             {w.status === 'active' ? (
-              <Button
-                variant="destructive"
-                loading={busy}
-                onClick={() => save({ status: 'suspended' }, 'Workspace suspended')}
-              >
+              <Button variant="destructive" onClick={() => setSuspending(true)}>
                 Suspend workspace
               </Button>
             ) : (
@@ -386,6 +389,32 @@ function WorkspaceDetail({ id, onClose }) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={suspending}
+        onClose={() => setSuspending(false)}
+        onConfirm={() =>
+          save({ status: 'suspended', reason: reason.trim() || null }, 'Workspace suspended')
+        }
+        loading={busy}
+        destructive
+        title={`Suspend ${w?.name}?`}
+        description="The team can still sign in and look, but can’t change anything. Their chat assistant, store and other public pages stop. This is logged."
+        confirmLabel="Suspend"
+      >
+        <Field
+          label="Reason shown to the team"
+          optional
+          hint="Shown inside their dashboard with your support email."
+        >
+          <Textarea
+            rows={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Payment overdue, or reported for spam"
+          />
+        </Field>
+      </ConfirmDialog>
     </Dialog>
   );
 }
