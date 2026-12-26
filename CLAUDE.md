@@ -732,5 +732,7 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `agentTemplates` hold/use, `saveTemplates`, `previewTemplates`, `approveTemplates`), `fillTemplate`/`TEMPLATE_VARS`
   - `settings.ownTemplates` in `compose.js` `writeEmail`, routes `/growth/templates(/preview|/approve)`, SPA
     `growth/EmailTemplates.jsx` (tab "Your emails"). Tests `tests/api/growth-templates.test.js`.
+- Care settings kinds (D-207): `hospital`, `care_home`, `group_home`, `rehab`, `day_program` in `growth/catalog.js`; optional
+  `queries` per kind → `searchWords()` in `adapters/prospects` (one Google/Brave search per word). Tests `tests/unit/care-categories.test.js`.
 - Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
   `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.

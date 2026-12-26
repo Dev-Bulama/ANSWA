@@ -248,6 +248,9 @@ const GOOGLE_FIELDS = [
 const component = (place, type) =>
   (place.addressComponents ?? []).find((c) => (c.types ?? []).includes(type));
 
+/** What to type into a search box for a kind of business: its own search words, else its label. */
+export const searchWords = (c) => (c.queries?.length ? c.queries : [c.label]);
+
 /** Google Places API (New) Text Search: "<category> in <place>", up to 20 a page, 2 pages. */
 async function googleFind({ categories, place, limit, exclude, rotate = 0 }, cfg, key) {
   const lists = [];
@@ -256,42 +259,46 @@ async function googleFind({ categories, place, limit, exclude, rotate = 0 }, cfg
   for (const c of rotated(categories, rotate)) {
     if (total >= limit) break;
     const out = [];
-    let pageToken;
-    // Up to three pages, skipping businesses already on the list.
-    for (let page = 0; page < (cfg.google?.maxPages ?? 3) && out.length < per; page += 1) {
-      const { json } = await providerFetch(cfg.google.apiBase, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-goog-api-key': key,
-          'x-goog-fieldmask': GOOGLE_FIELDS,
-        },
-        body: JSON.stringify({
-          textQuery: `${c.label} in ${place}`,
-          pageSize: 20,
-          languageCode: 'en',
-          ...(pageToken ? { pageToken } : {}),
-        }),
-        timeoutMs: 20_000,
-      });
-      for (const g of json?.places ?? []) {
-        if (!g.websiteUri) continue; // we need a website to find an email and say something useful
-        const l = {
-          name: String(g.displayName?.text ?? '').slice(0, 200) || g.websiteUri,
-          category: c.key,
-          website: g.websiteUri,
-          email: null,
-          phone: g.internationalPhoneNumber ?? null,
-          city: component(g, 'locality')?.longText ?? place.split(',')[0].trim(),
-          country: component(g, 'country')?.shortText?.toUpperCase() ?? null,
-          socials: {},
-          source: 'google',
-          sourceRef: `g/${g.id}`.slice(0, 120),
-        };
-        if (!knownListing(l, exclude)) out.push(l);
+    for (const words of searchWords(c)) {
+      let pageToken;
+      // Up to three pages, skipping businesses already on the list.
+      for (let page = 0; page < (cfg.google?.maxPages ?? 3) && out.length < per; page += 1) {
+        const { json } = await providerFetch(cfg.google.apiBase, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-goog-api-key': key,
+            'x-goog-fieldmask': GOOGLE_FIELDS,
+          },
+          body: JSON.stringify({
+            textQuery: `${words} in ${place}`,
+            pageSize: 20,
+            languageCode: 'en',
+            ...(pageToken ? { pageToken } : {}),
+          }),
+          timeoutMs: 20_000,
+        });
+        for (const g of json?.places ?? []) {
+          if (!g.websiteUri) continue; // we need a website to find an email and say something useful
+          const l = {
+            name: String(g.displayName?.text ?? '').slice(0, 200) || g.websiteUri,
+            category: c.key,
+            website: g.websiteUri,
+            email: null,
+            phone: g.internationalPhoneNumber ?? null,
+            city: component(g, 'locality')?.longText ?? place.split(',')[0].trim(),
+            country: component(g, 'country')?.shortText?.toUpperCase() ?? null,
+            socials: {},
+            source: 'google',
+            sourceRef: `g/${g.id}`.slice(0, 120),
+          };
+          // The same place can come back for two search words (nursing homes, retirement homes).
+          if (!knownListing(l, exclude) && !out.some((o) => o.sourceRef === l.sourceRef))
+            out.push(l);
+        }
+        pageToken = json?.nextPageToken;
+        if (!pageToken) break;
       }
-      pageToken = json?.nextPageToken;
-      if (!pageToken) break;
     }
     lists.push(out);
     total += out.length;
@@ -304,41 +311,46 @@ async function braveFind({ categories, place, limit, exclude, rotate = 0 }, cfg)
   if (!cfg.brave.enabled || !key) return [];
   const out = [];
   for (const c of rotated(categories, rotate)) {
-    // Later result pages (offset) once the first page only holds businesses already on the list.
-    for (let offset = 0; offset < 3; offset += 1) {
-      const before = out.length;
-      const q = new URLSearchParams({
-        q: `${c.label} in ${place}`,
-        count: '20',
-        offset: String(offset),
-      });
-      const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
-        headers: { 'x-subscription-token': key, accept: 'application/json' },
-      });
-      const results = json?.web?.results ?? [];
-      for (const r of results) {
-        if (
-          !r.url ||
-          /facebook\.com|instagram\.com|linkedin\.com|yelp\.|tripadvisor\./i.test(r.url)
-        )
-          continue;
-        const l = {
-          name:
-            String(r.title ?? '')
-              .split(/[|–-]/)[0]
-              .trim()
-              .slice(0, 200) || r.url,
-          category: c.key,
-          website: r.url,
-          email: null,
-          city: place.split(',')[0].trim(),
-          country: null,
-          source: 'brave',
-          sourceRef: r.url.slice(0, 120),
-        };
-        if (!knownListing(l, exclude)) out.push(l);
+    for (const words of searchWords(c)) {
+      // Later result pages (offset) once the first page only holds businesses already on the list.
+      for (let offset = 0; offset < 3; offset += 1) {
+        const before = out.length;
+        const q = new URLSearchParams({
+          q: `${words} in ${place}`,
+          count: '20',
+          offset: String(offset),
+        });
+        const { json } = await providerFetch(`${cfg.brave.apiBase}?${q}`, {
+          headers: { 'x-subscription-token': key, accept: 'application/json' },
+        });
+        const results = json?.web?.results ?? [];
+        for (const r of results) {
+          if (
+            !r.url ||
+            /facebook\.com|instagram\.com|linkedin\.com|yelp\.|tripadvisor\./i.test(r.url)
+          )
+            continue;
+          const l = {
+            name:
+              String(r.title ?? '')
+                .split(/[|–-]/)[0]
+                .trim()
+                .slice(0, 200) || r.url,
+            category: c.key,
+            website: r.url,
+            email: null,
+            city: place.split(',')[0].trim(),
+            country: null,
+            source: 'brave',
+            sourceRef: r.url.slice(0, 120),
+          };
+          // The same place can come back for two search words (nursing homes, retirement homes).
+          if (!knownListing(l, exclude) && !out.some((o) => o.sourceRef === l.sourceRef))
+            out.push(l);
+        }
+        if (out.length > before || results.length < 20 || out.length >= limit) break;
       }
-      if (out.length > before || results.length < 20 || out.length >= limit) break;
+      if (out.length >= limit) break;
     }
     if (out.length >= limit) break;
   }

@@ -13,6 +13,13 @@ import { THEMES, themesIn } from './icp.js';
 
 // Words people use for each kind of business (beyond the catalogue labels).
 const CATEGORY_WORDS = {
+  hospital: /\bhospitals?\b/i,
+  care_home:
+    /\b(nursing homes?|retirement (homes?|residences?|communit(y|ies))|long[- ]term care|care homes?|assisted living|senior living|old people'?s homes?|elder(ly)? ?care homes?)\b/i,
+  group_home: /\bgroup homes?\b/i,
+  rehab: /\b(rehab(ilitation)?( cent(er|re)s?| facilit(y|ies)| clinics?)?)\b/i,
+  day_program:
+    /\b(adult day( programs?| programmes?| cent(er|re)s?| care)?|day programs? for seniors|senior day( programs?| cent(er|re)s?)?)\b/i,
   school:
     /\b(schools?|colleges?|academ(y|ies)|secondary|primary|nurser(y|ies)|universit(y|ies)|polytechnics?)\b/i,
   clinic: /\b(clinics?|hospitals?|medical cent(er|re)s?|diagnostic|labs?|dental|dentists?)\b/i,

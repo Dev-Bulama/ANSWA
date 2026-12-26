@@ -2723,3 +2723,14 @@ Businesses asked to set (or check) the email the agent sends instead of only app
   editable per plan by admins; added to live plans by `backfillPlanLimits`. "Your own email templates, reviewed
   before sending" is added to Pro's highlights once (migration 20270510000001). After a downgrade the saved
   templates are kept but not used (the agent writes as before, nothing is held).
+
+## D-207: Care settings as Growth Agent business kinds
+
+Home care / elder care providers (e.g. in Canada) sell to care settings, not shops. New kinds in
+`growth/catalog.js`: `hospital`, `care_home` (nursing, retirement and long-term care homes), `group_home`, `rehab`,
+`day_program` (adult day programs and day programs for seniors), each with OSM tags (`amenity=nursing_home`,
+`social_facility=group_home|assisted_living|day_care`, `healthcare=rehabilitation`…) for the free map search.
+A kind may carry `queries` (search words): Google Places and Brave run one search per word (`searchWords()` in
+`adapters/prospects`) instead of the combined label, and a place found by two words is kept once. "Fill in
+settings" recognises the words (`CATEGORY_WORDS` in `plan.js`), and the `home_care` industry suggests these kinds.
+Canada's rules (D-194) still apply: only addresses published on the organisation's own site are emailed.

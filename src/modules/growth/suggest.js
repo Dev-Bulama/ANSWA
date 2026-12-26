@@ -28,6 +28,7 @@ const BUYERS = {
   services: ['restaurant', 'clinic', 'salon', 'shop'],
   agency: ['restaurant', 'clinic', 'salon', 'shop', 'realestate'],
   software: ['restaurant', 'clinic', 'salon', 'shop', 'hotel'],
+  home_care: ['hospital', 'care_home', 'group_home', 'rehab', 'day_program'],
 };
 
 async function facts(ws) {

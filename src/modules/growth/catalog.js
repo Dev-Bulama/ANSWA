@@ -15,6 +15,50 @@ export const CATEGORIES = [
     osm: ['["amenity"~"^(clinic|doctors|dentist|hospital)$"]'],
     pitch: 'appointment bookings, reminders and patient questions',
   },
+  // Care settings (D-207): who buys home care, elder care and care staff. `queries` are the words used for
+  // Google Places / web search (one search each); OSM tags cover the free map search.
+  {
+    key: 'hospital',
+    label: 'Hospitals',
+    osm: ['["amenity"="hospital"]', '["healthcare"="hospital"]'],
+    queries: ['hospitals'],
+    pitch: 'discharge planning and arranging care for patients going home',
+  },
+  {
+    key: 'care_home',
+    label: 'Nursing, retirement & long-term care homes',
+    osm: [
+      '["amenity"="nursing_home"]',
+      '["healthcare"="nursing_home"]',
+      '["social_facility"~"^(nursing_home|assisted_living)$"]',
+    ],
+    queries: ['nursing homes', 'retirement homes', 'long-term care homes'],
+    pitch: 'admission enquiries from families, staffing and extra care for residents',
+  },
+  {
+    key: 'group_home',
+    label: 'Group homes',
+    osm: ['["social_facility"="group_home"]'],
+    queries: ['group homes'],
+    pitch: 'support workers, respite and care for residents',
+  },
+  {
+    key: 'rehab',
+    label: 'Rehab facilities',
+    osm: ['["healthcare"="rehabilitation"]', '["healthcare:speciality"~"rehabilitation"]'],
+    queries: ['rehabilitation centres', 'rehab facilities'],
+    pitch: 'care at home after discharge and family enquiries',
+  },
+  {
+    key: 'day_program',
+    label: 'Adult day programs & day programs for seniors',
+    osm: [
+      '["social_facility"~"^(day_care|outreach)$"]["social_facility:for"~"senior|disabled"]',
+      '["amenity"="social_centre"]["social_facility:for"~"senior"]',
+    ],
+    queries: ['adult day programs', 'day programs for seniors'],
+    pitch: 'family enquiries, care between program days and transport',
+  },
   {
     key: 'salon',
     label: 'Salons, barbers, spas & makeup artists',
