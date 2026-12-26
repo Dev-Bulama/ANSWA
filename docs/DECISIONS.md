@@ -2705,3 +2705,21 @@ the gateway's API (never trusting the webhook body) and checked signatures; this
 - **Test keys.** Verify returns `test` (Paystack `domain`, Stripe `livemode`, Flutterwave `TEST` key, PayPal sandbox)
   → `payments.test_mode`; the order timeline says "TEST payment", and utility lines wait for the team
   (`waitForTeam(…, 'test_payment')`) instead of buying real airtime.
+
+## D-206: Own Growth Agent email templates, reviewed before sending (Pro and up)
+
+Businesses asked to set (or check) the email the agent sends instead of only approving each AI draft.
+
+- **Where:** agent settings `templates` (`mode` ai | template | guide, `steps` 1–4 `{subject, body}`), managed only by
+  `src/modules/growth/templates.js` (`/growth/templates`, `/preview`, `/approve`); `PUT /growth` can't write it.
+- **Modes:** `template` sends the business's words with `{greeting} {first_name} {business} {city} {category}
+{my_business} {sender} {link}` filled in (`fillTemplate` in `compose.js`; the tracked link is added if missing);
+  `guide` gives the filled template to the AI to personalise and falls back to the filled template, never to our
+  built-in copy. Empty follow-up steps are written as before. Follow-ups keep "Re: <first subject>".
+- **Review gate:** approval stores a SHA-256 of mode + steps; any change clears it. While templates are on but not
+  approved, `runAgent` holds new first emails (`templateReview`), and the dashboard shows "waiting for review".
+  The per-email approval queue (Autopilot off) still works on every plan as before.
+- **Plan:** limit key `email_templates` (1 = included, 0 = not; empty = included), Pro and Agency = 1, others 0,
+  editable per plan by admins; added to live plans by `backfillPlanLimits`. "Your own email templates, reviewed
+  before sending" is added to Pro's highlights once (migration 20270510000001). After a downgrade the saved
+  templates are kept but not used (the agent writes as before, nothing is held).

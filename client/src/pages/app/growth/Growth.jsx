@@ -35,6 +35,7 @@ import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/co
 import { Tabs } from '@/components/ui/tabs';
 import BuyerPosts from './BuyerPosts';
 import Music from './Music';
+import EmailTemplates from './EmailTemplates';
 
 const STATUS = {
   found: ['Checking', 'secondary'],
@@ -239,6 +240,7 @@ export default function Growth() {
     { value: 'prospects', label: 'Prospects', count: stats.found },
     { value: 'posts', label: 'Buyer posts' },
     ...(q.data.artist ? [{ value: 'music', label: 'Music' }] : []),
+    { value: 'templates', label: 'Your emails' },
     { value: 'setup', label: 'Setup' },
   ];
   const current = tabs.some((t) => t.value === tab)
@@ -324,6 +326,19 @@ export default function Growth() {
               .
             </p>
           )
+        )}
+        {q.data.templates?.needsReview && current !== 'templates' && (
+          <Alert
+            variant="warning"
+            title="Your email template is waiting for review"
+            action={
+              <Button size="sm" variant="outline" onClick={() => setTab('templates')}>
+                Review
+              </Button>
+            }
+          >
+            New first emails are on hold until you preview and approve your changes.
+          </Alert>
         )}
         {agent.platformPaused && (
           <Alert variant="warning" title="Paused for everyone">
@@ -458,6 +473,7 @@ export default function Growth() {
       {current === 'posts' && <BuyerPosts base={base} searchReady={q.data.searchReady} />}
       {current === 'music' && <Music base={base} />}
       {current === 'setup' && <Setup base={base} data={q.data} />}
+      {current === 'templates' && <EmailTemplates base={base} steps={agent.settings?.steps ?? 4} />}
     </div>
   );
 }

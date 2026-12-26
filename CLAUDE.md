@@ -728,5 +728,9 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `suspiciousPayment` in `payments/service.js`, columns `payments.test_mode|failure_reason`, verify returns
   `reference`/`test`, order handler requires `amount ≥ order.total`, utility `test_payment` wait. Tests
   `tests/api/payment-safety.test.js`.
+- Own Growth emails (D-206): `growth/templates.js` (`templatesAllowed` via limit `email_templates`, `stateOf`,
+  `agentTemplates` hold/use, `saveTemplates`, `previewTemplates`, `approveTemplates`), `fillTemplate`/`TEMPLATE_VARS`
+  - `settings.ownTemplates` in `compose.js` `writeEmail`, routes `/growth/templates(/preview|/approve)`, SPA
+    `growth/EmailTemplates.jsx` (tab "Your emails"). Tests `tests/api/growth-templates.test.js`.
 - Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
   `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.

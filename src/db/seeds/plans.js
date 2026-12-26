@@ -31,6 +31,8 @@ export const PLANS = [
       growth_prospects: 0,
       growth_daily_emails: 0,
       email_storage_mb: 0,
+      // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
+      email_templates: 0,
       client_workspaces: 0,
     },
     highlights: ['Website chat widget', 'Platform AI key included', '"Powered by" badge'],
@@ -66,6 +68,8 @@ export const PLANS = [
       growth_daily_emails: 30,
       growth_daily_emails_yearly: 50,
       email_storage_mb: 1024,
+      // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
+      email_templates: 0,
       client_workspaces: 0,
     },
     highlights: ['WhatsApp, SMS & Telegram', 'Unified inbox', 'Remove branding'],
@@ -102,6 +106,8 @@ export const PLANS = [
       growth_daily_emails: 100,
       growth_daily_emails_yearly: 150,
       email_storage_mb: 5120,
+      // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
+      email_templates: 0,
       client_workspaces: 0,
     },
     highlights: ['AI receptionist (300 min)', 'Commerce & bookings', 'Campaigns & reviews'],
@@ -138,9 +144,16 @@ export const PLANS = [
       growth_daily_emails: 200,
       growth_daily_emails_yearly: 300,
       email_storage_mb: 20480,
+      // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
+      email_templates: 1,
       client_workspaces: 0,
     },
-    highlights: ['1,000 voice minutes', 'Custom CSS & API access', 'Priority support'],
+    highlights: [
+      '1,000 voice minutes',
+      'Your own email templates, reviewed before sending',
+      'Custom CSS & API access',
+      'Priority support',
+    ],
   },
   {
     code: 'agency',
@@ -175,6 +188,8 @@ export const PLANS = [
       growth_daily_emails: 300,
       growth_daily_emails_yearly: 500,
       email_storage_mb: 51200,
+      // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
+      email_templates: 1,
       client_workspaces: 25,
     },
     highlights: ['25 client workspaces', 'White-label dashboard', 'Wholesale pricing'],

@@ -420,7 +420,55 @@ export function artistTemplate(p, settings, step, track) {
   return { subject: subjects[step] ?? subjects[4], body: (bodies[step] ?? bodies[4]).trim() };
 }
 
+// ---------------------------------------------------------------- the business's own templates (D-206)
+
+/** Words a business can put in its own email template; each is filled in per prospect. */
+export const TEMPLATE_VARS = {
+  greeting: 'Hi Ada, / Hi Bright Dental team,',
+  first_name: "The contact's first name (or the business name)",
+  business: 'The business you are writing to',
+  city: 'Their city',
+  category: 'What kind of business they are',
+  my_business: 'Your business name',
+  sender: 'Your sender name',
+  link: 'Your tracked link (added at the end if you leave it out)',
+};
+
+export function templateVars(p, settings, ws = {}) {
+  const cat = categoryBy(p.category)?.label ?? p.category ?? '';
+  return {
+    greeting: greet(p),
+    first_name: (p.contact_name && firstName(p.contact_name)) || who(p),
+    business: who(p) === 'you' ? 'your business' : p.name,
+    city: p.city ?? '',
+    category: cat ? cat.toLowerCase() : 'business',
+    my_business: ws.name ?? '',
+    sender: settings.senderName?.trim() || 'Our team',
+    link: LINK,
+  };
+}
+
+/** A template with its {words} filled in for one prospect; the tracked link is always there. */
+export function fillTemplate(tpl, p, settings, ws = {}) {
+  const vars = templateVars(p, settings, ws);
+  const fill = (text) =>
+    String(text ?? '')
+      .replace(/\{\{\s*link\s*\}\}/gi, '{link}')
+      .replace(/\{\s*([a-z_]+)\s*\}/gi, (m, k) => vars[k.toLowerCase()] ?? m)
+      .replace(/[ \t]+\n/g, '\n')
+      .trim();
+  const subject = fill(tpl.subject).replace(/\s+/g, ' ').replace(LINK, '').trim();
+  let body = fill(tpl.body);
+  if (!body.includes(LINK)) body += `\n\nMore here: ${LINK}`;
+  return { subject, body };
+}
+
 export async function writeEmail(ws, p, settings, step, previous = null) {
+  // D-206: the business's own reviewed template for this step, used as written or as the AI's guide.
+  const own = settings.ownTemplates?.steps?.[step];
+  const mode = own?.body?.trim() ? settings.ownTemplates.mode : null;
+  const filled = mode ? fillTemplate(own, p, settings, ws) : null;
+  if (mode === 'template') return { ...filled, aiWritten: false, fromTemplate: true };
   let out = null;
   const biz = await bizFor(ws, settings, categoryBy(p.category)?.label ?? p.category ?? '');
   const track = await artistTrack(ws, settings);
@@ -429,6 +477,9 @@ export async function writeEmail(ws, p, settings, step, previous = null) {
       system: track ? SYSTEM_ARTIST : biz.pitch === 'engagement' ? SYSTEM_ENGAGEMENT : SYSTEM_OFFER,
       prompt: [
         prompt(p, settings, step, previous, biz),
+        mode === 'guide'
+          ? `The sender wrote their own email for this step. Keep its offer, facts, tone and structure, and personalise it for this recipient (do not add claims it doesn't make). Their email, already filled in:\nSubject: ${filled.subject}\n${filled.body}`
+          : '',
         track
           ? `The song they will hear: “${track.title}”${track.artist ? ` by ${track.artist}` : ''}${track.genre ? ` (${track.genre})` : ''}.${track.description ? ` About it: ${track.description}` : ''}`
           : '',
@@ -438,6 +489,17 @@ export async function writeEmail(ws, p, settings, step, previous = null) {
       maxTokens: 500,
     }).catch(() => null);
     out = text ? parse(text) : null;
+  }
+  if (mode === 'guide') {
+    if (
+      out &&
+      !aiEmailProblem(out) &&
+      contentSpamScore({ subject: out.subject, text: out.body }) < 3
+    ) {
+      if (!out.body.includes(LINK)) out.body += `\n\nMore here: ${LINK}`;
+      return { ...out, aiWritten: true, fromTemplate: true };
+    }
+    return { ...filled, aiWritten: false, fromTemplate: true };
   }
   if (out) {
     if (!out.body.includes(LINK)) out.body += `\n\n${track ? 'Listen here' : 'More here'}: ${LINK}`;

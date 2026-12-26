@@ -1,5 +1,13 @@
 /** Growth Agent API for a workspace (D-100): settings, pause/resume, prospects, approvals. */
 import { suggestPlaces } from './places.js';
+import {
+  approveTemplates,
+  getTemplates,
+  previewSchema,
+  previewTemplates,
+  saveTemplates,
+  templatesSchema,
+} from './templates.js';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { validate } from '../../middleware/validate.js';
@@ -81,6 +89,7 @@ async function overview(ws) {
     sending: { open: win.open, nextAt: win.nextAt, timezone: win.timezone },
     queue: await sendQueue(agent),
     plan: await planAllowance(ws),
+    templates: await getTemplates(ws),
     // D-172: the Music tab only shows for artists and music producers.
     artist: await isArtist(ws, settingsOf(agent)),
     searchReady: await searchReady(),
@@ -142,6 +151,32 @@ export function registerGrowthRoutes(r) {
   );
 
   // D-165: re-read the business (products, services, knowledge) and rebuild who buys from it.
+  // D-206: the business's own emails (Pro and up), previewed and approved before the agent uses them.
+  r.get('/growth/templates', MANAGE, validate({ params: WS }), async (req, res) => {
+    res.json(await getTemplates(req.ctx.workspace));
+  });
+  r.put(
+    '/growth/templates',
+    MANAGE,
+    validate({ params: WS, body: templatesSchema }),
+    async (req, res) => {
+      const out = await saveTemplates(req.ctx.workspace, req.valid.body);
+      await auditLog(req, 'growth.templates.save', { targetType: 'growth_agent' });
+      res.json(out);
+    },
+  );
+  r.post(
+    '/growth/templates/preview',
+    MANAGE,
+    validate({ params: WS, body: previewSchema }),
+    async (req, res) => res.json(await previewTemplates(req.ctx.workspace, req.valid.body)),
+  );
+  r.post('/growth/templates/approve', MANAGE, validate({ params: WS }), async (req, res) => {
+    const out = await approveTemplates(req.ctx.workspace, req.ctx.user?.id);
+    await auditLog(req, 'growth.templates.approve', { targetType: 'growth_agent' });
+    res.json(out);
+  });
+
   r.post('/growth/icp', MANAGE, validate({ params: WS }), async (req, res) => {
     res.json({ icp: await refreshIcp(req.ctx.workspace) });
   });

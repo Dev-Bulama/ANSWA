@@ -756,6 +756,11 @@ export const TOURS = {
         text: 'Check the prospects it found and approve messages before they are sent, or let it run on autopilot.',
         target: 'tabs',
       },
+      {
+        title: 'Your own emails (Pro)',
+        text: 'On Pro and up, write the emails yourself under "Your emails", preview them on a real prospect and approve them before the agent uses them.',
+        target: 'tabs',
+      },
     ],
   },
 

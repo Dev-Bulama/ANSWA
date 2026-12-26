@@ -59,6 +59,7 @@ import { bestContact } from './people.js';
 import { checkEmail, checkPhone } from './verify.js';
 import { classifyReply, theirWords } from './replies.js';
 import { leadScore, needOf, reasonOf } from './scoring.js';
+import { agentTemplates } from './templates.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
 const DAY = 86_400_000;
@@ -1506,7 +1507,9 @@ async function advance(ws, agent, p) {
     return 'finished';
   }
   const previous = await lastSent(p);
-  const mail = await writeEmail(ws, p, { ...s, steps }, step, previous);
+  const own = await agentTemplates(ws, s);
+  if (own.hold) return 'waiting'; // D-206: edited templates wait for a new review
+  const mail = await writeEmail(ws, p, { ...s, steps, ownTemplates: own.use }, step, previous);
   const subject = step > 1 && previous ? reSubject(previous.subject) : mail.subject;
   const [id] = await db('growth_messages').insert({
     public_id: newPublicId(),
@@ -1741,20 +1744,24 @@ export async function runAgent(agent, { ignoreHours = false, batch = 10 } = {}) 
         .orderBy('nurture_next_at')
         .limit(Math.min(room, batch))
     : [];
-  const outreachDue = outreachOpen
-    ? await db('growth_prospects')
-        .where({ agent_id: agent.id })
-        .whereIn('status', ACTIVE)
-        .whereNotNull('next_send_at')
-        .where('next_send_at', '<=', now)
-        .orderBy('next_send_at')
-        .limit(Math.max(0, Math.min(room - nurtureDue.length, batch)))
-    : [];
+  // D-206: templates that changed since they were approved hold first emails until reviewed.
+  const holdOutreach = (await agentTemplates(ws, s)).hold;
+  const outreachDue =
+    outreachOpen && !holdOutreach
+      ? await db('growth_prospects')
+          .where({ agent_id: agent.id })
+          .whereIn('status', ACTIVE)
+          .whereNotNull('next_send_at')
+          .where('next_send_at', '<=', now)
+          .orderBy('next_send_at')
+          .limit(Math.max(0, Math.min(room - nurtureDue.length, batch)))
+      : [];
   const due = [
     ...nurtureDue.map((p) => ({ p, step: advanceNurture })),
     ...outreachDue.map((p) => ({ p, step: advance })),
   ];
   const out = { sent: 0, pending: 0, finished: 0, followUps: 0 };
+  if (holdOutreach) out.templateReview = true;
   for (const { p, step } of due) {
     if (room <= 0) break;
     // Claim the prospect first, so an overlapping run (the schedule and "Send now") can't write to the

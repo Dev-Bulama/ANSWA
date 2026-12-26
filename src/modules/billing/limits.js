@@ -40,6 +40,7 @@ export const LIMIT_LABELS = {
   growth_daily_emails: ['Growth Agent email a day', 'Growth Agent emails a day'],
   email_storage_mb: ['MB of email storage', 'MB of email storage'],
   client_workspaces: ['client workspace', 'client workspaces'],
+  email_templates: ['own email templates', 'own email templates'],
 };
 
 export async function planOf(workspace) {
