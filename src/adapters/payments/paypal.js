@@ -190,6 +190,7 @@ export function paypalDriver(creds, cfg) {
         amount: amount.value != null ? toMinor(amount.value) : undefined,
         currency: amount.currency_code,
         providerRef: cap?.id ?? null,
+        test: sandbox,
       };
     },
     /** Ask PayPal whether this webhook really came from them (needs the webhook id we created). */

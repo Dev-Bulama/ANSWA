@@ -103,6 +103,8 @@ export function stripeDriver(creds, cfg) {
               : 'pending',
         amount: Number(json?.amount_total),
         currency: String(json?.currency ?? '').toUpperCase(),
+        reference: json?.client_reference_id ?? json?.metadata?.reference ?? undefined,
+        test: json?.livemode === false,
       };
     },
     /** Create the webhook endpoint in the business's Stripe account; returns its signing secret. */

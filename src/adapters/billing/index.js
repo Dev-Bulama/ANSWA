@@ -16,6 +16,8 @@ import { verifyPaystackSignature } from '../payments/paystack.js';
 import { verifyFlutterwaveSignature } from '../payments/flutterwave.js';
 import { verifyStripeSignature } from '../payments/stripe.js';
 import { toMajor } from '../payments/util.js';
+import { AppError } from '../../lib/errors.js';
+import { demoMoneyAllowed } from '../../lib/demoMoney.js';
 
 let override = null;
 export function setBillingDriverFactory(fn) {
@@ -107,6 +109,7 @@ export function paystackBilling(creds, cfg) {
         status: d.status === 'success' ? 'succeeded' : d.status === 'failed' ? 'failed' : 'pending',
         amount: Number(d.amount),
         currency: d.currency,
+        reference: d.reference,
         method: d.status === 'success' ? method(d) : null,
       };
     },
@@ -413,12 +416,20 @@ export function demoBillingDriver() {
   return {
     gateway: 'demo',
     async checkout(p) {
+      // A live server never takes fake payments (D-205): no gateway key means no card checkout.
+      if (!demoMoneyAllowed())
+        throw new AppError(
+          'BILLING_NOT_SET_UP',
+          'Card payments aren’t available yet. Please pay by bank transfer or contact support.',
+          409,
+        );
       return {
         url: `${base()}/billing/demo-pay/${encodeURIComponent(p.reference)}`,
         providerRef: null,
       };
     },
     async verify(payment) {
+      if (!demoMoneyAllowed()) return { status: 'pending' };
       const s =
         payment.raw?.demoStatus ??
         (typeof payment.raw === 'string' ? JSON.parse(payment.raw).demoStatus : null);
@@ -442,6 +453,7 @@ export function demoBillingDriver() {
       };
     },
     async chargeSaved(p) {
+      if (!demoMoneyAllowed()) return { status: 'failed', failure: 'Card payments are not set up' };
       if (p.last4 === '0002') return { status: 'failed', failure: 'Card declined (demo)' };
       return { status: 'succeeded', providerRef: `demo_${p.reference}` };
     },

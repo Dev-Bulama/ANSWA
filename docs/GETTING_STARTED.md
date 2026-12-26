@@ -265,8 +265,9 @@ _Connect your payment account so customers pay by card, transfer or USSD from th
 3. For **PayPal**: you need a PayPal Business account that can receive payments. Sign in at developer.paypal.com → **Apps & Credentials** → create an app, then paste its **Client ID** and **Secret** here and pick **Live** (or **Sandbox** to test). We set up payment notifications for you.
 4. In your provider’s dashboard go to **Settings → API Keys** and copy the **secret key** (and public key if asked). Paste them here and click **Connect**.
 5. Copy the **webhook URL** we show and paste it in your provider’s webhook settings, so payments are confirmed instantly.
-6. Want to try first? Use your provider’s **test keys** (the page shows **Test mode**), place an order on your shop, then switch to live keys. Money goes straight to your own account; we never hold it.
-7. Optional: turn on **Payment alerts** so your phone rings or beeps the moment a customer pays.
+6. Want to try first? Use your provider’s **test keys** (the page shows **Test mode**), place an order on your shop, then switch to live keys. Money goes straight to your own account; we never hold it. Orders paid with test keys are marked **TEST payment**, and airtime, data and other automatic deliveries wait for your team.
+7. Every payment is double-checked with your provider before an order is marked paid: if the amount, currency or reference doesn’t match (for example someone tampered with the payment link), the order stays unpaid and you get a **Payment refused: possible fraud** alert. Don’t send anything until you see the money in your provider’s dashboard.
+8. Optional: turn on **Payment alerts** so your phone rings or beeps the moment a customer pays.
 
 <a id="tokens-airtime"></a>
 

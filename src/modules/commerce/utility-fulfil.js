@@ -237,7 +237,17 @@ export async function fulfilOrder(orderId) {
   const items = await db('order_items')
     .where({ order_id: order.id })
     .whereIn('fulfil_status', ['pending']);
+  // Paid with the gateway's test keys: no real money, so nothing is bought automatically (D-205).
+  const lastPaid = await db('payments')
+    .where({ order_id: order.id, status: 'succeeded' })
+    .orderBy('id', 'desc')
+    .first('test_mode');
+  const testPaid = Boolean(lastPaid?.test_mode);
   for (const item of items) {
+    if (testPaid) {
+      await waitForTeam(ws, order, item, 'test_payment');
+      continue;
+    }
     const product = item.product_id
       ? await db('products').where({ id: item.product_id }).first()
       : null;
@@ -254,6 +264,7 @@ const WAITING = {
   manual: 'product set to “My team sends”',
   no_provider: 'no VTU provider connected',
   no_service_id: 'no provider service ID on the product',
+  test_payment: 'paid with TEST payment keys: no real money arrived',
 };
 
 /**
@@ -272,7 +283,9 @@ async function waitForTeam(ws, order, item, reason) {
     ws,
     order,
     item,
-    `Payment received ✅ We’re sending your ${item.name.split(' · ')[0]}${d.account ? ` to ${d.account}` : ''} now (order #${order.number}). It will arrive here shortly.`,
+    reason === 'test_payment'
+      ? `We’ve got your order #${order.number}. The team will confirm your payment and send your ${item.name.split(' · ')[0]} shortly.`
+      : `Payment received ✅ We’re sending your ${item.name.split(' · ')[0]}${d.account ? ` to ${d.account}` : ''} now (order #${order.number}). It will arrive here shortly.`,
   );
 }
 

@@ -723,5 +723,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `parseBlocklist`/`blockedBy`, `assertVerified` in `middleware/tenant.js` for non-GET, `riskOf`, `blockUser` →
   `POST /api/admin/users/:id/block`, job `auth.signup.cleanup`), settings `security.signup`, hidden `website2` on
   `Register.jsx`, admin `SecurityTab` + `Users.jsx`. Tests `tests/api/signup-guard.test.js`.
+- Payment safety (D-205): `demoMoneyAllowed()` in `src/lib/demoMoney.js` (never in production; used by
+  `demoPaymentsAllowed` and the demo billing driver), `paymentProblem()` + single-transition `settlePayment` +
+  `suspiciousPayment` in `payments/service.js`, columns `payments.test_mode|failure_reason`, verify returns
+  `reference`/`test`, order handler requires `amount ≥ order.total`, utility `test_payment` wait. Tests
+  `tests/api/payment-safety.test.js`.
 - Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
   `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.

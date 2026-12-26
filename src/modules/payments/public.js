@@ -106,6 +106,8 @@ export function registerTransferPages(router) {
   router.post('/t/:token/simulate', byIp('transfer-sim', 10, 600), async (req, res, next) => {
     const t = await transfers.transferByToken(req.params.token);
     if (!t || t.provider !== 'demo' || t.mode !== 'automatic') return next();
+    const { demoPaymentsAllowed } = await import('./service.js');
+    if (!demoPaymentsAllowed()) return next();
     if (['awaiting', 'expired'].includes(t.status)) {
       const { settlePayment } = await import('./service.js');
       const p = await db('payments').where({ id: t.payment_id }).first();

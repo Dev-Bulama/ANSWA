@@ -682,7 +682,7 @@ export function registerStorePages(router) {
 
   router.post('/pay/demo/:reference', byIp('demo-pay', 20, 600), form, async (req, res, next) => {
     const d = await demoPayment(req.params.reference);
-    if (!d) return next();
+    if (!d || !demoPaymentsAllowed()) return next();
     if (d.p.status === 'pending') {
       const ok = req.body?.action === 'pay';
       await settlePayment(

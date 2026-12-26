@@ -5,6 +5,7 @@
  * gateways) the transaction is re-checked with the provider's API.
  */
 import crypto from 'node:crypto';
+import { demoMoneyAllowed } from '../../lib/demoMoney.js';
 import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
@@ -22,7 +23,8 @@ import { checkoutEmail } from '../../lib/checkoutEmail.js';
 import './alerts.js';
 
 const base = () => env.APP_URL.replace(/\/$/, '');
-export const demoPaymentsAllowed = () => env.DEMO_MODE !== 'off';
+// Never on a live server (D-205): a demo checkout marks orders paid without any money.
+export const demoPaymentsAllowed = () => demoMoneyAllowed();
 
 const handlers = new Map();
 /** Orders and bookings register what happens when their payment succeeds/fails. */
@@ -264,39 +266,84 @@ export async function startPayment(ws, p) {
 export async function settlePayment(payment, ev, { verified = false } = {}) {
   if (!payment || payment.status === 'succeeded') return payment;
   let status = ev.status;
+  let failure = null;
+  let testMode = false;
   if (ev.providerRef && !payment.provider_ref) {
     await db('payments').where({ id: payment.id }).update({ provider_ref: ev.providerRef });
     payment = { ...payment, provider_ref: ev.providerRef };
   }
+  // Demo payments only settle where fake money is allowed (never on a live server, D-205).
+  if (payment.provider === 'demo' && !demoPaymentsAllowed()) return payment;
   if (status === 'succeeded' && !verified && payment.provider !== 'demo') {
+    // Never trust the webhook body or the return URL: ask the gateway, with our own keys, what was
+    // actually paid for OUR reference (D-205).
     const account = payment.account_id
       ? await db('payment_accounts').where({ id: payment.account_id }).first()
       : null;
     const check = await (await paymentDriver(account)).verify(payment);
+    failure = paymentProblem(payment, check);
+    testMode = Boolean(check.test);
     if (check.status !== 'succeeded') status = 'pending';
-    else if (
-      Number(check.amount) < Number(payment.amount) ||
-      String(check.currency).toUpperCase() !== payment.currency
-    ) {
-      logger.warn({ reference: payment.reference, check }, 'payment amount/currency mismatch');
+    else if (failure) {
+      logger.error({ reference: payment.reference, check, failure }, 'payment refused by checks');
       status = 'failed';
     }
   }
   if (status === 'pending') return payment;
-  await db('payments')
+  // One transition only: a webhook, the return page and the reconcile job can arrive together, and
+  // only the first one may mark it paid and fulfil the order (no double airtime, D-205).
+  const changed = await db('payments')
     .where({ id: payment.id })
+    .whereNot('status', 'succeeded')
+    .modify((q) => (status === 'succeeded' ? q : q.whereNot('status', status)))
     .update({
       status,
       paid_at: status === 'succeeded' ? new Date() : null,
+      test_mode: testMode,
+      failure_reason: failure,
       // No new payload (reconcile): keep the stored one (undefined skips the column).
       raw: ev.raw ? JSON.stringify(ev.raw).slice(0, 60000) : undefined,
     });
   const fresh = await db('payments').where({ id: payment.id }).first();
+  if (!changed) return fresh;
+  if (failure) await suspiciousPayment(fresh, failure);
   const handler = handlers.get(payment.purpose);
   if (handler) await handler(fresh);
   if (status === 'succeeded' || status === 'failed')
     await emit(`payment.${status}`, { workspaceId: fresh.workspace_id, paymentId: fresh.id });
   return fresh;
+}
+
+/**
+ * Why a gateway's answer can't settle this payment, or null. The amount must be a real number at
+ * least what we asked for, in our currency, for our reference (a tampered or replayed reference from
+ * a smaller payment fails here).
+ */
+export function paymentProblem(payment, check) {
+  if (check.status !== 'succeeded') return null;
+  const paid = Number(check.amount);
+  if (!Number.isFinite(paid) || paid < Number(payment.amount))
+    return `Amount paid (${Number.isFinite(paid) ? paid : 'unknown'}) is less than ${payment.amount}`;
+  if (String(check.currency ?? '').toUpperCase() !== String(payment.currency).toUpperCase())
+    return `Paid in ${check.currency || 'unknown currency'}, expected ${payment.currency}`;
+  if (check.reference && String(check.reference) !== String(payment.reference))
+    return 'The gateway returned a different payment reference';
+  return null;
+}
+
+/** Tell the business (and log) when a payment was refused by the checks above. */
+async function suspiciousPayment(payment, reason) {
+  try {
+    const { notifyWorkspace } = await import('../notifications/service.js');
+    await notifyWorkspace(payment.workspace_id, ['owner', 'admin'], {
+      type: 'order_paid',
+      title: 'Payment refused: possible fraud',
+      body: `${payment.reference}: ${reason}. The order was NOT marked paid. Don’t send anything until you see the money in your ${payment.provider} dashboard.`,
+      link: null,
+    });
+  } catch (err) {
+    logger.warn({ err: err.message }, 'suspicious payment alert failed');
+  }
 }
 
 /**

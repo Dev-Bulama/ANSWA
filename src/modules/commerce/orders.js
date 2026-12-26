@@ -313,10 +313,20 @@ registerPaymentHandler('order', async (payment) => {
   const order = await db('orders').where({ id: payment.order_id }).first();
   if (!order || order.payment_status === 'paid') return;
   const ws = await db('workspaces').where({ id: order.workspace_id }).first();
+  // The payment must cover what the order costs now (D-205): a cheaper payment started earlier, or
+  // an order changed after the payment link was made, doesn't mark it paid.
+  if (payment.currency !== order.currency || Number(payment.amount) < Number(order.total)) {
+    await event(
+      order,
+      'payment',
+      `Payment ${payment.reference} (${formatMoney(payment.amount, payment.currency)}) doesn’t cover the order total ${formatMoney(order.total, order.currency)}: not marked paid`,
+    );
+    return;
+  }
   await event(
     order,
     'payment',
-    `${payment.provider} · ${formatMoney(payment.amount, payment.currency)} · ${payment.reference}`,
+    `${payment.provider} · ${formatMoney(payment.amount, payment.currency)} · ${payment.reference}${payment.test_mode ? ' · TEST payment (no real money)' : ''}`,
   );
   if (order.status === 'pending_payment') await setOrderStatus(ws, order, 'paid');
   else

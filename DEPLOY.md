@@ -58,7 +58,9 @@ Upload your production `.env` into the application root (or enter each variable 
 - `NODE_ENV=production`, `APP_URL=https://app.yourbrand.com` (no trailing slash), `TRUST_PROXY=true`.
 - `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `CRON_TOKEN`, `VOICE_GATEWAY_SECRET`: long random values (the
   production file has them generated). Generate a new key any time with `npm run keys:generate`.
-- `DEMO_MODE=off` for real customers (`auto` while you're trying it out).
+- `DEMO_MODE=off` for real customers (`auto` while you're trying it out). Whatever it says, a production
+  server never accepts fake "demo" payments (D-205): connect a payment gateway (Admin → Billing for plans,
+  Settings → Payments for each business) before taking money.
 - `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 10 characters, in quotes).
 - `LOG_MASK_PII=auto` (masks emails and phone numbers in logs).
 - **Uploads and backups must live outside the app folder.** Each deploy replaces the app folder, and with

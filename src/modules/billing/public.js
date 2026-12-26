@@ -14,6 +14,7 @@ import { rateLimit } from '../../middleware/rateLimit.js';
 import { getSetting } from '../platform/settings.service.js';
 import { billingDriver } from '../../adapters/billing/index.js';
 import * as svc from './service.js';
+import { demoMoneyAllowed } from '../../lib/demoMoney.js';
 import { invoicePdf } from './pdf.js';
 
 const form = express.urlencoded({ extended: false, limit: '4kb' });
@@ -179,7 +180,7 @@ export function registerBillingPages(router) {
     form,
     async (req, res, next) => {
       const d = await demoPayment(req.params.reference);
-      if (!d) return next();
+      if (!d || !demoMoneyAllowed()) return next();
       if (d.p.status === 'pending') {
         const action = String(req.body?.action ?? '');
         const ok = action.startsWith('pay');

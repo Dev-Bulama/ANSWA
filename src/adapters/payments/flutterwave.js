@@ -116,6 +116,7 @@ export function flutterwaveDriver(creds, cfg, account = {}) {
               : 'pending',
         amount: toMinor(d.amount),
         currency: d.currency,
+        test: String(creds.secretKey).includes('TEST'),
       };
     },
     async check() {

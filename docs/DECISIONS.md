@@ -2681,3 +2681,27 @@ the same address), a made-up name and no real setup. Registration had no defence
 Not done: phone OTP at sign-up (costs money per SMS and adds friction; can be added later through platform SMS)
 and CAPTCHA (needs a third-party script on the nonce CSP; the bot trap + per-IP limit cover the bulk-bot case).
 Reported addresses are never hardcoded: staff paste them into the blocklist.
+
+## D-205: Payment tampering protection
+
+Prompted by a widely shared incident where a fraudster reused a Paystack reference from a small payment and
+edited the webhook amount so a site credited the full price. Our flow already verified every "succeeded" with
+the gateway's API (never trusting the webhook body) and checked signatures; this closes the remaining gaps:
+
+- **No fake money on live servers.** `demoMoneyAllowed()` (`src/lib/demoMoney.js`) is false whenever
+  `NODE_ENV=production`, whatever `DEMO_MODE` says. Before, a live server left on `DEMO_MODE=auto` gave businesses
+  without a gateway a demo checkout (anyone could click Pay and get goods or real VTpass airtime), and platform
+  billing without gateway keys used the demo gateway (free plan upgrades). Now: shop/invoice/booking checkout answers
+  `NO_PAYMENTS` (or bank transfer), billing checkout answers `BILLING_NOT_SET_UP`, demo pay/simulate routes 404,
+  saved demo cards fail, and `settlePayment` ignores demo payments.
+- **Strict checks** (`paymentProblem`): the verified amount must be a finite number ≥ ours (a missing amount used to
+  pass as `NaN`), same currency, and the gateway's reference (Paystack `reference`, Stripe `client_reference_id`)
+  must equal ours. Refused payments get `failed`, `payments.failure_reason`, an error log and a notification to the
+  workspace owners/admins ("Payment refused: possible fraud"). Platform billing `confirmPayment` gets the same rules.
+- **Settle once.** The status change is a conditional update; only the request that actually flips the row runs the
+  purpose handler (order paid, receipt, utility delivery). Webhook + return page + reconcile racing can't fulfil twice.
+- **Order must be covered.** The order handler refuses a payment smaller than the order's current total or in another
+  currency (logged on the order timeline).
+- **Test keys.** Verify returns `test` (Paystack `domain`, Stripe `livemode`, Flutterwave `TEST` key, PayPal sandbox)
+  → `payments.test_mode`; the order timeline says "TEST payment", and utility lines wait for the team
+  (`waitForTeam(…, 'test_payment')`) instead of buying real airtime.

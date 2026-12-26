@@ -101,6 +101,9 @@ export function paystackDriver(creds, cfg) {
         status: d.status === 'success' ? 'succeeded' : d.status === 'failed' ? 'failed' : 'pending',
         amount: Number(d.amount),
         currency: d.currency,
+        reference: d.reference,
+        // Paid with test keys/cards: no real money (D-205).
+        test: d.domain === 'test',
       };
     },
     async check() {

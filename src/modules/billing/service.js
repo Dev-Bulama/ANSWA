@@ -459,9 +459,14 @@ export async function confirmPayment(payment) {
     return payment;
   }
   if (v.status === 'succeeded') {
+    // The amount and currency must come back from the gateway and match (D-205): a missing amount
+    // used to skip the check.
     if (
-      (v.amount && Number(v.amount) < Number(payment.amount)) ||
-      (v.currency && v.currency !== payment.currency)
+      !Number.isFinite(Number(v.amount)) ||
+      v.amount == null ||
+      Number(v.amount) < Number(payment.amount) ||
+      String(v.currency ?? '').toUpperCase() !== String(payment.currency).toUpperCase() ||
+      (v.reference && String(v.reference) !== String(payment.reference))
     ) {
       await db('billing_payments')
         .where({ id: payment.id })
