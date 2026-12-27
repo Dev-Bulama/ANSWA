@@ -244,12 +244,35 @@ export async function startSession({
   if (Object.values(profile).some(Boolean)) {
     const id = await updateProfile(repo, contact, profile);
     current = await repo.table('contacts').where({ id }).first();
+    // The visitor filled in the "Before we start" form: say we got it.
+    const text = preChatThanks(widgetConfig(bot), profile.name);
+    if (text)
+      await addMessage(conv, {
+        direction: 'out',
+        sender: 'bot',
+        body: text,
+        payload: { preChat: true },
+      });
   }
   return {
     conversation: conv,
     contact: current,
     token: signVisitorToken({ conversation: conv.public_id, bot: bot.public_id, visitor: vid }),
   };
+}
+
+/** Thank-you line after the pre-chat form ('' turns it off). `{name}` is the visitor's first name. */
+export function preChatThanks(cfg, name) {
+  const tpl = cfg.preChat?.thanks ?? '';
+  if (!tpl.trim()) return '';
+  const first =
+    String(name ?? '')
+      .trim()
+      .split(/\s+/)[0] ?? '';
+  return tpl
+    .replace(/\s*\{name\}/g, first ? ` ${first}` : '')
+    .replace(/^[\s,]+/, '')
+    .replace(/\s+([!,.?])/g, '$1');
 }
 
 /** Resolve a widget token to its conversation (and check it belongs to this bot). */

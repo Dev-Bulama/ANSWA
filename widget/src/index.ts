@@ -1116,7 +1116,7 @@ class Widget {
     const form = h(
       'form',
       {
-        class: 'card',
+        class: 'sc',
         novalidate: true,
         onsubmit: async (e: Event) => {
           e.preventDefault();
@@ -1173,7 +1173,7 @@ class Widget {
     const form = h(
       'form',
       {
-        class: 'card',
+        class: 'sc',
         onsubmit: async (e: Event) => {
           e.preventDefault();
           const email = (form.querySelector('input') as HTMLInputElement).value.trim();
@@ -1316,7 +1316,7 @@ class Widget {
     const form = h(
       'form',
       {
-        class: 'card',
+        class: 'sc',
         onsubmit: async (e: Event) => {
           e.preventDefault();
           if (!rating) return;

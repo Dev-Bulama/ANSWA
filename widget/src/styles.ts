@@ -87,11 +87,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .foot{text-align:center;font-size:11px;color:var(--mut);padding:0 0 8px}
 .foot a{color:inherit;text-decoration:none;font-weight:600}
 .sheet{position:absolute;inset:0;z-index:4;background:rgba(0,0,0,.35);display:flex;align-items:flex-end}
-.card{background:var(--bg);width:100%;padding:18px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px}
-.card h3{margin:0;font-size:16px}.card p{margin:0;color:var(--mut);font-size:13px}
-.card label{font-size:13px;font-weight:500;display:flex;flex-direction:column;gap:4px}
-.card input,.card textarea,.rin textarea{font:inherit;padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg)}
-.card .err{color:#dc2626;font-size:12px;font-weight:400}
+.sc{background:var(--bg);color:var(--fg);flex:1 1 100%;width:100%;max-height:100%;overflow-y:auto;padding:18px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;box-shadow:0 -8px 24px rgba(0,0,0,.18)}
+.sc h3{margin:0;font-size:16px}.sc p{margin:0;color:var(--mut);font-size:13px}
+.sc label{font-size:13px;font-weight:500;display:flex;flex-direction:column;gap:4px}
+.sc input,.sc textarea,.rin textarea{font:inherit;width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg)}
+.sc .err{color:#dc2626;font-size:12px;font-weight:400}
 .row{display:flex;gap:8px;justify-content:flex-end}
 .btn{padding:9px 16px;border-radius:10px;background:var(--c);color:var(--ct);font-weight:600}
 .btn.sec{background:var(--bub);color:var(--fg)}

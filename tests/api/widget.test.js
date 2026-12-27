@@ -183,6 +183,11 @@ describe('website chat widget', () => {
       lifecycle: 'lead',
       source: 'widget',
     });
+    // The visitor is thanked by first name.
+    expect(s.body.messages.at(-1)).toMatchObject({
+      from: 'bot',
+      text: 'Thanks Kunle! We’ve got your details. How can we help you today?',
+    });
     const p = await pub
       .post(W('/profile'))
       .set('x-widget-token', s.body.token)

@@ -2787,3 +2787,12 @@ area (`/admin`, `/wp-admin`, `/dashboard`, `/backend`, `/panel`, `/manage`…); 
 access code is still asked. `/info` records the website it was called from (`orders_boxes.last_seen_host|at|ok`,
 refused websites included), and the dashboard card says "Working: seen on …" or "Blocked on …: not in your list".
 The expired-plan screen (D-209) also has **Sign out**.
+
+### D-209 follow-up: pre-chat form layout and the thank-you message
+
+The widget's "Before we start" form shared the `.card` class with chat product cards (`flex:0 0 140px`), so it
+was squeezed into a narrow box over the chat. Sheet forms (pre-chat, transcript, rating) now use their own `.sc`
+class (full width, scrolls if tall). After the form is sent, `startSession` adds a bot message from the new
+widget setting `preChat.thanks` (default "Thanks {name}! We’ve got your details. How can we help you today?",
+`{name}` = first name, empty = no message; `preChatThanks()` in `widget/service.js`). Editable under the pre-chat
+switch in the widget editor.

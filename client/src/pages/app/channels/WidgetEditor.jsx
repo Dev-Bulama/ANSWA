@@ -726,6 +726,19 @@ function Behaviour({ c, set, errors, timezone }) {
                 {l}
               </label>
             ))}
+            <label className="flex w-full flex-col gap-1">
+              <span>Message after they send their details</span>
+              <input
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                maxLength={300}
+                value={c.preChat.thanks ?? ''}
+                placeholder="Leave empty to send no message"
+                onChange={(e) => set({ preChat: { ...c.preChat, thanks: e.target.value } })}
+              />
+              <span className="text-xs text-muted-foreground">
+                {'{name}'} becomes the visitor’s first name.
+              </span>
+            </label>
           </div>
         )}
         <Row title="File & photo uploads" hint="Images and PDFs up to 10 MB.">

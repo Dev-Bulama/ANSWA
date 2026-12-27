@@ -22,7 +22,14 @@ export const DEFAULT_WIDGET = {
   quickReplies: [],
   openOnLoad: false,
   openDelaySec: 0,
-  preChat: { enabled: false, name: true, email: true, phone: false, required: false },
+  preChat: {
+    enabled: false,
+    name: true,
+    email: true,
+    phone: false,
+    required: false,
+    thanks: 'Thanks {name}! We’ve got your details. How can we help you today?',
+  },
   allowUploads: true,
   allowVoice: true,
   sound: true,
@@ -111,6 +118,7 @@ export const widgetSchema = z
         email: z.boolean(),
         phone: z.boolean(),
         required: z.boolean(),
+        thanks: z.string().trim().max(300),
       })
       .partial(),
     allowUploads: z.boolean(),
