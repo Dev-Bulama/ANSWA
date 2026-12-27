@@ -83,6 +83,9 @@ export async function boxStatus(ws) {
     script: scriptTag(box.key),
     link: `${base()}/ob/${box.key}`,
     lastOpenedAt: box.last_opened_at,
+    seenHost: box.last_seen_host ?? null,
+    seenAt: box.last_seen_at ?? null,
+    seenOk: box.last_seen_host ? Boolean(box.last_seen_ok) : null,
   };
 }
 
@@ -155,6 +158,19 @@ export function viewerOk(box, token, now = Date.now()) {
   } catch {
     return false;
   }
+}
+
+/** The script reached us from this website (kept at most every few minutes). */
+export async function seenOn(box, host, ok = true) {
+  const fresh =
+    box.last_seen_host === host &&
+    Boolean(box.last_seen_ok) === ok &&
+    box.last_seen_at &&
+    Date.now() - new Date(box.last_seen_at).getTime() < 5 * 60_000;
+  if (fresh) return;
+  await db('orders_boxes')
+    .where({ id: box.id })
+    .update({ last_seen_host: host.slice(0, 191), last_seen_at: new Date(), last_seen_ok: ok });
 }
 
 export async function unlock(box, code) {

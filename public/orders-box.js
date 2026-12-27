@@ -493,12 +493,19 @@
     else lockScreen();
   }
 
+  // Pasted into an admin area (only the owner sees it): show the Orders button without asking.
+  function adminPage() {
+    return /(^|\/)(wp-admin|admin|administrator|dashboard|backend|backoffice|panel|manage|cpanel)(\/|$|\.)/i.test(
+      location.pathname,
+    );
+  }
+
   call('/info')
     .then(function (r) {
       state.business = r.business;
       var asked = /^#orders(-box)?$/i.test(location.hash);
       if (inlineEl || asked) open();
-      else if (getToken() || always) showTab();
+      else if (getToken() || always || adminPage()) showTab();
       window.addEventListener('hashchange', function () {
         if (/^#orders(-box)?$/i.test(location.hash) && !wrap.querySelector('.panel')) open();
       });

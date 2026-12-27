@@ -531,7 +531,7 @@ _One line, pasted where you’d add a chat widget, shows your orders and custome
 1. Open **Integrations → Orders on your website**, choose an access code and click **Turn on**.
 2. Click **Copy** next to the line under **1. Copy this line**.
 3. Paste it where your website takes extra code, the same place you’d add a chat widget. WordPress: the free **WPCode** plugin → Header & Footer → Footer. Wix: Settings → Custom code. Shopify: theme.liquid, before `</body>`. Other builders: “Custom code”, “Header/footer scripts” or “Tracking code”.
-4. Open your website with `#orders` at the end of the address (for example `yourwebsite.com/#orders`) and type your access code.
+4. Pasted on an admin page (an address with /admin, /wp-admin or /dashboard)? The **Orders** button shows by itself. On other pages, add `#orders` to the end of the address (for example `yourwebsite.com/#orders`) or tick **Always show**. Type your access code once. The card in your dashboard says when it has been seen on your website.
 5. An **Orders** button now stays on your website in your browser only. It opens your orders (with airtime, data and token details and delivery status) and your customers, with search, filters and **Download (Excel)**.
 
 **Good to know**

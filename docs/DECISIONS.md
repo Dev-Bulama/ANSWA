@@ -2778,3 +2778,12 @@ Businesses asked for reminders before renewal and for the dashboard to stop unti
   `billing.expiredFreeOption`). Teammates without billing rights are told to ask the owner. A bank transfer the
   business says it sent is shown as "being checked". After `graceDays` the existing downgrade to Free still runs.
 - The block is in the dashboard; the pause is enforced on the server through the limits, so the API can't skip it.
+
+### D-208 follow-up: admin pages and "seen on your website"
+
+A business pasted the script on its admin page without ticking "Always show" and saw nothing, because the button
+only appears with `#orders`. Now the script shows the button by itself when the page address looks like an admin
+area (`/admin`, `/wp-admin`, `/dashboard`, `/backend`, `/panel`, `/manage`…); only staff open those pages and the
+access code is still asked. `/info` records the website it was called from (`orders_boxes.last_seen_host|at|ok`,
+refused websites included), and the dashboard card says "Working: seen on …" or "Blocked on …: not in your list".
+The expired-plan screen (D-209) also has **Sign out**.

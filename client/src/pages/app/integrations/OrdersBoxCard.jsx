@@ -183,12 +183,32 @@ export default function OrdersBoxCard({ workspace }) {
             </section>
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">3. Open your orders</h3>
+              {box.seenHost && !box.seenOk ? (
+                <p className="rounded-lg bg-danger/10 p-2 text-sm text-danger">
+                  Blocked on {box.seenHost} {timeAgo(box.seenAt)}: it isn’t in your list of websites
+                  above. Add it (or clear the list) and save.
+                </p>
+              ) : box.seenHost ? (
+                <p className="rounded-lg bg-success/10 p-2 text-sm text-success">
+                  Working: seen on {box.seenHost} {timeAgo(box.seenAt)}.
+                </p>
+              ) : (
+                <p className="rounded-lg bg-muted p-2 text-sm text-muted-foreground">
+                  Not seen on a website yet. After pasting it, open the page once (clear your site’s
+                  cache if it has one).
+                </p>
+              )}
               <p className="text-sm text-muted-foreground">
-                Go to your website with <code className="rounded bg-muted px-1">#orders</code> at
-                the end of the address (for example{' '}
-                <code className="rounded bg-muted px-1">yourwebsite.com/#orders</code>) and type
-                your access code. An “Orders” button then stays on your website in your browser
-                only, with your orders and customers in two tabs. Visitors never see it.
+                On an admin page (an address with /admin, /wp-admin or /dashboard) the “Orders”
+                button shows by itself. On any other page, add{' '}
+                <code className="rounded bg-muted px-1">#orders</code> to the end of the address
+                (for example{' '}
+                <code className="rounded bg-muted px-1">
+                  {box.seenHost ?? 'yourwebsite.com'}/#orders
+                </code>
+                ), or tick “Always show” above and paste the code again. Type your access code once;
+                the button then stays in your browser only, with your orders and customers in two
+                tabs. Visitors never see it.
               </p>
               <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 Can’t add code to your website? Open your orders here instead:

@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlarmClock, CreditCard, Lock } from 'lucide-react';
+import { AlarmClock, CreditCard, Lock, LogOut } from 'lucide-react';
 import { api } from '@/lib/api';
+import { disconnectSocket } from '@/lib/socket';
 import { Dialog } from '@/components/ui/dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 
@@ -45,6 +46,12 @@ export function RenewalPrompt({ workspace }) {
     } finally {
       setBusy(false);
     }
+  };
+  const signOut = async () => {
+    await api.post('/auth/logout').catch(() => {});
+    disconnectSocket();
+    qc.clear();
+    navigate('/app/login');
   };
   const later = () => {
     localStorage.setItem(seenKey, today());
@@ -117,13 +124,18 @@ export function RenewalPrompt({ workspace }) {
               Ask the account owner to renew the plan. Everything comes back as soon as it’s paid.
             </p>
           )}
-          <button
-            type="button"
-            className="text-xs text-muted-foreground underline"
-            onClick={() => navigate('/app')}
-          >
-            Switch business
-          </button>
+          <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
+            <button type="button" className="underline" onClick={() => navigate('/app')}>
+              Switch business
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 underline"
+              onClick={signOut}
+            >
+              <LogOut className="size-3" /> Sign out
+            </button>
+          </div>
         </div>
       </div>
     );

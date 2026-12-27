@@ -20,6 +20,7 @@ import {
   boxOrdersCsv,
   boxSummary,
   loadBox,
+  seenOn,
   unlock,
   viewerOk,
 } from './orders-box.js';
@@ -55,7 +56,11 @@ ordersBoxApiRouter.use('/:key', async (req, res, next) => {
     if (req.method === 'OPTIONS') return res.status(204).end();
     const { box, workspace } = await loadBox(req.params.key);
     const domains = json(box.domains);
-    if (host && host !== appHost() && !hostAllowed(host.replace(/:\d+$/, ''), domains))
+    const bare = host?.replace(/:\d+$/, '');
+    const own = !host || host === appHost();
+    const allowed = own || hostAllowed(bare, domains);
+    if (!own && req.method === 'GET' && req.path === '/info') await seenOn(box, bare, allowed);
+    if (!allowed)
       throw new AppError(
         'DOMAIN_NOT_ALLOWED',
         'The orders box isn’t allowed on this website.',

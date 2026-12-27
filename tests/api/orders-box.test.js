@@ -149,9 +149,14 @@ describe('orders box', () => {
     box = (await a.get(W('/integrations/orders-box'))).body.box;
     expect(box.domains).toEqual(['myshop.ng']);
     expect((await pub.get(P('/info')).set('Origin', 'https://evil.example')).status).toBe(403);
+    // The dashboard says where it loaded, and when a website was refused.
+    let seen = (await a.get(W('/integrations/orders-box'))).body.box;
+    expect(seen).toMatchObject({ seenHost: 'evil.example', seenOk: false });
     const ok = await pub.get(P('/info')).set('Origin', 'https://www.myshop.ng');
     expect(ok.status).toBe(200);
     expect(ok.headers['access-control-allow-origin']).toBe('https://www.myshop.ng');
+    seen = (await a.get(W('/integrations/orders-box'))).body.box;
+    expect(seen).toMatchObject({ seenHost: 'www.myshop.ng', seenOk: true });
 
     // A new code signs every browser out.
     await a.put(W('/integrations/orders-box')).send({ code: 'brand-new-code' });
