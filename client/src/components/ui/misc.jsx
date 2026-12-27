@@ -56,14 +56,15 @@ export function Alert({ variant = 'info', title, children, className, action }) 
   return (
     <div
       role={variant === 'danger' ? 'alert' : 'status'}
-      className={cn('flex gap-3 rounded-lg border p-3.5 text-sm', tone, className)}
+      className={cn('flex flex-wrap gap-3 rounded-lg border p-3.5 text-sm', tone, className)}
     >
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <div className="min-w-0 flex-1">
+      {/* Text keeps a readable width; on narrow screens the button drops below it. */}
+      <div className="min-w-0 flex-1 basis-56">
         {title && <p className="font-semibold">{title}</p>}
         {children && <div className="text-muted-foreground">{children}</div>}
       </div>
-      {action}
+      {action && <div className="ml-7 shrink-0 self-start sm:ml-0">{action}</div>}
     </div>
   );
 }
