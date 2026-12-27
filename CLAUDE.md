@@ -734,5 +734,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
     `growth/EmailTemplates.jsx` (tab "Your emails"). Tests `tests/api/growth-templates.test.js`.
 - Care settings kinds (D-207): `hospital`, `care_home`, `group_home`, `rehab`, `day_program` in `growth/catalog.js`; optional
   `queries` per kind → `searchWords()` in `adapters/prospects` (one Google/Brave search per word). Tests `tests/unit/care-categories.test.js`.
+- Orders box (D-208): `commerce/orders-box.js` (`boxStatus`, `saveBox`, `resetBox`, `loadBox`, `unlock`, viewer token
+  `signViewer`/`viewerOk`, `boxOrders`/`boxCustomers`/`boxSummary`/`boxOrdersCsv`), table `orders_boxes`, limit `orders_box`;
+  public API `orders-box.public.js` at `/api/orders-box/:key/*` (mounted before `/api`) + page `/ob/:key`; script
+  `public/orders-box.js` (no build step); dashboard `integrations/OrdersBoxCard.jsx`, routes `/integrations/orders-box(/reset)`.
+  Tests `tests/api/orders-box.test.js`. WordPress plugin is on hold in `docs/ROADMAP-IDEAS.md`.
 - Store layout (D-202): partials `store-header.ejs`, `prod-card.ejs`, `store-foot.ejs`; `cardView()` (`p.view`) in
   `commerce/public.js`; CSS `mk-*` in `store-head.ejs`; sort/category/thumbnail logic in `public/js/shop.js`.

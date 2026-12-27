@@ -25,6 +25,7 @@ import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/
 import { Dialog, ConfirmDialog } from '@/components/ui/dialog';
 import { copyText } from '../channels/common';
 import DeveloperApiCard from './DeveloperApiCard';
+import OrdersBoxCard from './OrdersBoxCard';
 import HubspotCard from './HubspotCard';
 
 function EventPicker({ events, value, onChange }) {
@@ -523,6 +524,7 @@ export default function Integrations() {
           )}
         </CardContent>
       </Card>
+      <OrdersBoxCard workspace={workspace} />
       <SheetsCard data={q.data.sheets} />
       <HubspotCard workspace={workspace} data={q.data.hubspot} />
       <DeveloperApiCard workspace={workspace} />

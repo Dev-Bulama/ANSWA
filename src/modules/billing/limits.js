@@ -41,6 +41,7 @@ export const LIMIT_LABELS = {
   email_storage_mb: ['MB of email storage', 'MB of email storage'],
   client_workspaces: ['client workspace', 'client workspaces'],
   email_templates: ['own email templates', 'own email templates'],
+  orders_box: ['orders box on your website', 'orders box on your website'],
 };
 
 export async function planOf(workspace) {

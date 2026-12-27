@@ -27,6 +27,7 @@ import { registerSitePages } from '../sites/public.js';
 import { captureReferral } from '../referrals/service.js';
 import { registerHelpPages } from '../help/public.js';
 import { ARTICLES } from '../help/articles.js';
+import { registerOrdersBoxPage } from '../commerce/orders-box.public.js';
 
 export const marketingRouter = Router();
 // ?ref=CODE on any page remembers who referred the visitor (D-074).
@@ -227,6 +228,7 @@ registerGrowthPages(marketingRouter);
 registerTransferPages(marketingRouter);
 registerDocumentPages(marketingRouter);
 registerSitePages(marketingRouter);
+registerOrdersBoxPage(marketingRouter);
 registerHelpPages(marketingRouter, base);
 
 marketingRouter.get('/legal/:slug', async (req, res, next) => {

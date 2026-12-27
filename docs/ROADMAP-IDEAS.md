@@ -3,6 +3,17 @@
 Ranked by how directly they make or save money for a small business, and how well they fit what the
 platform already has. Each one reuses existing modules, so none is a rewrite.
 
+## On hold (approved, build when the trigger is met)
+
+- **WordPress plugin for the orders box (D-208).** The orders box already works on WordPress through the
+  script line (WPCode or any header/footer plugin). A plugin would add a real "Orders" menu in the WordPress
+  admin sidebar (no access code needed, it uses the WordPress login), a Customers page beside WordPress
+  Users, and optionally copy buyers into WordPress Users / WooCommerce customers. Build it when **any** of
+  these happens: about 10 businesses use the orders box on WordPress sites (`orders_boxes` rows whose
+  `last_opened_at` is recent and whose website list or referrer is WordPress), businesses ask to see chat
+  buyers inside their WordPress or WooCommerce customer list, or we submit to the WordPress plugin directory
+  for marketing. Reuses `/api/orders-box/:key/*` with a server-side key instead of the access code.
+
 ## Highest impact (build next)
 
 1. **Pay-by-transfer confirmation (Nigeria, Ghana, Kenya).** Most customers pay by bank transfer, then

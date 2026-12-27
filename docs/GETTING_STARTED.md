@@ -57,6 +57,7 @@ public website at `/guide`.
 - [Invite your team](#team) (3 min)
 - [Plans, billing and add-ons](#billing) (3 min)
 - [Connect other apps (Zapier, Make, HubSpot, webhooks, API)](#developer-api) (5 min)
+- [Show your chat orders and customers on your own website](#orders-on-your-website) (3 min)
 
 **Fixing problems**
 
@@ -518,6 +519,25 @@ _Send leads and orders to your other tools, or let your developer use the API. A
 3. **HubSpot:** click **Connect HubSpot** and allow access. Contacts sync both ways every few minutes (matched by email, then phone).
 4. **Developer API:** in **Integrations → Developer API**, click **Create key**, choose what it may read or write, and copy the key (it’s shown once).
 5. Give the key and the API docs link (on the same page) to your developer. Revoke a key any time with one click.
+
+<a id="orders-on-your-website"></a>
+
+### Show your chat orders and customers on your own website
+
+_One line, pasted where you’d add a chat widget, shows your orders and customers on your site. About 3 minutes._
+
+1. Open **Integrations → Orders on your website**, choose an access code and click **Turn on**.
+2. Click **Copy** next to the line under **1. Copy this line**.
+3. Paste it where your website takes extra code, the same place you’d add a chat widget. WordPress: the free **WPCode** plugin → Header & Footer → Footer. Wix: Settings → Custom code. Shopify: theme.liquid, before `</body>`. Other builders: “Custom code”, “Header/footer scripts” or “Tracking code”.
+4. Open your website with `#orders` at the end of the address (for example `yourwebsite.com/#orders`) and type your access code.
+5. An **Orders** button now stays on your website in your browser only. It opens your orders (with airtime, data and token details and delivery status) and your customers, with search, filters and **Download (Excel)**.
+
+**Good to know**
+
+- Visitors never see it: the button only shows in browsers where someone typed the access code.
+- It adds its own Orders panel; it can’t change your website’s own users or transactions lists.
+- Can’t add code to your website? Use **Open orders page** on the same card and bookmark it.
+- Under **Security settings** you can allow only your website’s address, change the code, sign every browser out, or make a new line if the old one was shared.
 
 ## Fixing problems
 

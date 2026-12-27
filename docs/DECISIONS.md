@@ -2734,3 +2734,27 @@ A kind may carry `queries` (search words): Google Places and Brave run one searc
 `adapters/prospects`) instead of the combined label, and a place found by two words is kept once. "Fill in
 settings" recognises the words (`CATEGORY_WORDS` in `plan.js`), and the `home_care` industry suggests these kinds.
 Canada's rules (D-194) still apply: only addresses published on the organisation's own site are emailed.
+
+## D-208: Orders box on the business's own website
+
+Businesses want the orders and customers their assistant brings in (airtime, data, tokens, products) to
+appear on their own website. Many can't edit server files but can paste a chat script in their site admin,
+so the box is one script line (`public/orders-box.js`, `data-key="ob_…"`) that works anywhere a chat widget
+works (WPCode, Wix custom code, Shopify theme, Squarespace injection, Tag Manager).
+
+- It can't write into the site's own Users or Transactions lists (that data lives on their server). It adds
+  its own "Orders" button and panel (Shadow DOM, textContent only) with Orders and Customers tabs, summary
+  numbers, search, filters, "Show more" and an Excel (CSV) download. An element `id="orders-box"` shows it
+  inline on a page instead.
+- The key in the tag is public, so the box opens only with the business's access code (argon2 hash in
+  `orders_boxes.code_hash`, unlock limited to 10 tries per 15 minutes per IP + key). A correct code gives that
+  browser a signed viewer token (30 days, HMAC with `SESSION_SECRET`, carries `version`). Changing the code,
+  "Sign out all browsers" or "Make a new script" bumps `version`; a new script also changes the key.
+- Visitors see nothing: the button appears only in browsers that unlocked it, after opening the site with
+  `#orders`, or on every load with `data-show="always"` (for admin-only pages).
+- Optional website list (CORS + Origin check, `hostAllowed`); empty = any site. Our own `/ob/:key` page
+  shows the same box for businesses that can't add code at all.
+- Read-only API `/api/orders-box/:key/{info,unlock,summary,orders,customers,orders.csv}`; CSV cells that
+  start with = + - @ are quoted so they can't run as Excel formulas.
+- Paid plans only: limit `orders_box` (Free 0, others 1), backfilled at boot.
+- A WordPress plugin with a real admin menu is on hold in `docs/ROADMAP-IDEAS.md` until the trigger there.

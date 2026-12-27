@@ -909,6 +909,10 @@ export const TOURS = {
         target: 'title',
       },
       {
+        title: 'Orders on your website',
+        text: 'Add one line to your own website, where you would add a chat script, to see your chat orders and customers there behind an access code.',
+      },
+      {
         title: 'For developers',
         text: 'Create an API key here if a developer is building something for you.',
       },

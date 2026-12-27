@@ -560,6 +560,28 @@ export const ARTICLES = [
       'Give the key and the API docs link (on the same page) to your developer. Revoke a key any time with one click.',
     ],
   },
+  {
+    slug: 'orders-on-your-website',
+    category: 'manage',
+    title: 'Show your chat orders and customers on your own website',
+    summary:
+      'One line, pasted where you’d add a chat widget, shows your orders and customers on your site.',
+    minutes: 3,
+    app: 'integrations',
+    steps: [
+      'Open **Integrations → Orders on your website**, choose an access code and click **Turn on**.',
+      'Click **Copy** next to the line under **1. Copy this line**.',
+      'Paste it where your website takes extra code, the same place you’d add a chat widget. WordPress: the free **WPCode** plugin → Header & Footer → Footer. Wix: Settings → Custom code. Shopify: theme.liquid, before `</body>`. Other builders: “Custom code”, “Header/footer scripts” or “Tracking code”.',
+      'Open your website with `#orders` at the end of the address (for example `yourwebsite.com/#orders`) and type your access code.',
+      'An **Orders** button now stays on your website in your browser only. It opens your orders (with airtime, data and token details and delivery status) and your customers, with search, filters and **Download (Excel)**.',
+    ],
+    tips: [
+      'Visitors never see it: the button only shows in browsers where someone typed the access code.',
+      'It adds its own Orders panel; it can’t change your website’s own users or transactions lists.',
+      'Can’t add code to your website? Use **Open orders page** on the same card and bookmark it.',
+      'Under **Security settings** you can allow only your website’s address, change the code, sign every browser out, or make a new line if the old one was shared.',
+    ],
+  },
   // ---------------- troubleshooting ----------------
   {
     slug: 'troubleshooting',

@@ -30,7 +30,7 @@ export default [
   },
   {
     // Tiny scripts for the hosted shop / checkout / booking pages (no bundler).
-    files: ['public/js/**/*.js'],
+    files: ['public/js/**/*.js', 'public/orders-box.js'],
     languageOptions: { ecmaVersion: 2020, sourceType: 'script', globals: { ...globals.browser } },
   },
   {
@@ -53,7 +53,7 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['public/js/**/*.js'],
+    files: ['public/js/**/*.js', 'public/orders-box.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
     rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }] },
   },

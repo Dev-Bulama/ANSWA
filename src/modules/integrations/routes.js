@@ -14,6 +14,7 @@ import { encrypt } from '../../lib/crypto.js';
 import { env } from '../../config/env.js';
 import { EVENTS, CHANNELS, prefsFor, setPrefs } from '../notifications/service.js';
 import * as hooks from './webhooks.js';
+import { boxSchema, boxStatus, resetBox, saveBox } from '../commerce/orders-box.js';
 import { connectSheets, publicIntegration, SHEETS_EVENTS } from './sheets.js';
 import {
   DIRECTIONS,
@@ -173,6 +174,33 @@ export function registerIntegrationRoutes(r) {
       hubspot,
     });
   });
+
+  // ---- Orders box on the business's own website (D-208) ----
+  const OB = requirePermission('settings.manage');
+  r.get('/integrations/orders-box', OB, async (req, res) => {
+    res.json({ box: await boxStatus(req.ctx.workspace) });
+  });
+  r.put('/integrations/orders-box', OB, validate({ body: boxSchema }), async (req, res) => {
+    const box = await saveBox(req.ctx.workspace, req.valid.body);
+    await audit(req, 'orders_box.updated', {
+      meta: {
+        enabled: box.enabled,
+        domains: box.domains,
+        codeChanged: Boolean(req.valid.body.code),
+      },
+    });
+    res.json({ box });
+  });
+  r.post(
+    '/integrations/orders-box/reset',
+    OB,
+    validate({ body: z.object({ newKey: z.boolean().default(false) }) }),
+    async (req, res) => {
+      const box = await resetBox(req.ctx.workspace, req.valid.body);
+      await audit(req, 'orders_box.reset', { meta: req.valid.body });
+      res.json({ box });
+    },
+  );
 
   // ---- HubSpot (D-125) ----
   const HS = requirePermission('settings.manage');

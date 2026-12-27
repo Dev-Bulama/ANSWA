@@ -25,6 +25,7 @@ import { workspacesRouter, tenantRouter } from './modules/workspaces/routes.js';
 import { publicRouter } from './modules/platform/public.routes.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { widgetRouter } from './modules/widget/routes.js';
+import { ordersBoxApiRouter } from './modules/commerce/orders-box.public.js';
 import developerApiRouter from './modules/developer/api.routes.js';
 import { marketingRouter } from './modules/marketing/routes.js';
 import { getSetting } from './modules/platform/settings.service.js';
@@ -183,6 +184,14 @@ export function createApp({ worker = null } = {}) {
     '/api/widget',
     helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }),
     widgetRouter,
+    notFoundHandler,
+  );
+
+  // ---- Orders box on businesses' own websites (D-208): cross-origin, viewer token ----
+  app.use(
+    '/api/orders-box',
+    helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }),
+    ordersBoxApiRouter,
     notFoundHandler,
   );
 

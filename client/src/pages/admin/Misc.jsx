@@ -34,6 +34,7 @@ const LIMIT_LABELS = {
   email_storage_mb: 'Email storage (MB)',
   client_workspaces: 'Client workspaces',
   email_templates: 'Own Growth Agent email templates (1 = included, 0 = not)',
+  orders_box: 'Orders box on their own website (1 = included, 0 = not)',
 };
 
 // Growth Agent limits (D-123): yearly subscribers can get more. Empty yearly = same as monthly.
