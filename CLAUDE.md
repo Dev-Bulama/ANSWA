@@ -302,6 +302,13 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `/api/admin/system/backups`).
 - Log PII masking: `maskPii()` in `src/lib/logger.js` (`LOG_MASK_PII`).
 
+## Where things live (renewal reminders + unpaid pause, D-209)
+
+- `reminderDays`/`remindIn` (7/3/1 days), `renewalStatus`, `renewNow`, `continueOnFree` in `billing/service.js`; pause in
+  `effectiveLimits` (`paused`, Free limits while `past_due`, setting `billing.pauseUnpaid`). Routes `/billing/status`,
+  `/billing/renew-now`, `/billing/continue-free`. SPA `components/layout/RenewalPrompt.jsx` (in AppShell). Tests
+  `tests/api/renewal-reminders.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

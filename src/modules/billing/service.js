@@ -1412,8 +1412,22 @@ export async function runRenewals(now = new Date()) {
     }).catch(() => {});
     stats.reminders++;
   }
-  // Reminders: renewals and trials ending in N days.
-  const days = cfg.renewalReminderDays ?? 3;
+  // Reminders: renewals and trials ending in 7, 3 and 1 days (setting `reminderDays`, D-209).
+  for (const days of reminderDays(cfg)) {
+    stats.reminders += await remindIn(days, now, wsOf);
+  }
+  return stats;
+}
+
+/** Days before a renewal/trial end that reminders go out, largest first. */
+export const reminderDays = (cfg) =>
+  [...new Set([].concat(cfg.reminderDays ?? cfg.renewalReminderDays ?? [7, 3, 1]))]
+    .map(Number)
+    .filter((d) => d >= 1)
+    .sort((a, b) => b - a);
+
+async function remindIn(days, now, wsOf) {
+  let sent = 0;
   const from = new Date(now.getTime() + days * DAY - DAY / 2);
   const to = new Date(now.getTime() + days * DAY + DAY / 2);
   const upcoming = await db('subscriptions')
@@ -1423,10 +1437,13 @@ export async function runRenewals(now = new Date()) {
       q.whereBetween('current_period_end', [from, to]).orWhereBetween('trial_end', [from, to]),
     );
   for (const sub of upcoming) {
+    // A trial's last day has its own text + call above.
+    if (sub.status === 'trialing' && days <= 1) continue;
     const ws = await wsOf(sub.workspace_id);
     if (!ws) continue;
     const at = sub.status === 'trialing' ? sub.trial_end : sub.current_period_end;
-    if (!(await sendOnce(`remind:${sub.id}:${new Date(at).toISOString().slice(0, 10)}`))) continue;
+    const day = new Date(at).toISOString().slice(0, 10);
+    if (!(await sendOnce(`remind:${sub.id}:${day}:${days}d`))) continue;
     const c = await customerDetails(ws);
     const plan = await db('plans').where({ id: sub.plan_id }).first();
     const date = new Date(at).toISOString().slice(0, 10);
@@ -1443,20 +1460,20 @@ export async function runRenewals(now = new Date()) {
         total,
         method: m0
           ? `We'll charge ${serializeMethod(m0).label}.`
-          : 'You’ll get a payment link on the day.',
+          : 'Pay before then from your dashboard so nothing pauses.',
         url: trialing ? wsPath(ws, 'billing/plans') : wsPath(ws),
       },
-      { issueKey: `${trialing ? 'trial' : 'renew'}:${sub.id}:${date}` },
+      { issueKey: `${trialing ? 'trial' : 'renew'}:${sub.id}:${date}:${days}d` },
     );
     await notifyWorkspace(ws.id, ['owner', 'admin'], {
       type: 'billing',
       title: trialing ? `Your free trial ends on ${date}` : `${plan.name} renews on ${date}`,
       body: trialing
         ? `Choose a plan to keep ${plan.name}’s features.`
-        : `${total}. ${m0 ? `We’ll charge ${serializeMethod(m0).label}.` : 'You’ll get a payment link on the day.'}`,
+        : `${total}. ${m0 ? `We’ll charge ${serializeMethod(m0).label}.` : 'Pay before then from your dashboard so nothing pauses.'}`,
       link: `/app/w/${ws.public_id}/billing${trialing ? '/plans' : ''}`,
     }).catch(() => {});
-    stats.reminders++;
+    sent++;
     if (!c.email) continue;
     if (sub.status === 'trialing')
       sendTemplate(
@@ -1483,7 +1500,7 @@ export async function runRenewals(now = new Date()) {
           total: formatMoney(planPrice(plan, sub.interval, sub.currency), sub.currency),
           method: m
             ? `We’ll charge ${serializeMethod(m).label}.`
-            : 'You’ll get a payment link on the day.',
+            : 'Pay before then from your dashboard so nothing pauses.',
           buttonUrl: wsPath(ws),
           buttonLabel: 'Manage billing',
         },
@@ -1491,7 +1508,103 @@ export async function runRenewals(now = new Date()) {
       );
     }
   }
-  return stats;
+  return sent;
+}
+
+// ---------------------------------------------------------------- renewal status (D-209)
+
+const daysUntil = (d, now) => Math.max(0, Math.ceil((new Date(d).getTime() - now.getTime()) / DAY));
+
+/**
+ * What the dashboard pop-up should say: `expired` (renewal unpaid: pay or upgrade before using the
+ * dashboard), `renew_soon` / `trial_ending` (within the first reminder day), or `ok`.
+ */
+export async function renewalStatus(ws, now = new Date()) {
+  const cfg = await getSetting('billing');
+  const sub = await subscriptionFor(ws);
+  const plan = await db('plans').where({ id: sub.plan_id }).first('name', 'code', 'prices');
+  const window = Math.max(...reminderDays(cfg), 1);
+  if (sub.status === 'past_due') {
+    const invoice = await db('invoices')
+      .where({ workspace_id: ws.id, status: 'open', kind: 'renewal' })
+      .orderBy('id', 'desc')
+      .first();
+    const claimed = invoice
+      ? await db('bank_transfers')
+          .where({ kind: 'invoice', invoice_id: invoice.id, status: 'claimed' })
+          .first('id')
+      : null;
+    return {
+      state: 'expired',
+      plan: plan.name,
+      total: invoice ? formatMoney(invoice.total, invoice.currency) : null,
+      payUrl: invoice ? `${base()}/billing/invoice/${invoice.pay_token}` : null,
+      graceUntil: sub.grace_until,
+      paused: cfg.pauseUnpaid !== false,
+      freeOption: cfg.expiredFreeOption !== false,
+      transferClaimed: Boolean(claimed),
+    };
+  }
+  if (sub.status === 'trialing' && sub.trial_end) {
+    const left = daysUntil(sub.trial_end, now);
+    if (left <= window)
+      return { state: 'trial_ending', plan: plan.name, date: sub.trial_end, daysLeft: left };
+  }
+  if (sub.status === 'active' && sub.current_period_end && !sub.cancel_at_period_end) {
+    const left = daysUntil(sub.current_period_end, now);
+    const price = planPrice(
+      await db('plans').where({ id: sub.plan_id }).first(),
+      sub.interval,
+      sub.currency,
+    );
+    if (left <= window && price > 0) {
+      const m = await defaultMethod(ws);
+      return {
+        state: 'renew_soon',
+        plan: plan.name,
+        date: sub.current_period_end,
+        daysLeft: left,
+        total: formatMoney(price, sub.currency),
+        card: m ? serializeMethod(m).label : null,
+      };
+    }
+  }
+  return { state: 'ok' };
+}
+
+/** Pay the next renewal now (before the due date): the renewal invoice, made early if needed. */
+export async function renewNow(ws, now = new Date()) {
+  const sub = await subscriptionFor(ws);
+  if (sub.status === 'past_due') {
+    const open = await db('invoices')
+      .where({ workspace_id: ws.id, status: 'open', kind: 'renewal' })
+      .orderBy('id', 'desc')
+      .first();
+    if (open) return { payUrl: `${base()}/billing/invoice/${open.pay_token}` };
+  }
+  if (sub.status !== 'active' || !sub.current_period_end)
+    throw new AppError('NOTHING_TO_RENEW', 'There’s no renewal to pay right now.', 409);
+  if (new Date(sub.current_period_end).getTime() - now.getTime() > 31 * DAY)
+    throw new AppError('TOO_EARLY', 'You can renew from a month before the renewal date.', 409);
+  const open = await db('invoices')
+    .where({ workspace_id: ws.id, kind: 'renewal', status: 'open' })
+    .where('period_start', '>=', new Date(new Date(sub.current_period_end).getTime() - 1000))
+    .first();
+  const invoice = open ?? (await renewalInvoice(ws, sub));
+  if (Number(invoice.total) === 0) {
+    await markInvoicePaid(invoice);
+    return { paid: true };
+  }
+  return { payUrl: `${base()}/billing/invoice/${invoice.pay_token}` };
+}
+
+/** From the expired pop-up: stop the unpaid plan and use Free now. */
+export async function continueOnFree(ws) {
+  const cfg = await getSetting('billing');
+  const sub = await subscriptionFor(ws);
+  if (sub.status !== 'past_due' || cfg.expiredFreeOption === false)
+    throw new AppError('NOT_ALLOWED', 'This option isn’t available.', 409);
+  await downgradeToFree(ws, { reason: null });
 }
 
 // ---------------------------------------------------------------- overview

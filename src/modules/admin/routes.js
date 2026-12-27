@@ -798,7 +798,9 @@ const GROUP_SCHEMAS = {
       sellerTaxId: z.string().trim().max(60),
       retryDays: z.array(z.number().int().min(1).max(30)).min(1).max(6),
       graceDays: z.number().int().min(0).max(60),
-      renewalReminderDays: z.number().int().min(1).max(30),
+      reminderDays: z.array(z.number().int().min(1).max(30)).max(5),
+      pauseUnpaid: z.boolean(),
+      expiredFreeOption: z.boolean(),
       addons: z.partialRecord(
         z.string().regex(/^[a-z0-9_]{2,40}$/),
         z.object({

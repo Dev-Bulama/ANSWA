@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db } from '../../db/knex.js';
 import { notFound } from '../../lib/errors.js';
 import { requirePermission } from '../../middleware/tenant.js';
+import { workspaceCan } from '../../config/permissions.js';
 import { validate } from '../../middleware/validate.js';
 import { audit } from '../../lib/audit.js';
 import * as svc from './service.js';
@@ -113,6 +114,29 @@ function registerAlertRoutes(r) {
 
 export function registerBillingRoutes(r) {
   registerAlertRoutes(r);
+  // Renewal reminders and the expired pop-up (D-209): every member sees it; only billing managers act.
+  r.get('/billing/status', async (req, res) => {
+    res.json({
+      status: await svc.renewalStatus(req.ctx.workspace),
+      canManage: workspaceCan(req.ctx.role, 'billing.manage'),
+    });
+  });
+  r.post('/billing/renew-now', requirePermission('billing.manage'), async (req, res) => {
+    const out = await svc.renewNow(req.ctx.workspace);
+    await audit(req, 'billing.renew_now', {
+      targetType: 'workspace',
+      targetId: req.ctx.workspace.public_id,
+    });
+    res.json(out);
+  });
+  r.post('/billing/continue-free', requirePermission('billing.manage'), async (req, res) => {
+    await svc.continueOnFree(req.ctx.workspace);
+    await audit(req, 'billing.continue_free', {
+      targetType: 'workspace',
+      targetId: req.ctx.workspace.public_id,
+    });
+    res.json({ ok: true });
+  });
   r.get('/billing', requirePermission('settings.manage'), async (req, res) => {
     res.json(await svc.overview(req.ctx.workspace));
   });

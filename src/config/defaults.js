@@ -518,7 +518,13 @@ export const SETTING_DEFAULTS = {
     // Failed renewal: retry after these many days, then keep the plan until the grace period ends.
     retryDays: [1, 3, 5],
     graceDays: 7,
-    renewalReminderDays: 3,
+    // Reminders before a renewal or trial ends: email, WhatsApp/SMS and a dashboard pop-up (D-209).
+    reminderDays: [7, 3, 1],
+    // While a renewal is unpaid (past_due), paid features pause (Free plan limits) and the dashboard
+    // shows a pay/upgrade pop-up until it's paid. After graceDays the workspace moves to Free.
+    pauseUnpaid: true,
+    // The expired pop-up may offer "Continue on Free" (moves to Free at once).
+    expiredFreeOption: true,
     addons: {
       extra_seat: {
         label: 'Extra team seat',

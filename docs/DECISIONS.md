@@ -2758,3 +2758,23 @@ works (WPCode, Wix custom code, Shopify theme, Squarespace injection, Tag Manage
   start with = + - @ are quoted so they can't run as Excel formulas.
 - Paid plans only: limit `orders_box` (Free 0, others 1), backfilled at boot.
 - A WordPress plugin with a real admin menu is on hold in `docs/ROADMAP-IDEAS.md` until the trigger there.
+
+## D-209: Renewal reminders, the renewal pop-up and pausing unpaid plans
+
+Businesses asked for reminders before renewal and for the dashboard to stop until an expired plan is paid.
+
+- Reminders go out 7, 3 and 1 days before a renewal or trial end (setting `billing.reminderDays`, replaces the
+  single `renewalReminderDays`), each once (`sendOnce` key per day count): email, WhatsApp/SMS (`billingAlert`)
+  and an in-app notification. A trial's last day keeps its own text + call, so trials skip the 1-day reminder.
+- `GET /billing/status` (`renewalStatus`) drives `components/layout/RenewalPrompt.jsx` in the app shell:
+  `renew_soon` / `trial_ending` within the largest reminder day show a dismissible pop-up once a day for billing
+  managers ("Renew now" or "Choose a plan"; with a saved card it says the card will be charged).
+- `POST /billing/renew-now` (`renewNow`) makes the next renewal invoice early (or reuses the open one) and returns
+  its pay link. Paying it extends from the current period end, so no days are lost; runRenewals then has nothing due.
+- While a renewal is unpaid (`past_due`), `effectiveLimits` returns the Free plan's limits under "<Plan> (renewal
+  unpaid)" (setting `billing.pauseUnpaid`, default on). The assistant keeps answering customers at Free limits;
+  we don't cut customers off. The dashboard shows a screen that can't be closed (except on billing pages) with
+  Pay and renew, Upgrade or change plan, and Continue on the Free plan (`continueOnFree`, setting
+  `billing.expiredFreeOption`). Teammates without billing rights are told to ask the owner. A bank transfer the
+  business says it sent is shown as "being checked". After `graceDays` the existing downgrade to Free still runs.
+- The block is in the dashboard; the pause is enforced on the server through the limits, so the API can't skip it.

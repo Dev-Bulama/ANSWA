@@ -471,6 +471,8 @@ export const ARTICLES = [
       'The **Pricing** page always shows the current prices and what each plan includes. If you go over your plan’s call minutes, the extra minutes are added to your next invoice.',
       'Pay by card, transfer or USSD. Invoices and receipts download as PDF.',
       'Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.',
+      'Before your plan renews we remind you 7, 3 and 1 days ahead by email, WhatsApp or SMS and in the dashboard. Click **Renew now** in the reminder to pay early: your new month still starts on the renewal date, so you lose no days.',
+      'If a renewal isn’t paid on time, your paid features pause and the dashboard shows **Pay and renew**, **Upgrade or change plan** and **Continue on the Free plan** until you choose. Everything comes back as soon as it’s paid. After the grace period it moves to Free by itself.',
     ],
   },
   {

@@ -32,6 +32,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
 import { BrandMark } from './Brand';
 import { UpgradeDialog } from './UpgradeDialog';
 import { PaymentAlarm } from './PaymentAlarm';
+import { RenewalPrompt } from './RenewalPrompt';
 import {
   DemoBadge,
   ImpersonationBanner,
@@ -412,6 +413,7 @@ export function AppShell() {
             <Outlet />
             <UpgradeDialog />
             <PaymentAlarm workspace={workspace} />
+            <RenewalPrompt workspace={workspace} />
             <PageTour />
           </main>
         </div>

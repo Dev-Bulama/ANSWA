@@ -90,11 +90,14 @@ export function limitsForInterval(planLimits, interval) {
 }
 
 export async function effectiveLimits(workspace) {
-  const plan = await planOf(workspace);
-  const [more, sub] = await Promise.all([
-    extras(workspace.id),
-    db('subscriptions').where({ workspace_id: workspace.id }).first('interval'),
+  const [plan0, sub] = await Promise.all([
+    planOf(workspace),
+    db('subscriptions').where({ workspace_id: workspace.id }).first('interval', 'status'),
   ]);
+  // An unpaid renewal pauses the paid features (Free limits) until it's paid (D-209).
+  const paused = sub?.status === 'past_due' && (await unpaidPauses());
+  const plan = paused ? await freePlanLike(plan0) : plan0;
+  const more = paused ? {} : await extras(workspace.id);
   const limits = limitsForInterval(plan.limits, sub?.interval ?? 'monthly');
   for (const [k, n] of Object.entries(more)) if (limits[k] != null) limits[k] += n;
   // Voice top-ups are minutes usable on any line, Nigerian ones included (D-130).
@@ -105,7 +108,19 @@ export async function effectiveLimits(workspace) {
     isAgency: Boolean(plan.is_agency),
     limits,
     extras: more,
+    paused,
   };
+}
+
+async function unpaidPauses() {
+  const { getSetting } = await import('../platform/settings.service.js');
+  return (await getSetting('billing')).pauseUnpaid !== false;
+}
+
+/** The Free plan's limits under the paid plan's name ("Pro, paused"). */
+async function freePlanLike(plan) {
+  const free = await db('plans').where({ code: 'free' }).first('limits');
+  return { ...plan, name: `${plan.name} (renewal unpaid)`, limits: json(free?.limits) ?? {} };
 }
 
 /**
