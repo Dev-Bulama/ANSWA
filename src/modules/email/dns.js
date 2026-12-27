@@ -242,6 +242,13 @@ export function matches(rec, answer, accept = null) {
     return spfIncludes(rec.value).every((i) => have.includes(i));
   }
   if (rec.purpose === 'dmarc') return /^v=DMARC1/i.test(answer);
+  // The provider's code wasn't pasted into the wizard: any record of that kind (e.g. a Google
+  // verification the business added while setting up Workspace) proves the provider step is done.
+  const pending = /^([\w-]+=)\(paste your code\)$/i.exec(String(rec.value).trim());
+  if (pending)
+    return (
+      answer.toLowerCase().startsWith(pending[1].toLowerCase()) && answer.length > pending[1].length
+    );
   return norm(answer) === norm(rec.value);
 }
 
@@ -264,6 +271,10 @@ export async function checkRecord(rec, domainName, accept = null) {
   const results = await dnsLookup(rec.type, fqdn(rec.host, domainName));
   const per = results.map((r) => relevant(rec, r.answers));
   const hits = per.filter((answers) => answers.some((a) => matches(rec, a, accept))).length;
+  // The domain's own nameserver has it: it's really there, public caches just haven't caught up.
+  const authoritative = results.some(
+    (r, i) => /^authoritative/.test(r.server ?? '') && per[i].some((a) => matches(rec, a, accept)),
+  );
   const found = [...new Set(per.flat())].slice(0, 6);
   let status;
   if (results.length && hits === results.length) status = 'ok';
@@ -274,7 +285,7 @@ export async function checkRecord(rec, domainName, accept = null) {
   if (rec.purpose === 'spf' && per.some((a) => a.length > 1)) status = 'wrong';
   const hint = status === 'missing' ? await diagnoseMissing(rec, domainName, accept) : null;
   if (hint) status = 'wrong';
-  return { status, found, hint };
+  return { status, found, hint, authoritative };
 }
 
 const anyAnswer = (results) => results.some((r) => r.answers.length > 0);

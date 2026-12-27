@@ -274,7 +274,11 @@ async function runCheck(d) {
   const host = await withDomainDns(d, () => detectDnsHost(d.domain)).catch(() => null);
   if (host) patch.dns_host = JSON.stringify(host);
   const ownership = records.find((r) => r.purpose === 'ownership');
-  if (!d.ownership_verified_at && ownership?.status === 'ok') {
+  // Ownership is proven once the domain's own nameserver serves our record: public resolvers can keep
+  // the old TXT list cached for hours (TTL), and making the owner wait for that proves nothing more.
+  const proven =
+    ownership?.status === 'ok' || (ownership?.status === 'propagating' && ownership.authoritative);
+  if (!d.ownership_verified_at && proven) {
     patch.ownership_verified_at = new Date();
     if (d.site_id)
       await db('toolkit_sites')

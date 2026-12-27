@@ -2796,3 +2796,13 @@ class (full width, scrolls if tall). After the form is sent, `startSession` adds
 widget setting `preChat.thanks` (default "Thanks {name}! We’ve got your details. How can we help you today?",
 `{name}` = first name, empty = no message; `preChatThanks()` in `widget/service.js`). Editable under the pre-chat
 switch in the widget editor.
+
+### D-101 follow-up: provider codes not pasted, and ownership seen at the domain's own nameserver
+
+A Google Workspace domain showed "Wrong value" on the Google verification row because the business never pasted
+its code into the wizard, so we compared against the `google-site-verification=(paste your code)` placeholder while
+the domain already had real Google codes. When a provider row still holds a `…=(paste your code)` placeholder,
+`matches()` accepts any record with that prefix (Google, Zoho, Microsoft `MS=`). Separately, the ownership TXT sat
+on "Propagating" because public resolvers keep the old TXT list cached for the TTL (Hostinger: hours).
+`checkRecord` now reports `authoritative` (the domain's own nameserver serves the record), and `runCheck` treats
+ownership as proven when it is `ok`, or `propagating` with `authoritative`; the other records still wait for `ok`.
