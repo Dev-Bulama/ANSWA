@@ -105,12 +105,13 @@ export const ARTICLES = [
       'A number already used in the WhatsApp Business app usually has to be removed from the app first; the connect window tells you.',
       'Use **Simulator** on the channel page to test without a real phone.',
       'Meta charges per conversation for some messages. The fee estimator on the channel page shows the cost per country.',
+      '**Two (or more) WhatsApp Business numbers?** Yes, even on the same phone (dual SIM or “dual apps”). Connect each number on its own: **Channels → WhatsApp** again for the second one. Each number can use its own assistant (for example one for the shop and one for the salon) or share one, and all chats arrive in the same **Inbox**. Each number counts as one channel on your plan; **Billing** shows how many your plan includes.',
     ],
   },
   {
     slug: 'other-channels',
     category: 'channels',
-    title: 'SMS, Telegram, LINE, Viber, email and your chat link',
+    title: 'SMS, Telegram, LINE, Viber, TikTok, email and your chat link',
     summary: 'Reach customers who don’t use WhatsApp or your website.',
     minutes: 5,
     app: 'channels',
@@ -123,6 +124,8 @@ export const ARTICLES = [
       '**SMS with your own account:** pick Termii, Africa’s Talking or Twilio instead, paste the API key from their dashboard and your sender ID, then click **Test**.',
       '**Chat link & QR:** in **Channels → Website chat → Share**, copy your link (put it in your Instagram bio, Google profile or flyers) or download the QR code for your shop counter.',
       '**Email:** set up **Business email** (see that guide) and emails to your address appear in the same Inbox, with AI replies if you want them.',
+
+      '**TikTok:** the AI can’t answer TikTok messages yet. TikTok only opens messaging to a few approved partner companies. Meanwhile, put your WhatsApp link or your chat link in your TikTok bio and pin a comment like “Message us on WhatsApp”: those chats are answered by the AI. Instagram and Facebook messages and comments are already supported (**Channels → Instagram / Messenger**).',
     ],
   },
   {
