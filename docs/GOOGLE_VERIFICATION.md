@@ -21,7 +21,7 @@ Google's console changes often: if a screen below is named differently, follow w
    - `https://www.googleapis.com/auth/calendar.readonly`
    - `https://www.googleapis.com/auth/business.manage`
 4. **Audience → Test users**: add the Google account you'll record with.
-5. In our admin: **Admin → Settings → Integrations → Google**, put that same email in **Testers**. The two
+5. In our admin: **Admin → Settings → Integrations → Google**, put that same email in **Testers who still see the Google buttons**. The two
    connect buttons now show for you on the live site.
 6. Prepare a real business to record in (your own workspace is fine) with:
    - one service and one team member under **Bookings**;
