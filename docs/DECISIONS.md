@@ -2821,3 +2821,23 @@ addresses, missing or duplicate SPF (and > 10 lookups, provider include missing)
 usual selectors plus common ones (SES/Postmark use account-specific names: warning, not failure), missing
 DMARC, and no MX. Each line says where to copy the record from. The resend toast tells people to look in
 Spam/Promotions.
+
+## D-211: Funding Finder for NGOs and charities
+
+A Growth Agent tab shown only when the workspace's business type is `ngo` (`fundingAllowed`). Funders aren't prospects
+to cold-email, so it is a research + tracker tool, not another outreach agent:
+
+- **Causes** (`CAUSES`, 17 keys) are detected from the NGO's own text (`causesIn`) and saved in
+  `workspaces.settings.funding` (with `about` and `lastSearchAt`).
+- **Open calls** come from the same Brave web search as buyer posts (`searchPosts`, past year), queried per cause and
+  country (`fundingQueries`). `judgeCall` keeps only text that reads like a grant call, drops jobs/loans/closed calls,
+  past deadlines and calls clearly about another cause, and scores cause/country/deadline. Deadline and amount are read
+  from the text (`deadlineIn`, `amountIn`); unknown stays empty rather than guessed.
+- **Funders** (`FUNDERS` in `growth/funders.js`) are a hand-written starter list with homepage links, regions, causes and
+  how each usually funds (open calls vs invitation/partners). It is labelled as a starting point; priorities change.
+- **Tracker**: table `funding_opportunities` (found/preparing/submitted/won/lost/dismissed, notes, draft, deadline).
+  Reminders 7 and 2 days before (`remindDeadlines`, job `growth.funding.remind` every 6 h, notification type
+  `funding_deadline`, once per step via `reminded_days`).
+- **Drafts** (`draftFor`): concept note, letter of inquiry or intro email from their own facts; missing figures are
+  `[placeholders]`, never invented. Template in demo / without AI. Nothing is ever submitted or emailed for them.
+- Searches are limited to one every 30 minutes per workspace. No new plan limit yet.

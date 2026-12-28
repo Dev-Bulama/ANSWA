@@ -51,6 +51,8 @@ export const TASKS = {
   'email.mailboxes': { every: 1, job: 'email.mailboxes.poll' },
   // Growth Agent (D-100): due emails, bounce checks and due discovery runs.
   'growth.tick': { every: 10, job: 'growth.tick' },
+  // Funding Finder (D-211): grant deadline reminders 7 and 2 days before.
+  'growth.funding.remind': { every: 360, job: 'growth.funding.remind' },
   // Phase 11: Monday-morning analytics digest (each workspace at most once a week).
   'analytics.digest': { every: 60, job: 'analytics.digest' },
   // D-136: monthly "what we earned you" report (from the 1st, 09:00 workspace time, once a month).

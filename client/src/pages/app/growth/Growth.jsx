@@ -35,6 +35,7 @@ import { Pagination, Table, TableSkeleton, TBody, TD, TH, THead, TR } from '@/co
 import { Tabs } from '@/components/ui/tabs';
 import BuyerPosts from './BuyerPosts';
 import Music from './Music';
+import Funding from './Funding';
 import EmailTemplates from './EmailTemplates';
 
 const STATUS = {
@@ -240,6 +241,7 @@ export default function Growth() {
     { value: 'prospects', label: 'Prospects', count: stats.found },
     { value: 'posts', label: 'Buyer posts' },
     ...(q.data.artist ? [{ value: 'music', label: 'Music' }] : []),
+    ...(q.data.ngo ? [{ value: 'funding', label: 'Funding' }] : []),
     { value: 'templates', label: 'Your emails' },
     { value: 'setup', label: 'Setup' },
   ];
@@ -472,6 +474,7 @@ export default function Growth() {
       {current === 'prospects' && <Prospects base={base} onPosts={() => setTab('posts')} />}
       {current === 'posts' && <BuyerPosts base={base} searchReady={q.data.searchReady} />}
       {current === 'music' && <Music base={base} />}
+      {current === 'funding' && <Funding base={base} />}
       {current === 'setup' && <Setup base={base} data={q.data} />}
       {current === 'templates' && <EmailTemplates base={base} steps={agent.settings?.steps ?? 4} />}
     </div>

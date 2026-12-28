@@ -315,6 +315,15 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   domain), route `GET /api/admin/settings/email/deliverability`, card `InboxCheck` in `pages/admin/Settings.jsx`.
   Tests `tests/api/mail-deliverability.test.js`.
 
+## Where things live (Funding Finder for NGOs, D-211)
+
+- `src/modules/growth/funding.js` (`fundingAllowed` = industry `ngo`, `fundingProfile`/`saveProfile`, `judgeCall`,
+  `deadlineIn`, `amountIn`, `fundingQueries`, `runFundingSearch` job `growth.funding.find`, `startFundingSearch`,
+  `listFunding`, `updateFunding`, `addFunding`, `draftFor`, `remindDeadlines` job `growth.funding.remind`; tests swap
+  search with `setFundingSearch`), `growth/funders.js` (`CAUSES`, `causesIn`, `FUNDERS`, `fundsIn`). Table
+  `funding_opportunities`. Routes `/growth/funding*` in `growth/routes.js`; overview flag `ngo`. SPA `growth/Funding.jsx`
+  (tab `?tab=funding`). Tests `tests/api/funding-finder.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

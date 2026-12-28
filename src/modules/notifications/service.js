@@ -15,6 +15,11 @@ export const EVENTS = [
   { key: 'mention', label: 'A teammate @mentions you', defaults: ['in_app', 'email', 'push'] },
   { key: 'new_lead', label: 'A new lead shares their details', defaults: ['in_app'] },
   { key: 'task_reminder', label: 'Task reminders', defaults: ['in_app', 'email', 'push'] },
+  {
+    key: 'funding_deadline',
+    label: 'A grant deadline is close (NGOs)',
+    defaults: ['in_app', 'email'],
+  },
   { key: 'snooze_ended', label: 'A snoozed conversation comes back', defaults: ['in_app'] },
   {
     key: 'low_rating',

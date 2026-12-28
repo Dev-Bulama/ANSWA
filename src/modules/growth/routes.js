@@ -1,6 +1,21 @@
 /** Growth Agent API for a workspace (D-100): settings, pause/resume, prospects, approvals. */
 import { suggestPlaces } from './places.js';
 import {
+  DRAFT_KINDS,
+  addFunding,
+  addSchema,
+  draftFor,
+  fundingAllowed,
+  fundingProfile,
+  listFunding,
+  profileSchema,
+  saveProfile,
+  startFundingSearch,
+  updateFunding,
+  updateSchema,
+  STATUSES as FUNDING_STATUSES,
+} from './funding.js';
+import {
   approveTemplates,
   getTemplates,
   previewSchema,
@@ -92,6 +107,8 @@ async function overview(ws) {
     templates: await getTemplates(ws),
     // D-172: the Music tab only shows for artists and music producers.
     artist: await isArtist(ws, settingsOf(agent)),
+    // D-211: the Funding tab only shows for NGOs and charities.
+    ngo: fundingAllowed(ws),
     searchReady: await searchReady(),
     platforms: Object.entries(PLATFORMS).map(([key, p]) => ({ key, label: p.label })),
     addresses: addresses.map((a) => ({
@@ -376,6 +393,66 @@ export function registerGrowthRoutes(r) {
     validate({ params: POST }),
     async (req, res) => {
       res.json(await draftReply(req.ctx.workspace, req.valid.params.buyerPostId));
+    },
+  );
+
+  // D-211: Funding Finder (NGOs and charities only).
+  const FUND = z.object({ ws: ULID, opportunityId: ULID });
+  r.get(
+    '/growth/funding',
+    MANAGE,
+    validate({
+      params: WS,
+      query: z.object({
+        status: z.enum(['open', 'all', ...FUNDING_STATUSES]).default('open'),
+        kind: z.enum(['call', 'funder']).optional(),
+      }),
+    }),
+    async (req, res) => {
+      const ws = req.ctx.workspace;
+      const list = await listFunding(ws, req.valid.query);
+      res.json({ ...list, profile: await fundingProfile(ws), searchReady: await searchReady() });
+    },
+  );
+  r.put(
+    '/growth/funding/profile',
+    MANAGE,
+    validate({ params: WS, body: profileSchema }),
+    async (req, res) => {
+      res.json({ profile: await saveProfile(req.ctx.workspace, req.valid.body) });
+    },
+  );
+  r.post('/growth/funding/search', MANAGE, validate({ params: WS }), async (req, res) => {
+    res.json(await startFundingSearch(req.ctx.workspace));
+  });
+  r.post('/growth/funding', MANAGE, validate({ params: WS, body: addSchema }), async (req, res) => {
+    res.status(201).json({ opportunity: await addFunding(req.ctx.workspace, req.valid.body) });
+  });
+  r.patch(
+    '/growth/funding/:opportunityId',
+    MANAGE,
+    validate({ params: FUND, body: updateSchema }),
+    async (req, res) => {
+      res.json({
+        opportunity: await updateFunding(
+          req.ctx.workspace,
+          req.valid.params.opportunityId,
+          req.valid.body,
+        ),
+      });
+    },
+  );
+  r.post(
+    '/growth/funding/:opportunityId/draft',
+    MANAGE,
+    validate({
+      params: FUND,
+      body: z.object({ kind: z.enum(Object.keys(DRAFT_KINDS)).default('concept') }),
+    }),
+    async (req, res) => {
+      res.json(
+        await draftFor(req.ctx.workspace, req.valid.params.opportunityId, req.valid.body.kind),
+      );
     },
   );
 

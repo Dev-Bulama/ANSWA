@@ -49,6 +49,7 @@ import '../modules/email/jobs.js';
 import '../modules/email/connected.js';
 import '../modules/growth/service.js';
 import '../modules/growth/review-leads.js';
+import '../modules/growth/funding.js';
 import '../modules/social/service.js';
 import '../modules/domains/service.js';
 import '../modules/help/ai.js';

@@ -77,6 +77,7 @@ const FILLERS = {
   messageId: (b) => b.growthMessageId,
   buyerPostId: (b) => b.buyerPostId,
   trackId: (b) => b.trackId,
+  opportunityId: (b) => b.opportunityId,
   kind: () => 'cover',
   lineId: () => '1',
   ticketId: (b) => b.ticketId,
@@ -101,6 +102,7 @@ const BODIES = {
   'PATCH /growth/posts/:buyerPostId': { status: 'won' },
   'POST /growth/tracks': { title: 'Pwned' },
   'PATCH /growth/tracks/:trackId': { title: 'Pwned' },
+  'PATCH /growth/funding/:opportunityId': { status: 'won' },
   'POST /toolkit/sites': { url: 'pwned-site.example.org' },
   'PATCH /toolkit/sites/:siteId': { seoSchedule: 'off' },
   'POST /toolkit/sites/:siteId/verify': { method: 'dns' },
@@ -1074,6 +1076,12 @@ describe('tenant isolation', () => {
       title: 'B secret buyer post',
       score: 80,
     });
+    await db('funding_opportunities').insert({
+      public_id: (b.opportunityId = newPublicId()),
+      workspace_id: b.ws.id,
+      title: 'B secret grant',
+      url_hash: 'f'.repeat(40),
+    });
     await db('growth_tracks').insert({
       public_id: (b.trackId = newPublicId()),
       workspace_id: b.ws.id,
@@ -1264,6 +1272,8 @@ describe('tenant isolation', () => {
       ['patch', `/growth/posts/${b.buyerPostId}`, { status: 'won' }],
       ['post', `/growth/posts/${b.buyerPostId}/reply`],
       ['patch', `/growth/tracks/${b.trackId}`, { title: 'Pwned' }],
+      ['patch', `/growth/funding/${b.opportunityId}`, { status: 'won' }],
+      ['post', `/growth/funding/${b.opportunityId}/draft`, { kind: 'email' }],
       ['delete', `/growth/tracks/${b.trackId}`],
       ['patch', `/social/accounts/${b.socialAccountId}`, { commentMode: 'off' }],
       ['delete', `/social/accounts/${b.socialAccountId}`],
