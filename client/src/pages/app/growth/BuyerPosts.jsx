@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Copy, ExternalLink, Megaphone, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { timeAgo } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Select, Textarea } from '@/components/ui/form';
@@ -52,7 +53,7 @@ export default function BuyerPosts({ base, searchReady }) {
 
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   if (!q.data) return <Skeleton className="h-64 rounded-xl" />;
-  const { posts, counts } = q.data;
+  const { posts, counts, search } = q.data;
   return (
     <div className="space-y-4">
       <Alert>
@@ -86,11 +87,14 @@ export default function BuyerPosts({ base, searchReady }) {
         </Select>
       </div>
       {!posts.length ? (
-        <EmptyState
-          icon={Megaphone}
-          title={status ? 'Nothing here' : 'No buyer posts yet'}
-          description="When someone publicly asks for what you sell in one of your places, it shows up here, usually within a day of the agent running."
-        />
+        <>
+          <EmptyState
+            icon={Megaphone}
+            title={status ? 'Nothing here' : 'No buyer posts yet'}
+            description="When someone publicly asks for what you sell in one of your places, it shows up here. Most businesses see a few a week, not every day: only posts that clearly ask to buy are kept."
+          />
+          {!status && search && <SearchStatus search={search} />}
+        </>
       ) : (
         posts.map((p) => (
           <PostCard
@@ -100,6 +104,61 @@ export default function BuyerPosts({ base, searchReady }) {
             onMark={(to) => mark.mutate({ id: p.id, to })}
           />
         ))
+      )}
+    </div>
+  );
+}
+
+const SITE_NAMES = {
+  reddit: 'Reddit',
+  web: 'the open web',
+  quora: 'Quora',
+  nairaland: 'Nairaland',
+  x: 'X',
+  linkedin: 'LinkedIn',
+  facebook: 'Facebook',
+  threads: 'Threads',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+};
+
+/** What the last search did, so an empty list explains itself. */
+function SearchStatus({ search }) {
+  if (!search.on)
+    return (
+      <Alert variant="warning">
+        Buyer-post search is off. Turn on <strong>Find people posting that they need it</strong> in
+        Setup.
+      </Alert>
+    );
+  if (!search.agentRunning)
+    return (
+      <Alert variant="warning">
+        The agent isn’t running, so it isn’t searching. Click <strong>Start</strong> at the top of
+        the page.
+      </Alert>
+    );
+  const l = search.last;
+  if (!l)
+    return (
+      <p className="text-sm text-muted-foreground">
+        No search has run yet. The agent searches posts each time it looks for new prospects.
+      </p>
+    );
+  const sites = (l.sites ?? []).map((k) => SITE_NAMES[k] ?? k).join(', ');
+  return (
+    <div className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm">
+      <p className="font-medium">Last search {timeAgo(l.at)}</p>
+      <p className="text-muted-foreground">
+        {l.searches} searches{sites ? ` on ${sites}` : ''}: {l.found} public posts found, {l.fresh}{' '}
+        new, {l.kept} asking to buy what you sell.
+        {l.failed > 0 && ` ${l.failed} searches failed and will be retried.`}
+      </p>
+      {l.terms?.length > 0 && (
+        <p className="text-muted-foreground">
+          Looking for people asking for: {l.terms.join(', ')}. If these aren’t the words your
+          customers use, change <strong>What you offer</strong> in Setup.
+        </p>
       )}
     </div>
   );

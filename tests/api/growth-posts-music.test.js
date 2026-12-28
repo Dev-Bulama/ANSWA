@@ -45,16 +45,36 @@ describe('buyer posts and strict emails (D-171)', () => {
       max: 4,
     });
     expect(qs).toHaveLength(4);
-    expect(qs[0].query).toBe('"looking for" caterer Lagos site:facebook.com');
-    expect(qs.some((q) => !q.query.includes('site:'))).toBe(false); // first combos are Facebook
+    // Consecutive searches go to different sites, best-indexed first (open web before Facebook).
+    expect(qs[0].query).toBe('"looking for" caterer Lagos');
+    expect(qs[1].query).toBe('"looking for" caterer Lagos site:facebook.com');
+    expect(qs[2].query).toBe('"looking for" Small chops Lagos');
     const later = postQueries({
       icp: { keywords: ['caterer'] },
       places: ['Lagos'],
-      platforms: ['facebook', 'web'],
-      offset: 6, // after the six ways of asking on Facebook
-      max: 2,
+      platforms: ['facebook', 'reddit', 'web'],
+      offset: 3,
+      max: 6,
     });
-    expect(later.every((q) => !q.query.includes('site:'))).toBe(true);
+    expect(later.map((q) => q.platform)).toEqual([
+      'reddit',
+      'web',
+      'facebook',
+      'reddit',
+      'web',
+      'facebook',
+    ]);
+    expect(later[0].query).toBe('"need a" caterer Lagos site:reddit.com');
+    // Every combination is reached as the offset moves on.
+    const all = new Set(
+      postQueries({
+        icp: { keywords: ['caterer'] },
+        places: ['Lagos'],
+        platforms: ['web'],
+        max: 99,
+      }).map((q) => q.query),
+    );
+    expect(all.size).toBe(6);
   });
 
   it('matches how buyers word a longer phrase (D-191)', () => {

@@ -116,27 +116,50 @@ export function termsFor(icp, s = {}, { strict = false } = {}) {
 const ASKS = ['"looking for"', '"need a"', '"I need"', '"recommend"', '"who can"', '"anyone know"'];
 
 /**
+ * Sites search engines index well come first. Facebook, Instagram, TikTok and Threads posts are mostly
+ * behind a login, so a search there finds little; they still get their turn, just not every run.
+ */
+export const SEARCH_ORDER = [
+  'reddit',
+  'web',
+  'quora',
+  'nairaland',
+  'x',
+  'linkedin',
+  'facebook',
+  'threads',
+  'instagram',
+  'tiktok',
+];
+
+/**
  * The searches for one run: what we sell × how buyers ask × where they post, in the chosen places. Runs
  * rotate through the combinations (`offset`) so each run tries new ones without spending the search quota.
+ * Consecutive searches go to different sites (then different phrases, places and ways of asking), so one
+ * run never spends all its searches on a single site that may have nothing indexed.
  */
 export function postQueries({ icp, places, platforms, offset = 0, max = 6, terms = null }) {
   const things = (terms ?? termsFor(icp)).slice(0, 6);
-  if (!things.length) return [];
+  if (!things.length || !platforms.length) return [];
   const where = places.length ? places : [''];
-  const all = [];
-  for (const thing of things)
-    for (const plat of platforms)
-      for (const place of where)
-        for (const ask of ASKS) {
-          const site = PLATFORMS[plat]?.site;
-          all.push({
-            platform: plat,
-            place: place.split(',')[0].trim(),
-            query: `${ask} ${thing}${place ? ` ${place.split(',')[0].trim()}` : ''}${site ? ` site:${site}` : ''}`,
-          });
-        }
+  const plats = [...platforms].sort((a, b) => SEARCH_ORDER.indexOf(a) - SEARCH_ORDER.indexOf(b));
+  const [P, T, L, A] = [plats.length, things.length, where.length, ASKS.length];
+  const total = P * T * L * A;
   const out = [];
-  for (let i = 0; i < Math.min(max, all.length); i++) out.push(all[(offset + i) % all.length]);
+  for (let i = 0; i < Math.min(max, total); i++) {
+    const k = (offset + i) % total;
+    const plat = plats[k % P];
+    const rest = Math.floor(k / P);
+    const thing = things[rest % T];
+    const place = where[Math.floor(rest / T) % L].split(',')[0].trim();
+    const ask = ASKS[Math.floor(rest / (T * L)) % A];
+    const site = PLATFORMS[plat]?.site;
+    out.push({
+      platform: plat,
+      place,
+      query: `${ask} ${thing}${place ? ` ${place}` : ''}${site ? ` site:${site}` : ''}`,
+    });
+  }
   return out;
 }
 
@@ -265,7 +288,17 @@ export async function discoverPosts(agent, ws, s, places, { onEmail, onPhone } =
   const minScore = s.postMinScore ?? pc.minScore ?? 60;
   const seen = new Set();
   let kept = 0;
+  // What this run did, shown on the Buyer posts tab so an empty list isn't a mystery.
+  const stats = {
+    at: new Date().toISOString(),
+    searches: 0,
+    failed: 0,
+    found: 0,
+    fresh: 0,
+    kept: 0,
+  };
   for (const q of queries) {
+    stats.searches += 1;
     const results = (
       await searchPosts({
         query: q.query,
@@ -273,6 +306,7 @@ export async function discoverPosts(agent, ws, s, places, { onEmail, onPhone } =
         freshness: pc.freshness ?? 'pm',
       }).catch((err) => {
         logger.warn({ err: err.message, agentId: agent.id }, 'growth posts: search failed');
+        stats.failed += 1;
         return [];
       })
     ).filter((r) => {
@@ -288,6 +322,8 @@ export async function discoverPosts(agent, ws, s, places, { onEmail, onPhone } =
         .first('id');
       if (!dupe) fresh.push({ ...r, hash });
     }
+    stats.found += results.length;
+    stats.fresh += fresh.length;
     if (!fresh.length) continue;
     const verdicts = await checkPosts(ws, fresh, { biz, icp, places, terms: ruleTerms });
     for (const [i, r] of fresh.entries()) {
@@ -332,6 +368,12 @@ export async function discoverPosts(agent, ws, s, places, { onEmail, onPhone } =
   }
   // Saved with the agent's settings by the caller (discover writes them once at the end).
   s.postOffset = (Number(s.postOffset ?? 0) + queries.length) % 10_000;
+  stats.kept = kept;
+  s.postStats = {
+    ...stats,
+    terms: terms.slice(0, 6),
+    sites: [...new Set(queries.map((q) => q.platform))],
+  };
   return kept;
 }
 
@@ -376,9 +418,20 @@ export async function listPosts(ws, { status = null, page = 1 } = {}) {
     .select('status')
     .count({ n: '*' })
     .groupBy('status');
+  const agent = await scoped(db, ws.id)
+    .table('growth_agents')
+    .first('status', 'settings', 'last_discovery_at');
+  const st = json(agent?.settings) ?? {};
+  const cfg = await getSetting('growth');
   return {
     posts: rows.map(serializePost),
     counts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
+    // Why the list may be empty: off, agent not running, or what the last search did.
+    search: {
+      on: cfg.buyerPosts?.enabled !== false && st.buyerPosts !== false,
+      agentRunning: agent?.status === 'running',
+      last: st.postStats ?? null,
+    },
   };
 }
 

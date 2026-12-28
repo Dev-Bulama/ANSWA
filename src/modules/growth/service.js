@@ -598,6 +598,7 @@ export async function discover(agentId) {
         searchNotice,
         // Where the buyer-post searches got to (D-192): the next run tries new combinations.
         ...(s.postOffset != null ? { postOffset: s.postOffset } : {}),
+        ...(s.postStats ? { postStats: s.postStats } : {}),
       }),
       last_discovery_at: new Date(),
       // Something failed: try again within the hour instead of tomorrow.
@@ -677,7 +678,13 @@ async function postsOnly(agent, ws, s) {
   const fresh = settingsOf((await db('growth_agents').where({ id: agent.id }).first()) ?? agent);
   await db('growth_agents')
     .where({ id: agent.id })
-    .update({ settings: JSON.stringify({ ...fresh, postOffset: s.postOffset }) });
+    .update({
+      settings: JSON.stringify({
+        ...fresh,
+        postOffset: s.postOffset,
+        ...(s.postStats ? { postStats: s.postStats } : {}),
+      }),
+    });
 }
 
 /**

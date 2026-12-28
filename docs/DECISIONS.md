@@ -2848,3 +2848,12 @@ Google Workspace and Microsoft 365 refuse the normal sign-in password over IMAP/
 webmail). A rejected login on their servers now says so and gives the app-password / admin steps (`loginHint` in
 `email/connected.js`). On a rejected login or unknown host, `connectMailbox` also reads the domain's MX records
 (`detectMailbox`) and, when the mail is hosted somewhere else than the servers used, names the right provider and servers.
+
+### D-171 follow-up: buyer-post search order and status
+
+The old order spent whole runs on one site (six ways of asking × the first phrase × Facebook), and search engines
+index few public Facebook/Instagram posts, so most runs found nothing for weeks. `postQueries` now walks the
+combinations site-first: consecutive searches go to different sites in `SEARCH_ORDER` (Reddit, open web, Quora,
+Nairaland, X, LinkedIn, then Facebook, Threads, Instagram, TikTok), then different phrases, places and ways of asking.
+Each run saves `settings.postStats` (searches, failed, found, new, kept, terms, sites); `listPosts` returns it as
+`search.last` with `search.on` / `search.agentRunning`, and the empty Buyer posts tab shows it (`SearchStatus`).

@@ -437,7 +437,7 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   the blanket `blockedCountries` check; `placesKeyRefused` alerts staff.
   D-192: posts/intent run even when the map fails (`askPlaces` falls back to `s.places`) or no prospects can be
   added (`postsOnly`, `searchBuyerPosts`); `postOffset` is saved at the end of `discover`.
-- Buyer posts (D-171): `posts.js` (`postQueries`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,
+- Buyer posts (D-171): `posts.js` (`postQueries` site-first order `SEARCH_ORDER`, run stats `settings.postStats`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,
   `listPosts`, `draftReply`), `searchPosts` / `setPostSource` / `searchReady` in `adapters/prospects`, table `growth_posts`.
   Offer emails must pass `groundedIn()` (compose.js). SPA `growth/BuyerPosts.jsx` (tab `?tab=posts`).
 - Artist promos (D-172): `music.js` (`isArtist`, tracks CRUD + `uploadTrackFile`, `featuredTrackUrl` used by
