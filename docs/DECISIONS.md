@@ -2841,3 +2841,10 @@ to cold-email, so it is a research + tracker tool, not another outreach agent:
 - **Drafts** (`draftFor`): concept note, letter of inquiry or intro email from their own facts; missing figures are
   `[placeholders]`, never invented. Template in demo / without AI. Nothing is ever submitted or emailed for them.
 - Searches are limited to one every 30 minutes per workspace. No new plan limit yet.
+
+### D-211 follow-up: Google / Microsoft mailbox logins
+
+Google Workspace and Microsoft 365 refuse the normal sign-in password over IMAP/SMTP even when it's right (it works on
+webmail). A rejected login on their servers now says so and gives the app-password / admin steps (`loginHint` in
+`email/connected.js`). On a rejected login or unknown host, `connectMailbox` also reads the domain's MX records
+(`detectMailbox`) and, when the mail is hosted somewhere else than the servers used, names the right provider and servers.

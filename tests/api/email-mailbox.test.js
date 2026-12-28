@@ -561,5 +561,15 @@ describe('connected mailboxes (D-104)', () => {
     expect(explain({ kind: 'cert', server: 'imap' }, cfg)).toMatch(
       /certificate is for a different name/,
     );
+    // Google / Microsoft refuse the normal password over IMAP/SMTP: say what they need.
+    const g = { username: 'victoria@x.ca', smtpHost: 'smtp.gmail.com', imapHost: 'imap.gmail.com' };
+    expect(explain({ kind: 'auth', server: 'smtp' }, g)).toMatch(/^Google rejected.*app password/);
+    const m = {
+      username: 'a@x.ca',
+      smtpHost: 'smtp.office365.com',
+      imapHost: 'outlook.office365.com',
+    };
+    expect(explain({ kind: 'auth', server: 'imap' }, m)).toMatch(/Authenticated SMTP/);
+    expect(explain({ kind: 'auth', server: 'imap' }, cfg)).toMatch(/the one you use for webmail/);
   });
 });

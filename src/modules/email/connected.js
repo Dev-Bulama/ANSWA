@@ -121,6 +121,15 @@ export async function detectMailbox(d) {
 
 const lc = (s) => String(s ?? '').toLowerCase();
 
+const PROVIDER_NAMES = {
+  google: 'Google Workspace (Gmail)',
+  microsoft: 'Microsoft 365',
+  zoho: 'Zoho Mail',
+  titan: 'Titan',
+  hostinger: 'Hostinger Email',
+  namecheap: 'Namecheap Private Email',
+};
+
 /** Connection rows for addresses (by address id), never with the password. */
 export async function connectionsFor(addressIds) {
   if (!addressIds.length) return {};
@@ -154,13 +163,35 @@ function configOf(c) {
   };
 }
 
+const isGoogle = (cfg) =>
+  /(^|\.)(gmail|googlemail|google)\.com$/.test(lc(cfg.smtpHost || cfg.imapHost));
+const isMicrosoft = (cfg) =>
+  /(^|\.)(office365|outlook)\.com$/.test(lc(cfg.smtpHost || cfg.imapHost));
+const hostLabel = (cfg) =>
+  isGoogle(cfg) ? 'Google' : isMicrosoft(cfg) ? 'Microsoft 365' : 'The mail server';
+
+/**
+ * Google and Microsoft refuse the normal sign-in password from other apps even when it's right
+ * (it works on the web, not over IMAP/SMTP), so say what they actually need.
+ */
+export function loginHint(cfg) {
+  if (isGoogle(cfg))
+    return 'Google doesn’t accept your normal password here, even when it’s correct. Use an app password instead: sign in at myaccount.google.com → Security → turn on 2-Step Verification → App passwords → create one (name it anything) and paste the 16-letter code here. If “App passwords” is missing, your Google Workspace admin must allow it (Admin console → Security → Authentication → 2-Step Verification), and IMAP must be on in Gmail → Settings → Forwarding and POP/IMAP.';
+  if (isMicrosoft(cfg))
+    return 'Microsoft 365 often switches off password sign-in for other apps. Your admin must turn on “Authenticated SMTP” and IMAP for this mailbox (Microsoft 365 admin centre → Users → this user → Mail → Manage email apps), and you may need an app password if multi-factor sign-in is on.';
+  return null;
+}
+
 /** Plain words for a failed login or connection. */
 export function explain(err, cfg) {
   const host = err.server === 'imap' ? cfg.imapHost : cfg.smtpHost;
   const what = err.server === 'imap' ? 'receiving (IMAP)' : 'sending (SMTP)';
   switch (err.kind) {
-    case 'auth':
+    case 'auth': {
+      const hint = loginHint(cfg);
+      if (hint) return `${hostLabel(cfg)} rejected the login for ${cfg.username}. ${hint}`;
       return `The mail server rejected the login for ${cfg.username}. Check the password (it’s the mailbox’s own password, the one you use for webmail).`;
+    }
     case 'host':
       return `We couldn’t find the mail server ${host}. Check the ${what} server name.`;
     case 'private':
@@ -274,7 +305,15 @@ export async function connectMailbox(ctx, d, body) {
   try {
     box = await mailboxConnector(cfg).verify();
   } catch (err) {
-    throw new AppError('MAILBOX_LOGIN_FAILED', explain(err, cfg), 422, {
+    let message = explain(err, cfg);
+    // Wrong provider picked? Say where the domain's mail really is (its MX records).
+    if (err.kind === 'auth' || err.kind === 'host') {
+      const found = await detectMailbox(d).catch(() => null);
+      const there = found?.servers?.imapHost;
+      if (found?.provider && there && lc(there) !== cfg.imapHost && found.provider !== 'cpanel')
+        message = `${message} Note: ${d.domain}’s email is hosted at ${PROVIDER_NAMES[found.provider] ?? found.provider}, so use its servers (${found.servers.smtpHost} and ${there}) under “Server settings”.${loginHint(found.servers) ? ` ${loginHint(found.servers)}` : ''}`;
+    }
+    throw new AppError('MAILBOX_LOGIN_FAILED', message, 422, {
       details: {
         fields:
           err.kind === 'auth' ? { password: 'The mail server didn’t accept this password' } : {},
