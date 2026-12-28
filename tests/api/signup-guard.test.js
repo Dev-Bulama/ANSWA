@@ -117,6 +117,18 @@ describe('sign-up protection', () => {
     );
   });
 
+  it('lets staff mark an account’s email as confirmed', async () => {
+    const staff = await loginAs(
+      await makeUser({ platformRole: 'admin', workspace: false, twoFactor: true }),
+    );
+    const owner = await makeUser({});
+    await db('users').where({ id: owner.user.id }).update({ email_verified_at: null });
+    const r = await staff.post(`/api/admin/users/${owner.user.public_id}/verify-email`);
+    expect(r.status).toBe(200);
+    const u = await db('users').where({ id: owner.user.id }).first();
+    expect(u.email_verified_at).toBeTruthy();
+  });
+
   it('lets staff block a fraudster so numbered variants, the IP and the phone can’t come back', async () => {
     await setSetting('security', { signup: { blocklist: '' } });
     const staff = await loginAs(

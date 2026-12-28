@@ -318,6 +318,24 @@ adminRouter.post(
   },
 );
 
+// Support: the owner can't get the confirmation email (e.g. while moving their mail), staff confirm it.
+adminRouter.post(
+  '/users/:id/verify-email',
+  requirePlatform('admin.users.write'),
+  validate({ params: z.object({ id: ULID }) }),
+  async (req, res) => {
+    const u = await db('users')
+      .where({ public_id: req.valid.params.id })
+      .whereNull('deleted_at')
+      .first();
+    if (!u) throw notFound('User');
+    if (!u.email_verified_at)
+      await db('users').where({ id: u.id }).update({ email_verified_at: new Date() });
+    await audit(req, 'admin.user.email_verified', { targetType: 'user', targetId: u.public_id });
+    res.json({ ok: true });
+  },
+);
+
 adminRouter.post(
   '/users/:id/impersonate',
   requirePlatform('admin.impersonate'),

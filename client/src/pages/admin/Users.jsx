@@ -2,7 +2,15 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Ban, Eye, Search, ShieldCheck, Users as UsersIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  Ban,
+  Eye,
+  MailCheck,
+  Search,
+  ShieldCheck,
+  Users as UsersIcon,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 import { describeUserAgent, formatDate, timeAgo } from '@/lib/utils';
 import { useAdminList } from '@/hooks/useAdminList';
@@ -38,6 +46,19 @@ function UserDetail({ id, onClose }) {
       qc.invalidateQueries({ queryKey: ['admin-user', id] });
       qc.invalidateQueries({ queryKey: ['/admin/users'] });
       setConfirm(null);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verifyEmail = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/admin/users/${id}/verify-email`);
+      toast.success('Email marked as confirmed');
+      qc.invalidateQueries({ queryKey: ['admin-user', id] });
+      qc.invalidateQueries({ queryKey: ['/admin/users'] });
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -177,6 +198,11 @@ function UserDetail({ id, onClose }) {
             ) : (
               <Button onClick={() => setStatus('active')} loading={busy}>
                 Reactivate
+              </Button>
+            )}
+            {!u.emailVerified && (
+              <Button variant="outline" onClick={verifyEmail} loading={busy}>
+                <MailCheck /> Mark email confirmed
               </Button>
             )}
             {!u.platformRole && u.status !== 'banned' && (

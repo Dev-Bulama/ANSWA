@@ -2682,6 +2682,10 @@ Not done: phone OTP at sign-up (costs money per SMS and adds friction; can be ad
 and CAPTCHA (needs a third-party script on the nonce CSP; the bot trap + per-IP limit cover the bulk-bot case).
 Reported addresses are never hardcoded: staff paste them into the blocklist.
 
+### D-204 follow-up: staff can confirm an email
+
+Owners who can't receive the confirmation email (for example, while moving the mailbox they signed up with) were stuck: every change, including connecting that mailbox, was refused. Admin → Users → open the user now has **Mark email confirmed** (`POST /api/admin/users/:id/verify-email`, audited). The refusal text now says plainly that the account's email isn't confirmed, so it isn't mistaken for a mailbox error.
+
 ## D-205: Payment tampering protection
 
 Prompted by a widely shared incident where a fraudster reused a Paystack reference from a small payment and

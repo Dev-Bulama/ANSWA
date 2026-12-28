@@ -191,7 +191,7 @@ export async function assertVerified(user, { impersonating = false } = {}) {
   if (Date.now() - start < verifyWithinHours * 3_600_000) return;
   throw new AppError(
     'EMAIL_NOT_VERIFIED',
-    `Please confirm your email address (${user.email}) to keep using your account. Use the link we sent you, or click “Resend email” at the top of the page.`,
+    `Your account’s email address (${user.email}) isn’t confirmed yet, so changes are paused. Open the confirmation email we sent to ${user.email} (check spam too), or click “Resend email” at the top of the page.`,
     403,
   );
 }
