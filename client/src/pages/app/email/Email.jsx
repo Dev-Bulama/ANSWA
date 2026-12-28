@@ -12,6 +12,7 @@ import {
   FileText,
   Forward,
   Inbox,
+  Settings as SettingsIcon,
   Mail,
   MailOpen,
   Paperclip,
@@ -73,7 +74,7 @@ function FolderNav({ data, folder, label, onPick }) {
   return (
     <nav
       aria-label="Mail folders"
-      className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible"
+      className="scrollbar-none -mx-2 flex gap-1 overflow-x-auto px-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0"
     >
       {FOLDERS.map(([key, text, Icon]) => {
         const n = count(key);
@@ -800,10 +801,10 @@ export default function Email() {
   return (
     <div className="flex h-full min-h-[calc(100dvh-4rem)] min-w-0 flex-col">
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <h1 className="mr-2 text-lg font-semibold">Email</h1>
+        <h1 className="mr-auto text-lg font-semibold sm:mr-2">Email</h1>
         <form
           role="search"
-          className="flex min-w-0 flex-1 basis-48 items-center gap-2"
+          className="order-last flex min-w-0 flex-[2_1_10rem] items-center gap-2 sm:order-none sm:flex-1 sm:basis-48"
           onSubmit={(e) => {
             e.preventDefault();
             const next = new URLSearchParams(sp);
@@ -829,7 +830,7 @@ export default function Email() {
         {sendable.length > 1 && (
           <select
             aria-label="Address"
-            className="h-9 rounded-lg border border-input bg-card px-2 text-sm"
+            className="order-last h-9 min-w-0 flex-[1_1_8rem] rounded-lg border border-input bg-card px-2 text-sm sm:order-none sm:flex-none"
             value={address}
             onChange={(e) => {
               const next = new URLSearchParams(sp);
@@ -852,8 +853,10 @@ export default function Email() {
         <Link
           className={buttonVariants({ variant: 'outline' })}
           to={wsPath(workspace, 'email/settings')}
+          aria-label="Email settings"
+          title="Email settings"
         >
-          Settings
+          <SettingsIcon /> <span className="hidden sm:inline">Settings</span>
         </Link>
       </div>
       {d.domains.some((x) => x.paused) && (
@@ -865,8 +868,8 @@ export default function Email() {
           {d.domains.find((x) => x.paused).pauseReason} You can still receive and read email.
         </Alert>
       )}
-      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,22rem)_minmax(0,1fr)]">
-        <aside className="border-b border-border p-2 lg:border-b-0 lg:border-r">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,22rem)_minmax(0,1fr)] lg:grid-rows-1">
+        <aside className="min-w-0 border-b border-border px-2 py-1.5 lg:border-b-0 lg:border-r lg:p-2">
           <FolderNav data={d} folder={folder} label={label} onPick={pick} />
         </aside>
         <section
