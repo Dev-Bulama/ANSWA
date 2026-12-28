@@ -23,6 +23,13 @@ Every sensitive action (logins, plan changes, impersonation, secrets, billing, e
 - **Billing → Invoices:** filter open ones; failing invoices show the gateway's reason. Customers are
   retried automatically (1, 3 and 5 days) and moved to Free after the grace period.
 
+## System email reaching the inbox
+
+If people say confirmation or password emails don't arrive or land in spam: **Settings → Email → Inbox check**.
+It checks the From address's domain for SPF, DKIM and DMARC and says which record to copy from your email
+provider. Fix every red line, wait up to an hour, check again. **Logs → Emails** shows whether a message was
+sent or failed. While someone waits, **Users → open them → Mark email confirmed** unblocks them.
+
 ## Bank transfers and manual payments
 
 - **Billing → Bank transfers → Your bank accounts:** turn on transfers for platform invoices, add the

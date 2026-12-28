@@ -1715,6 +1715,16 @@ adminRouter.post(
   },
 );
 
+// Will confirmation / password emails reach the inbox? SPF, DKIM, DMARC of the From domain.
+adminRouter.get(
+  '/settings/email/deliverability',
+  requirePlatform('admin.settings.read'),
+  async (req, res) => {
+    const { checkSenderDomain } = await import('../mail/deliverability.js');
+    res.json(await checkSenderDomain());
+  },
+);
+
 /** Plain-English advice for the usual S3/R2 setup mistakes. */
 function storageHint(message, cfg) {
   const m = String(message);

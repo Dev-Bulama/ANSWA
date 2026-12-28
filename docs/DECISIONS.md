@@ -2810,3 +2810,14 @@ the domain already had real Google codes. When a provider row still holds a `…
 on "Propagating" because public resolvers keep the old TXT list cached for the TTL (Hostinger: hours).
 `checkRecord` now reports `authoritative` (the domain's own nameserver serves the record), and `runCheck` treats
 ownership as proven when it is `ok`, or `propagating` with `authoritative`; the other records still wait for `ok`.
+
+## D-210: Inbox check for platform email
+
+Confirmation and password emails were reaching spam or not arriving. Inbox placement is decided by the From
+domain's DNS (SPF, DKIM, DMARC), which only the platform owner can fix, so Admin → Settings → Email has an
+**Inbox check** (`checkSenderDomain()` in `src/modules/mail/deliverability.js`, `GET
+/api/admin/settings/email/deliverability`). It flags a simulated/unset provider, placeholder or free-mail From
+addresses, missing or duplicate SPF (and > 10 lookups, provider include missing), DKIM under the provider's
+usual selectors plus common ones (SES/Postmark use account-specific names: warning, not failure), missing
+DMARC, and no MX. Each line says where to copy the record from. The resend toast tells people to look in
+Spam/Promotions.

@@ -309,6 +309,12 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `/billing/renew-now`, `/billing/continue-free`. SPA `components/layout/RenewalPrompt.jsx` (in AppShell). Tests
   `tests/api/renewal-reminders.test.js`.
 
+## Where things live (platform email inbox check, D-210)
+
+- `checkSenderDomain()` + `PROVIDER_HINTS` in `src/modules/mail/deliverability.js` (SPF/DKIM/DMARC/MX of the From
+  domain), route `GET /api/admin/settings/email/deliverability`, card `InboxCheck` in `pages/admin/Settings.jsx`.
+  Tests `tests/api/mail-deliverability.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

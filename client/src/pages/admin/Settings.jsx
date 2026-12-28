@@ -538,7 +538,62 @@ function EmailTab({ settings, secrets, drivers }) {
           <TestResult result={result} />
         </CardContent>
       </Card>
+      <InboxCheck />
     </div>
+  );
+}
+
+const CHECK_TONE = { ok: 'success', warn: 'warning', bad: 'danger' };
+const CHECK_WORD = { ok: 'OK', warn: 'Check', bad: 'Fix' };
+
+/** SPF / DKIM / DMARC of the From domain: why confirmation emails land in spam (or nowhere). */
+function InboxCheck() {
+  const q = useQuery({
+    queryKey: ['/admin/settings/email/deliverability'],
+    queryFn: () => api.get('/admin/settings/email/deliverability'),
+    enabled: false,
+  });
+  const r = q.data;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Inbox check</CardTitle>
+        <CardDescription>
+          Gmail, Yahoo and Outlook put email in spam, or drop it, when the From domain isn’t
+          authenticated. This checks the DNS of your From address’s domain. Save your settings
+          first.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Button onClick={() => q.refetch()} loading={q.isFetching} variant="outline">
+          {r ? 'Check again' : 'Check my sending domain'}
+        </Button>
+        {q.isError && <Alert variant="danger">{q.error.message}</Alert>}
+        {r && (
+          <>
+            <Alert variant={r.ok ? 'success' : 'warning'}>
+              {r.ok
+                ? `${r.domain} is set up for inbox delivery.`
+                : `Fix the items below for ${r.domain || 'your From address'}, then check again. DNS changes can take up to an hour to show.`}
+            </Alert>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {r.checks.map((c) => (
+                <li key={c.key} className="flex gap-3 p-3 text-sm">
+                  <Badge variant={CHECK_TONE[c.status]} className="h-fit shrink-0">
+                    {CHECK_WORD[c.status]}
+                  </Badge>
+                  <div className="min-w-0">
+                    <p className="font-medium">{c.label}</p>
+                    <p className="break-words text-muted-foreground">{c.detail}</p>
+                    {c.fix && <p className="mt-1 break-words">{c.fix}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

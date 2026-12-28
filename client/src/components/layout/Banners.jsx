@@ -54,7 +54,10 @@ export function VerifyEmailBanner() {
     try {
       await api.post('/auth/verify-email/resend');
       setSent(true);
-      toast.success('Verification email sent');
+      toast.success(
+        `Sent to ${data.user.email}. It can take a few minutes. If it’s not in your inbox, check Spam or Promotions and mark it “Not spam”.`,
+        { duration: 10000 },
+      );
     } catch (e) {
       toast.error(e.message);
     }
