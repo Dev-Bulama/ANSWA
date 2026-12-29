@@ -2857,3 +2857,12 @@ combinations site-first: consecutive searches go to different sites in `SEARCH_O
 Nairaland, X, LinkedIn, then Facebook, Threads, Instagram, TikTok), then different phrases, places and ways of asking.
 Each run saves `settings.postStats` (searches, failed, found, new, kept, terms, sites); `listPosts` returns it as
 `search.last` with `search.on` / `search.agentRunning`, and the empty Buyer posts tab shows it (`SearchStatus`).
+
+### D-191 follow-up: free-map outages when Google searched fine
+
+`findBusinesses` tops Google up with OpenStreetMap. When Google had nothing new for a place (every business already on
+the list), the OSM top-up's 503/504 was reported as "Couldn't search <place> (the free map service is busy)", which
+read as if the search failed despite a working Google key. Now, once Google has searched a place without an error
+(`googleOk`), OSM failures and OSM's "place not found" are only logged; the run counts as searched, so the agent shows
+"Searched to the end" (add places or kinds) instead of a false outage. Without a working Google search, map errors are
+reported as before.

@@ -14,6 +14,7 @@
 import { providerFetch } from '../http.js';
 import { env } from '../../config/env.js';
 import { getSetting, getSecret, brandName } from '../../modules/platform/settings.service.js';
+import { logger } from '../../lib/logger.js';
 
 let override = null;
 /** Replace discovery in tests: fn({ categories, place, country, limit }) → listings. */
@@ -446,10 +447,14 @@ export async function findBusinesses(q) {
   let placeLabel = null;
   let clamped = false;
   let firstError = null;
+  // Google searched this place without trouble: the free map only tops it up, so its outages (and its
+  // "place not found") are not the business's problem and aren't reported.
+  let googleOk = false;
   if (googleKey) {
     try {
       listings = await googleFind(q, cfg, googleKey);
       country = listings.find((l) => l.country)?.country ?? null;
+      googleOk = true;
     } catch (err) {
       err.source = 'google';
       firstError = err;
@@ -460,13 +465,15 @@ export async function findBusinesses(q) {
   if (listings.length < q.limit) {
     try {
       const osm = await osmFind({ ...q, limit: q.limit - listings.length }, cfg);
-      if (osm.notFound && !listings.length && !firstError) return osm;
+      if (osm.notFound && !listings.length && !firstError && !googleOk) return osm;
       listings = [...listings, ...osm.listings];
       country = country ?? osm.country;
       placeLabel = osm.placeLabel;
       clamped = osm.clamped;
     } catch (err) {
-      firstError = firstError ?? err;
+      if (googleOk)
+        logger.info({ err: err.message, place: q.place }, 'growth: free map top-up skipped');
+      else firstError = firstError ?? err;
     }
   }
   if (listings.length < q.limit) listings.push(...(await braveFind(q, cfg).catch(() => [])));

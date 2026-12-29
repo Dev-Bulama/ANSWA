@@ -71,4 +71,29 @@ describe('care settings as kinds of business', () => {
       await setSecret('growth.google.apiKey', '');
     }
   });
+
+  it('does not blame the free map when Google searched fine and found nothing new', async () => {
+    await setSecret('growth.google.apiKey', 'test-google-key');
+    try {
+      setProviderFetch(async (url) =>
+        String(url).includes('places.googleapis.com')
+          ? json({ places: [] })
+          : new Response('busy', { status: 503 }),
+      );
+      const r = await findBusinesses({
+        categories: [categoryBy('care_home')],
+        place: 'Hamilton, Canada',
+        limit: 10,
+      });
+      expect(r.listings).toEqual([]);
+      expect(r.notFound).toBeFalsy();
+      // Without a working Google search, the map outage is still reported.
+      setProviderFetch(async () => new Response('busy', { status: 503 }));
+      await expect(
+        findBusinesses({ categories: [categoryBy('care_home')], place: 'Hamilton', limit: 10 }),
+      ).rejects.toMatchObject({ status: 503 });
+    } finally {
+      await setSecret('growth.google.apiKey', '');
+    }
+  });
 });
