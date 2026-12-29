@@ -12,9 +12,13 @@ import { newPublicId } from '../../lib/ids.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { scoped } from '../../lib/tenantRepo.js';
 import { smsUsage } from './platform-sms.js';
+import { enqueue } from '../../jobs/queue.js';
+import { registerJob } from '../../jobs/registry.js';
+import { smsSegments } from '../campaigns/personalize.js';
 
 export const MAX_NUMBERS = 10_000;
-const pagesOf = (text) => Math.max(1, Math.ceil(String(text ?? '').length / 160));
+// Network pages (₦ or emoji make a page 70 characters, not 160), D-214 audit.
+const pagesOf = (text) => smsSegments(text);
 
 /** The SMS channel to send on: the one chosen, else the first active SMS channel. */
 async function smsChannel(ws, channelId) {
@@ -42,16 +46,20 @@ async function numbersFrom(ws, text) {
   return { people: [...seen].map(([phone, name]) => ({ phone, name })), invalid };
 }
 
-/** Save pasted people to Contacts under one tag, with their consent when the business confirmed it. */
-async function importPeople(ws, people, { tagName, consent, userId }) {
-  const repo = scoped(db, ws.id);
+async function ensureTag(ws, tagName) {
   await db.raw('INSERT IGNORE INTO tags (public_id, workspace_id, name, color) VALUES (?,?,?,?)', [
     newPublicId(),
     ws.id,
     tagName,
     'green',
   ]);
-  const tag = await repo.table('tags').where({ name: tagName }).first('id', 'public_id');
+  return scoped(db, ws.id).table('tags').where({ name: tagName }).first('id', 'public_id');
+}
+
+/** Save pasted people to Contacts under one tag, with their consent when the business confirmed it. */
+async function importPeople(ws, people, { tagName, consent, userId }) {
+  const repo = scoped(db, ws.id);
+  const tag = await ensureTag(ws, tagName);
   for (const p of people) {
     let c = await repo
       .table('contacts')
@@ -211,14 +219,9 @@ export async function bulkSms(
 
   const label =
     name?.trim() || `Bulk SMS ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
-  if (audience === 'numbers') {
-    const tag = await importPeople(ws, people, {
-      tagName: `Bulk SMS · ${label}`.slice(0, 64),
-      consent,
-      userId,
-    });
-    filters = { tags: [tag], hasPhone: true };
-  }
+  const tagName = `Bulk SMS · ${label}`.slice(0, 64);
+  if (audience === 'numbers')
+    filters = { tags: [(await ensureTag(ws, tagName)).public_id], hasPhone: true };
   const publicId = newPublicId();
   const [id] = await scoped(db, ws.id).insert('campaigns', {
     public_id: publicId,
@@ -234,9 +237,31 @@ export async function bulkSms(
   });
   const c = await db('campaigns').where({ id }).first();
   await campaigns.saveVariants(ws, c, [{ key: 'A', body: message, templateVars: [] }]);
+  // Saving thousands of pasted numbers takes longer than a web request may last (the host cuts it at
+  // about a minute): a job saves them, then launches (D-214 audit).
+  if (audience === 'numbers') {
+    await enqueue(
+      'messaging.bulk.launch',
+      { workspaceId: ws.id, campaignId: id, people, tagName, consent, userId },
+      { workspaceId: ws.id, timeoutS: 900 },
+    );
+    return { ...summary, campaign: { id: publicId, name: c.name }, preparing: true };
+  }
   await campaigns.launch(ws, c, { userId });
   return { ...summary, campaign: { id: publicId, name: c.name } };
 }
+
+registerJob(
+  'messaging.bulk.launch',
+  async ({ workspaceId, campaignId, people, tagName, consent, userId }) => {
+    const ws = await db('workspaces').where({ id: workspaceId }).first();
+    const c = await db('campaigns').where({ id: campaignId, workspace_id: workspaceId }).first();
+    if (!ws || !c || c.status !== 'draft') return;
+    await importPeople(ws, people, { tagName, consent, userId });
+    const campaigns = await import('../campaigns/service.js');
+    await campaigns.launch(ws, c, { userId });
+  },
+);
 
 /** Growth Agent statuses that mean the business showed interest (replied, clicked, bought). */
 export const INTERESTED = ['replied', 'clicked', 'signed_up', 'converted'];

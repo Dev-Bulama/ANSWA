@@ -20,6 +20,8 @@ import '../modules/messaging/inbound.js';
 import '../modules/messaging/templates.js';
 import '../modules/messaging/gupshup-partner.js';
 import '../modules/messaging/platform-sms.js';
+import '../modules/messaging/bulk-sms.js';
+import '../modules/messaging/sms-agent.js';
 import '../modules/messaging/sms-registration.js';
 import '../modules/commerce/orders.js';
 import '../modules/commerce/jobs.js';

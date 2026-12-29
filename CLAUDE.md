@@ -339,6 +339,16 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   outside AppShell), `pages/admin/Marketers.jsx`, `?as=marketer` / `?m=ID` in `Register.jsx`. Tests `tests/api/marketers.test.js`.
 - Separate from the percentage referral programme (D-074, `src/modules/referrals/`).
 
+## Where things live (SMS sending agent, D-214)
+
+- `src/modules/messaging/sms-agent.js` (`allowance` limit `sms_blast_numbers` yearly Growth/Pro, `parseNumbers`/`addNumbers`
+  chunked lists, `addContacts`, `textFor`, `improveMessage`/`plainText`/`messageWarnings`, `preflight`, `testSend`,
+  `startBlast`, `blastAction`, `paceFor`/`estimateFinish`/`minutesBetween`, jobs `sms.blasts.tick` (scheduler, every minute)
+  and `sms.blast.batch` (`runBatch`, `adapt`, milestones, `finish`), `recordReceipt` called from `inbound.js` status
+  events). Tables `sms_blasts`, `sms_blast_recipients`. Settings group `smsBlasts`. Routes `/sms/blasts*` in
+  `messaging/routes.js`. `countSmsPages` in `platform-sms.js`; Bulk SMS pasted numbers go through job `messaging.bulk.launch`.
+- SPA `campaigns/SmsAgent.jsx` (`campaigns/sms-agent(/:blastId)`), page counting `client/src/lib/sms.js`. Tests `tests/api/sms-agent.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

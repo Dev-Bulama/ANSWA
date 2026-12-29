@@ -1,0 +1,1 @@
+var e=/^[\n\r @£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[~\]|€]*$/,t=t=>e.test(String(t??``));function n(e){let n=String(e??``),[r,i]=t(n)?[160,153]:[70,67];return n.length<=r?1:Math.ceil(n.length/i)}function r(t){return[...new Set([...String(t??``)].filter(t=>!e.test(t)))]}export{n,r as t};

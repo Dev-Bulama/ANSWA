@@ -42,6 +42,7 @@ export const LIMIT_LABELS = {
   client_workspaces: ['client workspace', 'client workspaces'],
   email_templates: ['own email templates', 'own email templates'],
   orders_box: ['orders box on your website', 'orders box on your website'],
+  sms_blast_numbers: ['number a month for the SMS agent', 'numbers a month for the SMS agent'],
 };
 
 export async function planOf(workspace) {
@@ -76,7 +77,7 @@ export async function extras(workspaceId, period = monthKey()) {
  * Limits an admin can set differently for yearly subscribers (D-123): `<key>_yearly` in the plan's
  * limits replaces `<key>` while the workspace pays yearly. Empty means "same as monthly".
  */
-export const YEARLY_KEYS = ['growth_prospects', 'growth_daily_emails'];
+export const YEARLY_KEYS = ['growth_prospects', 'growth_daily_emails', 'sms_blast_numbers'];
 
 /** The plan's limits for a billing interval, with the `_yearly` variants folded in. */
 export function limitsForInterval(planLimits, interval) {

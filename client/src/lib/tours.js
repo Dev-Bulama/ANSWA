@@ -593,6 +593,40 @@ export const TOURS = {
       },
     ],
   },
+  'campaigns/sms-agent': {
+    title: 'SMS agent',
+    steps: [
+      {
+        title: 'Very large sends, spread out',
+        text: 'One message to thousands or millions of numbers. The agent sends a batch every minute during your sending hours and keeps count of every number.',
+      },
+      {
+        title: 'It watches the send for you',
+        text: 'It slows down when texts fail, pauses and tells you when most fail, skips anyone who replied STOP, and waits for credits instead of stopping.',
+      },
+      {
+        title: 'Yearly Growth and Pro',
+        text: 'The SMS agent comes with the yearly Growth and Pro plans.',
+      },
+    ],
+  },
+  'campaigns/sms-agent/:blastId': {
+    title: 'One SMS send',
+    steps: [
+      {
+        title: 'Write, then improve',
+        text: 'Write the message and press Improve with AI for shorter, clearer versions that cost one page.',
+      },
+      {
+        title: 'Add the numbers',
+        text: 'Upload a CSV or text file (phone, name), paste numbers, or add your contacts who agreed to texts.',
+      },
+      {
+        title: 'Check, test, start',
+        text: 'Check shows the cost and finish time. Send yourself a test, then start. You can pause or stop any time.',
+      },
+    ],
+  },
   'campaigns/drips': {
     title: 'Drips',
     steps: [

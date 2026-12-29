@@ -90,6 +90,7 @@ const FILLERS = {
   actionId: (b) => b.actionId,
   docId: (b) => b.docId,
   sitePageId: (b) => b.sitePageId,
+  blastId: (b) => b.blastId,
   recipe: () => 'thank_you',
 };
 
@@ -729,6 +730,13 @@ describe('tenant isolation', () => {
       accounts: JSON.stringify([]),
       status: 'claimed',
     });
+    b.blastId = newPublicId();
+    await db('sms_blasts').insert({
+      public_id: b.blastId,
+      workspace_id: b.ws.id,
+      name: 'B send',
+      message: 'Hello',
+    });
     b.sitePageId = newPublicId();
     await db('site_pages').insert({
       public_id: b.sitePageId,
@@ -1224,6 +1232,16 @@ describe('tenant isolation', () => {
       ['post', `/payments/${b.paymentId}/dismiss`],
       ['get', `/transfers/${b.transferId}`],
       ['get', `/documents/${b.docId}`],
+      ['get', `/sms/blasts/${b.blastId}`],
+      ['patch', `/sms/blasts/${b.blastId}`, { name: 'Pwned' }],
+      ['delete', `/sms/blasts/${b.blastId}`],
+      ['post', `/sms/blasts/${b.blastId}/contacts`, {}],
+      ['delete', `/sms/blasts/${b.blastId}/numbers`],
+      ['get', `/sms/blasts/${b.blastId}/check`],
+      ['post', `/sms/blasts/${b.blastId}/test`, { phone: '+2348030000000' }],
+      ['post', `/sms/blasts/${b.blastId}/start`, { consent: true }],
+      ['post', `/sms/blasts/${b.blastId}/action`, { action: 'cancel' }],
+      ['get', `/sms/blasts/${b.blastId}/failed.csv`],
       ['get', `/sites/pages/${b.sitePageId}`],
       ['patch', `/sites/pages/${b.sitePageId}`, { title: 'Pwned' }],
       ['post', `/sites/pages/${b.sitePageId}/publish`, { published: true }],

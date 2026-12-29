@@ -16,6 +16,8 @@ import * as partner from './gupshup-partner.js';
 import * as platformSms from './platform-sms.js';
 import * as smsCredits from './sms-credits.js';
 import { bulkSms, growthNumbers } from './bulk-sms.js';
+import * as agent from './sms-agent.js';
+import express from 'express';
 import * as tpl from './templates.js';
 import * as reg from './sms-registration.js';
 import { catalogInfo, setChannelCatalog } from '../commerce/wa-catalog.js';
@@ -209,6 +211,187 @@ export function registerMessagingRoutes(r) {
           meta: { recipients: out.recipients },
         });
       res.status(out.campaign ? 201 : 200).json(out);
+    },
+  );
+
+  // SMS sending agent (D-214): large sends in batches, yearly Growth and Pro.
+  const BLAST = z.object({ blastId: ULID });
+  const blastBody = z.object({
+    name: z.string().trim().max(160).optional(),
+    message: z.string().max(1600).optional(),
+    optOutLine: z.boolean().optional(),
+    perMinute: z.coerce.number().int().min(1).max(100_000).optional(),
+    finishBy: z.iso.datetime({ offset: true }).nullish(),
+    windowStart: z.string().max(5).optional(),
+    windowEnd: z.string().max(5).optional(),
+    channelId: ULID.optional(),
+  });
+  r.get('/sms/blasts', requirePermission('campaigns.manage'), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const channels = await req.ctx.repo
+      .table('channels')
+      .where({ type: 'sms', status: 'active' })
+      .select('public_id', 'name', 'provider');
+    res.json({
+      allowance: await agent.allowance(ws),
+      settings: await agent.settings(),
+      channels: channels.map((c) => ({
+        id: c.public_id,
+        name: c.name,
+        platform: c.provider === 'platform_sms',
+      })),
+      blasts: await agent.listBlasts(ws),
+    });
+  });
+  r.post(
+    '/sms/blasts',
+    requirePermission('campaigns.manage'),
+    validate({ body: blastBody }),
+    async (req, res) => {
+      const b = await agent.createBlast(req.ctx.workspace, req.valid.body, req.ctx.user.id);
+      res.status(201).json({ blast: await agent.blastView(req.ctx.workspace, b.public_id) });
+    },
+  );
+  r.post(
+    '/sms/blasts/improve',
+    requirePermission('campaigns.manage'),
+    rateLimit({
+      name: 'sms-improve',
+      limit: 30,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    validate({
+      body: z.object({
+        message: z.string().trim().min(1).max(1600),
+        goal: z.string().trim().max(300).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.json(await agent.improveMessage(req.ctx.workspace, req.valid.body));
+    },
+  );
+  r.get(
+    '/sms/blasts/:blastId',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST }),
+    async (req, res) => {
+      res.json({ blast: await agent.blastView(req.ctx.workspace, req.valid.params.blastId) });
+    },
+  );
+  r.patch(
+    '/sms/blasts/:blastId',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST, body: blastBody }),
+    async (req, res) => {
+      await agent.updateBlast(req.ctx.workspace, req.valid.params.blastId, req.valid.body);
+      res.json({ blast: await agent.blastView(req.ctx.workspace, req.valid.params.blastId) });
+    },
+  );
+  r.delete(
+    '/sms/blasts/:blastId',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST }),
+    async (req, res) => {
+      await agent.deleteBlast(req.ctx.workspace, req.valid.params.blastId);
+      res.json({ ok: true });
+    },
+  );
+  r.post(
+    '/sms/blasts/:blastId/numbers',
+    requirePermission('campaigns.manage'),
+    rateLimit({
+      name: 'sms-numbers',
+      limit: 400,
+      windowSec: 600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    express.text({ type: () => true, limit: '3mb' }),
+    validate({ params: BLAST }),
+    async (req, res) => {
+      res.json(
+        await agent.addNumbers(req.ctx.workspace, req.valid.params.blastId, String(req.body ?? '')),
+      );
+    },
+  );
+  r.delete(
+    '/sms/blasts/:blastId/numbers',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST }),
+    async (req, res) => {
+      await agent.clearNumbers(req.ctx.workspace, req.valid.params.blastId);
+      res.json({ blast: await agent.blastView(req.ctx.workspace, req.valid.params.blastId) });
+    },
+  );
+  r.post(
+    '/sms/blasts/:blastId/contacts',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST, body: z.object({ tagId: ULID.nullish() }) }),
+    async (req, res) => {
+      res.json(
+        await agent.addContacts(req.ctx.workspace, req.valid.params.blastId, {
+          tagId: req.valid.body.tagId ?? null,
+        }),
+      );
+    },
+  );
+  r.get(
+    '/sms/blasts/:blastId/check',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST }),
+    async (req, res) => {
+      res.json(await agent.preflight(req.ctx.workspace, req.valid.params.blastId));
+    },
+  );
+  r.post(
+    '/sms/blasts/:blastId/test',
+    requirePermission('campaigns.manage'),
+    rateLimit({ name: 'sms-test', limit: 10, windowSec: 600, key: (req) => req.ctx.workspace.id }),
+    validate({ params: BLAST, body: z.object({ phone: z.string().trim().min(5).max(30) }) }),
+    async (req, res) => {
+      res.json(
+        await agent.testSend(req.ctx.workspace, req.valid.params.blastId, req.valid.body.phone),
+      );
+    },
+  );
+  r.post(
+    '/sms/blasts/:blastId/start',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST, body: z.object({ consent: z.boolean().default(false) }) }),
+    async (req, res) => {
+      const b = await agent.startBlast(req.ctx.workspace, req.valid.params.blastId, req.valid.body);
+      await audit(req, 'sms.blast_start', { targetType: 'sms_blast', targetId: b.public_id });
+      res.json({ blast: await agent.blastView(req.ctx.workspace, b.public_id) });
+    },
+  );
+  r.post(
+    '/sms/blasts/:blastId/action',
+    requirePermission('campaigns.manage'),
+    validate({
+      params: BLAST,
+      body: z.object({ action: z.enum(['pause', 'resume', 'cancel']) }),
+    }),
+    async (req, res) => {
+      const b = await agent.blastAction(
+        req.ctx.workspace,
+        req.valid.params.blastId,
+        req.valid.body.action,
+      );
+      await audit(req, `sms.blast_${req.valid.body.action}`, {
+        targetType: 'sms_blast',
+        targetId: b.public_id,
+      });
+      res.json({ blast: await agent.blastView(req.ctx.workspace, b.public_id) });
+    },
+  );
+  r.get(
+    '/sms/blasts/:blastId/failed.csv',
+    requirePermission('campaigns.manage'),
+    validate({ params: BLAST }),
+    async (req, res) => {
+      res.set('Content-Type', 'text/csv; charset=utf-8');
+      res.set('Content-Disposition', 'attachment; filename="sms-not-sent.csv"');
+      res.send(await agent.failedCsv(req.ctx.workspace, req.valid.params.blastId));
     },
   );
 

@@ -33,6 +33,8 @@ export const TASKS = {
   'messaging.partner': { every: 5, job: 'messaging.partner.sync' },
   // Sender names requested through the platform SMS account: approved/blocked (D-127).
   'messaging.platformSms': { every: 30, job: 'messaging.platformSms.senders' },
+  // SMS sending agent (D-214): the next batch of every running large send.
+  'sms.blasts': { every: 1, job: 'sms.blasts.tick' },
   'commerce.followups': { every: 15, job: 'commerce.followups' },
   'bookings.reminders': { every: 5, job: 'bookings.reminders' },
   'bookings.holds': { every: 5, job: 'bookings.holds' },

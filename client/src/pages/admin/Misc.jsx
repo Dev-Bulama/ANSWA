@@ -41,6 +41,8 @@ const LIMIT_LABELS = {
 const GROWTH_LIMITS = [
   ['growth_prospects', 'New prospects a month', 'Empty = unlimited, 0 = not included'],
   ['growth_daily_emails', 'Agent emails a day', 'Empty = no plan cap, 0 = not included'],
+  // D-214: the SMS sending agent (large sends in batches).
+  ['sms_blast_numbers', 'SMS agent numbers a month', 'Empty = unlimited, 0 = not included'],
 ];
 const GROWTH_KEYS = GROWTH_LIMITS.flatMap(([k]) => [k, `${k}_yearly`]);
 const growthSummary = (l) => {
@@ -191,9 +193,9 @@ function PlanEditor({ plan, onClose }) {
           </div>
         </fieldset>
         <fieldset className="min-w-0 rounded-lg border p-3">
-          <legend className="px-1 text-sm font-medium">Growth Agent</legend>
+          <legend className="px-1 text-sm font-medium">Growth Agent and SMS agent</legend>
           <p className="mb-3 text-xs text-muted-foreground">
-            What this plan's Growth Agent may do. Yearly subscribers get the yearly numbers; leave a
+            What this plan's agents may do. Yearly subscribers get the yearly numbers; leave a
             yearly box empty to use the monthly number.
           </p>
           <div className="space-y-3">

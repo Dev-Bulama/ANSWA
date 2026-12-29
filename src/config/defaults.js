@@ -964,6 +964,18 @@ export const SETTING_DEFAULTS = {
     perPlan: { starter: 500000, growth: 500000, pro: 500000, agency: 500000 },
     minWithdrawal: 2500000,
   },
+  // SMS sending agent (D-214): large SMS sends spread over time in batches.
+  smsBlasts: {
+    enabled: true,
+    maxPerMinute: 600, // fastest pace a business may pick
+    minPerMinute: 10,
+    concurrency: 8, // sends in flight at once inside a batch
+    window: { start: '08:00', end: '20:00' }, // local sending hours (NCC: no promotions at night)
+    optOutText: 'Reply STOP to opt out.',
+    slowDownAt: 0.1, // failure share in a batch that halves the pace
+    pauseAt: 0.5, // failure share (20+ tries) that pauses the send and alerts the owner
+    maxAttempts: 2,
+  },
   help: { videos: {}, supportEmail: '', ticketsEnabled: true, aiFirst: true, aiMaxReplies: 3 },
 };
 

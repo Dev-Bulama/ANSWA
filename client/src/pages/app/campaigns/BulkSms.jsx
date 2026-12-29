@@ -17,10 +17,12 @@ import {
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Select, Switch, Textarea, Input } from '@/components/ui/form';
 import { Alert, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
+import { smsPages } from '@/lib/sms';
 import { CampaignTabs } from './common';
 
 const n = (v) => Number(v ?? 0).toLocaleString('en');
-const pagesOf = (t) => Math.max(1, Math.ceil(String(t ?? '').length / 160));
+// Pages as networks bill them: ₦ or an emoji makes a page 70 characters, not 160 (D-214 audit).
+const pagesOf = (t) => smsPages(t);
 
 /** Prepaid SMS credits: balance, this month's allowance, packs to buy (D-156). */
 function Credits({ data }) {
@@ -242,7 +244,11 @@ export default function BulkSms() {
   const send = useMutation({
     mutationFn: () => api.post(`/w/${workspace.id}/sms/bulk`, body()),
     onSuccess: (r) => {
-      toast.success(`Sending to ${n(r.recipients)} people`);
+      toast.success(
+        r.preparing
+          ? `Saving ${n(r.recipients)} numbers, then sending. See Broadcasts for progress.`
+          : `Sending to ${n(r.recipients)} people`,
+      );
       qc.invalidateQueries({ queryKey: ['sms-credits', workspace.id] });
       setEst(null);
       setF((x) => ({ ...x, numbers: '', message: '', consent: false, name: '' }));

@@ -266,6 +266,11 @@ export async function processEvent(eventRow) {
     const m = await db('messages')
       .where({ workspace_id: channel.workspace_id, external_id: ev.externalId })
       .first();
+    // Not a conversation message: maybe one of the SMS agent's texts (D-214).
+    if (!m) {
+      await (await import('./sms-agent.js')).recordReceipt(channel, ev);
+      return;
+    }
     await updateStatus(m, ev.status, ev.error);
     // A product card the provider dropped (often its photo): send it again more simply (D-137).
     if (m && ev.status === 'failed') await retryFailedCard(m);

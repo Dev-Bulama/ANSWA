@@ -21,6 +21,11 @@ export const EVENTS = [
     defaults: ['in_app', 'email'],
   },
   {
+    key: 'sms_agent',
+    label: 'Large SMS sends: progress, pauses and finish',
+    defaults: ['in_app', 'email'],
+  },
+  {
     key: 'funding_outreach',
     label: 'A funder replied, or an email to a funder is ready to send (NGOs)',
     defaults: ['in_app', 'email'],

@@ -2912,3 +2912,33 @@ who are paid a flat amount per business that subscribes.
   (the earnings return to the balance). Paid and rejected are final. The marketer is emailed at each change; staff
   are notified of new requests. Suspended marketers can't withdraw and their ID stops linking new sign-ups.
 - **Privacy**: the marketer sees first names, dates and plans of the people they brought in; staff see everything.
+
+## D-214: SMS sending agent: very large sends in paced batches (yearly Growth and Pro) + SMS audit fixes
+
+Bulk SMS (D-156) creates a normal campaign: a contact and a queued message per person, fine for thousands, not for
+millions. The SMS agent is a separate path for one message to a very large list, spread over hours or days.
+
+- **Plan**: limit `sms_blast_numbers` (numbers a month), 0 on every monthly plan; `sms_blast_numbers_yearly` is
+  2,000,000 on Growth and 5,000,000 on Pro (folded in by `YEARLY_KEYS`). Numbers are counted once when a send first
+  starts (`usage_counters`); resuming doesn't count again. Admins change both in the plan editor.
+- **Data**: `sms_blasts` + `sms_blast_recipients` (one light row per number, unique per send, no contact or
+  conversation). Lists arrive from the browser in pieces of 50,000 lines (`text/plain`, bulk `INSERT IGNORE`), or
+  from contacts whose latest marketing consent for SMS is granted. Up to 5,000,000 numbers per send.
+- **Agent**: job `sms.blasts.tick` every minute gives each running send one batch (`sms.blast.batch`, lease in
+  `busy_until`). Batch size = the pace (the business's texts a minute, or what finishing by `finish_by` needs inside
+  the window, clamped to `smsBlasts.minPerMinute..maxPerMinute`), only inside the send's local hours (default
+  08:00-20:00, workspace time zone). Opted-out numbers (STOP on `contact_channels`, `dnc_entries`) are checked at send
+  time and marked skipped. Temporary errors retry (`maxAttempts`); a row left in `sending` for 10 minutes is marked
+  failed ("not confirmed"), never sent twice.
+- **Watching itself**: a batch with ≥ 10% failures halves the pace (`current_per_minute`); recent results (halved each
+  batch) with ≥ 20 tries and ≥ 50% failures pause the send and notify owners/admins with the commonest error. Clean
+  batches speed back up by 25%. Milestones at 25/50/75% and a final report (notification type `sms_agent`). Platform
+  SMS: a batch is cut to allowance + credits; with none left the send is `waiting_credits` (one notice) and resumes
+  on its own. Delivery receipts with no matching conversation message update the recipient row (`recordReceipt`).
+- **AI**: `improveMessage` asks for three one-page, GSM-only versions that keep every fact; without AI it returns
+  the plain-character version. Preflight warns about costly characters, caps, spammy phrasing, no call to action.
+- **Consent**: starting requires ticking that everyone agreed to get texts; the opt-out line is on by default.
+- **Audit fixes**: SMS pages were counted as 160 characters flat, under-counting ₦/emoji texts (70 a page) and long
+  texts (153 a page): `platform-sms.js`, `bulk-sms.js` and the Bulk SMS page now use network page counting
+  (`smsSegments`, client `lib/sms.js`). Bulk SMS saved up to 10,000 pasted numbers inside the request, which the host's
+  ~60 s proxy cut could break: job `messaging.bulk.launch` now saves them and launches the campaign.

@@ -10,6 +10,7 @@
  * `monthlyCap`; 0 = no cap). Usage is the `usage_counters` metric `sms_messages`. Customers can't
  * reply to a sender name, so these channels send only (notifications, campaigns, text-backs, alerts).
  */
+import { smsSegments } from '../campaigns/personalize.js';
 import crypto from 'node:crypto';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
@@ -179,7 +180,9 @@ export async function platformSmsDriver(creds, channel) {
   };
 }
 
-const pagesOf = (text) => Math.max(1, Math.ceil(String(text ?? '').length / 160));
+// Pages as the network bills them (D-214 audit): 160 GSM characters, 153 per page when split, and only 70
+// (67) once the text has a character outside GSM such as ₦ or an emoji.
+const pagesOf = (text) => smsSegments(text);
 
 /**
  * Before a send: the month's allowance first, then prepaid credits (D-156). Out of both: a permanent
@@ -222,7 +225,12 @@ async function countLocked(workspaceId, period, by) {
 
 /** After a send: count the SMS (one per 160-character page); pages past the allowance use credits. */
 export async function countSmsSend(channel, text = '') {
-  const pages = pagesOf(text);
+  return countSmsPages(channel, pagesOf(text));
+}
+
+/** Count `pages` SMS pages sent on a platform channel at once (the SMS agent counts a batch, D-214). */
+export async function countSmsPages(channel, pages, label = null) {
+  if (!pages) return;
   const ws = await db('workspaces').where({ id: channel.workspace_id }).first();
   const u = await smsUsage(ws);
   // Count under a row lock: parallel sends must not all see the same allowance left.
@@ -231,7 +239,7 @@ export async function countSmsSend(channel, text = '') {
   const over = left == null ? 0 : Math.max(0, pages - left);
   if (over) {
     const { useCredits } = await import('./sms-credits.js');
-    if (!(await useCredits(ws.id, over, `SMS on ${channel.name ?? 'SMS'}`)))
+    if (!(await useCredits(ws.id, over, label ?? `SMS on ${channel.name ?? 'SMS'}`)))
       logger.warn({ workspaceId: ws.id, over }, 'sms credits ran out mid-send');
   }
   const { noteUsage } = await import('../billing/owner-alerts.js');

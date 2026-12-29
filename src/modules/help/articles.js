@@ -325,6 +325,29 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'sms-agent',
+    category: 'grow',
+    title: 'Send to very large lists with the SMS agent',
+    summary:
+      'One message to thousands or millions of numbers, spread out in batches and tracked by the agent.',
+    minutes: 4,
+    app: 'campaigns/sms-agent',
+    steps: [
+      'Open **Campaigns → SMS agent** and click **New send**. (It comes with the yearly Growth and Pro plans.)',
+      'Write the message. Write {name} to put in each person’s first name. Press **Improve with AI** for shorter, clearer versions that fit in one SMS page, then **Use this** on the one you like.',
+      'Add the numbers: upload a CSV or text file (one number a line, or “phone, name”), paste them, or add your contacts who agreed to texts. Big files upload in pieces by themselves and duplicates are removed.',
+      'Choose the pace: a number of texts a minute, or a date and time to finish by, and your sending hours (08:00 to 20:00 by default).',
+      '**Check and start** shows the cost in SMS pages and when it will finish. Send yourself a **Test**, tick that everyone agreed to get texts, and press **Start sending**.',
+      'Watch the progress: sent, delivered, failed and opted out, and what the agent did. Pause, resume or stop any time. **Not sent (CSV)** lists the numbers that didn’t get it.',
+    ],
+    tips: [
+      'The agent slows down when texts start failing, pauses and tells you when most fail, and skips anyone who replied STOP or is on your do-not-contact list, even if they’re in your file.',
+      'Out of SMS credits on {brand} SMS? The send waits instead of stopping, and carries on by itself once you buy credits in **Campaigns → Bulk SMS**.',
+      'Characters like ₦, emoji or curly quotes make every text cost more (70 characters a page instead of 160). Improve with AI replaces them (₦ becomes N).',
+      'Your plan counts the numbers in a send once, when it starts. Resuming a paused send doesn’t count them again.',
+    ],
+  },
+  {
     slug: 'reviews',
     category: 'grow',
     title: 'Get more Google reviews',

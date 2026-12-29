@@ -34,6 +34,8 @@ export const PLANS = [
       // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
       email_templates: 0,
       orders_box: 0,
+      // D-214: the SMS sending agent, for yearly Growth and Pro only (numbers a month).
+      sms_blast_numbers: 0,
       client_workspaces: 0,
     },
     highlights: ['Website chat widget', 'Platform AI key included', '"Powered by" badge'],
@@ -72,6 +74,8 @@ export const PLANS = [
       // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
       email_templates: 0,
       orders_box: 1,
+      // D-214: the SMS sending agent, for yearly Growth and Pro only (numbers a month).
+      sms_blast_numbers: 0,
       client_workspaces: 0,
     },
     highlights: ['WhatsApp, SMS & Telegram', 'Unified inbox', 'Remove branding'],
@@ -111,6 +115,9 @@ export const PLANS = [
       // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
       email_templates: 0,
       orders_box: 1,
+      // D-214: the SMS sending agent, for yearly Growth and Pro only (numbers a month).
+      sms_blast_numbers: 0,
+      sms_blast_numbers_yearly: 2000000,
       client_workspaces: 0,
     },
     highlights: ['AI receptionist (300 min)', 'Commerce & bookings', 'Campaigns & reviews'],
@@ -150,6 +157,9 @@ export const PLANS = [
       // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
       email_templates: 1,
       orders_box: 1,
+      // D-214: the SMS sending agent, for yearly Growth and Pro only (numbers a month).
+      sms_blast_numbers: 0,
+      sms_blast_numbers_yearly: 5000000,
       client_workspaces: 0,
     },
     highlights: [
@@ -195,6 +205,8 @@ export const PLANS = [
       // D-206: own Growth Agent email templates, reviewed before sending (1 = included).
       email_templates: 1,
       orders_box: 1,
+      // D-214: the SMS sending agent, for yearly Growth and Pro only (numbers a month).
+      sms_blast_numbers: 0,
       client_workspaces: 25,
     },
     highlights: ['25 client workspaces', 'White-label dashboard', 'Wholesale pricing'],

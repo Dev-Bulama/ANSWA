@@ -42,6 +42,7 @@ public website at `/guide`.
 **Grow your business**
 
 - [Send WhatsApp, SMS and email campaigns](#campaigns) (8 min)
+- [Send to very large lists with the SMS agent](#sms-agent) (4 min)
 - [Get more Google reviews](#reviews) (4 min)
 - [Make posts and flyers with Content Studio](#content-studio) (5 min)
 - [Find new customers with the Growth Agent](#growth-agent) (10 min)
@@ -353,6 +354,26 @@ _Announce offers to the right customers and see how much they sold. About 8 minu
 
 - Just want to text a list of numbers? Open **Campaigns → Bulk SMS**: paste numbers, **Import a file (CSV or TXT)**, pick numbers **From the Growth Agent**, or send to a tag or all contacts. You see the number of texts and credits before you send, and **Wait for daytime** holds night-time sends until morning.
 - Only people who agreed to hear from you are messaged, and every message has an easy opt-out, as the law requires.
+
+<a id="sms-agent"></a>
+
+### Send to very large lists with the SMS agent
+
+_One message to thousands or millions of numbers, spread out in batches and tracked by the agent. About 4 minutes._
+
+1. Open **Campaigns → SMS agent** and click **New send**. (It comes with the yearly Growth and Pro plans.)
+2. Write the message. Write {name} to put in each person’s first name. Press **Improve with AI** for shorter, clearer versions that fit in one SMS page, then **Use this** on the one you like.
+3. Add the numbers: upload a CSV or text file (one number a line, or “phone, name”), paste them, or add your contacts who agreed to texts. Big files upload in pieces by themselves and duplicates are removed.
+4. Choose the pace: a number of texts a minute, or a date and time to finish by, and your sending hours (08:00 to 20:00 by default).
+5. **Check and start** shows the cost in SMS pages and when it will finish. Send yourself a **Test**, tick that everyone agreed to get texts, and press **Start sending**.
+6. Watch the progress: sent, delivered, failed and opted out, and what the agent did. Pause, resume or stop any time. **Not sent (CSV)** lists the numbers that didn’t get it.
+
+**Good to know**
+
+- The agent slows down when texts start failing, pauses and tells you when most fail, and skips anyone who replied STOP or is on your do-not-contact list, even if they’re in your file.
+- Out of SMS credits on the app SMS? The send waits instead of stopping, and carries on by itself once you buy credits in **Campaigns → Bulk SMS**.
+- Characters like ₦, emoji or curly quotes make every text cost more (70 characters a page instead of 160). Improve with AI replaces them (₦ becomes N).
+- Your plan counts the numbers in a send once, when it starts. Resuming a paused send doesn’t count them again.
 
 <a id="reviews"></a>
 
