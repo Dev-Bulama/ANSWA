@@ -12,6 +12,7 @@ export function afterLogin(data, navigate, next) {
   if (next && next.startsWith('/app/')) return navigate(next);
   const first = data.workspaces?.[0];
   if (data.user?.platformRole && !first) return navigate('/app/admin');
+  if (data.marketer && !first) return navigate('/app/marketer');
   navigate(first ? `/app/w/${first.id}` : '/app/new-workspace');
 }
 

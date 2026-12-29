@@ -1,6 +1,7 @@
 /**
  * /api/admin: platform staff only (requirePlatform). Every write is audit-logged.
  */
+import { registerAdminMarketerRoutes } from '../marketers/routes.js';
 import { Router } from 'express';
 import express from 'express';
 import fs from 'node:fs/promises';
@@ -49,6 +50,7 @@ export const adminRouter = Router();
 registerAdminBillingRoutes(adminRouter);
 registerAdminEmailRoutes(adminRouter);
 registerAdminGrowthRoutes(adminRouter);
+registerAdminMarketerRoutes(adminRouter);
 registerAdminDomainRoutes(adminRouter);
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
 

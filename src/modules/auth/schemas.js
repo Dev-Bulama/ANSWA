@@ -22,6 +22,10 @@ export const registerSchema = z.object({
   inviteToken: z.string().max(200).optional(),
   // Referral code (also read from the ?ref cookie set on the marketing site).
   ref: z.string().trim().max(16).optional(),
+  // Marketers programme (D-213): the ID of the marketer who brought them, or sign up as a marketer.
+  marketerId: z.string().trim().max(24).optional(),
+  asMarketer: z.boolean().optional(),
+  phone: z.string().trim().max(32).optional(),
   // Hidden from people; bots fill it (D-204).
   website2: z.string().max(500).optional(),
 });

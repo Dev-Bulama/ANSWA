@@ -481,6 +481,20 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'marketers',
+    category: 'manage',
+    title: 'Earn as a marketer',
+    summary: 'Bring businesses to {brand} with your marketer ID and get paid when they subscribe.',
+    minutes: 2,
+    steps: [
+      'Sign up at **Become a marketer** (under the sign-up form). You don’t need a business. Already have an account? Open your account menu → **Marketer dashboard** → **Get my marketer ID**.',
+      'Your dashboard shows your **marketer ID** (like MK7Q2XH4) and a sign-up link. Give either to the businesses you talk to: they type the ID in the **Marketer ID** box when they sign up, or the link fills it in for them.',
+      'Everyone who signs up with your ID appears under **People you brought in**, with whether they’ve subscribed yet.',
+      'When one of them pays for a plan for the first time, you earn the amount for that plan (shown on your dashboard). Each person earns you money once.',
+      'When your balance reaches the minimum withdrawal, click **Withdraw** and enter your bank account. We email you when the payout is in progress and when it’s paid.',
+    ],
+  },
+  {
     slug: 'bank-transfers',
     category: 'sell',
     title: 'Take payments by bank transfer',

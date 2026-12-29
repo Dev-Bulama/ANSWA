@@ -328,6 +328,17 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   job `growth.funding.outreach`; tests `setContactFinder`), routes `/growth/funding/outreach` + `/growth/funding/:id/outreach`,
   SPA `growth/FundingOutreach.jsx`. Tests `tests/api/funding-outreach.test.js`.
 
+## Where things live (marketers, D-213)
+
+- `src/modules/marketers/service.js` (`becomeMarketer`, `findByCode`/`cleanCode`, `recordSignup` called by register,
+  `billing.invoice_paid` listener → flat `amountFor(plan)` once per workspace, `dashboard`, `requestPayout`,
+  admin `adminList`/`adminDetail`/`adminPayouts`/`setPayoutStatus`/`setMarketerStatus`), `routes.js` (`/api/marketer`,
+  `registerAdminMarketerRoutes` → `/api/admin/marketers*`). Tables `marketers`, `marketer_referrals`, `marketer_payouts`
+  (bank details in `details_enc`). Settings group `marketers` (`perPlan`, `defaultAmount`, `minWithdrawal`, minor units).
+- Register: `asMarketer` (no workspace) and `marketerId`; `mePayload.marketer`. SPA `pages/app/Marketer.jsx` (`/app/marketer`,
+  outside AppShell), `pages/admin/Marketers.jsx`, `?as=marketer` / `?m=ID` in `Register.jsx`. Tests `tests/api/marketers.test.js`.
+- Separate from the percentage referral programme (D-074, `src/modules/referrals/`).
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

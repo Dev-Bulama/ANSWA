@@ -17,6 +17,7 @@ import {
   X,
   Building2,
   LifeBuoy,
+  Megaphone,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
@@ -262,6 +263,11 @@ function UserMenu() {
       <MenuItem onClick={() => navigate(wsPath(workspace, 'settings/security'))}>
         <Shield /> Security
       </MenuItem>
+      {data.marketer && (
+        <MenuItem onClick={() => navigate('/app/marketer')}>
+          <Megaphone /> Marketer dashboard
+        </MenuItem>
+      )}
       <MenuItem onClick={toggle}>
         {theme === 'dark' ? <Sun /> : <Moon />} {theme === 'dark' ? 'Light mode' : 'Dark mode'}
       </MenuItem>

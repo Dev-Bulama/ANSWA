@@ -56,6 +56,7 @@ public website at `/guide`.
 
 - [Invite your team](#team) (3 min)
 - [Plans, billing and add-ons](#billing) (3 min)
+- [Earn as a marketer](#marketers) (2 min)
 - [Connect other apps (Zapier, Make, HubSpot, webhooks, API)](#developer-api) (5 min)
 - [Show your chat orders and customers on your own website](#orders-on-your-website) (3 min)
 
@@ -513,6 +514,18 @@ _Upgrade, pay, download invoices and buy extra credits. About 3 minutes._
 6. Prefer bank transfer? Click **Transfer** on the invoice, pay into the account shown with the reference code, then tap **I’ve sent the money**. We confirm it and your plan updates.
 7. Before your plan renews we remind you 7, 3 and 1 days ahead by email, WhatsApp or SMS and in the dashboard. Click **Renew now** in the reminder to pay early: your new month still starts on the renewal date, so you lose no days.
 8. If a renewal isn’t paid on time, your paid features pause and the dashboard shows **Pay and renew**, **Upgrade or change plan** and **Continue on the Free plan** until you choose. Everything comes back as soon as it’s paid. After the grace period it moves to Free by itself.
+
+<a id="marketers"></a>
+
+### Earn as a marketer
+
+_Bring businesses to the app with your marketer ID and get paid when they subscribe. About 2 minutes._
+
+1. Sign up at **Become a marketer** (under the sign-up form). You don’t need a business. Already have an account? Open your account menu → **Marketer dashboard** → **Get my marketer ID**.
+2. Your dashboard shows your **marketer ID** (like MK7Q2XH4) and a sign-up link. Give either to the businesses you talk to: they type the ID in the **Marketer ID** box when they sign up, or the link fills it in for them.
+3. Everyone who signs up with your ID appears under **People you brought in**, with whether they’ve subscribed yet.
+4. When one of them pays for a plan for the first time, you earn the amount for that plan (shown on your dashboard). Each person earns you money once.
+5. When your balance reaches the minimum withdrawal, click **Withdraw** and enter your bank account. We email you when the payout is in progress and when it’s paid.
 
 <a id="developer-api"></a>
 

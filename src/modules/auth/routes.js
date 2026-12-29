@@ -1,3 +1,4 @@
+import * as marketers from '../marketers/service.js';
 import { rawPhoto, storeAvatar } from '../../lib/avatar.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -62,6 +63,7 @@ async function mePayload(req) {
     user: { ...auth.publicUser(user), pendingEmail: await auth.pendingEmailChange(user.id) },
     workspaces,
     impersonator,
+    marketer: Boolean(await marketers.marketerFor(user.id)),
   };
 }
 
@@ -88,6 +90,12 @@ authRouter.post('/register', ipLimiter, validate({ body: s.registerSchema }), as
     await checkSignup({ email: body.email, name: body.name, ip: req.ip, honeypot: body.website2 });
   let invite = null;
   if (body.inviteToken) invite = await previewInvitation(body.inviteToken);
+  const asMarketer = Boolean(body.asMarketer) && !invite;
+  if (asMarketer && !(await marketers.settings()).enabled)
+    throw new AppError('MARKETERS_CLOSED', 'The marketer programme isn’t open right now.', 403);
+  // A wrong marketer ID is reported before the account exists, so they can fix it.
+  const marketer =
+    !invite && !asMarketer && body.marketerId ? await marketers.findByCode(body.marketerId) : null;
 
   const { user, workspace } = await db.transaction(async (trx) => {
     const user = await auth.createUser({
@@ -96,15 +104,17 @@ authRouter.post('/register', ipLimiter, validate({ body: s.registerSchema }), as
       password: body.password,
       trx,
     });
-    // Invited users join the inviter's workspace instead of getting their own.
-    const workspace = invite
-      ? null
-      : await createWorkspace({
-          trx,
-          userId: user.id,
-          name: body.workspaceName || `${body.name.split(' ')[0]}'s business`,
-          country: body.country ?? 'NG',
-        });
+    if (asMarketer) await marketers.becomeMarketer(user.id, { phone: body.phone, trx });
+    // Invited users join the inviter's workspace instead of getting their own; marketers don't need one.
+    const workspace =
+      invite || asMarketer
+        ? null
+        : await createWorkspace({
+            trx,
+            userId: user.id,
+            name: body.workspaceName || `${body.name.split(' ')[0]}'s business`,
+            country: body.country ?? 'NG',
+          });
     return { user, workspace };
   });
 
@@ -114,6 +124,7 @@ authRouter.post('/register', ipLimiter, validate({ body: s.registerSchema }), as
     await auth.sendVerification(user);
   }
   if (workspace) {
+    if (marketer) await marketers.recordSignup(marketer, workspace, user.id).catch(() => null);
     const ref = req.cookies?.ref ?? body.ref;
     if (ref) {
       const { recordSignup } = await import('../referrals/service.js');

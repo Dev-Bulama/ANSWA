@@ -956,6 +956,14 @@ export const SETTING_DEFAULTS = {
   },
   // Help centre (Phase 11): videos per guide (YouTube/Vimeo/MP4 links), support contact.
   // aiFirst (D-117): the support assistant answers new tickets and brings in a person when it can't.
+  // Marketers programme (D-213): a flat amount per person who subscribes, by plan (minor units).
+  marketers: {
+    enabled: true,
+    currency: 'NGN',
+    defaultAmount: 500000,
+    perPlan: { starter: 500000, growth: 500000, pro: 500000, agency: 500000 },
+    minWithdrawal: 2500000,
+  },
   help: { videos: {}, supportEmail: '', ticketsEnabled: true, aiFirst: true, aiMaxReplies: 3 },
 };
 

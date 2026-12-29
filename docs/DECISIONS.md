@@ -2892,3 +2892,23 @@ pushy email can close a door for years.
 - Job `growth.funding.outreach` (scheduler, every 15 min). Columns on `funding_opportunities`: `contact_email`,
   `contact_source`, `outreach`, `outreach_step`, `next_outreach_at`, `last_outreach_at`, `thread_id`,
   `pending_subject`, `pending_body`, `outreach_note`, `invite_only`.
+
+## D-213: Marketers programme: marketer IDs, flat earnings per subscribed person, payouts
+
+Separate from the partner referral programme (D-074, a percentage of every invoice): marketers are field sellers
+who are paid a flat amount per business that subscribes.
+
+- **Who**: any user. `/app/register?as=marketer` creates an account with no business workspace and a `marketers`
+  row; existing users join from their account menu (`POST /api/marketer/join`). IDs are `MK` + 6 characters from an
+  alphabet without 0/O/1/I, matched case- and space-insensitively.
+- **Linking**: the new optional "Marketer ID" field on sign-up (prefilled from `?m=ID`). A wrong or suspended ID
+  is a 422 on that field before the account exists, so people can fix it or leave it empty. One marketer per
+  workspace (`marketer_referrals.workspace_id` unique); invited team members don't count.
+- **Earning**: on `billing.invoice_paid` for a subscription/change/renewal invoice above zero, while the workspace
+  is on a paid plan, the referral earns `marketers.perPlan[plan] ?? defaultAmount` (default ₦5,000 each) once.
+  Free-plan sign-ups count as "brought in", not "subscribed". New amounts only affect future earnings.
+- **Payouts**: a marketer withdraws all unpaid earnings once they reach `minWithdrawal` (default ₦25,000), with bank
+  details (encrypted, `ENCRYPTED_COLUMNS`). Staff move it pending → in progress → paid, or rejected with a note
+  (the earnings return to the balance). Paid and rejected are final. The marketer is emailed at each change; staff
+  are notified of new requests. Suspended marketers can't withdraw and their ID stops linking new sign-ups.
+- **Privacy**: the marketer sees first names, dates and plans of the people they brought in; staff see everything.

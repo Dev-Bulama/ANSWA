@@ -19,6 +19,7 @@ export const ENCRYPTED_COLUMNS = [
   ['lead_sources', 'credentials_enc'],
   ['payment_methods', 'token_enc'],
   ['payouts', 'details_enc'],
+  ['marketer_payouts', 'details_enc'],
   ['agencies', 'smtp_enc'],
   ['email_domains', 'cloudflare_token_enc'],
   ['email_domains', 'smtp_password_enc'],

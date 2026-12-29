@@ -28,6 +28,8 @@ export default function Register() {
   const qc = useQueryClient();
   const [params] = useSearchParams();
   const inviteToken = params.get('invite');
+  // Marketers programme (D-213): ?as=marketer signs up a marketer; ?m=ID prefills the marketer who sent them.
+  const asMarketer = !inviteToken && params.get('as') === 'marketer';
   const { data: boot } = useBootstrap();
   const { data: invite } = useQuery({
     queryKey: ['invite', inviteToken],
@@ -44,27 +46,34 @@ export default function Register() {
       workspaceName: '',
       country: guessCountry(),
       website2: '',
+      marketerId: (params.get('m') ?? '').toUpperCase().slice(0, 24),
+      phone: '',
     },
     (v) =>
       api.post('/auth/register', {
         ...v,
         website2: v.website2 || undefined,
-        workspaceName: v.workspaceName || undefined,
+        workspaceName: asMarketer ? undefined : v.workspaceName || undefined,
         inviteToken: inviteToken || undefined,
+        marketerId: asMarketer || inviteToken ? undefined : v.marketerId.trim() || undefined,
+        phone: asMarketer ? v.phone.trim() || undefined : undefined,
+        asMarketer: asMarketer || undefined,
       }),
     {
       onSuccess: (data) => {
         // New businesses go straight into the setup wizard (prefilled from the homepage trial).
         // Set before the session lands in the cache: the guest-only guard redirects right away.
         const ws = data.workspaces?.[0];
-        if (!inviteToken && ws) {
+        if (asMarketer) setAfterAuth('/app/marketer');
+        else if (!inviteToken && ws) {
           const website = params.get('website');
           setAfterAuth(
             `/app/w/${ws.id}/onboarding${website ? `?website=${encodeURIComponent(website)}` : ''}`,
           );
         }
         qc.setQueryData(['me'], data);
-        if (!(!inviteToken && ws)) afterLogin(data, navigate);
+        if (asMarketer) navigate('/app/marketer');
+        else if (!(!inviteToken && ws)) afterLogin(data, navigate);
       },
     },
   );
@@ -89,11 +98,19 @@ export default function Register() {
 
   return (
     <AuthLayout
-      title={invite ? `Join ${invite.workspace}` : 'Create your AI front desk'}
+      title={
+        invite
+          ? `Join ${invite.workspace}`
+          : asMarketer
+            ? 'Become a marketer'
+            : 'Create your AI front desk'
+      }
       subtitle={
         invite
           ? `${invite.inviter} invited you as ${invite.role}.`
-          : 'Free to start. No card needed. Live in minutes.'
+          : asMarketer
+            ? 'Get your marketer ID and earn for every business you bring in that subscribes.'
+            : 'Free to start. No card needed. Live in minutes.'
       }
       footer={
         <>
@@ -101,6 +118,18 @@ export default function Register() {
           <AuthLink to={`/app/login${inviteToken ? `?next=/app/invite?token=${inviteToken}` : ''}`}>
             Sign in
           </AuthLink>
+          {!invite && (
+            <span className="mt-2 block">
+              {asMarketer ? (
+                <AuthLink to="/app/register">Sign up a business instead</AuthLink>
+              ) : (
+                <>
+                  Want to earn by bringing in businesses?{' '}
+                  <AuthLink to="/app/register?as=marketer">Become a marketer</AuthLink>
+                </>
+              )}
+            </span>
+          )}
         </>
       }
     >
@@ -164,7 +193,12 @@ export default function Register() {
             <Check className="size-3.5" aria-hidden /> At least {min} characters
           </p>
         )}
-        {!invite && (
+        {asMarketer && (
+          <Field label="Phone number" error={form.errors.phone} optional>
+            {(a) => <Input {...a} {...form.bind('phone')} type="tel" autoComplete="tel" />}
+          </Field>
+        )}
+        {!invite && !asMarketer && (
           <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
             <Field label="Business name" error={form.errors.workspaceName} optional>
               {(a) => (
@@ -191,8 +225,30 @@ export default function Register() {
             </Field>
           </div>
         )}
+        {!invite && !asMarketer && (
+          <Field
+            label="Marketer ID"
+            error={form.errors.marketerId}
+            optional
+            hint="If a marketer told you about us, enter their ID."
+          >
+            {(a) => (
+              <Input
+                {...a}
+                {...form.bind('marketerId')}
+                placeholder="e.g. MK7Q2XH4"
+                autoCapitalize="characters"
+                className="uppercase"
+              />
+            )}
+          </Field>
+        )}
         <Button type="submit" className="w-full" size="lg" loading={form.submitting}>
-          {invite ? 'Create account and join' : 'Create my account'}
+          {invite
+            ? 'Create account and join'
+            : asMarketer
+              ? 'Create my marketer account'
+              : 'Create my account'}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
           By continuing you agree to the{' '}

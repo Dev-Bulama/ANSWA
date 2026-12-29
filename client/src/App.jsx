@@ -36,6 +36,8 @@ import Team from '@/pages/app/settings/Team';
 import Profile from '@/pages/app/settings/Profile';
 import Security, { TwoFactorCard } from '@/pages/app/settings/Security';
 const AiSettings = lazy(() => import('@/pages/app/settings/AiSettings'));
+const Marketer = lazy(() => import('@/pages/app/Marketer'));
+const AdminMarketers = lazy(() => import('@/pages/admin/Marketers'));
 const Channels = lazy(() => import('@/pages/app/channels/Channels'));
 const WidgetEditor = lazy(() => import('@/pages/app/channels/WidgetEditor'));
 const ChannelDetail = lazy(() => import('@/pages/app/channels/ChannelDetail'));
@@ -219,6 +221,7 @@ function AppIndex() {
       />
     );
   if (data.user.platformRole) return <Navigate to="/app/admin" replace />;
+  if (data.marketer) return <Navigate to="/app/marketer" replace />;
   return <Navigate to="/app/new-workspace" replace />;
 }
 
@@ -288,6 +291,7 @@ export default function App() {
       <Route path="/app" element={<RequireAuth />}>
         <Route index element={<AppIndex />} />
         <Route path="new-workspace" element={<NewWorkspace />} />
+        <Route path="marketer" element={lazyPage(<Marketer />)} />
         <Route path="connect/360dialog" element={lazyPage(<Dialog360Callback />)} />
         <Route path="w/:wsId" element={<WorkspaceRoute />}>
           <Route index element={<Home />} />
@@ -405,6 +409,7 @@ export default function App() {
           <Route path="email" element={lazyPage(<AdminBusinessEmail />)} />
           <Route path="growth" element={lazyPage(<AdminGrowth />)} />
           <Route path="review-leads" element={lazyPage(<AdminReviewLeads />)} />
+          <Route path="marketers" element={lazyPage(<AdminMarketers />)} />
           <Route path="domains" element={lazyPage(<AdminDomains />)} />
           <Route path="flags" element={lazyPage(<AdminFlags />)} />
           <Route path="email-templates" element={lazyPage(<AdminEmailTemplates />)} />

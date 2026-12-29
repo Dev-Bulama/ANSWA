@@ -38,6 +38,7 @@ import { storeWebhooksRouter } from './modules/commerce/store.webhooks.js';
 import { emailWebhooksRouter } from './modules/email/webhooks.js';
 import { billingWebhooksRouter } from './modules/billing/public.js';
 import { referralsRouter } from './modules/referrals/routes.js';
+import { marketerRouter } from './modules/marketers/routes.js';
 import { calendarOAuthRouter } from './modules/bookings/routes.js';
 import { voiceRouter } from './modules/receptionist/voice.routes.js';
 import { billingVoiceRouter } from './modules/billing/outreach.voice.js';
@@ -213,6 +214,7 @@ export function createApp({ worker = null } = {}) {
   api.use('/workspaces', workspacesRouter);
   api.use('/w/:ws', tenantRouter);
   api.use('/referrals', referralsRouter);
+  api.use('/marketer', marketerRouter);
   api.use('/admin', adminRouter);
   api.use(notFoundHandler);
   app.use('/api', api);
