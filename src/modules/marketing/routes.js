@@ -56,9 +56,10 @@ export function formatMoney(minor, currency) {
 }
 
 async function base(req, { title, description, path }) {
-  const [branding, marketing] = await Promise.all([
+  const [branding, marketing, marketers] = await Promise.all([
     getSetting('branding'),
     getSetting('marketing'),
+    getSetting('marketers'),
   ]);
   const brand = branding.name || new URL(env.APP_URL).hostname;
   return {
@@ -73,6 +74,8 @@ async function base(req, { title, description, path }) {
     features: await liveFeatures(),
     industries: INDUSTRIES,
     year: new Date().getFullYear(),
+    // Footer link to the marketers programme (D-213), hidden while it's closed.
+    marketersOpen: marketers?.enabled !== false,
   };
 }
 

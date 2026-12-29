@@ -20,6 +20,7 @@
         <li><a href="/guide" class="hover:text-slate-900">Setup guide</a></li>
         <li><a href="/developers" class="hover:text-slate-900">Developers</a></li>
         <li><a href="/contact" class="hover:text-slate-900">Contact</a></li>
+        <% if (typeof marketersOpen === 'undefined' || marketersOpen) { %><li><a href="/app/register?as=marketer" class="hover:text-slate-900">Become a marketer</a></li><% } %>
       </ul>
     </div>
     <div>
