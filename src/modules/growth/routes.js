@@ -16,6 +16,14 @@ import {
   STATUSES as FUNDING_STATUSES,
 } from './funding.js';
 import {
+  actionSchema,
+  outreachAction,
+  outreachSchema,
+  outreachSettings,
+  outreachView,
+  saveOutreach,
+} from './funding-outreach.js';
+import {
   approveTemplates,
   getTemplates,
   previewSchema,
@@ -411,7 +419,12 @@ export function registerGrowthRoutes(r) {
     async (req, res) => {
       const ws = req.ctx.workspace;
       const list = await listFunding(ws, req.valid.query);
-      res.json({ ...list, profile: await fundingProfile(ws), searchReady: await searchReady() });
+      res.json({
+        ...list,
+        profile: await fundingProfile(ws),
+        searchReady: await searchReady(),
+        outreachOn: (await outreachSettings(ws)).enabled,
+      });
     },
   );
   r.put(
@@ -428,6 +441,26 @@ export function registerGrowthRoutes(r) {
   r.post('/growth/funding', MANAGE, validate({ params: WS, body: addSchema }), async (req, res) => {
     res.status(201).json({ opportunity: await addFunding(req.ctx.workspace, req.valid.body) });
   });
+  r.get('/growth/funding/outreach', MANAGE, validate({ params: WS }), async (req, res) => {
+    res.json(await outreachView(req.ctx.workspace));
+  });
+  r.put(
+    '/growth/funding/outreach',
+    MANAGE,
+    validate({ params: WS, body: outreachSchema }),
+    async (req, res) => {
+      res.json(await saveOutreach(req.ctx.workspace, req.valid.body));
+    },
+  );
+  r.post(
+    '/growth/funding/:opportunityId/outreach',
+    MANAGE,
+    validate({ params: FUND, body: actionSchema }),
+    async (req, res) => {
+      await outreachAction(req.ctx.workspace, req.valid.params.opportunityId, req.valid.body);
+      res.json({ ok: true });
+    },
+  );
   r.patch(
     '/growth/funding/:opportunityId',
     MANAGE,

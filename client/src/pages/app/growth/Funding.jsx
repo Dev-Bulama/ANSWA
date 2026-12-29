@@ -1,6 +1,6 @@
 /**
  * Funding Finder (D-211): grant calls and funders for NGOs and charities, with a simple tracker
- * (found → preparing → submitted → won/lost), notes and AI drafts. Nothing is submitted for them.
+ * (found → preparing → submitted → won/lost), notes and AI drafts. Optional emails to funders: FundingOutreach.jsx (D-212).
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/misc';
 import { Dialog } from '@/components/ui/dialog';
+import { OutreachRow, OutreachSettings } from './FundingOutreach';
 
 const errorToast = (e) => toast.error(Object.values(e.fields ?? {})[0] ?? e.message);
 
@@ -69,12 +70,13 @@ export default function Funding({ base }) {
 
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
   if (!q.data) return <Skeleton className="h-96 rounded-xl" />;
-  const { opportunities, counts, profile, searchReady } = q.data;
+  const { opportunities, counts, profile, searchReady, outreachOn } = q.data;
   const open = (counts.found ?? 0) + (counts.preparing ?? 0) + (counts.submitted ?? 0);
 
   return (
     <div className="space-y-4">
       <Profile base={base} profile={profile} onSaved={refresh} />
+      <OutreachSettings base={base} />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -124,7 +126,7 @@ export default function Funding({ base }) {
       {opportunities.length ? (
         <div className="space-y-3">
           {opportunities.map((o) => (
-            <Opportunity key={o.id} base={base} o={o} onChange={refresh} />
+            <Opportunity key={o.id} base={base} o={o} outreachOn={outreachOn} onChange={refresh} />
           ))}
         </div>
       ) : (
@@ -141,7 +143,8 @@ export default function Funding({ base }) {
 
       <p className="text-xs text-muted-foreground">
         Funders change their priorities often. Always read the funder’s own page and eligibility
-        rules before applying. We never apply or send anything for you.
+        rules before applying. We never apply for you, and emails to funders only go out when you
+        turn on “Write to funders”.
       </p>
       <AddDialog
         base={base}
@@ -229,7 +232,7 @@ function Profile({ base, profile, onSaved }) {
   );
 }
 
-function Opportunity({ base, o, onChange }) {
+function Opportunity({ base, o, outreachOn, onChange }) {
   const [notes, setNotes] = useState(o.notes ?? '');
   const [draft, setDraft] = useState(o.draft ?? '');
   const [open, setOpen] = useState(false);
@@ -328,6 +331,7 @@ function Opportunity({ base, o, onChange }) {
             <FileText /> {open ? 'Hide notes' : draft ? 'Notes & draft' : 'Notes'}
           </Button>
         </div>
+        <OutreachRow base={base} o={o} enabled={outreachOn} onChange={onChange} />
         {open && (
           <div className="space-y-3">
             <Field label="Notes">

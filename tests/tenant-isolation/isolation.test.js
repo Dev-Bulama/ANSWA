@@ -103,6 +103,8 @@ const BODIES = {
   'POST /growth/tracks': { title: 'Pwned' },
   'PATCH /growth/tracks/:trackId': { title: 'Pwned' },
   'PATCH /growth/funding/:opportunityId': { status: 'won' },
+  'POST /growth/funding/:opportunityId/outreach': { action: 'stop' },
+  'PUT /growth/funding/outreach': { enabled: false },
   'POST /toolkit/sites': { url: 'pwned-site.example.org' },
   'PATCH /toolkit/sites/:siteId': { seoSchedule: 'off' },
   'POST /toolkit/sites/:siteId/verify': { method: 'dns' },

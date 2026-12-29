@@ -20,6 +20,11 @@ export const EVENTS = [
     label: 'A grant deadline is close (NGOs)',
     defaults: ['in_app', 'email'],
   },
+  {
+    key: 'funding_outreach',
+    label: 'A funder replied, or an email to a funder is ready to send (NGOs)',
+    defaults: ['in_app', 'email'],
+  },
   { key: 'snooze_ended', label: 'A snoozed conversation comes back', defaults: ['in_app'] },
   {
     key: 'low_rating',

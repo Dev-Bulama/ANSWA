@@ -278,6 +278,7 @@ export async function addStarterFunders(ws, profile) {
       score: Math.min(90, 30 + (universal ? 10 : shared.length * 15) + (f.open ? 15 : 0)),
       reasons: JSON.stringify(reasons),
       source: 'list',
+      invite_only: !f.open,
     });
     if (ok) added += 1;
   }
@@ -354,7 +355,24 @@ registerJob('growth.funding.find', async (_payload, job) => {
 
 const dateOnly = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 
-export function serialize(o) {
+/** Outreach fields for the Funding tab (D-212). `threads` maps thread id → public id. */
+function outreachOf(o, threads = {}) {
+  return {
+    state: o.outreach ?? 'none',
+    step: Number(o.outreach_step ?? 0),
+    email: o.contact_email ?? null,
+    emailFrom: o.contact_source === 'you' ? 'you' : o.contact_email ? 'their website' : null,
+    note: o.outreach_note ?? null,
+    nextAt: o.next_outreach_at ?? null,
+    lastAt: o.last_outreach_at ?? null,
+    pendingSubject: o.pending_subject ?? null,
+    pendingBody: o.pending_body ?? null,
+    inviteOnly: Boolean(o.invite_only),
+    threadId: o.thread_id ? (threads[o.thread_id] ?? null) : null,
+  };
+}
+
+export function serialize(o, threads = {}) {
   return {
     id: o.public_id,
     kind: o.kind,
@@ -374,6 +392,7 @@ export function serialize(o) {
     draft: o.draft,
     source: o.source,
     createdAt: o.created_at,
+    outreach: outreachOf(o, threads),
   };
 }
 
@@ -400,8 +419,19 @@ export async function listFunding(ws, { status = 'open', kind = null } = {}) {
     .select('status')
     .count({ n: '*' })
     .groupBy('status');
+  const threadIds = rows.map((r) => r.thread_id).filter(Boolean);
+  const threads = threadIds.length
+    ? Object.fromEntries(
+        (
+          await scoped(db, ws.id)
+            .table('email_threads')
+            .whereIn('id', threadIds)
+            .select('id', 'public_id')
+        ).map((t) => [t.id, t.public_id]),
+      )
+    : {};
   return {
-    opportunities: rows.map(serialize),
+    opportunities: rows.map((r) => serialize(r, threads)),
     counts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
   };
 }

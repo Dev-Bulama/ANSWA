@@ -2866,3 +2866,29 @@ read as if the search failed despite a working Google key. Now, once Google has 
 (`googleOk`), OSM failures and OSM's "place not found" are only logged; the run counts as searched, so the agent shows
 "Searched to the end" (add places or kinds) instead of a false outage. Without a working Google search, map errors are
 reported as before.
+
+## D-212: Funding outreach: optional emails and follow-ups to funders
+
+NGOs asked for the Funding Finder to write to funders and follow up like the Growth Agent. It's a separate, much smaller
+engine (`growth/funding-outreach.js`) because funders are not prospects: few of them, relationship-driven, and one
+pushy email can close a door for years.
+
+- **Off by default** (`workspaces.settings.funding.outreach`): `enabled`, `autoStart` (approach best matches by
+  themselves, `dailyCap`), `autopilot` (send without approval), `followUps` + `maxFollowUps` (1-5) + `gapDays`
+  (5-60), `addressId` (a shared Business Email address, so caps, warm-up, suppression and threading apply), `senderName`.
+- **Published addresses only**: job `growth.funding.contact` reads the funder's site (`enrichSite`) and keeps an
+  address on the funder's own domain, grants/partnerships desks before general contact (`bestFunderEmail`); none →
+  `no_email` with a note to use their form or portal. The owner may type an address they were given.
+- **Invitation-only funders** (`FUNDERS[].open === false`, column `invite_only`) are never started or auto-started
+  without an address typed in by the owner.
+- **Letters**: warm, specific, human, from the NGO's own facts only (profile, knowledge base). The prompt forbids
+  invented people, quotes, numbers or results and pity/guilt/pressure language; missing facts become [placeholders].
+  A letter with placeholders always waits for approval and can't be sent until they're replaced
+  (`FUNDING_PLACEHOLDERS`). Follow-ups add one true detail; the last is a graceful close. Template fallback without AI.
+  Every email ends with "reply 'no thanks' and we won't write again".
+- **Stops** on a human reply (`classifyInbound`; out-of-office ignored) with a `funding_outreach` notification, on a
+  bounce, when the opportunity is submitted/won/lost/dismissed, after the last follow-up, or when the owner stops it.
+  Sends happen 09:00-17:00 on weekdays in the workspace time zone; refusals for now (cap, paused domain) retry after 4 h.
+- Job `growth.funding.outreach` (scheduler, every 15 min). Columns on `funding_opportunities`: `contact_email`,
+  `contact_source`, `outreach`, `outreach_step`, `next_outreach_at`, `last_outreach_at`, `thread_id`,
+  `pending_subject`, `pending_body`, `outreach_note`, `invite_only`.

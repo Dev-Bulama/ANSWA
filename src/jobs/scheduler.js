@@ -53,6 +53,7 @@ export const TASKS = {
   'growth.tick': { every: 10, job: 'growth.tick' },
   // Funding Finder (D-211): grant deadline reminders 7 and 2 days before.
   'growth.funding.remind': { every: 360, job: 'growth.funding.remind' },
+  'growth.funding.outreach': { every: 15, job: 'growth.funding.outreach' },
   // Phase 11: Monday-morning analytics digest (each workspace at most once a week).
   'analytics.digest': { every: 60, job: 'analytics.digest' },
   // D-136: monthly "what we earned you" report (from the 1st, 09:00 workspace time, once a month).

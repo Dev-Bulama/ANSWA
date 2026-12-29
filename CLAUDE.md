@@ -323,6 +323,10 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   search with `setFundingSearch`), `growth/funders.js` (`CAUSES`, `causesIn`, `FUNDERS`, `fundsIn`). Table
   `funding_opportunities`. Routes `/growth/funding*` in `growth/routes.js`; overview flag `ngo`. SPA `growth/Funding.jsx`
   (tab `?tab=funding`). Tests `tests/api/funding-finder.test.js`.
+- Funding outreach (D-212): `growth/funding-outreach.js` (`outreachSettings`/`saveOutreach` in `settings.funding.outreach`,
+  `bestFunderEmail` + job `growth.funding.contact`, `writeLetter`, `outreachAction` start|stop|approve|skip, `runOutreach`
+  job `growth.funding.outreach`; tests `setContactFinder`), routes `/growth/funding/outreach` + `/growth/funding/:id/outreach`,
+  SPA `growth/FundingOutreach.jsx`. Tests `tests/api/funding-outreach.test.js`.
 
 ## Where things live (billing alerts, D-079)
 
