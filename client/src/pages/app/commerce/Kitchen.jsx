@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChefHat, Maximize2, Volume2, VolumeX } from 'lucide-react';
+import { ChefHat, Maximize2, Printer, Volume2, VolumeX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
 import { chime, setSoundMuted, soundMuted, unlockAudio } from '@/lib/alarm';
+import { printTicket } from '@/lib/printTicket';
+import { Switch } from '@/components/ui/form';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -47,13 +49,40 @@ export default function Kitchen() {
     refetchInterval: 10_000,
   });
   const orders = q.data?.orders ?? [];
+  // D-222: printers that fetch tickets themselves; otherwise print from this screen.
+  const pq = useQuery({
+    queryKey: ['printers', workspace.id],
+    queryFn: () => api.get(`/w/${workspace.id}/commerce/printers`),
+  });
+  const cloud = (pq.data?.printers ?? []).filter((p) => p.active);
+  const AUTO = `kitchen.autoprint.${workspace.id}`;
+  const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem(AUTO) === '1');
+  const toggleAuto = (v) => {
+    localStorage.setItem(AUTO, v ? '1' : '0');
+    setAutoPrint(v);
+  };
+  const printHere = (o) => printTicket(o, { business: workspace.name });
 
   useEffect(() => {
     if (!q.data) return;
     const ids = new Set(q.data.orders.map((o) => o.id));
-    if (seen.current && [...ids].some((id) => !seen.current.has(id))) chime();
+    const fresh = seen.current ? q.data.orders.filter((o) => !seen.current.has(o.id)) : [];
+    if (fresh.length) {
+      chime();
+      if (autoPrint) fresh.forEach(printHere);
+    }
     seen.current = ids;
-  }, [q.data]);
+  }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const print = async (o) => {
+    if (!cloud.length) return printHere(o);
+    try {
+      await api.post(`/w/${workspace.id}/orders/${o.id}/print`);
+      toast.success(`Sent to ${cloud.map((p) => p.name).join(', ')}`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const move = async (o) => {
     const [status] = nextStep(o);
@@ -95,6 +124,15 @@ export default function Kitchen() {
         }
       />
       <CommerceTabs />
+      <label className="mb-3 flex w-fit items-center gap-2 text-sm">
+        <Switch label="Print new orders here" checked={autoPrint} onChange={toggleAuto} />
+        Print new orders here
+        <span className="text-xs text-muted-foreground">
+          {cloud.length
+            ? `(also prints on ${cloud.map((p) => p.name).join(', ')} by itself)`
+            : '(printer connected to this computer or tablet)'}
+        </span>
+      </label>
       {st && !st.always && (
         <p className="mb-3 text-sm text-muted-foreground">
           {st.open
@@ -154,14 +192,24 @@ export default function Kitchen() {
                           <Badge variant="warning">Collect {o.total}</Badge>
                         ) : null}
                       </div>
-                      <Button
-                        className="w-full"
-                        size="sm"
-                        loading={busy === o.id}
-                        onClick={() => move(o)}
-                      >
-                        {label}
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          className="flex-1"
+                          size="sm"
+                          loading={busy === o.id}
+                          onClick={() => move(o)}
+                        >
+                          {label}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Print order ${o.number}`}
+                          onClick={() => print(o)}
+                        >
+                          <Printer className="size-4" />
+                        </Button>
+                      </div>
                     </Card>
                   );
                 })}

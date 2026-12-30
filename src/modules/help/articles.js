@@ -289,6 +289,8 @@ export const ARTICLES = [
       'Your assistant follows restaurant rules: it only offers dishes and prices from your menu, asks delivery, pickup or eat-in, and never promises a dish is safe for an allergy unless your menu says so.',
       'Take table reservations too: in **Bookings → Services**, click **Fill in for me** to start with “Table for 2”, “Table for 4” and group tables.',
       'You and your team can still add an order by hand when the kitchen is closed.',
+      '**Kitchen printer (prints by itself):** a Star printer with CloudPRNT or an Epson printer with Server Direct Print. In **Delivery & shop → Kitchen printers**, click **Add a printer**, copy its address, open the printer’s web page (type its IP address in a browser on the same Wi-Fi) and paste the address in CloudPRNT or Server Direct Print. Click **Test print**. Every new paid or pay-on-delivery order then prints, even with no screen open.',
+      '**Any other printer:** connect it to the kitchen computer or tablet, open **Kitchen** and switch on **Print new orders here**, or tap the printer button on a ticket. Chrome asks before each print; start Chrome with `--kiosk-printing` to print without asking.',
     ],
   },
   {

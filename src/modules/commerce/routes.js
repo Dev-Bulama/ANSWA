@@ -25,6 +25,7 @@ import * as productReviews from './reviews.js';
 import * as samples from './samples.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
 import * as kitchen from './kitchen.js';
+import * as printers from './printers.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
 import * as transfers from '../payments/transfer.js';
@@ -783,6 +784,78 @@ export function registerCommerceRoutes(r) {
       status: kitchen.kitchenStatus(req.ctx.workspace),
     });
   });
+
+  // D-222: kitchen printers that fetch tickets over the internet.
+  const PRN = z.object({ ws: ULID, printerId: ULID });
+  const printerBody = z.object({
+    name: z.string().trim().min(1).max(80),
+    kind: z.enum(printers.PRINTER_KINDS),
+    width: z.number().int().min(24).max(64).default(48),
+    copies: z.number().int().min(1).max(3).default(1),
+  });
+  r.get('/commerce/printers', requirePermission('workspace.read'), async (req, res) => {
+    res.json({ printers: await printers.listPrinters(req.ctx.workspace) });
+  });
+  r.post(
+    '/commerce/printers',
+    requirePermission('commerce.manage'),
+    validate({ params: WS, body: printerBody }),
+    async (req, res) => {
+      res
+        .status(201)
+        .json({ printer: await printers.addPrinter(req.ctx.workspace, req.valid.body) });
+    },
+  );
+  r.patch(
+    '/commerce/printers/:printerId',
+    requirePermission('commerce.manage'),
+    validate({
+      params: PRN,
+      body: z
+        .object({
+          name: z.string().trim().min(1).max(80),
+          width: z.number().int().min(24).max(64),
+          copies: z.number().int().min(1).max(3),
+          active: z.boolean(),
+        })
+        .partial(),
+    }),
+    async (req, res) => {
+      res.json({
+        printer: await printers.updatePrinter(
+          req.ctx.workspace,
+          req.valid.params.printerId,
+          req.valid.body,
+        ),
+      });
+    },
+  );
+  r.delete(
+    '/commerce/printers/:printerId',
+    requirePermission('commerce.manage'),
+    validate({ params: PRN }),
+    async (req, res) => {
+      await printers.removePrinter(req.ctx.workspace, req.valid.params.printerId);
+      res.json({ ok: true });
+    },
+  );
+  r.post(
+    '/commerce/printers/:printerId/test',
+    requirePermission('commerce.manage'),
+    validate({ params: PRN }),
+    async (req, res) => {
+      res.json(await printers.testPrint(req.ctx.workspace, req.valid.params.printerId));
+    },
+  );
+  r.post(
+    '/orders/:orderId/print',
+    requirePermission('inbox.reply'),
+    validate({ params: OP }),
+    async (req, res) => {
+      const o = await orders.getOrder(req.ctx.repo, req.valid.params.orderId);
+      res.json(await printers.printOrder(req.ctx.workspace, o));
+    },
+  );
 
   r.get('/commerce/summary', requirePermission('workspace.read'), async (req, res) => {
     const since = new Date(Date.now() - 30 * 86400_000);

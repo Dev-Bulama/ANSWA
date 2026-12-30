@@ -20,6 +20,7 @@ import { Snippet } from '@/pages/app/channels/common';
 import { CommerceTabs, isFoodBusiness, toMajorInput, toMinor } from './common';
 import UtilityProviderCard from './UtilityProviderCard';
 import KitchenCard, { TableCodes } from './KitchenCard';
+import PrintersCard from './PrintersCard';
 
 export default function CommerceSettings() {
   const { workspace } = useWorkspace();
@@ -262,6 +263,9 @@ export default function CommerceSettings() {
               </CardContent>
             </Card>
             <TableCodes workspace={workspace} />
+            {isFoodBusiness(workspace) && (
+              <PrintersCard workspace={workspace} canManage={canManage} />
+            )}
             <UtilityProviderCard workspace={workspace} canManage={canManage} />
           </div>
         </div>

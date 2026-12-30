@@ -94,6 +94,7 @@ const FILLERS = {
   blastId: (b) => b.blastId,
   adId: (b) => b.adId,
   recipe: () => 'thank_you',
+  printerId: (b) => b.printerId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -168,6 +169,7 @@ const BODIES = {
   'PATCH /crm/settings': { scoring: { email: 50 } },
   'POST /pipelines': { name: 'Pwned' },
   'PATCH /pipelines/:pipelineId': { name: 'Pwned' },
+  'PATCH /commerce/printers/:printerId': { name: 'Pwned' },
   'POST /deals': { title: 'Pwned', stageId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' },
   'PATCH /deals/:dealId': { title: 'Pwned' },
   'POST /tasks': { title: 'Pwned' },
@@ -583,6 +585,14 @@ describe('tenant isolation', () => {
       workspace_id: b.ws.id,
       name: 'B seg',
       filters: '{}',
+    });
+    b.printerId = newPublicId();
+    await db('kitchen_printers').insert({
+      public_id: b.printerId,
+      workspace_id: b.ws.id,
+      name: 'B printer',
+      kind: 'star',
+      token: `iso-${b.printerId}`,
     });
     b.pipelineId = newPublicId();
     const [pipeRow] = await db('pipelines').insert({

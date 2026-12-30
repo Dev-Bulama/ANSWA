@@ -319,8 +319,12 @@ export const TOURS = {
         target: 'actions',
       },
       {
+        title: 'Printing tickets',
+        text: 'Tap the printer button on a ticket to print it. Switch on “Print new orders here” to print every new order on the printer connected to this computer or tablet. Internet printers added in Delivery & shop print by themselves.',
+      },
+      {
         title: 'Kitchen hours and tables',
-        text: 'Set your kitchen hours, cooking time and table QR codes in Delivery & shop.',
+        text: 'Set your kitchen hours, cooking time, table QR codes and kitchen printers in Delivery & shop.',
         target: 'tabs',
       },
     ],

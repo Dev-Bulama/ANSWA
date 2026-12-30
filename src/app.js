@@ -35,6 +35,7 @@ import './jobs/handlers.js';
 import { webhooksRouter } from './modules/messaging/webhooks.js';
 import { paymentWebhooksRouter } from './modules/payments/webhooks.js';
 import { storeWebhooksRouter } from './modules/commerce/store.webhooks.js';
+import { printRouter } from './modules/commerce/print.routes.js';
 import { emailWebhooksRouter } from './modules/email/webhooks.js';
 import { billingWebhooksRouter } from './modules/billing/public.js';
 import { referralsRouter } from './modules/referrals/routes.js';
@@ -223,6 +224,8 @@ export function createApp({ worker = null } = {}) {
   // Provider webhooks: raw bodies for signature checks, no session/CSRF.
   app.use('/webhooks/payments', appHelmet, paymentWebhooksRouter, notFoundHandler);
   app.use('/webhooks/woocommerce', appHelmet, storeWebhooksRouter, notFoundHandler);
+  // Kitchen printers fetch tickets here (D-222).
+  app.use('/print', appHelmet, printRouter, notFoundHandler);
   app.use('/webhooks/billing', appHelmet, billingWebhooksRouter, notFoundHandler);
   app.use('/webhooks/email', appHelmet, emailWebhooksRouter, notFoundHandler);
   app.use('/oauth', appHelmet, calendarOAuthRouter);

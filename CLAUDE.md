@@ -670,6 +670,11 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
 - AI: `INDUSTRY_RULES.restaurant|bakery` in `ai/guardrails.js`; reservation template in `bookings/suggest.js`.
 - SPA `commerce/Kitchen.jsx` (`orders/kitchen`, tab for `isFoodBusiness`), `commerce/KitchenCard.jsx` (+ `TableCodes`).
   Tests `tests/api/restaurant.test.js`.
+- Kitchen printers (D-222): `commerce/printers.js` (`ticketText`, `ascii`, `addPrinter`/`updatePrinter`/`removePrinter`,
+  `testPrint`, `printOrder` + listeners on `order.created|paid`, `nextJob`/`markSent`/`markDone`, `epsonDocument`,
+  `parseEpsonResponse`), public `print.routes.js` at `/print/star|epson/:token`, tables `kitchen_printers`, `print_jobs`.
+  Routes `/commerce/printers*`, `POST /orders/:orderId/print`. SPA `commerce/PrintersCard.jsx`, `lib/printTicket.js`
+  (browser printing, Kitchen screen switch). Tests `tests/api/kitchen-printers.test.js`.
 
 ## Gotchas learned the hard way
 

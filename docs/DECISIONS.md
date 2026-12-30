@@ -3143,3 +3143,25 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
   from the menu, reservations) and a live context provider `kitchenContext` (open/closed now, cooking time, dine-in).
 - **Reservations**: a restaurant template in `bookings/suggest.js` (Table for 2/4, group table, celebration).
 - Not done: reading a menu from a photo (the chat drivers have no image input yet); kitchen printers.
+
+## D-222: Kitchen printers
+
+- Two ways, so any restaurant can print tickets:
+  - **Printers that fetch from us** (no screen, no app, no third-party account): Star **CloudPRNT** and Epson **Server Direct
+    Print**. Both poll an HTTPS URL, so they work behind any router and on our shared hosting. Each printer gets a secret
+    URL `/print/star|epson/:token` (`kitchen_printers.token`); `print.routes.js` answers the protocol:
+    - Star: `POST` status poll → `{ jobReady, mediaTypes: ['text/plain'], jobToken }`, `GET ?type=text/plain&token=` → the
+      ticket, `DELETE ?code=&token=` → printed (code `2xx`) or back in the queue.
+    - Epson: form `ConnectionType=GetRequest` → ePOS-Print XML (`<PrintRequestInfo Version="2.00">`, text + `cut`) or an
+      empty 200; `SetResponse` → `ResponseFile` read for `printjobid` + `success`.
+  - **Browser printing** from the Kitchen screen (`lib/printTicket.js`): a hidden frame with an 80 mm ticket, for USB/
+    Bluetooth/Wi-Fi printers installed on the kitchen computer or tablet. Per-device switch "Print new orders here"
+    (localStorage); Chrome `--kiosk-printing` prints without the dialog.
+- Queue `print_jobs` (one row per copy): new kitchen orders (paid, pay on delivery or free; `order.created` / `order.paid`)
+  queue once per active printer (`printOrder({ auto: true })`); the ticket's Print button queues a "(COPY)". Tickets are
+  plain ASCII text (`ticketText`, `ascii()`: ₦ → N), 32 or 48 characters wide (58/80 mm), rendered when queued. A fetched
+  job not confirmed in 2 minutes is sent again; a reported failure retries up to 3 times.
+- Unpaid online orders don't print until paid, the same rule as the Kitchen screen.
+- The Star/Epson manuals couldn't be fetched from the build sandbox, so the protocol follows the published CloudPRNT and
+  Server Direct Print formats from memory; the first real printer should be checked with **Test print**. Other brands
+  (Sunmi, Xprinter, generic ESC/POS) use browser printing for now.
