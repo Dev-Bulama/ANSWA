@@ -325,3 +325,47 @@ export async function suggestPlaces(
     builtWith: places.length ? 'ai' : 'list',
   };
 }
+
+const NEARBY = `You help a business's sales agent find more customers close to where it already looks.
+Answer only with JSON: {"places": ["Area or town, State/Region, Country", ...]}.
+Give real neighbourhoods or towns that are next to, or within an hour of, the listed places (inside the
+same country), nearest first. Never a whole country or state, never one already listed.`;
+
+/**
+ * Places close to the ones the agent already searches (D-220), for when those have nothing new left
+ * (or an entry is a whole country/state). AI picks neighbours; without it, the built-in city list of the
+ * same country, same state/region first. Nothing is saved here.
+ */
+export async function nearbyPlaces(ws, existing, { count = 3, near = existing } = {}) {
+  const country = (ws.country ?? 'NG').toUpperCase();
+  const have = new Set(existing.map((e) => String(e).toLowerCase().split(',')[0].trim()));
+  const fresh = (list) =>
+    [
+      ...new Set(
+        list.map((p) =>
+          String(p ?? '')
+            .trim()
+            .slice(0, 120),
+        ),
+      ),
+    ].filter((p) => p.includes(',') && !have.has(p.toLowerCase().split(',')[0].trim()));
+  const builtin = () =>
+    fresh(
+      near.flatMap((p) =>
+        builtinPlaces({ area: p, country: areaCountry(p, country), count: count + 5, existing }),
+      ),
+    ).slice(0, count);
+  if (env.DEMO_MODE === 'on' || !near.length) return builtin();
+  const out = await aiText(ws, {
+    system: NEARBY,
+    prompt: `Near: ${near.slice(0, 20).join('; ')}\nAlready listed: ${existing.slice(0, 100).join('; ')}\nHow many: ${count}`,
+    maxTokens: 300,
+  }).catch(() => null);
+  try {
+    const m = String(out ?? '').match(/\{[\s\S]*\}/);
+    const got = fresh(m ? (JSON.parse(m[0]).places ?? []) : []).slice(0, count);
+    return got.length ? got : builtin();
+  } catch {
+    return builtin();
+  }
+}

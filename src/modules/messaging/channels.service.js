@@ -498,7 +498,7 @@ export async function testChannel(ch) {
 }
 
 /** Demo channels: pretend a customer messaged us (shows the whole pipeline without a provider). */
-export async function simulateInbound(ch, { from, name, text }) {
+export async function simulateInbound(ch, { from, name, text, voice = false }) {
   const testPartner =
     ['gupshup_partner', 'platform_sms'].includes(ch.provider) && channelCredentials(ch).demo;
   if (ch.provider !== 'demo' && !testPartner)
@@ -518,8 +518,9 @@ export async function simulateInbound(ch, { from, name, text }) {
     from: address,
     name: name || null,
     at: new Date(),
-    type: 'text',
-    text,
+    ...(voice
+      ? { type: 'audio', text: null, media: { ref: 'demo:voice', mime: 'audio/ogg' } }
+      : { type: 'text', text }),
   });
 }
 

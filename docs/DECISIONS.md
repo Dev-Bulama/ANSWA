@@ -3098,3 +3098,24 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
   / `speechVoice`, defaults `gpt-4o-mini-tts` / `coral`). `resolveSpeech()` uses the same key order as transcription;
   Demo Mode returns a short WAV tone. Metered as `tts` (`ai.ttsUsdPerMinute`, length estimated at 15 characters/second).
 - If speech fails, the text reply is sent as usual. Widget only for now: WhatsApp/SMS replies stay text.
+
+## D-220: WhatsApp voice replies, and a Growth Agent that keeps finding
+
+- **WhatsApp voice replies**: the bot's `voiceReplies` setting (D-219) now applies to WhatsApp too. A voice note from the
+  customer (transcribed) is answered with an Ogg Opus voice note (OpenAI speech `response_format: 'opus'`, which
+  WhatsApp plays as a voice note), then the written answer with its buttons and links. WhatsApp audio has no caption, so
+  `messaging.send` sends two messages for `payload.voiceReply`; a failed voice note never holds up the words. Other
+  channels stay text.
+- **Map searches failing for a day**: when overpass-api.de answered 503, both Overpass servers went into a cool-down and
+  every other place in the run failed at once with a synthetic 503, so every business saw the same warning. Now:
+  - more Overpass mirrors (kumi.systems, VK maps), always appended to saved settings so an old saved list can't hide them;
+  - when every mirror is busy, the rest of the search uses Nominatim's own `<kind> in <place>` search inside the same
+    box (`extratags` gives website/email/phone): a separate service, 40 results a search, so an Overpass outage no
+    longer stops discovery (setting `growth.osm.nominatimFallback`);
+  - search box 0.4° instead of 0.6° (lighter queries, fewer timeouts);
+  - one sentence per reason ("Couldn't search A; B; C right now (…)") instead of one per place.
+- **Nearby places by themselves**: when a run adds nothing new from the places searched, or a place is a whole
+  country/state (Nominatim `addresstype`), the agent adds up to 3 (5 for a big area) nearest towns, AI-picked
+  (`nearbyPlaces`, built-in city list without AI, same state first), saves them to "Where to look" (`autoAdded`), tells
+  the owner which, and searches again in 15 minutes. At most `growth.maxAutoPlaces` (12) per agent; owners can remove
+  them or switch off `autoPlaces`.

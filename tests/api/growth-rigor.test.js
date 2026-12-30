@@ -30,6 +30,7 @@ import {
   scannerClick,
   stats,
   updateSettings,
+  problemText,
 } from '../../src/modules/growth/service.js';
 
 const js = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
@@ -223,6 +224,8 @@ describe('growth agent, rigour', () => {
       };
     });
     await setSetting('growth', { ...SETTING_DEFAULTS.growth, discoveryBatch: 6 });
+    // The owner turned off "add nearby places" (D-220): the agent stops and says so.
+    await updateSettings(owner.ws, { autoPlaces: false });
     const agent = await W();
     const first = await discover(agent.id);
     const second = await discover(agent.id);
@@ -248,6 +251,48 @@ describe('growth agent, rigour', () => {
       .delete();
     await db('jobs').where({ name: 'growth.qualify' }).delete();
     await setSetting('growth', SETTING_DEFAULTS.growth);
+  });
+
+  it('adds nearby places by itself when its own have nothing new (D-220)', async () => {
+    await updateSettings(owner.ws, { autoPlaces: true, places: ['Ikeja, Lagos'] });
+    setProspectSource(async () => ({ listings: [], country: 'NG' }));
+    const r = await discover((await W()).id);
+    expect(r.added.length).toBeGreaterThan(0);
+    expect(r.added.length).toBeLessThanOrEqual(3);
+    const row = await W();
+    const s = js(row.settings);
+    expect(s.places).toEqual(['Ikeja, Lagos', ...r.added]);
+    expect(s.autoAdded).toEqual(r.added);
+    expect(r.added.every((p) => !/^Ikeja,/.test(p))).toBe(true);
+    // Lagos areas first.
+    expect(r.added[0]).toMatch(/Lagos/);
+    expect(s.searchNotice).toMatch(/added nearby places/);
+    expect((new Date(row.next_discovery_at) - Date.now()) / 60_000).toBeLessThan(16);
+
+    // A whole country: towns inside it are added even when listings came back.
+    await updateSettings(owner.ws, { places: ['Nigeria'] });
+    setProspectSource(async () => ({ listings: [], country: 'NG', broad: true }));
+    const big = await discover((await W()).id);
+    expect(big.added.length).toBeGreaterThan(0);
+    expect(js((await W()).settings).searchNotice).toMatch(/Nigeria is a big area/);
+
+    // Switched off: nothing is added.
+    await updateSettings(owner.ws, { autoPlaces: false, places: ['Ikeja, Lagos'] });
+    expect((await discover((await W()).id)).added).toEqual([]);
+    await updateSettings(owner.ws, { places: ['Ikeja', 'Yaba'] });
+  });
+
+  it('says one sentence per reason when places can’t be searched', () => {
+    const busy = 'the free map service is busy (503)';
+    expect(
+      problemText([
+        { place: 'Lagos', why: busy },
+        { place: 'Abuja', why: busy },
+        'We couldn’t find “Atlantis” on the map.',
+      ]),
+    ).toBe(
+      `Couldn’t search Lagos; Abuja right now (${busy}). We couldn’t find “Atlantis” on the map.`,
+    );
   });
 
   it('counts only prospects worth writing to against the plan', async () => {
@@ -363,7 +408,7 @@ describe('growth agent, rigour', () => {
     expect(
       await db('jobs')
         .where({ name: 'growth.reply' })
-        .whereRaw('payload like ?', [`%${p.id}%`]),
+        .whereRaw('payload like ?', [`%"prospectId":${p.id},%`]),
     ).toHaveLength(0);
   });
 

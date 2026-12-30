@@ -807,10 +807,14 @@ export function registerMessagingRoutes(r) {
       body: z.object({
         from: z.string().trim().max(32).optional(),
         name: z.string().trim().max(80).optional(),
-        text: z.string().trim().min(1).max(1000),
+        text: z.string().trim().max(1000).default(''),
+        // A pretend voice note (D-220): Demo Mode "hears" a fixed question.
+        voice: z.boolean().optional(),
       }),
     }),
     async (req, res) => {
+      if (!req.valid.body.voice && !req.valid.body.text)
+        throw new AppError('EMPTY_MESSAGE', 'Type a message first', 422);
       const ch = await svc.getChannel(req.ctx.repo, req.valid.params.channelId);
       await svc.simulateInbound(ch, req.valid.body);
       res.status(202).json({ ok: true });

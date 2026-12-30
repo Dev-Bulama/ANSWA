@@ -150,6 +150,42 @@ describe('messaging channels', () => {
     ).toEqual({ n: 1 });
   });
 
+  it('answers a WhatsApp voice note with a voice note, then the words (D-220)', async () => {
+    const id = (
+      await a.post(W('/channels/connect')).send({ provider: 'demo', type: 'whatsapp', botId })
+    ).body.channel.id;
+    const before = mockOutbox.length;
+    expect(
+      (
+        await a
+          .post(W(`/channels/${id}/simulate`))
+          .send({ from: '08030000444', name: 'Ada', voice: true })
+      ).status,
+    ).toBe(202);
+    await runJobs();
+    const conv = await lastConversation(id);
+    const msgs = await messagesOf(conv);
+    expect(msgs[0]).toMatchObject({ direction: 'in', type: 'audio' });
+    const reply = msgs.find((m) => m.direction === 'out' && m.sender === 'bot');
+    expect(
+      typeof reply.payload === 'string' ? JSON.parse(reply.payload) : reply.payload,
+    ).toMatchObject({ voiceReply: true });
+    const out = mockOutbox.slice(before).filter((m) => m.to === '+2348030000444');
+    // The voice note first (no caption), then the written answer.
+    expect(out[0].media.mime).toMatch(/^audio\//);
+    expect(out[0].text).toBe('');
+    expect(out[1].media).toBeNull();
+    expect(out[1].text.length).toBeGreaterThan(0);
+
+    // A typed message gets words only.
+    const n = mockOutbox.length;
+    await a.post(W(`/channels/${id}/simulate`)).send({ from: '08030000444', text: 'Thanks' });
+    await runJobs();
+    const typed = mockOutbox.slice(n).filter((m) => m.to === '+2348030000444');
+    expect(typed.length).toBeGreaterThan(0);
+    expect(typed.every((m) => !m.media)).toBe(true);
+  });
+
   it('offers quick replies as readable buttons; a tap or its number asks the full question', async () => {
     const qrBot = (await a.post(W('/bots')).send({ name: 'Hours Bot' })).body.bot.id;
     await a.post(W(`/bots/${qrBot}/sources`)).send({

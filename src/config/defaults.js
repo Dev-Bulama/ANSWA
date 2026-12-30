@@ -720,14 +720,20 @@ export const SETTING_DEFAULTS = {
       nominatimUrl: 'https://nominatim.openstreetmap.org/search',
       overpassUrl: 'https://overpass-api.de/api/interpreter',
       // Tried in turn when the main server refuses (406/429) or is overloaded (5xx, timeout).
-      overpassFallbacks: ['https://overpass.private.coffee/api/interpreter'],
+      overpassFallbacks: [
+        'https://overpass.private.coffee/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+      ],
+      // Every Overpass server busy: search with Nominatim's "<kind> in <place>" instead (D-220).
+      nominatimFallback: true,
       // Nominatim's usage policy allows at most 1 request a second.
       minGapMs: 1100,
       // OSM services reject generic or browser-like User-Agents (406/403). Empty = built from the
       // brand and APP_URL, e.g. "Acme-GrowthAgent/1.0 (+https://app.acme.com)".
       userAgent: '',
       // Big areas (a state or country) are searched around their centre, this many degrees wide.
-      maxSpanDeg: 0.6,
+      maxSpanDeg: 0.4,
     },
     brave: { enabled: false, apiBase: 'https://api.search.brave.com/res/v1/web/search' },
     // D-171: public posts where people ask for what a business sells, found through Brave's index of
@@ -760,6 +766,8 @@ export const SETTING_DEFAULTS = {
     discoveryBatch: 150, // new businesses added per discovery run
     discoveryEveryHours: 24,
     retryAfterErrorMinutes: 60, // a place that failed is tried again this soon
+    // Nearby places an agent may add by itself when its own have nothing new (D-220).
+    maxAutoPlaces: 12,
     minFitScore: 50,
     // D-165: weighted lead score (normalised to 100) and the lowest score worth a "cold" label.
     scoreWeights: { relevance: 25, need: 25, intent: 20, access: 15, fit: 10, contact: 5 },

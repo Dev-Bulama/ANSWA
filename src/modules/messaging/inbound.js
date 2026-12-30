@@ -382,6 +382,8 @@ export async function processEvent(eventRow) {
     inbound,
     fileIds,
     buttonId,
+    // A voice note may be answered with one (D-220).
+    voice: ev.type === 'audio' && payload.transcribed ? { seconds: null, transcribed: true } : null,
   });
 }
 

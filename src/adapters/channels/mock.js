@@ -17,7 +17,9 @@ export function mockChannelDriver(kind) {
       return { externalId, simulateStatuses: true };
     },
     async markRead() {},
-    async fetchMedia() {
+    async fetchMedia(ref) {
+      // The simulator's pretend voice note (D-220).
+      if (ref === 'demo:voice') return { buffer: Buffer.alloc(4096, 3), mime: 'audio/ogg' };
       throw Object.assign(new Error('Demo channels have no media server'), { permanent: true });
     },
     /** WhatsApp Flows (D-143): demo numbers "publish" straight away. */

@@ -385,6 +385,9 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Voice replies (D-219): widget setting `voiceReplies` (off | voice | always), `speakReply`/`speakableText` in
   `widget/service.js`, driver `speak()` (openai, mock WAV), `resolveSpeech()` in `ai/resolve.js`, settings
   `ai.providers.openai.speechModel|speechVoice`, `ai.ttsUsdPerMinute`.
+- WhatsApp voice replies (D-220): same setting; `speakReply(..., 'whatsapp')` makes Ogg Opus (`speak({ format })`),
+  payload `voiceReply` → `messaging.send` sends the audio first, then the words. Demo simulator `{ voice: true }`
+  (mock `fetchMedia('demo:voice')`). Test in `tests/api/messaging.test.js`.
 
 ## Where things live (AI phone calling, D-217)
 
@@ -514,6 +517,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   D-196: `places.js` (`suggestPlaces`, `checkPlaces`, `builtinPlaces`), route `POST /growth/places/suggest`.
   D-194: `consentProblem()` (setting `publishedCountries`: CA/AU/NZ published address, GB companies only) replaces
   the blanket `blockedCountries` check; `placesKeyRefused` alerts staff.
+  D-220: Overpass busy (every mirror, defaults always appended) → Nominatim `<kind> in <place>` search
+  (`nominatimKind`, `osmWords`, setting `osm.nominatimFallback`); `geocode` flags `broad` areas; `nearbyPlaces()` in
+  `places.js` + agent setting `autoPlaces` (`autoAdded`, cap `growth.maxAutoPlaces`) add the nearest towns when a run
+  finds nothing new; `problemText()` groups failures by reason.
   D-192: posts/intent run even when the map fails (`askPlaces` falls back to `s.places`) or no prospects can be
   added (`postsOnly`, `searchBuyerPosts`); `postOffset` is saved at the end of `discover`.
 - Buyer posts (D-171): `posts.js` (`postQueries` site-first order `SEARCH_ORDER`, run stats `settings.postStats`, `ruleCheck`, `checkPosts`, `discoverPosts` called from `discover`,

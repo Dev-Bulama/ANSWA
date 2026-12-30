@@ -694,9 +694,11 @@ export async function visitorMessage({
       ? { buttons, options: buttons }
       : null;
   // Voice-note reply (D-219): the assistant speaks its answer when the customer spoke, or always.
+  // WhatsApp gets an Ogg Opus voice note, sent just before the written answer (D-220).
   const spoken =
-    channel === 'widget' && (w.voiceReplies === 'always' || (w.voiceReplies === 'voice' && voice))
-      ? await speakReply(workspace, bot, conv, result.answer).catch((err) => {
+    ['widget', 'whatsapp'].includes(channel) &&
+    (w.voiceReplies === 'always' || (w.voiceReplies === 'voice' && voice))
+      ? await speakReply(workspace, bot, conv, result.answer, channel).catch((err) => {
           logger.warn({ err: err.message }, 'voice reply failed');
           return null;
         })
@@ -710,7 +712,7 @@ export async function visitorMessage({
       : `${result.answer}${(!products && suggestions?.text) || ''}`,
     citations: cited.length ? cited : null,
     confidence: result.confidence,
-    payload: spoken ? { ...payload, voiceSeconds: spoken.seconds } : payload,
+    payload: spoken ? { ...payload, voiceSeconds: spoken.seconds, voiceReply: true } : payload,
   });
   let handoffReason = result.handoff;
   if (handoffReason === 'sentiment' && !rules.handoffOnNegativeSentiment) handoffReason = null;
@@ -734,17 +736,21 @@ export function speakableText(text) {
 }
 
 /** Turn a reply into a stored voice note. Null when no speech is available. */
-async function speakReply(workspace, bot, conv, answer) {
+async function speakReply(workspace, bot, conv, answer, channel = 'widget') {
   const text = speakableText(answer);
   if (!text) return null;
   const tts = await resolveSpeech(workspace);
   if (!tts?.driver.speak) return null;
   const t0 = Date.now();
-  const { audio, mime } = await tts.driver.speak(text, { model: tts.model, voice: tts.voice });
+  const { audio, mime } = await tts.driver.speak(text, {
+    model: tts.model,
+    voice: tts.voice,
+    format: channel === 'whatsapp' ? 'opus' : 'mp3',
+  });
   const file = await storeUpload({
     buffer: audio,
-    filename: `reply.${mime === 'audio/wav' ? 'wav' : 'mp3'}`,
-    allowed: ['audio/mpeg', 'audio/wav', 'audio/x-wav'],
+    filename: `reply.${{ 'audio/wav': 'wav', 'audio/ogg': 'ogg' }[mime] ?? 'mp3'}`,
+    allowed: ['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/opus'],
     maxBytes: 8 * 1024 * 1024,
     workspaceId: workspace.id,
     purpose: `chat:${conv.public_id}`,

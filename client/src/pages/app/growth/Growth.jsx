@@ -1234,6 +1234,7 @@ function Setup({ base, data }) {
           .split(/\n|;/)
           .map((x) => x.trim())
           .filter(Boolean),
+        autoPlaces: s.autoPlaces !== false,
         senderName: s.senderName,
         signature: s.signature,
         reason: s.reason,
@@ -1548,7 +1549,7 @@ function Setup({ base, data }) {
           <Field
             label="Where to look"
             error={errors.places}
-            hint="Up to 100, one city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Hamilton, Ontario, Canada”. A whole country or state is only searched around its centre, so list cities (or let Suggest places do it). In Canada, Australia and New Zealand only addresses a business publishes itself are emailed; in the UK only companies; most EU countries are skipped."
+            hint="Up to 100, one city or area per line, with its state or country, e.g. “Ikeja, Lagos” or “Hamilton, Ontario, Canada”. List towns or areas; for a whole country or state the agent adds towns inside it. In Canada, Australia and New Zealand only addresses a business publishes itself are emailed; in the UK only companies; most EU countries are skipped."
           >
             {(p) => (
               <Textarea
@@ -1559,6 +1560,21 @@ function Setup({ base, data }) {
               />
             )}
           </Field>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Add nearby places by itself</p>
+              <p className="text-xs text-muted-foreground">
+                When your places have no new businesses left (or you listed a whole country or
+                state), the agent adds the nearest towns to this list and searches them. You can
+                remove any of them.
+              </p>
+            </div>
+            <Switch
+              label="Add nearby places by itself"
+              checked={s.autoPlaces !== false}
+              onChange={(v) => set({ autoPlaces: v })}
+            />
+          </div>
           <div className="min-w-0 rounded-lg border border-border p-3">
             <p className="text-sm font-medium">Suggest places</p>
             <p className="text-xs text-muted-foreground">

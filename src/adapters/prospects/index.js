@@ -13,6 +13,7 @@
  */
 import { providerFetch } from '../http.js';
 import { env } from '../../config/env.js';
+import { SETTING_DEFAULTS } from '../../config/defaults.js';
 import { getSetting, getSecret, brandName } from '../../modules/platform/settings.service.js';
 import { logger } from '../../lib/logger.js';
 
@@ -129,7 +130,61 @@ export async function geocode(place, cfg) {
     ...box,
     country: String(hit.address?.country_code ?? '').toUpperCase() || null,
     label: hit.display_name ?? place,
+    // A whole country or state: searched around its centre; the agent adds its towns (D-220).
+    broad: ['country', 'state', 'region', 'province'].includes(hit.addresstype),
   };
+}
+
+/** The plain words in a category's OSM filters: '["amenity"~"^(cafe|bar)$"]' → ['cafe', 'bar']. */
+export function osmWords(filters) {
+  const out = [];
+  for (const f of filters ?? []) {
+    const m = String(f).match(/"[^"]+"\s*(=|~)\s*"\^?\(?([^"$)]+)\)?\$?"/);
+    if (m) out.push(...m[2].split('|').map((w) => w.replace(/[_:]/g, ' ').trim()));
+  }
+  return [...new Set(out.filter((w) => /^[a-z ]{3,}$/i.test(w)))];
+}
+
+/**
+ * Second free source (D-220): Nominatim's own "<kind> in <place>" search, used when every Overpass
+ * server is busy. Fewer results (40 a search), but a separate service, so one outage doesn't stop
+ * discovery. Only businesses that publish a website, email or phone are kept.
+ */
+async function nominatimKind(c, box, place, cfg) {
+  const out = [];
+  for (const word of (osmWords(c.osm).length ? osmWords(c.osm) : [c.label]).slice(0, 3)) {
+    await politeGap(cfg.osm.minGapMs);
+    const q = new URLSearchParams({
+      q: word,
+      format: 'jsonv2',
+      limit: '40',
+      extratags: '1',
+      addressdetails: '1',
+      viewbox: `${box.west},${box.north},${box.east},${box.south}`,
+      bounded: '1',
+    });
+    const { json } = await providerFetch(`${cfg.osm.nominatimUrl}?${q}`, {
+      headers: { ...(await osmHeaders(cfg)), 'accept-language': 'en' },
+      timeoutMs: 15_000,
+    });
+    for (const h of Array.isArray(json) ? json : []) {
+      const t = h.extratags ?? {};
+      const name = h.name || String(h.display_name ?? '').split(',')[0];
+      if (
+        !name ||
+        !tag(t, 'website', 'contact:website', 'email', 'contact:email', 'phone', 'contact:phone')
+      )
+        continue;
+      out.push(
+        ...fromOverpass([{ type: h.osm_type, id: h.osm_id, tags: { ...t, name } }], {
+          category: c.key,
+          country: String(h.address?.country_code ?? box.country ?? '').toUpperCase() || null,
+          city: h.address?.city ?? h.address?.town ?? place.split(',')[0].trim(),
+        }),
+      );
+    }
+  }
+  return out;
 }
 
 /** Overpass QL for businesses of the given tag filters that publish a website or an email. */
@@ -178,7 +233,17 @@ export function fromOverpass(elements, { category, country, city }) {
 
 /** POST a query to the first Overpass server that answers; skips servers cooling down. */
 async function overpass(query, cfg) {
-  const urls = [cfg.osm.overpassUrl, ...(cfg.osm.overpassFallbacks ?? [])].filter(Boolean);
+  // Saved settings keep their own list: the built-in mirrors are always tried after it (D-220).
+  const urls = [
+    ...new Set(
+      [
+        cfg.osm.overpassUrl,
+        ...(cfg.osm.overpassFallbacks ?? []),
+        SETTING_DEFAULTS.growth.osm.overpassUrl,
+        ...SETTING_DEFAULTS.growth.osm.overpassFallbacks,
+      ].filter(Boolean),
+    ),
+  ];
   const headers = {
     ...(await osmHeaders(cfg)),
     'content-type': 'application/x-www-form-urlencoded',
@@ -217,15 +282,33 @@ async function osmFind({ categories, place, limit, exclude, rotate = 0 }, cfg) {
   // already has; kinds are visited in a rotating order until enough new ones are found.
   const lists = [];
   let total = 0;
+  // Overpass busy (every server): the rest of this search goes through Nominatim instead (D-220).
+  let busy = null;
   for (const c of rotated(categories, rotate)) {
     if (total >= limit) break;
-    await politeGap(cfg.osm.minGapMs);
-    const json = await overpass(overpassQuery(c.osm, box, cfg.osm.window ?? 300), cfg);
-    const fresh = fromOverpass(json?.elements, {
-      category: c.key,
-      country: box.country,
-      city: place.split(',')[0].trim(),
-    }).filter((l) => !knownListing(l, exclude));
+    let rows;
+    if (!busy) {
+      await politeGap(cfg.osm.minGapMs);
+      try {
+        const json = await overpass(overpassQuery(c.osm, box, cfg.osm.window ?? 300), cfg);
+        rows = fromOverpass(json?.elements, {
+          category: c.key,
+          country: box.country,
+          city: place.split(',')[0].trim(),
+        });
+      } catch (err) {
+        const s = Number(err.status);
+        if (s && s < 500 && ![403, 406, 429].includes(s)) throw err;
+        busy = err;
+      }
+    }
+    if (busy) {
+      if (cfg.osm.nominatimFallback === false) throw busy;
+      rows = await nominatimKind(c, box, place, cfg).catch((err) => {
+        throw Object.assign(err, { overpass: busy });
+      });
+    }
+    const fresh = rows.filter((l) => !knownListing(l, exclude));
     lists.push(fresh);
     total += fresh.length;
   }
@@ -234,6 +317,8 @@ async function osmFind({ categories, place, limit, exclude, rotate = 0 }, cfg) {
     placeLabel: box.label,
     country: box.country,
     clamped: box.clamped,
+    broad: box.broad,
+    via: busy ? 'nominatim' : 'overpass',
   };
 }
 
@@ -446,6 +531,7 @@ export async function findBusinesses(q) {
   let country = null;
   let placeLabel = null;
   let clamped = false;
+  let broad = false;
   let firstError = null;
   // Google searched this place without trouble: the free map only tops it up, so its outages (and its
   // "place not found") are not the business's problem and aren't reported.
@@ -470,6 +556,7 @@ export async function findBusinesses(q) {
       country = country ?? osm.country;
       placeLabel = osm.placeLabel;
       clamped = osm.clamped;
+      broad = osm.broad;
     } catch (err) {
       if (googleOk)
         logger.info({ err: err.message, place: q.place }, 'growth: free map top-up skipped');
@@ -479,7 +566,7 @@ export async function findBusinesses(q) {
   if (listings.length < q.limit) listings.push(...(await braveFind(q, cfg).catch(() => [])));
   // Only report a failure when nothing worked.
   if (!listings.length && firstError) throw firstError;
-  return { listings: listings.slice(0, q.limit), placeLabel, country, clamped };
+  return { listings: listings.slice(0, q.limit), placeLabel, country, clamped, broad };
 }
 
 // ---------------------------------------------------------------- demo

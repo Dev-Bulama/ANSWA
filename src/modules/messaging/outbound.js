@@ -329,7 +329,15 @@ registerJob('messaging.send', async ({ messageId }, job) => {
     const warming = asCards
       ? import('../commerce/card-image.js').then((x) => x.warmCardImages(cards.map((c) => c.image)))
       : null;
-    const r = await driver.send(msg);
+    // A spoken reply (D-220): WhatsApp audio has no caption, so the voice note goes first, then the
+    // words (with their buttons and links). A failed voice note never holds up the answer.
+    let r;
+    if (payload.voiceReply && msg.media?.mime?.startsWith('audio/') && msg.text) {
+      await driver
+        .send({ ...msg, text: '', buttons: null, flow: null })
+        .catch((err) => logger.warn({ err: err.message }, 'voice reply not delivered'));
+      r = await driver.send({ ...msg, media: null });
+    } else r = await driver.send(msg);
     if (partner) await (await import('./gupshup-partner.js')).countPartnerSend(channel);
     if (platformSms) await (await import('./platform-sms.js')).countSmsSend(channel, msg.text);
     await db('messages')

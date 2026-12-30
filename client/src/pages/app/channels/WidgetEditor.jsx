@@ -757,7 +757,7 @@ function Behaviour({ c, set, errors, timezone }) {
         </Row>
         <Row
           title="Reply with a voice note"
-          hint="The assistant speaks its answer as a voice note, with the words written underneath."
+          hint="The assistant speaks its answer as a voice note, with the words written underneath. Also used on WhatsApp numbers that use this assistant."
         >
           <Select
             aria-label="Reply with a voice note"

@@ -143,13 +143,13 @@ export function openaiDriver({
       return { text: (JSON.parse(text).text ?? '').trim() };
     },
 
-    /** Text to speech (voice-note replies). Returns MP3 bytes. */
-    async speak(input, { model, voice, signal } = {}) {
+    /** Text to speech (voice-note replies): MP3, or Ogg Opus for WhatsApp voice notes. */
+    async speak(input, { model, voice, format = 'mp3', signal } = {}) {
       const timeout = AbortSignal.timeout(60_000);
       const res = await getProviderFetch()(`${base}/audio/speech`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ model, voice, input, response_format: 'mp3' }),
+        body: JSON.stringify({ model, voice, input, response_format: format }),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (!res.ok) {
@@ -162,7 +162,10 @@ export function openaiDriver({
         }
         throw Object.assign(new Error(`OpenAI ${res.status}: ${msg}`), { status: res.status });
       }
-      return { audio: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg' };
+      return {
+        audio: Buffer.from(await res.arrayBuffer()),
+        mime: format === 'opus' ? 'audio/ogg' : 'audio/mpeg',
+      };
     },
 
     async embed(texts, { model, dims }) {

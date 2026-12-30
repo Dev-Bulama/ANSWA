@@ -68,12 +68,64 @@ describe('OSM business discovery', () => {
       expect(servers).toEqual(['overpass-api.de', 'overpass.private.coffee']);
       // The search box is city-sized around the centre, not the whole state.
       const query = decodeURIComponent(calls[1].body.slice(5));
-      expect(query).toContain('(30.7,-100.3,31.3,-99.7)');
+      expect(query).toContain('(30.8,-100.2,31.2,-99.8)');
 
       // The refusing server is left alone for a while: the next search goes straight to the fallback.
       calls.length = 0;
       await findBusinesses(q);
       expect(calls.slice(1).map((c) => new URL(c.url).host)).toEqual(['overpass.private.coffee']);
+    },
+  );
+
+  it.skipIf(env.DEMO_MODE === 'on')(
+    'searches with Nominatim when every Overpass server is busy (D-220)',
+    async () => {
+      setProviderFetch(async (url, init) => {
+        const u = String(url);
+        calls.push({ url: u, body: init.body });
+        if (u.includes('nominatim') && new URL(u).searchParams.get('extratags'))
+          return json([
+            {
+              osm_type: 'node',
+              osm_id: 77,
+              name: 'Yaba Pharmacy',
+              extratags: { website: 'https://yabapharm.example', phone: '+234 801 000 0000' },
+              address: { city: 'Lagos', country_code: 'ng' },
+            },
+            { osm_type: 'node', osm_id: 78, name: 'No Contact Chemist', extratags: {} },
+          ]);
+        if (u.includes('nominatim'))
+          return json([
+            {
+              boundingbox: ['6.4', '6.6', '3.3', '3.5'],
+              lat: '6.5',
+              lon: '3.4',
+              display_name: 'Yaba, Lagos, Nigeria',
+              addresstype: 'suburb',
+              address: { country_code: 'ng' },
+            },
+          ]);
+        return new Response('<html>busy</html>', { status: 503 });
+      });
+      const r = await findBusinesses({
+        categories: [{ key: 'pharmacy', label: 'Pharmacies', osm: ['["amenity"="pharmacy"]'] }],
+        place: 'Yaba, Lagos',
+        limit: 5,
+      });
+      expect(r.listings).toEqual([
+        expect.objectContaining({
+          name: 'Yaba Pharmacy',
+          website: 'https://yabapharm.example',
+          country: 'NG',
+          sourceRef: 'node/77',
+        }),
+      ]);
+      expect(r.broad).toBe(false);
+      // Every mirror was tried before falling back.
+      expect(calls.filter((c) => !c.url.includes('nominatim')).length).toBeGreaterThanOrEqual(3);
+      const search = new URL(calls.at(-1).url).searchParams;
+      expect(search.get('q')).toBe('pharmacy');
+      expect(search.get('bounded')).toBe('1');
     },
   );
 

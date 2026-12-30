@@ -57,6 +57,7 @@ import { AUDIENCES, SOLO_CATEGORIES, partyOf, wanted } from './party.js';
 import { categoryOf } from './plan.js';
 import { bestContact } from './people.js';
 import { checkEmail, checkPhone } from './verify.js';
+import { nearbyPlaces } from './places.js';
 import { classifyReply, theirWords } from './replies.js';
 import { leadScore, needOf, reasonOf } from './scoring.js';
 import { agentTemplates } from './templates.js';
@@ -75,6 +76,8 @@ export const settingsSchema = z.object({
   idealCustomer: z.string().trim().max(400).optional(),
   categories: z.array(z.enum(CATEGORY_KEYS)).max(20).optional(),
   places: z.array(z.string().trim().min(2).max(120)).max(100).optional(),
+  // Add nearby places by itself when the listed ones have nothing new (D-220).
+  autoPlaces: z.boolean().optional(),
   senderName: z.string().trim().max(80).optional(),
   signature: z.string().trim().max(300).optional(),
   reason: z.string().trim().max(200).optional(),
@@ -116,6 +119,7 @@ const DEFAULTS = {
   idealCustomer: '',
   categories: [],
   places: [],
+  autoPlaces: true,
   senderName: '',
   signature: '',
   reason: '',
@@ -506,6 +510,8 @@ export async function discover(agentId) {
   let found = 0;
   const problems = [];
   const searched = [];
+  // Entries that are a whole country or state ("Nigeria, Ghana"): towns inside them are added (D-220).
+  const broad = [];
   for (const place of order) {
     if (found >= limit || Date.now() > budget) break;
     // Share the batch between the places still to search.
@@ -516,7 +522,12 @@ export async function discover(agentId) {
       continue;
     }
     try {
-      const { listings, country, notFound } = await findBusinesses({
+      const {
+        listings,
+        country,
+        notFound,
+        broad: tooBig,
+      } = await findBusinesses({
         categories,
         place,
         limit: share * 2,
@@ -530,6 +541,7 @@ export async function discover(agentId) {
         continue;
       }
       searched.push(place);
+      if (tooBig) broad.push(place);
       if (!listings.length) exhausted[place] = { at: new Date().toISOString(), sig };
       let here = 0;
       for (const l of listings) {
@@ -554,7 +566,7 @@ export async function discover(agentId) {
       }
     } catch (err) {
       logger.warn({ err, agentId }, 'growth discovery failed');
-      problems.push(`Couldn’t search ${place} right now (${osmProblem(err)}).`);
+      problems.push({ place, why: osmProblem(err) });
     }
   }
   // Places whose listings are all known still get intent and buyer-post searches.
@@ -574,6 +586,26 @@ export async function discover(agentId) {
         found += 1;
       },
     });
+  // Nothing new where it looked (or a whole country/state was listed): add the nearest towns by itself
+  // and look there soon (D-220). Capped, and only places the owner hasn't listed.
+  const autoAdded = Array.isArray(s.autoAdded) ? s.autoAdded : [];
+  let added = [];
+  const placeRoom = Math.min(100 - s.places.length, (cfg.maxAutoPlaces ?? 12) - autoAdded.length);
+  if (
+    s.autoPlaces !== false &&
+    categories.length &&
+    placeRoom > 0 &&
+    (broad.length || (found === 0 && searched.length > 0))
+  ) {
+    const own = s.places.filter((p) => !autoAdded.includes(p));
+    added = await nearbyPlaces(ws, s.places, {
+      count: Math.min(placeRoom, broad.length ? 5 : 3),
+      near: broad.length ? broad : own.length ? own : s.places,
+    }).catch((err) => {
+      logger.warn({ err: err.message, agentId }, 'growth: nearby places failed');
+      return [];
+    });
+  }
   const failedAll = problems.length && !searched.length;
   const soon = new Date(Date.now() + (cfg.retryAfterErrorMinutes ?? 60) * 60_000);
   // Long lists: the next run starts after the last place tried, and comes back soon when the time
@@ -582,8 +614,9 @@ export async function discover(agentId) {
   const unfinished = tried < order.length && found < limit;
   // Every place searched to the end: say so, so the owner can widen the search.
   const allDone = categories.length > 0 && s.places.every((place) => exhausted[place]);
-  const searchNotice =
-    allDone && !found
+  const searchNotice = added.length
+    ? `${broad.length ? `${listPlaces(broad)} is a big area, so we` : 'Nothing new was left where we looked, so we'} added nearby places to search: ${added.join('; ')}. You can remove them in Settings.`
+    : allDone && !found
       ? `Every ${categories.length === 1 ? categories[0].label.toLowerCase() : 'business of the kinds you chose'} we could find in ${listPlaces(s.places)} is already on your list. Add more places or kinds of business to keep finding new ones.`
       : null;
   const fresh = settingsOf((await db('growth_agents').where({ id: agent.id }).first()) ?? agent);
@@ -592,6 +625,9 @@ export async function discover(agentId) {
     .update({
       settings: JSON.stringify({
         ...fresh,
+        ...(added.length
+          ? { places: [...fresh.places, ...added], autoAdded: [...autoAdded, ...added] }
+          : {}),
         placeIndex: (start + Math.max(1, tried)) % s.places.length,
         discoveryRuns: run,
         exhausted,
@@ -602,15 +638,32 @@ export async function discover(agentId) {
       }),
       last_discovery_at: new Date(),
       // Something failed: try again within the hour instead of tomorrow.
-      next_discovery_at:
-        problems.length || unfinished
+      next_discovery_at: added.length
+        ? new Date(Date.now() + 15 * 60_000)
+        : problems.length || unfinished
           ? new Date(Math.min(soon.getTime(), Date.now() + 30 * 60_000 * (unfinished ? 1 : 2)))
           : next,
       last_error: problems.length
-        ? `${problems.slice(0, 3).join(' ')}${failedAll ? ' We’ll try again within the hour.' : ' The other places were searched; we’ll retry these within the hour.'}`
+        ? `${problemText(problems)}${failedAll ? ' We’ll try again within the hour.' : ' The other places were searched; we’ll retry these within the hour.'}`
         : null,
     });
-  return { found, searched, problems };
+  return { found, searched, problems, added };
+}
+
+/** One sentence per reason ("Couldn’t search A; B and C right now (busy)."), not one per place. */
+export function problemText(problems) {
+  const texts = problems.filter((p) => typeof p === 'string');
+  const byWhy = new Map();
+  for (const p of problems.filter((x) => typeof x !== 'string'))
+    byWhy.set(p.why, [...(byWhy.get(p.why) ?? []), p.place]);
+  for (const [why, places] of byWhy) {
+    const names =
+      places.length > 4
+        ? `${places.slice(0, 4).join('; ')} and ${places.length - 4} more`
+        : places.join('; ');
+    texts.unshift(`Couldn’t search ${names} right now (${why}).`);
+  }
+  return texts.slice(0, 4).join(' ');
 }
 
 /**
