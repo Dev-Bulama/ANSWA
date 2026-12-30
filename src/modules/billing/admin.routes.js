@@ -53,6 +53,12 @@ const LIMIT_KEYS = [
   'growth_prospects_yearly',
   'growth_daily_emails',
   'growth_daily_emails_yearly',
+  'voice_minutes_ng',
+  'email_templates',
+  'orders_box',
+  'sms_blast_numbers',
+  'sms_blast_numbers_yearly',
+  'campaign_emails',
 ];
 const planSchema = z.object({
   name: z.string().trim().min(2).max(64),

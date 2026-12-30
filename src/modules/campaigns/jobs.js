@@ -11,7 +11,8 @@ import { registerJob } from '../../jobs/registry.js';
 import { getSetting } from '../platform/settings.service.js';
 import { notifyWorkspace } from '../notifications/service.js';
 import { eligibility, variantsOf } from './service.js';
-import { deliver, trackUrl, unsubscribeUrlFor } from './deliver.js';
+import { deliver, trackUrl, unsubscribeUrlFor, openUrlFor } from './deliver.js';
+import { takeEmail, returnEmail, pauseCampaign, checkHealth } from './email.js';
 import { personalize, trackLinks } from './personalize.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -64,6 +65,15 @@ registerJob('campaigns.batch', async ({ campaignId }) => {
       await set({ status: 'skipped', skip_reason: e.reason });
       continue;
     }
+    const isEmail = c.channel_type === 'email';
+    // Monthly campaign email allowance (D-215): counted as each email goes; pause when it runs out.
+    if (isEmail && !(await takeEmail(ws))) {
+      await pauseCampaign(
+        c,
+        'This month’s campaign email allowance is used up. Upgrade your plan, or resume next month to send the rest.',
+      );
+      return;
+    }
     const v = variants[r.variant] ?? variants.A;
     const body = trackLinks(personalize(v.body, contact, ws), links, (i) => trackUrl(r.token, i));
     try {
@@ -79,6 +89,7 @@ registerJob('campaigns.batch', async ({ campaignId }) => {
           : null,
         templateVars: (json(v.template_vars) ?? []).map((x) => personalize(x, contact, ws)),
         unsubscribeUrl: unsubscribeUrlFor(r.token),
+        openUrl: isEmail ? openUrlFor(r.token) : undefined,
         payload: { campaign: c.public_id, recipient: r.token },
       });
       await set({
@@ -87,12 +98,18 @@ registerJob('campaigns.batch', async ({ campaignId }) => {
         message_id: out.messageId ?? null,
         address: String(out.address).slice(0, 191),
         skip_reason: null,
-        ...(c.channel_type === 'email' ? { delivered_at: new Date(), status: 'delivered' } : {}),
+        ...(isEmail ? { provider_id: out.providerId ?? null } : {}),
       });
+      if (isEmail && out.sentFrom && c.sent_from !== out.sentFrom) {
+        c.sent_from = out.sentFrom;
+        await db('campaigns').where({ id: c.id }).update({ sent_from: out.sentFrom });
+      }
     } catch (err) {
+      if (isEmail) await returnEmail(ws);
       await set({ status: 'failed', error: String(err.message).slice(0, 300) });
     }
   }
+  if (c.channel_type === 'email' && (await checkHealth(c.id))) return;
   const left = await db('campaign_recipients')
     .where({ campaign_id: c.id })
     .whereIn('status', ['queued', 'deferred'])

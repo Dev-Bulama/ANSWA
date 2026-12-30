@@ -21,6 +21,11 @@ export const EVENTS = [
     defaults: ['in_app', 'email'],
   },
   {
+    key: 'campaign',
+    label: 'A campaign was paused (bounces, spam reports or monthly email allowance)',
+    defaults: ['in_app', 'email'],
+  },
+  {
     key: 'sms_agent',
     label: 'Large SMS sends: progress, pauses and finish',
     defaults: ['in_app', 'email'],

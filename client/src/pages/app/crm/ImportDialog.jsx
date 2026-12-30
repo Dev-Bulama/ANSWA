@@ -32,6 +32,7 @@ export function ImportDialog({ open, onClose }) {
   const [preview, setPreview] = useState(null);
   const [mapping, setMapping] = useState({});
   const [updateExisting, setUpdateExisting] = useState(true);
+  const [consent, setConsent] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -69,6 +70,7 @@ export function ImportDialog({ open, onClose }) {
         csv,
         mapping,
         updateExisting,
+        consent,
       });
       setResult(r);
       qc.invalidateQueries({ queryKey: ['contacts', workspace.id] });
@@ -125,6 +127,7 @@ export function ImportDialog({ open, onClose }) {
         <div className="space-y-3">
           <Alert variant="success" title="Import finished">
             {result.created} added · {result.updated} updated · {result.skipped} skipped
+            {result.consented ? ` · ${result.consented} can now get marketing messages` : ''}
           </Alert>
           {result.errors.length > 0 && (
             <ul className="max-h-48 overflow-y-auto rounded-lg border border-border p-3 text-sm">
@@ -207,6 +210,21 @@ export function ImportDialog({ open, onClose }) {
               onChange={(e) => setUpdateExisting(e.target.checked)}
             />
             Fill in missing details on contacts we already have
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[var(--color-primary)]"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+            />
+            <span>
+              Everyone in this file agreed to get marketing messages from us{' '}
+              <span className="text-muted-foreground">
+                (needed to send them broadcasts and emails; anyone who already said no stays opted
+                out)
+              </span>
+            </span>
           </label>
         </div>
       )}

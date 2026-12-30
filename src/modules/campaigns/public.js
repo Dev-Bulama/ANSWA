@@ -39,7 +39,27 @@ async function unsubscribe(r) {
   }
 }
 
+// 43-byte transparent GIF for open tracking.
+const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
 export function registerCampaignPages(router) {
+  // Open tracking (D-215). Registered before /r/:token/:idx so "o.gif" isn't read as a link.
+  router.get(
+    '/r/:token/o.gif',
+    rateLimit({ name: 'campaign-open', limit: 120, windowSec: 60, key: (req) => req.ip }),
+    async (req, res) => {
+      if (valid(req.params.token)) {
+        const { markOpened } = await import('./email.js');
+        await markOpened(req.params.token).catch(() => {});
+      }
+      res.set({
+        'Content-Type': 'image/gif',
+        'Cache-Control': 'no-store, max-age=0',
+        'Content-Length': PIXEL.length,
+      });
+      res.end(PIXEL);
+    },
+  );
   router.get(
     '/r/:token/:idx',
     rateLimit({ name: 'campaign-click', limit: 60, windowSec: 60, key: (req) => req.ip }),

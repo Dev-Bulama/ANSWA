@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/form';
-import { Badge, ErrorState, PageHeader, Skeleton, Stat } from '@/components/ui/misc';
+import { Alert, Badge, ErrorState, PageHeader, Skeleton, Stat } from '@/components/ui/misc';
 import { Pagination, Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { CampaignStatus, CHANNEL_LABEL, pct } from './common';
 
@@ -25,11 +25,11 @@ const R_STATUS = {
   skipped: 'Skipped',
 };
 
-function Funnel({ s }) {
+function Funnel({ s, email }) {
   const steps = [
     ['Sent', s.sent],
     ['Delivered', s.delivered],
-    ['Read', s.read],
+    [email ? 'Opened' : 'Read', s.read],
     ['Clicked', s.clicked],
     ['Replied', s.replied],
   ];
@@ -246,13 +246,29 @@ export default function CampaignDetail() {
           </div>
         }
       />
+      {c.status === 'paused' && c.pauseReason && (
+        <Alert variant="warning" title="Paused automatically" className="mb-4">
+          {c.pauseReason}
+        </Alert>
+      )}
+      {c.channelType === 'email' && c.sentFrom && (
+        <p className="mb-3 text-sm text-muted-foreground">Sent from {c.sentFrom}</p>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Sent"
           value={s.sent.toLocaleString()}
           hint={s.pending ? `${s.pending} still to send` : `of ${s.recipients} recipients`}
         />
-        <Stat label="Delivered" value={pct(s.deliveryRate)} hint={`${s.delivered} people`} />
+        {c.channelType === 'email' ? (
+          <Stat
+            label="Opened"
+            value={pct(s.openRate)}
+            hint={`${s.delivered} delivered · ${s.bounced} bounced`}
+          />
+        ) : (
+          <Stat label="Delivered" value={pct(s.deliveryRate)} hint={`${s.delivered} people`} />
+        )}
         <Stat
           label="Clicked"
           value={pct(s.clickRate)}
@@ -270,11 +286,15 @@ export default function CampaignDetail() {
             <CardTitle>Funnel</CardTitle>
             <CardDescription>
               {s.unsubscribed ? `${s.unsubscribed} unsubscribed · ` : ''}
+              {s.bounced ? `${s.bounced} bounced · ` : ''}
+              {s.complained ? `${s.complained} marked as spam · ` : ''}
               {s.failed} failed
+              {c.channelType === 'email' &&
+                ' · Opens are approximate: some mail apps open every email, others block images.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Funnel s={s} />
+            <Funnel s={s} email={c.channelType === 'email'} />
           </CardContent>
         </Card>
         <Card className="min-w-0">

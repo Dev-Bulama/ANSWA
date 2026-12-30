@@ -10,6 +10,7 @@ export function CampaignTabs() {
         ['campaigns/drips', 'Drip sequences'],
         ['campaigns/bulk-sms', 'Bulk SMS'],
         ['campaigns/sms-agent', 'SMS agent'],
+        ['campaigns/bulk-email', 'Bulk email'],
       ]}
     />
   );

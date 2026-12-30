@@ -91,12 +91,21 @@ async function tagIdsByName(repo, names) {
   return ids;
 }
 
-export async function runImport(ctx, text, mapping, { tagIds = [], updateExisting = true } = {}) {
+/**
+ * `consent`: the business confirmed everyone in the file agreed to hear from it (D-215). Each contact
+ * with an email or phone gets a marketing consent for every channel, unless they already said no.
+ */
+export async function runImport(
+  ctx,
+  text,
+  mapping,
+  { tagIds = [], updateExisting = true, consent = false } = {},
+) {
   const res = parse(text);
   const extraTags = tagIds.length
     ? await ctx.repo.table('tags').whereIn('public_id', tagIds).pluck('id')
     : [];
-  const out = { created: 0, updated: 0, skipped: 0, errors: [] };
+  const out = { created: 0, updated: 0, skipped: 0, errors: [], consented: 0 };
   for (const [i, r] of res.data.entries()) {
     const v = {};
     const custom = {};
@@ -180,9 +189,29 @@ export async function runImport(ctx, text, mapping, { tagIds = [], updateExistin
         'INSERT IGNORE INTO contact_tags (workspace_id, contact_id, tag_id) VALUES (?,?,?)',
         [ctx.workspace.id, id, t],
       );
+    if (consent && (email || phone) && (await grantImportConsent(ctx, id))) out.consented += 1;
     queueScore(ctx.workspace.id, id);
   }
   return out;
+}
+
+/** Record marketing consent for an imported contact, never overruling a "no" (revoked or STOP). */
+async function grantImportConsent(ctx, contactId) {
+  const latest = await db('consents')
+    .where({ workspace_id: ctx.workspace.id, contact_id: contactId, purpose: 'marketing' })
+    .orderBy('id', 'desc')
+    .first('status');
+  if (latest) return false;
+  await ctx.repo.insert('consents', {
+    contact_id: contactId,
+    channel: 'all',
+    purpose: 'marketing',
+    status: 'granted',
+    source: 'csv_import',
+    wording: 'The business confirmed this person agreed to receive marketing messages from it.',
+    recorded_by: ctx.user?.id ?? null,
+  });
+  return true;
 }
 
 /** Spreadsheet apps execute cells starting with = + - @ (CSV injection): neutralise them. */

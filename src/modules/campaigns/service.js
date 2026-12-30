@@ -40,6 +40,9 @@ export async function audienceQuery(ws, audience = {}) {
 export async function eligibility(ws, type, contact, { now = new Date(), quietHours = true } = {}) {
   if (type === 'email') {
     if (!contact.email) return { ok: false, reason: 'No email address' };
+    const { isSuppressed } = await import('./email.js');
+    if (await isSuppressed(ws.id, contact.email))
+      return { ok: false, reason: 'Email bounced or was reported as spam before' };
     const r = await canContact(ws, {
       email: contact.email,
       contactId: contact.id,
@@ -85,6 +88,8 @@ export function serializeCampaign(c, variants = [], stats = null) {
     startedAt: c.started_at,
     finishedAt: c.finished_at,
     estimate: json(c.estimate),
+    pauseReason: c.pause_reason ?? null,
+    sentFrom: c.sent_from ?? null,
     variants: variants.map((v) => ({
       key: v.key,
       subject: v.subject,
@@ -239,6 +244,18 @@ export async function launch(ws, c, { userId = null } = {}) {
       422,
       { details: { excluded: est.excluded } },
     );
+  if (c.channel_type === 'email') {
+    // Monthly campaign email allowance (D-215).
+    const { emailAllowance } = await import('./email.js');
+    const a = await emailAllowance(ws);
+    if (a.left != null && est.eligible > a.left)
+      throw new AppError(
+        'PLAN_LIMIT',
+        `This campaign sends ${est.eligible.toLocaleString('en')} emails but only ${a.left.toLocaleString('en')} are left on your plan this month. Upgrade, or send to fewer people.`,
+        402,
+        { cta: ['upgrade'], details: { limit: 'campaign_emails', max: a.limit, current: a.used } },
+      );
+  }
   const variants = await variantsOf(c.id);
   const links = extractLinks(...variants.map((v) => v.body));
   await db('campaign_links').where({ campaign_id: c.id }).delete();
@@ -285,6 +302,7 @@ export async function launch(ws, c, { userId = null } = {}) {
 const RANKED = ['queued', 'deferred', 'sent', 'delivered', 'read'];
 
 export async function stats(c) {
+  const email = c.channel_type === 'email';
   const rows = await db('campaign_recipients')
     .where({ campaign_id: c.id })
     .select(
@@ -296,6 +314,9 @@ export async function stats(c) {
       'unsubscribed_at',
       'sent_at',
       'contact_id',
+      'bounced_at',
+      'complained_at',
+      'read_at',
     );
   const blank = () => ({
     recipients: 0,
@@ -308,6 +329,8 @@ export async function stats(c) {
     failed: 0,
     skipped: 0,
     pending: 0,
+    bounced: 0,
+    complained: 0,
   });
   const total = blank();
   const byVariant = { A: blank(), B: blank() };
@@ -326,6 +349,11 @@ export async function stats(c) {
       if (r.clicked_at) t.clicked++;
       if (r.replied_at) t.replied++;
       if (r.unsubscribed_at) t.unsubscribed++;
+      if (r.bounced_at) t.bounced++;
+      if (r.complained_at) t.complained++;
+      // Email: anything sent that didn't bounce or fail reached a mail server (D-215); opens are reads.
+      if (email && r.status === 'sent' && !r.bounced_at) t.delivered++;
+      if (email && r.read_at && rank < 4) t.read++;
     }
     if (r.status === 'skipped')
       skipped[r.skip_reason ?? 'Other'] = (skipped[r.skip_reason ?? 'Other'] ?? 0) + 1;
@@ -373,6 +401,8 @@ export async function stats(c) {
   return {
     ...total,
     deliveryRate: rate(total.delivered, total.sent),
+    openRate: email ? rate(total.read, total.sent) : null,
+    bounceRate: email ? rate(total.bounced, total.sent) : null,
     clickRate: rate(total.clicked, total.sent),
     replyRate: rate(total.replied, total.sent),
     byVariant,

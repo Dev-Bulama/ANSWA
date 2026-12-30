@@ -40,6 +40,7 @@ import '../modules/receptionist/whatsapp-calls.js';
 import '../modules/invoicing/service.js';
 import '../modules/automations/service.js';
 import '../modules/campaigns/jobs.js';
+import '../modules/campaigns/bulk-email.js';
 import '../modules/billing/jobs.js';
 import '../modules/billing/owner-alerts.js';
 import '../modules/privacy/retention.js';

@@ -2942,3 +2942,43 @@ millions. The SMS agent is a separate path for one message to a very large list,
   texts (153 a page): `platform-sms.js`, `bulk-sms.js` and the Bulk SMS page now use network page counting
   (`smsSegments`, client `lib/sms.js`). Bulk SMS saved up to 10,000 pasted numbers inside the request, which the host's
   ~60 s proxy cut could break: job `messaging.bulk.launch` now saves them and launches the campaign.
+
+## D-215: Email campaigns: consent on import, Bulk email, own-domain sending, monthly allowance, real results
+
+An audit of SMS and email found four gaps in email campaigns.
+
+- **Consent on contact import**: imported contacts had no consent, so every broadcast skipped them ("No marketing
+  consent on record"). `runImport(..., { consent })` and the "Everyone in this file agreed…" tick in
+  `ImportDialog.jsx` record a `channel: 'all'` marketing consent (source `csv_import`) for each contact with an email or
+  phone. If the contact already has any marketing consent row (granted or revoked), nothing is added, so an earlier
+  "no" stands. The import result adds `consented`.
+- **Bulk email** (`campaigns/bulk-email.js`, route `POST /email/bulk`, `GET /email/bulk/info`, SPA
+  `campaigns/BulkEmail.jsx` at `campaigns/bulk-email`): the email twin of Bulk SMS. Audiences are pasted/imported
+  addresses (≤ 20,000, `parseContacts`), a tag, or all contacts with an email. Check (`dryRun`) shows recipients,
+  skipped lines, already-bounced/unsubscribed addresses and the allowance. Pasted people need the consent tick; job
+  `campaigns.bulkEmail.launch` saves them (tag "Bulk email · name", email consent, never overruling a "no") and
+  launches a normal email campaign.
+- **Sender**: `campaignSender(ws)` sends from the business's own Business Email domain when it is active, sending is
+  verified and not paused, it isn't a connected mailbox, and it has finished warm-up (`sendCaps().warmingUp` false). The
+  From address is the default address (else the first one). Otherwise emails go from the platform address with the
+  business as display name and its email as Reply-To. Campaigns store `sent_from`. Warm-up is respected so a blast
+  doesn't burn a new domain.
+- **Allowance**: monthly limit `campaign_emails` (Free 100, Starter 2,000, Growth 10,000, Pro 50,000, Agency 100,000;
+  `usage_counters`). `launch()` refuses (402 `PLAN_LIMIT`) a campaign bigger than what is left. The batch counts each
+  email under a row lock (`takeEmail`), gives it back if the send fails, and pauses the campaign with `pause_reason`
+  when the allowance runs out mid-way. Resume clears the reason. Drips and review requests aren't counted (low volume).
+- **Results**: email recipients are `sent` with the provider's `provider_id`, not instantly `delivered`. Delivered =
+  sent and not bounced (or a delivery event). Opens come from a 1×1 pixel `/r/:token/o.gif` (registered before
+  `/r/:token/:idx`) and are labelled approximate. Bounce/complaint events reach `recordCampaignEvent` two ways: from
+  Business Email webhooks (`recordDeliveryEvent` falls back to campaigns when no thread email matches), and from the
+  platform sender via `POST /webhooks/email/events/platform/:token` (token = HMAC of the server secret; Resend,
+  Mailgun, Postmark, Brevo, SES via SNS with subscription confirmation to `sns.*.amazonaws.com` only). The URL is
+  shown in Admin → Settings → Email ("Bounces and spam reports").
+  - A bounce marks the recipient failed with `bounced_at` and suppresses the address (`email_suppressions`).
+  - A complaint suppresses the address, sets `unsubscribed_at` and revokes email consent.
+  - `eligibility()` skips suppressed addresses.
+  - `checkHealth` pauses a campaign once ≥ 50 have gone and > 8% bounced or > 0.3% complained (settings
+    `campaigns.email`), and notifies owners and admins (notification type `campaign`).
+- **Plan editor fix**: the admin plan schema's `LIMIT_KEYS` lacked `voice_minutes_ng`, `email_templates`,
+  `orders_box`, `sms_blast_numbers(_yearly)`, so saving a plan that had them failed; they are added with
+  `campaign_emails`.

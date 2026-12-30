@@ -16,6 +16,7 @@ export const MONTHLY = [
   'image_credits',
   'sms_messages',
   'google_review_replies',
+  'campaign_emails',
 ];
 
 export const LIMIT_LABELS = {
@@ -31,6 +32,7 @@ export const LIMIT_LABELS = {
   voice_minutes_ng: ['Nigerian line minute', 'Nigerian line minutes'],
   image_credits: ['image credit', 'image credits'],
   sms_messages: ['SMS sent through us', 'SMS sent through us'],
+  campaign_emails: ['campaign email a month', 'campaign emails a month'],
   google_review_replies: ['Google review reply', 'Google review replies'],
   monitors: ['monitor', 'monitors'],
   email_domains: ['email domain', 'email domains'],
@@ -189,6 +191,7 @@ export async function usage(workspace) {
     emailBytes,
     emailsToday,
     reviewReplies,
+    campaignEmails,
   ] = await Promise.all([
     count(db('bots').where({ workspace_id: ws }).whereNull('deleted_at')),
     count(db('workspace_members').where({ workspace_id: ws, via_agency: false })),
@@ -250,6 +253,9 @@ export async function usage(workspace) {
     db('usage_counters')
       .where({ workspace_id: ws, period, metric: 'google_review_replies' })
       .first('value'),
+    db('usage_counters')
+      .where({ workspace_id: ws, period, metric: 'campaign_emails' })
+      .first('value'),
   ]);
   return {
     bots,
@@ -270,6 +276,7 @@ export async function usage(workspace) {
     email_storage_mb: Math.ceil(Number(emailBytes?.n ?? 0) / 1_048_576),
     emails_per_day: emailsToday,
     google_review_replies: Number(reviewReplies?.value ?? 0),
+    campaign_emails: Number(campaignEmails?.value ?? 0),
   };
 }
 

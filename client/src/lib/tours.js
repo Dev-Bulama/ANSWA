@@ -593,6 +593,23 @@ export const TOURS = {
       },
     ],
   },
+  'campaigns/bulk-email': {
+    title: 'Bulk email',
+    steps: [
+      {
+        title: 'Email many people at once',
+        text: 'Paste or import email addresses, or pick a tag, write a subject and message, press Check to see who gets it, then Send.',
+      },
+      {
+        title: 'Only people who agreed',
+        text: 'Every email has an unsubscribe link. Addresses that bounce or report spam are left out next time, and a campaign with too many bounces pauses by itself.',
+      },
+      {
+        title: 'Your monthly allowance',
+        text: 'Your plan includes a number of campaign emails each month. With your own email domain set up, emails come from your address.',
+      },
+    ],
+  },
   'campaigns/sms-agent': {
     title: 'SMS agent',
     steps: [

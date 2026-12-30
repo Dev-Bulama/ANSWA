@@ -477,6 +477,8 @@ export const SETTING_DEFAULTS = {
     // Contacts per send batch (one job run).
     batchSize: 50,
     verify: true,
+    // Email campaigns (D-215): pause a campaign once enough have gone and the list looks bad.
+    email: { minSample: 50, pauseBounceRate: 0.08, pauseComplaintRate: 0.003 },
   },
   /** AI Content Studio (D-070). Image model, sizes and prices are data: check the provider's docs. */
   content: {

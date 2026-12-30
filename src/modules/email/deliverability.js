@@ -179,7 +179,11 @@ export async function recordDeliveryEvent({ providerId, type, recipient, detail 
         .first()
     : null;
   const ws = m?.workspace_id;
-  if (!ws) return false;
+  if (!ws) {
+    // Campaign emails sent from the business's own domain (D-215) aren't threads.
+    const { recordCampaignEvent } = await import('../campaigns/email.js');
+    return recordCampaignEvent({ providerId, type, recipient, detail });
+  }
   const status = { delivered: 'delivered', bounce: 'bounced', complaint: 'complained' }[type];
   if (status && !(status === 'delivered' && ['bounced', 'complained'].includes(m.status)))
     await db('email_messages')

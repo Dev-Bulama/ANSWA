@@ -348,6 +348,29 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'bulk-email',
+    category: 'grow',
+    title: 'Email many customers at once',
+    summary:
+      'Paste or import email addresses, or pick a tag, and send one email to everyone. Opens, clicks and bounces are tracked.',
+    minutes: 3,
+    app: 'campaigns/bulk-email',
+    steps: [
+      'Open **Campaigns → Bulk email**.',
+      'Choose who gets it: paste email addresses (one a line, or “email, name”), import a CSV from Excel or Google Sheets, or pick a tag or all your contacts.',
+      'Write a subject and the message. Write {{first_name}} to put in each person’s first name. Leave a blank line between paragraphs.',
+      'Press **Check**: it shows how many people get it, lines that weren’t email addresses, people who unsubscribed or bounced before, and how many of this month’s campaign emails it uses.',
+      'For pasted addresses, tick that these people agreed to get emails from you, then press **Send now**. The report is in **Campaigns → Broadcasts**.',
+    ],
+    tips: [
+      'Every email has an unsubscribe link. Addresses that bounce or report spam are left out of your next emails automatically.',
+      'If too many emails bounce (old or made-up addresses), the send pauses and tells you why. Clean the list, then press Resume.',
+      'Set up your own email domain (**Email**) and campaigns come from your address instead of {brand}’s, which more people open.',
+      'Importing contacts in **Contacts → Import**? Tick “Everyone in this file agreed to get marketing messages” so broadcasts can reach them.',
+      'Opens are approximate: some mail apps open every email, others block the image that counts opens. Clicks are exact.',
+    ],
+  },
+  {
     slug: 'reviews',
     category: 'grow',
     title: 'Get more Google reviews',

@@ -349,6 +349,22 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `messaging/routes.js`. `countSmsPages` in `platform-sms.js`; Bulk SMS pasted numbers go through job `messaging.bulk.launch`.
 - SPA `campaigns/SmsAgent.jsx` (`campaigns/sms-agent(/:blastId)`), page counting `client/src/lib/sms.js`. Tests `tests/api/sms-agent.test.js`.
 
+## Where things live (email campaigns, D-215)
+
+- `src/modules/campaigns/email.js`:
+  - `ownSendingDomain` / `campaignSender` (own warmed-up domain, else the platform address);
+  - `emailAllowance` / `takeEmail` / `returnEmail` (limit `campaign_emails`);
+  - `pauseCampaign` (`campaigns.pause_reason`), `checkHealth` (settings `campaigns.email`);
+  - `recordCampaignEvent` (bounce → suppress, complaint → suppress + revoke), `markOpened`, `isSuppressed`;
+  - `parsePlatformEvents`.
+- Delivery events: platform events webhook `/webhooks/email/events/platform/:token` (`platformEventsToken` in
+  `email/webhooks.js`); `recordDeliveryEvent` falls back to campaigns. Open pixel `/r/:token/o.gif` in `campaigns/public.js`.
+- Bulk email: `campaigns/bulk-email.js` (`bulkEmail`, job `campaigns.bulkEmail.launch`), routes `/email/bulk(/info)`;
+  SPA `campaigns/BulkEmail.jsx`.
+- Import consent: `runImport(..., { consent })` in `crm/csv.js`.
+- Admin card `BounceEvents` in `pages/admin/Settings.jsx` (`GET /api/admin/settings/email/events-url`).
+- Tests `tests/api/bulk-email.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

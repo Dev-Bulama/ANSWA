@@ -26,6 +26,7 @@ const LIMIT_LABELS = {
   voice_minutes_ng: 'Nigerian line minutes (empty = shared)',
   image_credits: 'Image credits',
   sms_messages: 'SMS through us / mo',
+  campaign_emails: 'Campaign emails / mo (empty = unlimited)',
   google_review_replies: 'Google review replies / mo (empty = unlimited)',
   monitors: 'Monitors',
   email_domains: 'Email domains',

@@ -1717,6 +1717,36 @@ adminRouter.post(
   },
 );
 
+// Where the platform email service should post bounces and spam reports for campaign emails (D-215).
+adminRouter.get(
+  '/settings/email/events-url',
+  requirePlatform('admin.settings.read'),
+  async (req, res) => {
+    const { platformEventsToken } = await import('../email/webhooks.js');
+    const { env } = await import('../../config/env.js');
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const r = await db('campaign_recipients')
+      .where('sent_at', '>=', since)
+      .whereNotNull('provider_id')
+      .select(
+        db.raw('COUNT(*) as sent'),
+        db.raw('SUM(bounced_at IS NOT NULL) as bounced'),
+        db.raw('SUM(complained_at IS NOT NULL) as complained'),
+        db.raw("SUM(status IN ('delivered','read') OR bounced_at IS NOT NULL) as reported"),
+      )
+      .first();
+    res.json({
+      url: `${env.APP_URL.replace(/\/$/, '')}/webhooks/email/events/platform/${platformEventsToken()}`,
+      last30: {
+        sent: Number(r?.sent ?? 0),
+        bounced: Number(r?.bounced ?? 0),
+        complained: Number(r?.complained ?? 0),
+        reported: Number(r?.reported ?? 0),
+      },
+    });
+  },
+);
+
 // Will confirmation / password emails reach the inbox? SPF, DKIM, DMARC of the From domain.
 adminRouter.get(
   '/settings/email/deliverability',

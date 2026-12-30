@@ -539,7 +539,46 @@ function EmailTab({ settings, secrets, drivers }) {
         </CardContent>
       </Card>
       <InboxCheck />
+      <BounceEvents />
     </div>
+  );
+}
+
+/** Bounces and spam reports for campaign emails sent from the platform address (D-215). */
+function BounceEvents() {
+  const q = useQuery({
+    queryKey: ['/admin/settings/email/events-url'],
+    queryFn: () => api.get('/admin/settings/email/events-url'),
+  });
+  const d = q.data;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Bounces and spam reports</CardTitle>
+        <CardDescription>
+          Businesses without their own email domain send campaigns from your address. Add this URL
+          as a webhook in your email service (Resend, Mailgun, Postmark, Brevo, or an Amazon SNS
+          topic for SES) for delivered, bounced and spam-complaint events. Bounced addresses then
+          stop getting emails, and campaigns with bad lists pause by themselves.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {q.isError && <Alert variant="danger">{q.error.message}</Alert>}
+        {d && (
+          <>
+            <Input readOnly value={d.url} aria-label="Events webhook URL" className="font-mono" />
+            <p className="text-sm text-muted-foreground">
+              Last 30 days: {d.last30.sent.toLocaleString('en')} campaign emails,{' '}
+              {d.last30.bounced.toLocaleString('en')} bounced,{' '}
+              {d.last30.complained.toLocaleString('en')} spam reports.
+              {d.last30.sent > 50 && !d.last30.reported
+                ? ' No events have arrived yet: check the webhook is set up.'
+                : ''}
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

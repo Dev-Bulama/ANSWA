@@ -7,7 +7,6 @@ import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { newPublicId } from '../../lib/ids.js';
 import { AppError } from '../../lib/errors.js';
-import { resolveEmailSender } from '../../adapters/email/index.js';
 import { escapeHtml, layout } from '../mail/render.js';
 import { getSetting } from '../platform/settings.service.js';
 
@@ -55,6 +54,7 @@ export function textToHtml(text) {
 /**
  * @param {{ws: object, channel: object|null, type: 'sms'|'whatsapp'|'email', contact: object,
  *   body?: string, subject?: string, template?: object, templateVars?: string[], unsubscribeUrl?: string,
+ *   openUrl?: string,
  *   payload?: object}} p
  * @returns {Promise<{messageId?: number, address: string}>}
  */
@@ -68,22 +68,28 @@ export async function deliver({
   template,
   templateVars = [],
   unsubscribeUrl,
+  openUrl,
   payload = {},
 }) {
   if (type === 'email') {
     if (!contact.email) throw new AppError('NO_ADDRESS', 'No email address', 422);
     const brand = await getSetting('branding');
-    const cfg = await getSetting('email');
     const footer = unsubscribeUrl
       ? `<p style="font-size:12px;color:#64748b">You’re receiving this because you agreed to hear from ${escapeHtml(ws.name)}. <a href="${unsubscribeUrl}">Unsubscribe</a></p>`
       : '';
+    // Open tracking (D-215): a 1×1 image per recipient. Approximate: some mail apps load every image.
+    const pixel = openUrl
+      ? `<img src="${openUrl}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px">`
+      : '';
     const html = layout({
-      bodyHtml: textToHtml(body) + footer,
+      bodyHtml: textToHtml(body) + footer + pixel,
       brand: { ...brand, name: ws.name },
       preheader: subject ?? '',
     });
     const text = `${body}\n\n${unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : ''}`;
-    const sender = await resolveEmailSender();
+    // The business's own verified domain when it has one, else the platform's address (D-215).
+    const { campaignSender } = await import('./email.js');
+    const sender = await campaignSender(ws);
     const headers = unsubscribeUrl
       ? {
           'List-Unsubscribe': `<${unsubscribeUrl}>`,
@@ -91,7 +97,7 @@ export async function deliver({
         }
       : undefined;
     const { id } = await sender.send({
-      from: `${ws.name} <${cfg.fromEmail}>`,
+      from: { name: ws.name },
       to: contact.email,
       subject: subject ?? ws.name,
       html,
@@ -109,7 +115,11 @@ export async function deliver({
       provider_id: id ?? null,
       preview_html: sender.isMock ? html : null,
     });
-    return { address: contact.email };
+    return {
+      address: contact.email,
+      providerId: id ? String(id).replace(/^<|>$/g, '').slice(0, 191) : null,
+      sentFrom: sender.fromAddress,
+    };
   }
   if (!channel || channel.status !== 'active')
     throw new AppError('CHANNEL_UNAVAILABLE', `No connected ${type} channel`, 422);
@@ -140,3 +150,4 @@ export async function deliver({
 
 export const trackUrl = (token, idx) => `${base()}/r/${token}/${idx}`;
 export const unsubscribeUrlFor = (token) => `${base()}/u/${token}`;
+export const openUrlFor = (token) => `${base()}/r/${token}/o.gif`;

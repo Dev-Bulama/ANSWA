@@ -316,6 +316,46 @@ emailWebhooksRouter.post('/events/brevo/:token', raw, async (req, res) => {
   );
 });
 
+// ---------------------------------------------------------------- Platform sender events (D-215)
+
+/** Token for the platform email service's events URL (Admin → Settings → Email). */
+export const platformEventsToken = () =>
+  hmac(`platform-email-events:${env.SESSION_SECRET || 'dev'}`, 'events').slice(0, 32);
+
+const SNS_HOST = /^sns\.[a-z0-9-]+\.amazonaws\.com$/;
+
+emailWebhooksRouter.post('/events/platform/:token', raw, async (req, res) => {
+  if (!safeEqual(String(req.params.token), platformEventsToken()))
+    return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Bad token' } });
+  let j;
+  try {
+    j = JSON.parse(req.body.toString('utf8') || '{}');
+  } catch {
+    return res.status(400).json({ error: { code: 'BAD_JSON', message: 'Send JSON' } });
+  }
+  // Amazon SNS asks once to confirm the subscription: visit its SubscribeURL (Amazon hosts only).
+  if (j.Type === 'SubscriptionConfirmation' && j.SubscribeURL) {
+    let url;
+    try {
+      url = new URL(j.SubscribeURL);
+    } catch {
+      url = null;
+    }
+    if (url?.protocol === 'https:' && SNS_HOST.test(url.hostname))
+      await getProviderFetch()(url.toString()).catch((err) =>
+        logger.warn({ err: err.message }, 'sns subscription confirm failed'),
+      );
+    return res.json({ ok: true });
+  }
+  const { parsePlatformEvents, recordCampaignEvent } = await import('../campaigns/email.js');
+  // Mailgun and Resend may batch; accept a list too.
+  const events = (Array.isArray(j) ? j : [j]).flatMap(parsePlatformEvents);
+  return handle(res, async () => {
+    for (const e of events) await recordCampaignEvent(e);
+    return null;
+  });
+});
+
 /** The Email Worker a business pastes into Cloudflare (Workers → Email Workers) for inbound mail. */
 export function workerScript() {
   return `// Forwards every email for your domain to your team inbox.

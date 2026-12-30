@@ -148,13 +148,14 @@ export function registerCrmRoutes(r) {
         mapping: z.record(z.string().max(200), z.string().max(60)),
         tagIds: z.array(ULID).max(10).default([]),
         updateExisting: z.boolean().default(true),
+        consent: z.boolean().default(false),
       }),
     }),
     async (req, res) => {
       const b = req.valid.body;
       const result = await runImport(req.ctx, b.csv, b.mapping, b);
       await audit(req, 'contacts.imported', {
-        meta: { created: result.created, updated: result.updated },
+        meta: { created: result.created, updated: result.updated, consented: result.consented },
       });
       res.json(result);
     },

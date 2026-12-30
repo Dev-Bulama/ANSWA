@@ -9,6 +9,8 @@ import { newPublicId } from '../../lib/ids.js';
 import * as svc from './service.js';
 import { VARIABLES } from './personalize.js';
 import { enroll } from './jobs.js';
+import { bulkEmail } from './bulk-email.js';
+import { rateLimit } from '../../middleware/rateLimit.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -106,6 +108,56 @@ export function registerCampaignRoutes(r) {
       variables: VARIABLES.map(([k, label]) => ({ key: k, label })),
     });
   });
+
+  // Bulk email (D-215): paste or import addresses, a tag or everyone → one email campaign.
+  r.get('/email/bulk/info', requirePermission('campaigns.manage'), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const { emailAllowance, ownSendingDomain } = await import('./email.js');
+    const { getSetting } = await import('../platform/settings.service.js');
+    const own = await ownSendingDomain(ws);
+    const hasDomain = Boolean(await db('email_domains').where({ workspace_id: ws.id }).first('id'));
+    res.json({
+      allowance: await emailAllowance(ws),
+      sender: own
+        ? { address: own.address, own: true }
+        : { address: (await getSetting('email')).fromEmail, own: false, hasDomain },
+    });
+  });
+  r.post(
+    '/email/bulk',
+    requirePermission('campaigns.manage'),
+    rateLimit({
+      name: 'bulk-email',
+      limit: 30,
+      windowSec: 600,
+      key: (req) => String(req.ctx.workspace.id),
+    }),
+    validate({
+      body: z.object({
+        audience: z.enum(['emails', 'tag', 'all']),
+        emails: z.string().max(900_000).default(''),
+        tagId: z.string().max(40).nullish(),
+        subject: z.string().trim().min(1).max(200),
+        message: z.string().trim().min(1).max(20_000),
+        consent: z.boolean().default(false),
+        name: z.string().trim().max(120).nullish(),
+        dryRun: z.boolean().default(false),
+      }),
+    }),
+    async (req, res) => {
+      const out = await bulkEmail(req.ctx.workspace, {
+        ...req.valid.body,
+        userId: req.ctx.user.id,
+      });
+      if (out.campaign)
+        await audit(req, 'email.bulk_send', {
+          targetType: 'campaign',
+          targetId: out.campaign.id,
+          meta: { recipients: out.recipients },
+        });
+      res.status(out.campaign ? 201 : 200).json(out);
+    },
+  );
 
   r.get('/campaigns', requirePermission('workspace.read'), async (req, res) => {
     const rows = await req.ctx.repo.table('campaigns').orderBy('id', 'desc').limit(200);
@@ -263,7 +315,11 @@ export function registerCampaignRoutes(r) {
       await req.ctx.repo
         .table('campaigns')
         .where({ id: c.id })
-        .update({ status: next[1], ...(a === 'cancel' ? { finished_at: new Date() } : {}) });
+        .update({
+          status: next[1],
+          ...(a === 'cancel' ? { finished_at: new Date() } : {}),
+          ...(a === 'resume' ? { pause_reason: null } : {}),
+        });
       if (a === 'cancel')
         await db('campaign_recipients')
           .where({ campaign_id: c.id })
