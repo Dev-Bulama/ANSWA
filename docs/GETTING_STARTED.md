@@ -124,7 +124,7 @@ _Copy one line, or use our WordPress plugin, Wix, Shopify or Squarespace guide. 
 
 - No website? Share your **chat link** or print the **QR code** from the same page. It works on any phone.
 - Under **Allowed websites** you can stop other sites from using your chat bubble.
-- Customers can tap the microphone to send a voice note, like on WhatsApp. The assistant answers what they said, and you can play the recording in the **Inbox**. Turn voice notes off in the chat settings if you prefer.
+- Customers can tap the microphone to send a voice note, like on WhatsApp. The assistant answers what they said (by default with a voice note of its own, words written underneath; change this under **Reply with a voice note**), and you can play the recording in the **Inbox**. Turn voice notes off in the chat settings if you prefer.
 
 ## Talk to customers everywhere
 

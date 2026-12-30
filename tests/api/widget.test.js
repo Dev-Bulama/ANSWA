@@ -282,7 +282,19 @@ describe('website chat widget', () => {
     const ack = vev.find((e) => e.event === 'ack').data.message;
     expect(ack).toMatchObject({ type: 'audio', seconds: 6, text: note.body.text });
     expect(ack.files[0].mime).toBe('audio/webm');
-    expect(vev.some((e) => e.event === 'done')).toBe(true);
+    // The assistant answers a voice note with a voice note (D-219), words underneath.
+    const reply = vev.find((e) => e.event === 'done').data.message;
+    expect(reply.files[0].mime).toMatch(/^audio\//);
+    expect(reply.seconds).toBeGreaterThan(0);
+    expect(reply.text).toBeTruthy();
+    expect(
+      await db('usage_events').where({ workspace_id: owner.ws.id, kind: 'tts' }).first(),
+    ).toBeTruthy();
+    // A typed question gets a typed answer unless the business asks for voice always.
+    const typed = (await say(s.body.token, 'Do you deliver?')).events.find(
+      (e) => e.event === 'done',
+    ).data.message;
+    expect(typed.files).toHaveLength(0);
     const thread = await a.get(`/api/w/${ws}/inbox/conversations/${s.body.conversationId}`);
     const inInbox = thread.body.messages.find((m) => m.id === ack.id);
     expect(inInbox).toMatchObject({ type: 'audio', seconds: 6, meta: { transcribed: true } });

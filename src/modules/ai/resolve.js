@@ -147,6 +147,19 @@ export async function embeddingModeLabel(workspace, bot) {
     : { mode: 'fulltext', label: 'Keyword search only (no embeddings key)', model: null };
 }
 
+/** Text to speech for voice-note replies: same key order as transcription (D-219). */
+export async function resolveSpeech(workspace) {
+  const stt = await resolveTranscription(workspace);
+  if (!stt) return null;
+  const ai = await getSetting('ai');
+  const o = ai.providers.openai ?? {};
+  return {
+    ...stt,
+    model: stt.keySource === 'mock' ? 'mock' : o.speechModel,
+    voice: o.speechVoice || 'coral',
+  };
+}
+
 /**
  * Which key transcribes widget voice notes: the workspace's own OpenAI key, the
  * platform OpenAI key (when the global key is on), Demo Mode, or null.

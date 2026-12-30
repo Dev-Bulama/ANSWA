@@ -1299,6 +1299,8 @@ const GROUP_SCHEMAS = {
               embeddingDims: z.number().int().min(64).max(4096),
               moderationModel: z.string().max(120),
               transcribeModel: z.string().max(120),
+              speechModel: z.string().max(120),
+              speechVoice: z.string().max(40),
             })
             .partial(),
           voyage: z
@@ -1324,6 +1326,7 @@ const GROUP_SCHEMAS = {
         .min(1)
         .max(60),
       sttUsdPerMinute: z.number().min(0).max(10),
+      ttsUsdPerMinute: z.number().min(0).max(10),
       embeddingPrices: z.record(z.string().max(120), z.number().min(0).max(1000)),
       retrieval: z
         .object({

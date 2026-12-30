@@ -87,6 +87,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .vtime{font-variant-numeric:tabular-nums;font-size:14px;min-width:38px;color:var(--fg)}
 .comp .vdel{color:#dc2626}
 .vn{display:flex;align-items:center;gap:8px;min-width:190px;padding:2px 0}
+.m.bot .vn,.m.agent .vn{margin-bottom:6px}
 .vn button{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;background:rgba(0,0,0,.08);color:inherit}
 .m.visitor .vn button{background:rgba(255,255,255,.22)}
 .vn button svg{width:16px;height:16px;fill:currentColor}

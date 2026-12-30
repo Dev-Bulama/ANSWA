@@ -99,6 +99,9 @@ export const SETTING_DEFAULTS = {
         moderationModel: 'omni-moderation-latest',
         // Speech to text for widget voice notes (whisper-1 / gpt-4o-*-transcribe retire on 2027-02-26).
         transcribeModel: 'gpt-transcribe',
+        // Text to speech for voice-note replies in the chat widget (D-219).
+        speechModel: 'gpt-4o-mini-tts',
+        speechVoice: 'coral',
       },
       voyage: {
         baseUrl: 'https://api.voyageai.com/v1',
@@ -148,6 +151,8 @@ export const SETTING_DEFAULTS = {
     ],
     // Speech to text, USD per audio minute (verify against the provider's price list).
     sttUsdPerMinute: 0.006,
+    // Text to speech, USD per audio minute (estimated from the reply's length).
+    ttsUsdPerMinute: 0.015,
     embeddingPrices: { 'text-embedding-3-small': 0.02, 'voyage-3.5': 0.06 },
     retrieval: { topK: 6, candidates: 200, fullScanMaxChunks: 3000, confidenceThreshold: 0.3 },
     moderation: { useProvider: true, extraBlockedWords: [] },

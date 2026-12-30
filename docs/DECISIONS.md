@@ -3086,3 +3086,15 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
   under "Voice note · 0:05 · transcribed". Without a transcript the note still reaches the inbox for a person.
 - The visitor's own bubble shows only the recording; the transcript is for the team. CSP `media-src` allows `blob:`.
 - `/stt` stays for widget scripts cached before this change.
+
+## D-219: The assistant can answer with a voice note
+
+- Widget setting `voiceReplies`: `voice` (default: answer a voice note with a voice note), `always`, `off`. Editor:
+  Channels → Website chat → "Reply with a voice note".
+- `speakReply()` in `widget/service.js` reads the answer aloud (`speakableText` drops citation marks, links and
+  markdown; max 1,200 characters), stores it as a chat file and attaches it to the bot's message with
+  `payload.voiceSeconds`. The words stay in the bubble under the player, so the reply is still readable.
+- Speech: driver `speak()` (OpenAI `POST /audio/speech`, MP3; model/voice in settings `ai.providers.openai.speechModel`
+  / `speechVoice`, defaults `gpt-4o-mini-tts` / `coral`). `resolveSpeech()` uses the same key order as transcription;
+  Demo Mode returns a short WAV tone. Metered as `tts` (`ai.ttsUsdPerMinute`, length estimated at 15 characters/second).
+- If speech fails, the text reply is sent as usual. Widget only for now: WhatsApp/SMS replies stay text.

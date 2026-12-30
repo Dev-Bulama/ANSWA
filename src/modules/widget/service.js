@@ -21,6 +21,10 @@ import { commerceSettings } from '../commerce/settings.js';
 import { utilityStarters } from '../commerce/utility-chat.js';
 import { findDuplicate, mergeContacts } from '../crm/contacts.js';
 import { respond } from '../ai/chat.service.js';
+import { resolveSpeech } from '../ai/resolve.js';
+import { recordUsage } from '../ai/metering.js';
+import { getSetting } from '../platform/settings.service.js';
+import { storeUpload } from '../system/files.service.js';
 import { botConfig } from '../ai/guardrails.js';
 import { widgetConfig, isOpen } from './config.js';
 
@@ -689,15 +693,24 @@ export async function visitorMessage({
     : buttons
       ? { buttons, options: buttons }
       : null;
+  // Voice-note reply (D-219): the assistant speaks its answer when the customer spoke, or always.
+  const spoken =
+    channel === 'widget' && (w.voiceReplies === 'always' || (w.voiceReplies === 'voice' && voice))
+      ? await speakReply(workspace, bot, conv, result.answer).catch((err) => {
+          logger.warn({ err: err.message }, 'voice reply failed');
+          return null;
+        })
+      : null;
   const { message } = await addMessage(conv, {
     direction: 'out',
     sender: 'bot',
+    fileIds: spoken ? [spoken.fileId] : [],
     body: products?.text
       ? `${result.answer}${products.text}`
       : `${result.answer}${(!products && suggestions?.text) || ''}`,
     citations: cited.length ? cited : null,
     confidence: result.confidence,
-    payload,
+    payload: spoken ? { ...payload, voiceSeconds: spoken.seconds } : payload,
   });
   let handoffReason = result.handoff;
   if (handoffReason === 'sentiment' && !rules.handoffOnNegativeSentiment) handoffReason = null;
@@ -706,6 +719,54 @@ export async function visitorMessage({
   if (handoffReason) await handoff(conv, handoffReason);
   onEvent({ type: 'done', message, handoff: handoffReason });
   return { message, handoff: handoffReason };
+}
+
+/** Words to say aloud: no citation marks, links or markdown. */
+export function speakableText(text) {
+  return String(text ?? '')
+    .replace(/\[\d+\]/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[*_#`>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+}
+
+/** Turn a reply into a stored voice note. Null when no speech is available. */
+async function speakReply(workspace, bot, conv, answer) {
+  const text = speakableText(answer);
+  if (!text) return null;
+  const tts = await resolveSpeech(workspace);
+  if (!tts?.driver.speak) return null;
+  const t0 = Date.now();
+  const { audio, mime } = await tts.driver.speak(text, { model: tts.model, voice: tts.voice });
+  const file = await storeUpload({
+    buffer: audio,
+    filename: `reply.${mime === 'audio/wav' ? 'wav' : 'mp3'}`,
+    allowed: ['audio/mpeg', 'audio/wav', 'audio/x-wav'],
+    maxBytes: 8 * 1024 * 1024,
+    workspaceId: workspace.id,
+    purpose: `chat:${conv.public_id}`,
+    forceMime: mime,
+  });
+  // About 15 characters a second of speech.
+  const seconds = Math.max(1, Math.round(text.length / 15));
+  const ai = await getSetting('ai');
+  await recordUsage({
+    workspaceId: workspace.id,
+    botId: bot.id,
+    kind: 'tts',
+    provider: tts.keySource === 'mock' ? 'mock' : 'openai',
+    model: tts.model,
+    units: seconds,
+    costMicros:
+      tts.keySource === 'mock' ? 0 : Math.round(((ai.ttsUsdPerMinute ?? 0) * 1e6 * seconds) / 60),
+    keySource: tts.keySource,
+    latencyMs: Date.now() - t0,
+  });
+  const row = await db('files').where({ public_id: file.id }).first('id');
+  return { fileId: row.id, seconds };
 }
 
 /** Email the visitor a copy of the conversation. */

@@ -143,6 +143,28 @@ export function openaiDriver({
       return { text: (JSON.parse(text).text ?? '').trim() };
     },
 
+    /** Text to speech (voice-note replies). Returns MP3 bytes. */
+    async speak(input, { model, voice, signal } = {}) {
+      const timeout = AbortSignal.timeout(60_000);
+      const res = await getProviderFetch()(`${base}/audio/speech`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ model, voice, input, response_format: 'mp3' }),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        let msg = text.slice(0, 300);
+        try {
+          msg = JSON.parse(text).error?.message ?? msg;
+        } catch {
+          /* keep raw */
+        }
+        throw Object.assign(new Error(`OpenAI ${res.status}: ${msg}`), { status: res.status });
+      }
+      return { audio: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg' };
+    },
+
     async embed(texts, { model, dims }) {
       const { json } = await providerFetch(`${base}/embeddings`, {
         method: 'POST',

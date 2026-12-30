@@ -382,6 +382,9 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `showPlay()` in `widget/src/index.ts`. Server: `POST /api/widget/:key/voice-note` + `transcribeVoice()` in
   `widget/routes.js`; `/messages` takes `voiceSeconds` → `visitorMessage({ voice })` saves type `audio`. Tests in
   `tests/api/widget.test.js`; screenshots `docs/screenshots/voice-notes/`.
+- Voice replies (D-219): widget setting `voiceReplies` (off | voice | always), `speakReply`/`speakableText` in
+  `widget/service.js`, driver `speak()` (openai, mock WAV), `resolveSpeech()` in `ai/resolve.js`, settings
+  `ai.providers.openai.speechModel|speechVoice`, `ai.ttsUsdPerMinute`.
 
 ## Where things live (AI phone calling, D-217)
 

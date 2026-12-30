@@ -32,6 +32,8 @@ export const DEFAULT_WIDGET = {
   },
   allowUploads: true,
   allowVoice: true,
+  // The assistant answers with a voice note too (D-219): off | voice (when the customer sent one) | always.
+  voiceReplies: 'voice',
   sound: true,
   showHuman: true,
   emailTranscript: true,
@@ -123,6 +125,7 @@ export const widgetSchema = z
       .partial(),
     allowUploads: z.boolean(),
     allowVoice: z.boolean(),
+    voiceReplies: z.enum(['off', 'voice', 'always']),
     sound: z.boolean(),
     showHuman: z.boolean(),
     emailTranscript: z.boolean(),

@@ -755,6 +755,21 @@ function Behaviour({ c, set, errors, timezone }) {
             onChange={(v) => set({ allowVoice: v })}
           />
         </Row>
+        <Row
+          title="Reply with a voice note"
+          hint="The assistant speaks its answer as a voice note, with the words written underneath."
+        >
+          <Select
+            aria-label="Reply with a voice note"
+            className="w-56"
+            value={c.voiceReplies ?? 'voice'}
+            onChange={(e) => set({ voiceReplies: e.target.value })}
+          >
+            <option value="voice">When they send one</option>
+            <option value="always">Always</option>
+            <option value="off">Never (text only)</option>
+          </Select>
+        </Row>
         <Row title="“Talk to a person” button">
           <Switch
             label="Talk to a person"

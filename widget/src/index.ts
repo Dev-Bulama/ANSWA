@@ -620,7 +620,8 @@ class Widget {
           ? md(m.text).replace(/<a /g, '<a ')
           : md(m.text);
     for (const f of m.files ?? []) {
-      el.append(
+      // The assistant's voice reply sits above its words, like a WhatsApp voice note with a caption.
+      el[f.mime.startsWith('audio/') && m.from !== 'visitor' ? 'prepend' : 'append'](
         f.mime.startsWith('audio/')
           ? this.voiceNote(this.abs(f.url), m.seconds ?? 0)
           : f.mime.startsWith('image/')
