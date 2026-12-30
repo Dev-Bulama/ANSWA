@@ -12,6 +12,7 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { CopyButton } from '@/pages/app/channels/common';
 import { ReceptionistTabs, phone } from './common';
+import { AiPhoneCard } from './AiPhone';
 
 const COUNTRIES = [
   ['US', 'United States'],
@@ -749,6 +750,7 @@ export default function Numbers() {
         }
       />
       <ReceptionistTabs />
+      <AiPhoneCard workspace={workspace} canManage={canManage} />
       {!q.data ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : (

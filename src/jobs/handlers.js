@@ -36,6 +36,8 @@ import '../modules/bookings/service.js';
 import '../modules/receptionist/calls.js';
 import '../modules/receptionist/leads.js';
 import '../modules/receptionist/numbers.js';
+import '../modules/receptionist/ai-phone.js';
+import '../modules/receptionist/voice-wallet.js';
 import '../modules/receptionist/whatsapp-calls.js';
 import '../modules/invoicing/service.js';
 import '../modules/automations/service.js';

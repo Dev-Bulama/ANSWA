@@ -16,6 +16,7 @@ import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '@/pages/app/channels/common';
 import { SecretField, useGroup } from './Settings';
+import { AiPhoneAdmin } from './AiPhoneAdmin';
 
 const PROVIDERS = {
   telnyx: {
@@ -358,6 +359,7 @@ function Body({ data }) {
         </Alert>
       )}
       <Routing g={g} status={status} />
+      <AiPhoneAdmin g={g} data={data} />
       <ProviderCard
         id="telnyx"
         g={g}

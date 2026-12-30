@@ -41,6 +41,7 @@ import { referralsRouter } from './modules/referrals/routes.js';
 import { marketerRouter } from './modules/marketers/routes.js';
 import { calendarOAuthRouter } from './modules/bookings/routes.js';
 import { voiceRouter } from './modules/receptionist/voice.routes.js';
+import { elevenLabsRouter } from './modules/receptionist/elevenlabs.routes.js';
 import { billingVoiceRouter } from './modules/billing/outreach.voice.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPA_INDEX = path.join(root, 'public/app/index.html');
@@ -226,6 +227,7 @@ export function createApp({ worker = null } = {}) {
   app.use('/webhooks/email', appHelmet, emailWebhooksRouter, notFoundHandler);
   app.use('/oauth', appHelmet, calendarOAuthRouter);
   app.use('/voice/billing', appHelmet, billingVoiceRouter, notFoundHandler);
+  app.use('/voice/el', appHelmet, elevenLabsRouter, notFoundHandler);
   app.use('/voice', appHelmet, voiceRouter, notFoundHandler);
   app.use('/webhooks', appHelmet, webhooksRouter, notFoundHandler);
   app.use('/internal', appHelmet, internalRouter(worker));

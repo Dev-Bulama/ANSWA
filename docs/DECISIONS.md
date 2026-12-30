@@ -3022,3 +3022,53 @@ inbox our AI already answers, so we can count real sales per ad.
 - **Not yet**: Meta must grant the app Full Access to `ads_management`/`ads_read` (App Review, about 500 calls in 15 days
   with < 15% errors) before other businesses' ad accounts work; until then, Demo Mode and the platform's own ad account.
   Gupshup's v2 callback format may not carry the ad referral. Google and TikTok ads come later.
+
+## D-217: Phone calling with AI through ElevenLabs over SIP, with a provider catalogue, a number pool and a call wallet
+
+Businesses asked for one button that turns on a natural-sounding AI phone line, with Nigerian numbers from 6X
+Communications, FlyNumber or CloudyVoice, either sold by us or from their own account.
+
+- **Provider check first** (December 2026, from the providers' public pages; elevenlabs.io and the three providers' sites
+  were not reachable from the build machine, so facts came from search results and the ElevenLabs skills repository):
+  - **FlyNumber**: Nigerian local numbers, $19.95 a month, no contract; calls forward to a SIP address set in its panel.
+    No public API for buying numbers.
+  - **6X Communications**: wholesale voice; Nigeria from $0.02/min on one page and $0.19/min for mobiles on another (get
+    the rate in writing). Its API covers SMS, lookups and verification, not numbers or calls.
+  - **CloudyVoice**: SIP calling from about $0.066/min, prepaid with a $10 minimum (crypto top-ups). Mainly outgoing.
+  - **ElevenLabs** documents what we need: agents (`/v1/convai/agents/create`, `PATCH /agents/{id}`), SIP trunk numbers
+    (`POST /v1/convai/phone-numbers` with `provider: 'sip_trunk'`, inbound to `sip:<number>@sip.rtc.elevenlabs.io`),
+    assigning an agent (`PATCH /phone-numbers/{id}`), outbound calls (`POST /v1/convai/sip-trunk/outbound-call`),
+    conversations and a signed post-call webhook (`ElevenLabs-Signature: t=…,v0=HMAC-SHA256(t.body)`).
+  - So **no provider is automated** (`automation: 'manual'` everywhere): numbers are bought by the admin in each panel
+    and stocked in a pool. Everything after that (agent, import, assignment, prices, test call, billing) is automatic.
+    We never label a provider "automatic" until a number API is verified.
+- **One button** (`AiPhoneCard` + `ActivateDialog` in `receptionist/AiPhone.jsx`, `?phone=1` opens it):
+  1. status + checklist (`phoneStatus`: voice AI, knowledge, transfer number, free pool numbers);
+  2. the business picks **our line** (pool) or **their own provider** (SIP host/port/transport/username/password, with
+     `checkSipHost`: DNS, no private addresses, TCP connect for tcp/tls);
+  3. `planActivation` asks only for what's missing (`MISSING_INFO` with `details.needs`) and saves a quote (number per
+     month, per-minute in/out, verification notes, first charge) for **approval**; nothing is set up or charged before;
+  4. `approveActivation` (wallet check → 402 `WALLET_LOW` with `short`), job `voice.activate` (`runActivation`) runs the
+     steps `agent → number → connect → line → test`, each with a note; on failure it undoes what it made;
+  5. the dialog polls the steps; the test call rings the owner's mobile.
+- **Agent per business** (`voice_agents`, `syncAgent`): the receptionist bot's prompt + greeting, ElevenLabs
+  `transfer_to_number` with the transfer number, `end_call`, and webhook tools `lookup_answer`, `check_availability`,
+  `book_appointment`, `take_message`, `capture_lead` at `/voice/el/:tool_token/tool/:name` (they reuse `runTool` from
+  `realtime.js`, so bookings, messages and leads behave like every other call). Settings changes queue `voice.el.agent`.
+- **Calls**: tool calls and the post-call webhook (`/voice/el/events`, secret `voice.elevenlabs.webhookSecret`) both
+  key the call on `provider_sid = 'el:<conversation_id>'`, so they meet in one `calls` row (`engine = 'elevenlabs'`).
+  Job `voice.el.sync` (5 min) fetches finished conversations as a fallback. Outbound: `aiCall` (`canContact` first) for
+  "Call with AI" and call-backs (`connect` mode isn't possible on these lines: 409).
+- **Money** (`voice-wallet.js`): our lines are **prepaid**. Prices are locked on the line at activation:
+  `ceil(usd × aiPhone.usdRate × (1 + marginPercent))` from the provider's admin rates plus `elevenlabs.usdPerMinute`.
+  The first month is taken at activation, then `voice.lines.monthly`; each call is charged per started minute. An empty
+  wallet **pauses** the line (agent unassigned in ElevenLabs) and a top-up resumes it; we never bill on credit. Top-ups
+  are invoices (effect `voice_wallet`). Own-provider lines pay their provider directly; we charge only the AI minutes, or
+  nothing with their own ElevenLabs key. Demo Mode charges nothing.
+- **Admin** (Voice page, `AiPhoneAdmin.jsx`, `/api/admin/voice/ai-phone*`): ElevenLabs key/secret/model/voice/margin,
+  providers (on/off, priority, SIP host + password encrypted, USD rates, notes, health check, custom providers), the pool
+  (add numbers in bulk, retire, "forward to" address per number), 30-day usage per business, wallet adjustments, log.
+- **Isolation**: a business only reaches its own agent (per-business `tool_token`), lines and activations; the post-call
+  webhook finds the business from the agent id. Plan limit `phone_numbers` applies to our lines.
+- **Not done**: buying numbers through an API (none exists that we could verify), provider subaccounts, provider
+  invoices import. When a provider publishes a number API, add a driver and switch its `automation` to `api`.

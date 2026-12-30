@@ -376,6 +376,23 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Tables `ad_campaigns`, `ad_creatives`, `ad_leads`; limit `ad_campaigns`; settings group `ads`, `messaging.meta.adsConfigId`.
 - SPA `campaigns/WhatsappAds.jsx` (`campaigns/whatsapp-ads`). Tests `tests/api/whatsapp-ads.test.js`.
 
+## Where things live (AI phone calling, D-217)
+
+- Adapters: `src/adapters/voice/elevenlabs.js` (`elevenLabsClient`, `elevenLabsFor`, demo client `demoElevenLabs()` +
+  `addDemoConversation`, `verifyElevenLabsSignature`/`signElevenLabs`, `normaliseConversation`; tests
+  `setElevenLabsFactory`) and `sip-providers.js` (`SIP_PROVIDERS` facts, `checkSipHost`; tests `setSipChecker`).
+- `src/modules/receptionist/ai-phone.js`: `phoneStatus`, `planActivation` → `approveActivation` → job `voice.activate`
+  (`runActivation`, `STEPS`), `syncAgent`/`queueAgentSync` (job `voice.el.agent`), `handleTool`, `postCallEvent`,
+  `syncConversations` (job `voice.el.sync`), `aiCall`, `pauseLines`/`resumeLines`, `monthlyFees`
+  (job `voice.lines.monthly`), `releaseAiLine`, `checkProviders` (job `voice.providers.check`).
+- Wallet: `receptionist/voice-wallet.js` (`priceOf`, `moveWallet`, `topUp`, invoice effect `voice_wallet`).
+- Routes: `ai-phone.routes.js` (`/receptionist/ai-phone*`, `/receptionist/wallet*`), `ai-phone.admin.js`
+  (`/api/admin/voice/ai-phone*`), public `elevenlabs.routes.js` at `/voice/el` (tools + post-call webhook).
+- Tables `voice_providers`, `voice_pool_numbers`, `voice_agents`, `voice_activations`, `voice_wallet_ledger`,
+  `voice_provider_logs`; `phone_numbers.ai_engine = 'elevenlabs'` lines. Settings `voice.elevenlabs`, `voice.aiPhone`.
+- SPA `receptionist/AiPhone.jsx` (card + dialog on Numbers), admin `pages/admin/AiPhoneAdmin.jsx` (on Voice).
+  Tests `tests/api/ai-phone.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

@@ -18,6 +18,10 @@ export const TASKS = {
   'inbox.wake': { every: 1, job: 'inbox.wake' },
   'social.tick': { every: 1, job: 'social.tick' },
   'ads.sync': { every: 30, job: 'ads.sync' },
+  // AI phone calling (D-217): finished ElevenLabs calls, monthly number fees, provider health.
+  'voice.el.sync': { every: 5, job: 'voice.el.sync' },
+  'voice.lines.monthly': { every: 360, job: 'voice.lines.monthly' },
+  'voice.providers.check': { every: 60, job: 'voice.providers.check' },
   'integrations.hubspot.tick': { every: 5, job: 'integrations.hubspot.tick' },
   'reviews.google.tick': { every: 30, job: 'reviews.google.tick' },
   'reviews.places.tick': { every: 60, job: 'reviews.places.tick' },

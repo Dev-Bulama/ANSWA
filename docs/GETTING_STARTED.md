@@ -27,6 +27,7 @@ public website at `/guide`.
 - [SMS, Telegram, LINE, Viber, TikTok, email and your chat link](#other-channels) (5 min)
 - [Answer customers from the Inbox](#inbox) (4 min)
 - [Get an AI phone receptionist](#receptionist) (10 min)
+- [Activate phone calling with AI (ElevenLabs voice)](#ai-phone-calling) (5 min)
 
 **Sell and get paid**
 
@@ -196,6 +197,29 @@ _Never miss a call: the AI answers, books, takes messages and texts back missed 
 - In Nigeria and already on Voicebip? In **Get your AI phone line**, click **Use my own Voicebip**, paste your API key and get a +234 line billed to your Voicebip account. It doesn’t use your plan’s lines or minutes.
 - Want customers to keep calling the number you already have? Get an AI line, then forward the calls you don’t answer to it with the codes under **Keep your number: forward it** (pick an AI line in your own country so forwarding stays a local call). If your number is already on Twilio, the assistant can answer it directly: **Use my own Twilio → A number I already have**.
 - Outside the countries we have numbers for (the dialog says so), or already on Twilio? Click **Use my own Twilio**: sign in at console.twilio.com, upgrade the account and add credit, then copy the **Account SID** and **Auth Token** from the Console home page and paste them. Pick **A number I already have** (we point it at your assistant; releasing it later only unhooks it) or **A new number** in your country. Twilio bills you directly, and these lines don’t use your plan’s lines or minutes. If Twilio asks for your address or ID first, add it under **Phone Numbers → Regulatory Compliance** in Twilio.
+
+<a id="ai-phone-calling"></a>
+
+### Activate phone calling with AI (ElevenLabs voice)
+
+_A natural-sounding AI voice answers your business line and can call customers. Use our number or connect your own phone provider. About 5 minutes._
+
+1. First give the AI something to say: create an assistant in **Bots & Training** and add your prices, hours and FAQs. Add a transfer number in **Receptionist → Settings** if you want calls passed to a person.
+2. Open **AI Receptionist** and press **Activate phone calling with AI**. The dialog shows what is ready and what is missing.
+3. Choose **Use our phone line** (we give you a number from our stock) or **Connect my own provider** (6X Communications, FlyNumber, CloudyVoice or any SIP provider you already pay).
+4. For your own provider, enter your number and the SIP details from your provider’s panel (host, username, password). Press **Test connection** to check we can reach it.
+5. Optionally add your mobile number: we ring it at the end so you hear your AI.
+6. Press **See prices**. You see the monthly number price, the price per minute for answered and outgoing calls, any verification the provider needs, and what is taken from your call wallet now. Nothing is set up or charged until you press **Approve and set up**.
+7. Watch each step finish: AI agent, number, connection, line and the test call.
+8. Own provider only: in your provider’s panel, send calls for your number to the SIP address shown on the line (it looks like sip:+234…@sip.rtc.elevenlabs.io).
+
+**Good to know**
+
+- Our lines are prepaid from your **call wallet**: the number’s month is taken in advance and each call is charged per started minute. When the wallet is empty the AI stops answering on that line until you top up. You are never billed on credit.
+- With your own provider, they bill you for the number and the call; the app charges only the AI minutes (or nothing, if you use your own ElevenLabs key).
+- Use **Call with AI** on the same page to have the AI ring a customer. Do-not-call lists, STOP replies and quiet hours are checked first.
+- Every call shows in **Calls** with the transcript and a summary. Bookings, messages and leads the AI took are saved like any other call.
+- The AI looks up answers in your assistant’s knowledge during the call, so new training counts at once. Changes in **Receptionist → Settings** (greeting, transfer number) are sent to the AI agent automatically.
 
 ## Sell and get paid
 

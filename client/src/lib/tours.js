@@ -494,6 +494,11 @@ export const TOURS = {
         title: 'Get your AI phone line',
         text: 'Get a new number in one click, or forward your existing line to it. Calls are answered day and night.',
       },
+      {
+        target: 'ai-phone',
+        title: 'Phone calling with AI',
+        text: 'Turn on a natural-sounding AI voice: use our number, or connect your own provider (6X, FlyNumber, CloudyVoice or any SIP line). You see every price and approve before anything is set up or charged.',
+      },
     ],
   },
   'receptionist/test': {

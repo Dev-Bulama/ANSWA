@@ -26,6 +26,10 @@ export const ENCRYPTED_COLUMNS = [
   ['email_mailbox_connections', 'password_enc'],
   ['social_accounts', 'token_enc'],
   ['ai_actions', 'header_value_enc'],
+  ['voice_providers', 'secret_enc'],
+  ['voice_pool_numbers', 'sip_password_enc'],
+  ['voice_agents', 'api_key_enc'],
+  ['voice_activations', 'secrets_enc'],
 ];
 
 /** @returns {Promise<{rotated: number, failed: Array<{table:string,id:number,error:string}>, byTable: object}>} */

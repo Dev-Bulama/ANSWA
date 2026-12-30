@@ -28,6 +28,8 @@ import { CALL_FIELDS, startCall, finishCall, analyzeCall } from './calls.js';
 import { greeting, ivrTurn } from './ivr.js';
 import { realtimeAvailable } from './gateway.js';
 import { registerLeadRoutes } from './leads.routes.js';
+import { registerAiPhoneRoutes } from './ai-phone.routes.js';
+import { queueAgentSync } from './ai-phone.js';
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const WS = z.object({ ws: ULID });
@@ -65,6 +67,7 @@ const listQuery = z.object({
 });
 
 export function registerReceptionistRoutes(r) {
+  registerAiPhoneRoutes(r);
   // ---------------- settings ----------------
   r.get('/receptionist', requirePermission('workspace.read'), async (req, res) => {
     const ws = req.ctx.workspace;
@@ -111,6 +114,8 @@ export function registerReceptionistRoutes(r) {
       )
         await applyPhoneVoice(req.ctx.workspace, b.phoneVoice);
       const settings = await saveSection(req.ctx.workspace, 'receptionist', b);
+      // ElevenLabs lines (D-217) get the new greeting, rules and transfer number too.
+      await queueAgentSync(req.ctx.workspace).catch(() => {});
       await audit(req, 'receptionist.settings.update', {
         targetType: 'workspace',
         targetId: req.ctx.workspace.public_id,

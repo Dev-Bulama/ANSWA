@@ -49,6 +49,7 @@ const FILLERS = {
   bookingId: (b) => b.bookingId,
   numberId: (b) => b.numberId,
   callId: (b) => b.callId,
+  activationId: (b) => b.activationId,
   leadId: (b) => b.leadId,
   entryId: (b) => b.entryId,
   campaignId: (b) => b.campaignId,
@@ -844,6 +845,15 @@ describe('tenant isolation', () => {
       engine: 'simulator',
       status: 'in_progress',
       started_at: new Date(),
+    });
+    await db('voice_activations').insert({
+      public_id: (b.activationId = newPublicId()),
+      workspace_id: b.ws.id,
+      mode: 'own',
+      status: 'awaiting_approval',
+      answers: JSON.stringify({}),
+      quote: JSON.stringify({}),
+      steps: JSON.stringify([]),
     });
     const [leadSrc] = await db('lead_sources').insert({
       public_id: (b.leadSourceId = newPublicId()),

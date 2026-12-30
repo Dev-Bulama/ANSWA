@@ -60,6 +60,23 @@ export async function callBack(ws, { origin, mode, agentPhone = null, user = nul
         cta: { label: 'Get a phone line', href: 'receptionist/numbers' },
       },
     );
+  // ElevenLabs lines (D-217): the AI places the call; it can't bridge you in.
+  if (number.ai_engine === 'elevenlabs') {
+    if (mode === 'connect')
+      throw new AppError(
+        'NOT_SUPPORTED',
+        'This line calls back with the AI only. Choose “Let the AI call”, or call them from your phone.',
+        409,
+      );
+    const { aiCall } = await import('./ai-phone.js');
+    return aiCall(ws, user, {
+      to,
+      numberId: number.public_id,
+      purpose: 'callback',
+      origin: origin.public_id,
+      firstMessage: `Hello, this is ${ws.name} returning your call. How can I help you today?`,
+    });
+  }
   const driver = await numberDriver(number);
   if (!driver?.call) throw new AppError('NO_LINE', 'This phone line can’t place calls.', 409);
   if (!number.own_account && !(await voiceAllowance(ws, { number })).ok)

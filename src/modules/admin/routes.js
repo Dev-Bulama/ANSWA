@@ -44,6 +44,7 @@ import { DOMAIN_RE, resetSiteChatCache } from '../marketing/site-chat.js';
 import { keyTrialFor } from '../ai/keyTrial.js';
 import * as helpService from '../help/service.js';
 import { registerAdminDomainRoutes } from '../domains/routes.js';
+import { registerAdminAiPhoneRoutes } from '../receptionist/ai-phone.admin.js';
 import { ARTICLES as HELP_ARTICLES, brandArticle } from '../help/articles.js';
 
 export const adminRouter = Router();
@@ -52,6 +53,7 @@ registerAdminEmailRoutes(adminRouter);
 registerAdminGrowthRoutes(adminRouter);
 registerAdminMarketerRoutes(adminRouter);
 registerAdminDomainRoutes(adminRouter);
+registerAdminAiPhoneRoutes(adminRouter);
 adminRouter.use(requireAuth(), requirePlatform('admin.access'));
 
 const ULID = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -1095,6 +1097,42 @@ const GROUP_SCHEMAS = {
         .object({
           accountSid: z.union([z.string().regex(/^AC[0-9a-f]{32}$/i), z.literal('')]),
           apiBase: httpsBase,
+        })
+        .partial(),
+      elevenlabs: z
+        .object({
+          enabled: z.boolean(),
+          apiBase: httpsBase,
+          sipHost: z
+            .string()
+            .trim()
+            .regex(/^[a-z0-9.-]+$/i)
+            .max(120),
+          llm: z.string().trim().min(1).max(80),
+          ttsModel: z.string().trim().min(1).max(80),
+          voiceId: z.string().trim().max(80),
+          language: z.string().trim().min(2).max(16),
+          usdPerMinute: z.number().min(0).max(10),
+          allowOwnKey: z.boolean(),
+          toolTimeout: z.number().int().min(2).max(30),
+        })
+        .partial(),
+      aiPhone: z
+        .object({
+          enabled: z.boolean(),
+          currency: z.string().regex(/^[A-Z]{3}$/),
+          usdRate: z.partialRecord(
+            z.string().regex(/^[A-Z]{3}$/),
+            z.number().positive().max(100000),
+          ),
+          marginPercent: z.number().min(0).max(500),
+          topUps: z.partialRecord(
+            z.string().regex(/^[A-Z]{3}$/),
+            z.array(z.number().int().positive()).min(1).max(8),
+          ),
+          minStart: z.partialRecord(z.string().regex(/^[A-Z]{3}$/), z.number().int().min(0)),
+          lowBalance: z.partialRecord(z.string().regex(/^[A-Z]{3}$/), z.number().int().min(0)),
+          testCall: z.boolean(),
         })
         .partial(),
       gatewayUrl: z.union([

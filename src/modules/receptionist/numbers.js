@@ -127,6 +127,9 @@ export function serializeNumber(n) {
     ownAccount: Boolean(n.own_account),
     provider: n.own_account ? n.provider : undefined,
     lineKind: n.line_kind ?? 'phone',
+    // D-217: answered by ElevenLabs over SIP (see receptionist/ai-phone.js).
+    aiEngine: n.ai_engine ?? 'builtin',
+    paused: Boolean(n.paused),
     capabilities: typeof n.capabilities === 'string' ? JSON.parse(n.capabilities) : n.capabilities,
     forwardedFrom: n.forwarded_from,
     status: n.status,
@@ -423,6 +426,10 @@ registerJob('voice.route', async ({ publicId }) => {
 });
 
 export async function releaseNumber(n) {
+  if (n.ai_engine === 'elevenlabs') {
+    const { releaseAiLine } = await import('./ai-phone.js');
+    return releaseAiLine(n);
+  }
   const driver = await numberDriver(n);
   const meta =
     typeof n.provider_meta === 'string'

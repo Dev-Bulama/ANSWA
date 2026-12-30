@@ -389,6 +389,41 @@ export const SETTING_DEFAULTS = {
       // Optional cheaper chat model for phone turns, per AI provider (empty = the bot's model).
       voiceModel: { openai: '', anthropic: '' },
     },
+    // AI phone calling through ElevenLabs Agents over SIP (D-217). Model names and the voice live here.
+    elevenlabs: {
+      enabled: true,
+      apiBase: 'https://api.elevenlabs.io',
+      // Where SIP providers send inbound calls: sip:<number>@<sipHost>.
+      sipHost: 'sip.rtc.elevenlabs.io',
+      llm: 'gemini-3.5-flash',
+      ttsModel: 'eleven_flash_v2_5',
+      // A voice id from the ElevenLabs voice library; empty = ElevenLabs' default voice.
+      voiceId: '',
+      language: 'en',
+      // What an ElevenLabs agent minute costs the platform (for prices and usage; Admin can tune).
+      usdPerMinute: 0.1,
+      // Businesses may connect their own ElevenLabs account (their bill for the AI minutes).
+      allowOwnKey: true,
+      // How long ElevenLabs waits for our tools (seconds).
+      toolTimeout: 10,
+    },
+    // Prices and the prepaid call wallet for AI phone calling (D-217).
+    aiPhone: {
+      enabled: true,
+      // The wallet's currency and how many minor units of it one US dollar buys (provider rates are USD).
+      currency: 'NGN',
+      usdRate: { NGN: 1600, USD: 1, GHS: 15, KES: 130, ZAR: 18, GBP: 0.8, EUR: 0.92 },
+      // Profit on provider + ElevenLabs costs.
+      marginPercent: 40,
+      // Top-up choices (minor units).
+      topUps: { NGN: [500000, 1000000, 2500000, 5000000], USD: [1000, 2500, 5000] },
+      // The wallet must hold at least this after the first month's number fee to start (minor units).
+      minStart: { NGN: 200000, USD: 200 },
+      // Tell the owner once the wallet drops below this.
+      lowBalance: { NGN: 200000, USD: 200 },
+      // A short test call to the owner's phone at the end of the setup.
+      testCall: true,
+    },
     // wss URL of the voice gateway; empty = embedded in this app at /voice/stream (needs WebSockets).
     gatewayUrl: '',
     realtime: {
@@ -1056,6 +1091,8 @@ export const SECRET_KEYS = [
   'voice.signals.authToken',
   'voice.voicebip.apiKey',
   'voice.voicebip.signingSecret',
+  'voice.elevenlabs.apiKey',
+  'voice.elevenlabs.webhookSecret',
   'billing.paystack.secretKey',
   'billing.flutterwave.secretKey',
   'billing.flutterwave.webhookHash',
