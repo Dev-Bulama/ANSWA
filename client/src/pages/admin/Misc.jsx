@@ -27,6 +27,7 @@ const LIMIT_LABELS = {
   image_credits: 'Image credits',
   sms_messages: 'SMS through us / mo',
   campaign_emails: 'Campaign emails / mo (empty = unlimited)',
+  ad_campaigns: 'WhatsApp ads at once (empty = unlimited, 0 = none)',
   google_review_replies: 'Google review replies / mo (empty = unlimited)',
   monitors: 'Monitors',
   email_domains: 'Email domains',

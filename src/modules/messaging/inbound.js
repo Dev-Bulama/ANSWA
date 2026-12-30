@@ -331,6 +331,15 @@ export async function processEvent(eventRow) {
   if (driver.markRead && channel.type === 'whatsapp') await driver.markRead(ev.externalId);
   if (ev.callbackId && driver.answerCallback) await driver.answerCallback(ev.callbackId);
 
+  // A chat from a click-to-WhatsApp ad (D-216): credit the ad, and tell the AI what it offered.
+  let adText = '';
+  if (ev.referral) {
+    const ads = await import('../ads/service.js');
+    await ads
+      .recordAdChat(channel, contact, conv, ev.referral)
+      .catch((err) => logger.warn({ err: err.message }, 'ads: could not record the chat'));
+    adText = ads.adNote(ev.referral);
+  }
   if (await keywords(channel, conv, contact, address, text)) return;
   // A WhatsApp Flow form came back (D-143).
   if (ev.formReply) {
@@ -368,7 +377,7 @@ export async function processEvent(eventRow) {
     bot,
     workspace,
     conv,
-    text: text ?? '',
+    text: (text ?? '') + adText,
     channel: channel.type,
     inbound,
     fileIds,

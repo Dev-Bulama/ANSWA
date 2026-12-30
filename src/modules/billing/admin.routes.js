@@ -59,6 +59,7 @@ const LIMIT_KEYS = [
   'sms_blast_numbers',
   'sms_blast_numbers_yearly',
   'campaign_emails',
+  'ad_campaigns',
 ];
 const planSchema = z.object({
   name: z.string().trim().min(2).max(64),

@@ -637,6 +637,7 @@ const GROUP_SCHEMAS = {
           appId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
           configId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
           pagesConfigId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32),
+          adsConfigId: z.string().trim().regex(/^\d*$/, 'Digits only').max(32).optional(),
           graphBase: httpsBase,
           graphVersion: z.string().regex(/^v\d{1,3}\.\d$/, 'Like v26.0'),
           sdkVersion: z.string().regex(/^v\d{1,3}\.\d$/, 'Like v26.0'),

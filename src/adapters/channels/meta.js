@@ -98,6 +98,16 @@ export function parseWhatsAppWebhook(body) {
         // a tap whose id was lost can still be matched to the buttons we sent (D-168).
         const ctxId = m.context?.gs_id ?? m.context?.id ?? null;
         if (ctxId) ev.contextId = String(ctxId);
+        // A chat started from a click-to-WhatsApp ad (D-216).
+        if (m.referral?.source_id || m.referral?.source_url)
+          ev.referral = {
+            sourceId: m.referral.source_id ? String(m.referral.source_id) : null,
+            sourceType: m.referral.source_type ?? null,
+            sourceUrl: m.referral.source_url ?? null,
+            headline: m.referral.headline ?? null,
+            body: m.referral.body ?? null,
+            clickId: m.referral.ctwa_clid ?? null,
+          };
         out.push(ev);
       }
       for (const s of v.statuses ?? []) {

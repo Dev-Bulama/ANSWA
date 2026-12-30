@@ -188,6 +188,9 @@ export const SETTING_DEFAULTS = {
       // Facebook Login for Business configuration for Pages + Instagram (D-124). Empty = classic
       // Facebook Login with the permission list in src/adapters/social/index.js.
       pagesConfigId: '',
+      // Login-for-Business configuration with the ads permissions (D-216). Empty = classic login
+      // with ADS_SCOPES from src/adapters/ads/index.js.
+      adsConfigId: '',
       graphBase: 'https://graph.facebook.com',
       graphVersion: 'v26.0',
       sdkVersion: 'v26.0',
@@ -977,6 +980,47 @@ export const SETTING_DEFAULTS = {
     slowDownAt: 0.1, // failure share in a batch that halves the pace
     pauseAt: 0.5, // failure share (20+ tries) that pauses the send and alerts the owner
     maxAttempts: 2,
+  },
+  // Click-to-WhatsApp ads set up by the AI (D-216). Budgets in minor units of the ad account currency.
+  ads: {
+    enabled: true,
+    days: 7,
+    dailyBudget: {
+      NGN: 300000,
+      GHS: 5000,
+      KES: 50000,
+      ZAR: 10000,
+      USD: 500,
+      GBP: 500,
+      EUR: 500,
+      CAD: 700,
+    },
+    minDaily: {
+      NGN: 100000,
+      GHS: 1500,
+      KES: 15000,
+      ZAR: 3000,
+      USD: 100,
+      GBP: 100,
+      EUR: 100,
+      CAD: 150,
+    },
+    // Safety cap on the daily budget the one-click page accepts (bigger budgets: Ads Manager).
+    maxDaily: {
+      NGN: 10000000,
+      GHS: 150000,
+      KES: 1500000,
+      ZAR: 300000,
+      USD: 20000,
+      GBP: 20000,
+      EUR: 20000,
+      CAD: 25000,
+    },
+    radiusKm: 25,
+    generatePictures: true, // no product photo: make one with Content Studio (uses an image credit)
+    autoOptimise: true,
+    optimiseAfterShare: 0.3, // tune once this share of the budget is spent
+    pauseCostFactor: 2.5, // pause a version whose chats cost this many times the best one
   },
   help: { videos: {}, supportEmail: '', ticketsEnabled: true, aiFirst: true, aiMaxReplies: 3 },
 };

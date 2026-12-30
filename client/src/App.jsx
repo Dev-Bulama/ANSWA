@@ -69,6 +69,7 @@ const Drips = lazy(() => import('@/pages/app/campaigns/Drips'));
 const BulkSms = lazy(() => import('@/pages/app/campaigns/BulkSms'));
 const SmsAgent = lazy(() => import('@/pages/app/campaigns/SmsAgent'));
 const BulkEmail = lazy(() => import('@/pages/app/campaigns/BulkEmail'));
+const WhatsappAds = lazy(() => import('@/pages/app/campaigns/WhatsappAds'));
 const Reviews = lazy(() => import('@/pages/app/reviews/Reviews'));
 const ReviewRequests = lazy(() => import('@/pages/app/reviews/ReviewRequests'));
 const ReviewSettings = lazy(() => import('@/pages/app/reviews/ReviewSettings'));
@@ -361,6 +362,7 @@ export default function App() {
           <Route path="campaigns/bulk-sms" element={lazyPage(<BulkSms />)} />
           <Route path="campaigns/sms-agent" element={lazyPage(<SmsAgent />)} />
           <Route path="campaigns/bulk-email" element={lazyPage(<BulkEmail />)} />
+          <Route path="campaigns/whatsapp-ads" element={lazyPage(<WhatsappAds />)} />
           <Route path="campaigns/sms-agent/:blastId" element={lazyPage(<SmsAgent />)} />
           <Route path="campaigns/:campaignId/edit" element={lazyPage(<CampaignEditor />)} />
           <Route path="campaigns/:campaignId" element={lazyPage(<CampaignDetail />)} />

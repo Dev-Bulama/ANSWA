@@ -33,6 +33,7 @@ export const LIMIT_LABELS = {
   image_credits: ['image credit', 'image credits'],
   sms_messages: ['SMS sent through us', 'SMS sent through us'],
   campaign_emails: ['campaign email a month', 'campaign emails a month'],
+  ad_campaigns: ['WhatsApp ad running at once', 'WhatsApp ads running at once'],
   google_review_replies: ['Google review reply', 'Google review replies'],
   monitors: ['monitor', 'monitors'],
   email_domains: ['email domain', 'email domains'],
@@ -257,6 +258,11 @@ export async function usage(workspace) {
       .where({ workspace_id: ws, period, metric: 'campaign_emails' })
       .first('value'),
   ]);
+  const adCampaigns = await count(
+    db('ad_campaigns')
+      .where({ workspace_id: ws })
+      .whereIn('status', ['setting_up', 'in_review', 'active', 'paused']),
+  );
   return {
     bots,
     seats: members + pending,
@@ -277,6 +283,7 @@ export async function usage(workspace) {
     emails_per_day: emailsToday,
     google_review_replies: Number(reviewReplies?.value ?? 0),
     campaign_emails: Number(campaignEmails?.value ?? 0),
+    ad_campaigns: adCampaigns,
   };
 }
 

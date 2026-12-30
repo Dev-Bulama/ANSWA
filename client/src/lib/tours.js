@@ -593,6 +593,23 @@ export const TOURS = {
       },
     ],
   },
+  'campaigns/whatsapp-ads': {
+    title: 'WhatsApp ads',
+    steps: [
+      {
+        title: 'One button does it all',
+        text: 'Press Create my WhatsApp ad: the AI picks what to promote, writes three versions, makes the picture, chooses who sees it and launches it on Facebook and Instagram.',
+      },
+      {
+        title: 'You see the most it can spend',
+        text: 'The budget is shown before you press the button and Facebook never spends more. Facebook bills your own ad account; we take nothing.',
+      },
+      {
+        title: 'Chats, orders and sales',
+        text: 'Every chat from the ad is answered by your AI. Here you see chats, cost per chat, orders and sales from the ad. Weak versions are paused by themselves.',
+      },
+    ],
+  },
   'campaigns/bulk-email': {
     title: 'Bulk email',
     steps: [

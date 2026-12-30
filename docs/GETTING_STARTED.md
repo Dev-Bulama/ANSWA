@@ -43,6 +43,7 @@ public website at `/guide`.
 
 - [Send WhatsApp, SMS and email campaigns](#campaigns) (8 min)
 - [Send to very large lists with the SMS agent](#sms-agent) (4 min)
+- [Get customers with WhatsApp ads (one click)](#whatsapp-ads) (3 min)
 - [Email many customers at once](#bulk-email) (3 min)
 - [Get more Google reviews](#reviews) (4 min)
 - [Make posts and flyers with Content Studio](#content-studio) (5 min)
@@ -375,6 +376,27 @@ _One message to thousands or millions of numbers, spread out in batches and trac
 - Out of SMS credits on the app SMS? The send waits instead of stopping, and carries on by itself once you buy credits in **Campaigns → Bulk SMS**.
 - Characters like ₦, emoji or curly quotes make every text cost more (70 characters a page instead of 160). Improve with AI replaces them (₦ becomes N).
 - Your plan counts the numbers in a send once, when it starts. Resuming a paused send doesn’t count them again.
+
+<a id="whatsapp-ads"></a>
+
+### Get customers with WhatsApp ads (one click)
+
+_Facebook and Instagram ads that open a WhatsApp chat with you. The AI sets everything up with one button and your AI answers every chat. About 3 minutes._
+
+1. Connect your WhatsApp number in **Channels** (the ad opens a chat with it).
+2. Open **Campaigns → WhatsApp ads**. Check the line that says the most the ad can spend. Press **Change** to set your own daily budget, number of days, or the product to promote.
+3. Press **Create my WhatsApp ad**. The first time, Facebook asks you to log in and allow ads.
+4. Watch the AI work: it picks what to promote, writes three versions, makes the picture, chooses who sees it (your city and 25 km around) and launches it.
+5. Facebook reviews the ad, usually within a few hours. You get a notification when it is live.
+6. Follow the results on the same page: WhatsApp chats, cost per chat, orders and sales from the ad. Pause, resume or stop at any time.
+
+**Good to know**
+
+- You need a Facebook Page and a Facebook ad account with a working card. Link your WhatsApp number to your Page (Page settings → Linked accounts → WhatsApp).
+- Facebook bills your own ad account directly. The app takes nothing from your ad money, and Facebook never spends more than the amount shown.
+- Chats that start from an ad are free on WhatsApp for up to 7 days for people on the WhatsApp phone app, so your AI can follow up at no message cost.
+- Versions that bring chats at a much higher cost are paused by themselves once about a third of the budget is spent.
+- Add good product photos: the AI uses them in the ad. Without one, it makes a picture with Content Studio (one image credit).
 
 <a id="bulk-email"></a>
 

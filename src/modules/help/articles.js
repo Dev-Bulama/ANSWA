@@ -348,6 +348,30 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'whatsapp-ads',
+    category: 'grow',
+    title: 'Get customers with WhatsApp ads (one click)',
+    summary:
+      'Facebook and Instagram ads that open a WhatsApp chat with you. The AI sets everything up with one button and your AI answers every chat.',
+    minutes: 3,
+    app: 'campaigns/whatsapp-ads',
+    steps: [
+      'Connect your WhatsApp number in **Channels** (the ad opens a chat with it).',
+      'Open **Campaigns → WhatsApp ads**. Check the line that says the most the ad can spend. Press **Change** to set your own daily budget, number of days, or the product to promote.',
+      'Press **Create my WhatsApp ad**. The first time, Facebook asks you to log in and allow ads.',
+      'Watch the AI work: it picks what to promote, writes three versions, makes the picture, chooses who sees it (your city and 25 km around) and launches it.',
+      'Facebook reviews the ad, usually within a few hours. You get a notification when it is live.',
+      'Follow the results on the same page: WhatsApp chats, cost per chat, orders and sales from the ad. Pause, resume or stop at any time.',
+    ],
+    tips: [
+      'You need a Facebook Page and a Facebook ad account with a working card. Link your WhatsApp number to your Page (Page settings → Linked accounts → WhatsApp).',
+      'Facebook bills your own ad account directly. {brand} takes nothing from your ad money, and Facebook never spends more than the amount shown.',
+      'Chats that start from an ad are free on WhatsApp for up to 7 days for people on the WhatsApp phone app, so your AI can follow up at no message cost.',
+      'Versions that bring chats at a much higher cost are paused by themselves once about a third of the budget is spent.',
+      'Add good product photos: the AI uses them in the ad. Without one, it makes a picture with Content Studio (one image credit).',
+    ],
+  },
+  {
     slug: 'bulk-email',
     category: 'grow',
     title: 'Email many customers at once',

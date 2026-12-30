@@ -91,6 +91,7 @@ const FILLERS = {
   docId: (b) => b.docId,
   sitePageId: (b) => b.sitePageId,
   blastId: (b) => b.blastId,
+  adId: (b) => b.adId,
   recipe: () => 'thank_you',
 };
 
@@ -736,6 +737,17 @@ describe('tenant isolation', () => {
       workspace_id: b.ws.id,
       name: 'B send',
       message: 'Hello',
+    });
+    b.adId = newPublicId();
+    await db('ad_campaigns').insert({
+      public_id: b.adId,
+      workspace_id: b.ws.id,
+      name: 'B ad',
+      status: 'active',
+      currency: 'NGN',
+      daily_budget: 100000,
+      days: 7,
+      total_budget: 700000,
     });
     b.sitePageId = newPublicId();
     await db('site_pages').insert({

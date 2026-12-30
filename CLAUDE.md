@@ -365,6 +365,17 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Admin card `BounceEvents` in `pages/admin/Settings.jsx` (`GET /api/admin/settings/email/events-url`).
 - Tests `tests/api/bulk-email.test.js`.
 
+## Where things live (WhatsApp ads, D-216)
+
+- Adapter `src/adapters/ads/index.js` (`adsDriver({ demo, currency })`, `metaAdsDriver`, `demoAdsDriver` (ids carry their
+  creation time: review + results need no state), `setAdsDriverFactory`, `ADS_SCOPES`, `explainAdsError`, `metaOffset`).
+- `src/modules/ads/service.js`: `adsStatus`, `connectAds` (picks the ad account + Page), `chooseAds`, `oneClick` → job
+  `ads.setup` (`runSetup`: `pickPromotion`, `writeAds`, `adPicture`, `chooseAudience`, launch), job `ads.sync`
+  (`syncCampaign`, `optimise`, notifications), `recordAdChat`/`adNote` (called from `messaging/inbound.js` when an event
+  has `referral`), `campaignResults`, `campaignAction`. Routes `/ads*` in `ads/routes.js` (`registerAdsRoutes`).
+- Tables `ad_campaigns`, `ad_creatives`, `ad_leads`; limit `ad_campaigns`; settings group `ads`, `messaging.meta.adsConfigId`.
+- SPA `campaigns/WhatsappAds.jsx` (`campaigns/whatsapp-ads`). Tests `tests/api/whatsapp-ads.test.js`.
+
 ## Where things live (billing alerts, D-079)
 
 - `src/modules/billing/outreach.js`: `billingAlert(ws, reason, vars, { issueKey, invoiceId })` (message, plus

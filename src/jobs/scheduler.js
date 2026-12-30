@@ -17,6 +17,7 @@ export const TASKS = {
   'auth.signup.cleanup': { every: 360, job: 'auth.signup.cleanup' },
   'inbox.wake': { every: 1, job: 'inbox.wake' },
   'social.tick': { every: 1, job: 'social.tick' },
+  'ads.sync': { every: 30, job: 'ads.sync' },
   'integrations.hubspot.tick': { every: 5, job: 'integrations.hubspot.tick' },
   'reviews.google.tick': { every: 30, job: 'reviews.google.tick' },
   'reviews.places.tick': { every: 60, job: 'reviews.places.tick' },

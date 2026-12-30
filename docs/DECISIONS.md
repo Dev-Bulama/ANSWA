@@ -2982,3 +2982,43 @@ An audit of SMS and email found four gaps in email campaigns.
 - **Plan editor fix**: the admin plan schema's `LIMIT_KEYS` lacked `voice_minutes_ng`, `email_templates`,
   `orders_box`, `sms_blast_numbers(_yearly)`, so saving a plan that had them failed; they are added with
   `campaign_emails`.
+
+## D-216: Click-to-WhatsApp ads set up end to end by the AI with one button
+
+Businesses asked for "Shown-style" AI ads. We start with Meta click-to-WhatsApp ads, because chats land in the WhatsApp
+inbox our AI already answers, so we can count real sales per ad.
+
+- **One button** (`POST /ads/one-click`, SPA `campaigns/WhatsappAds.jsx`). The first time, the button opens the Facebook
+  login (ads permissions: `ADS_SCOPES`, or the Login-for-Business config `messaging.meta.adsConfigId`). We then pick the
+  ad account ourselves (active, same currency as the workspace) and the Page (the one already connected for
+  Messenger/Instagram, else the one linked to our WhatsApp number, else the first). Job `ads.setup` runs five recorded
+  steps:
+  - **promote**: the best seller of the last 90 days (paid orders), else the newest product with a photo (not a sample),
+    else the business;
+  - **write**: three versions (headline ≤ 40, text ≤ 125) as AI JSON from real facts only, with template words when
+    there is no AI;
+  - **picture**: the product photo on a 1080 square, else a Content Studio `ad_creative` image (one credit; setting
+    `ads.generatePictures`), else a brand-colour card;
+  - **audience**: the business city (Meta location key, 25 km) or the country, ages 18–65, Advantage+ audience;
+  - **launch**: campaign `OUTCOME_ENGAGEMENT`; ad set `destination_type WHATSAPP`, `optimization_goal CONVERSATIONS`,
+    `billing_event IMPRESSIONS`, `promoted_object { page_id, whatsapp_phone_number }`, **lifetime budget = the hard cap**
+    with start/end times; one creative + ad per version (CTA `WHATSAPP_MESSAGE`). Everything is created paused, then
+    switched on. If a step fails, the half-made campaign is deleted and the reason is shown in plain words
+    (`explainAdsError`).
+- **Money**: ads run in the business's own ad account and Meta bills them; we take no commission and never hold ad
+  money (Shown's complaints were about its managed ad accounts and fees). The page shows the most it can spend before the
+  click. The budget has a minimum (`ads.minDaily`) and a safety maximum (`ads.maxDaily`, bigger budgets go through Ads
+  Manager), and runs 1–30 days. Defaults are `ads.dailyBudget` (₦3,000 a day) × `ads.days` (7).
+- **Results** (job `ads.sync`, every 30 minutes, plus "Update results"):
+  - Meta's review status and per-ad insights (spend, impressions, clicks, conversations started);
+  - owner/admin notifications when the ad is approved, rejected or finished;
+  - tuning once `optimiseAfterShare` (30%) of the budget is spent: pause a version whose cost per chat is more than
+    `pauseCostFactor` (2.5×) the best, or one that spent its share with no chat; one version always stays on.
+- **Chats and sales**: Meta's `referral` on the first WhatsApp message (`source_id` = ad id, `ctwa_clid`) is parsed in
+  `parseWhatsAppWebhook` (also Gupshup's Meta format and 360dialog). `recordAdChat` saves `ad_leads` (ads made in Ads
+  Manager too), tags the contact "WhatsApp ad", and `adNote` tells the AI what the ad offered. Paid orders by those
+  people within 30 days count as the ad's sales (cost per chat, return on spend).
+- **Plan limit** `ad_campaigns` (running at once): Free 0, Starter 1, Growth 5, Pro 20, Agency 50.
+- **Not yet**: Meta must grant the app Full Access to `ads_management`/`ads_read` (App Review, about 500 calls in 15 days
+  with < 15% errors) before other businesses' ad accounts work; until then, Demo Mode and the platform's own ad account.
+  Gupshup's v2 callback format may not carry the ad referral. Google and TikTok ads come later.

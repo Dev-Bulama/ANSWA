@@ -131,6 +131,14 @@ function MetaSetup({ g, secrets }) {
               {(a) => <Input {...a} {...g.bind('meta.pagesConfigId')} inputMode="numeric" />}
             </Field>
             <Field
+              label="Ads configuration ID"
+              optional
+              hint="Facebook Login for Business config with ads_management, ads_read, pages_manage_ads and business_management, for WhatsApp ads. Empty = classic login."
+              error={g.errors['meta.adsConfigId']}
+            >
+              {(a) => <Input {...a} {...g.bind('meta.adsConfigId')} inputMode="numeric" />}
+            </Field>
+            <Field
               label="Graph API version"
               hint="Check Meta’s changelog before changing"
               error={g.errors['meta.graphVersion']}

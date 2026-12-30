@@ -23,6 +23,7 @@ export const PLANS = [
       sms_messages: 0,
       // Campaign emails a month (D-215), counted as each email goes.
       campaign_emails: 100,
+      ad_campaigns: 0,
       // AI replies posted to Google reviews a month (D-185); paid plans: unlimited.
       google_review_replies: 2,
       monitors: 1,
@@ -65,6 +66,7 @@ export const PLANS = [
       sms_messages: 50,
       // Campaign emails a month (D-215), counted as each email goes.
       campaign_emails: 2000,
+      ad_campaigns: 1,
       monitors: 3,
       scan_interval_min: 5,
       email_domains: 1,
@@ -108,6 +110,7 @@ export const PLANS = [
       sms_messages: 200,
       // Campaign emails a month (D-215), counted as each email goes.
       campaign_emails: 10000,
+      ad_campaigns: 5,
       monitors: 10,
       scan_interval_min: 5,
       email_domains: 2,
@@ -152,6 +155,7 @@ export const PLANS = [
       sms_messages: 500,
       // Campaign emails a month (D-215), counted as each email goes.
       campaign_emails: 50000,
+      ad_campaigns: 20,
       monitors: 25,
       scan_interval_min: 1,
       email_domains: 5,
@@ -202,6 +206,7 @@ export const PLANS = [
       sms_messages: 1500,
       // Campaign emails a month (D-215), counted as each email goes.
       campaign_emails: 100000,
+      ad_campaigns: 50,
       monitors: 100,
       scan_interval_min: 1,
       email_domains: 25,

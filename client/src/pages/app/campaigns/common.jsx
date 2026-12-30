@@ -11,6 +11,7 @@ export function CampaignTabs() {
         ['campaigns/bulk-sms', 'Bulk SMS'],
         ['campaigns/sms-agent', 'SMS agent'],
         ['campaigns/bulk-email', 'Bulk email'],
+        ['campaigns/whatsapp-ads', 'WhatsApp ads'],
       ]}
     />
   );
