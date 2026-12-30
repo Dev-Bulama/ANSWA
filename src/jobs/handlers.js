@@ -28,6 +28,7 @@ import '../modules/commerce/jobs.js';
 import '../modules/commerce/utility-fulfil.js';
 import '../modules/commerce/card-image.js';
 import '../modules/commerce/store-sync.js';
+import '../modules/commerce/menu-photo.js';
 import '../modules/payments/service.js';
 import '../modules/payments/alerts.js';
 import '../modules/payments/transfer.js';

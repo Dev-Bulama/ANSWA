@@ -675,6 +675,10 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `parseEpsonResponse`), public `print.routes.js` at `/print/star|epson/:token`, tables `kitchen_printers`, `print_jobs`.
   Routes `/commerce/printers*`, `POST /orders/:orderId/print`. SPA `commerce/PrintersCard.jsx`, `lib/printTicket.js`
   (browser printing, Kitchen screen switch). Tests `tests/api/kitchen-printers.test.js`.
+- Menu photo import (D-223): `commerce/menu-photo.js` (`startMenuRead`, job `commerce.menu.read` → `runMenuRead`, vision reader
+  swapped in tests with `setMenuReader`, `normaliseMenu`, `productInput` sizes → variants, `getMenuRead`), table `menu_reads`,
+  routes `/products/import/menu-photo(/:readId)` + `/products/import/menu`. SPA `commerce/MenuPhotoImport.jsx` (tab in
+  `ImportProductsDialog`). Tests `tests/api/menu-photo.test.js`.
 
 ## Gotchas learned the hard way
 

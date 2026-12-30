@@ -3165,3 +3165,17 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
 - The Star/Epson manuals couldn't be fetched from the build sandbox, so the protocol follows the published CloudPRNT and
   Server Direct Print formats from memory; the first real printer should be checked with **Test print**. Other brands
   (Sunmi, Xprinter, generic ESC/POS) use browser printing for now.
+
+## D-223: Menu import from a photo
+
+- Products → Import → **Menu photo** (first tab, and a button on the empty Products page, for food businesses). The browser
+  shrinks each photo to ≤ 2000 px JPEG and uploads it raw (`POST /products/import/menu-photo`, one photo per request: the
+  API's JSON body limit is 1 MB). Each photo is a `menu_reads` row read by job `commerce.menu.read` (D-122 pattern: the
+  hosting proxy cuts requests over a minute); the SPA polls `GET /products/import/menu-photo/:readId` and merges pages.
+- The vision call uses the workspace's chat model (`resolveChat`, OpenAI or Anthropic image content, metered like the
+  transfer receipt reader). Strict JSON: name, price, description, section (→ category), sizes. `normaliseMenu` cleans
+  prices ("2.5k", "4,500"), drops duplicates and empty names; several sizes → option "Size" + variants (price = cheapest).
+  Nothing is invented: a dish with no price is imported as a **draft**.
+- Nothing is saved until the owner reviews the list (edit names/prices, untick) and clicks Add (`POST /products/import/menu`
+  → `saveImported`, existing names skipped). The photo bytes are deleted once read; rows older than 2 days are removed.
+- Demo Mode (no AI key) returns a sample menu flagged `demo` so the flow can be tried.

@@ -10,6 +10,7 @@ import { Field, Input, Textarea } from '@/components/ui/form';
 import { Alert } from '@/components/ui/misc';
 import { Tabs } from '@/components/ui/tabs';
 import StoreSyncCard from './StoreSyncCard';
+import MenuPhotoImport from './MenuPhotoImport';
 
 /**
  * Import from a WordPress/WooCommerce shop (full sync, D-163), a CSV file or a website (JSON-LD,
@@ -57,7 +58,11 @@ export default function ImportProductsDialog({ onClose, initialTab = 'url' }) {
       size="lg"
       title="Import products"
       footer={
-        result || tab === 'store' ? (
+        tab === 'menu' ? (
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        ) : result || tab === 'store' ? (
           <Button onClick={onClose}>Done</Button>
         ) : (
           <>
@@ -81,7 +86,7 @@ export default function ImportProductsDialog({ onClose, initialTab = 'url' }) {
         )
       }
     >
-      {result ? (
+      {result && tab !== 'menu' ? (
         <div className="space-y-3 text-sm">
           <Alert variant="success" title={`${result.created} imported`}>
             {result.skipped
@@ -109,12 +114,15 @@ export default function ImportProductsDialog({ onClose, initialTab = 'url' }) {
               setPreview(null);
             }}
             tabs={[
+              { value: 'menu', label: 'Menu photo' },
               { value: 'store', label: 'WordPress / WooCommerce' },
               { value: 'url', label: 'From my website' },
               { value: 'csv', label: 'CSV file' },
             ]}
           />
-          {tab === 'store' ? (
+          {tab === 'menu' ? (
+            <MenuPhotoImport workspace={workspace} onDone={onClose} />
+          ) : tab === 'store' ? (
             <StoreSyncCard />
           ) : tab === 'url' ? (
             <Field

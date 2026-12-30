@@ -16,6 +16,7 @@ import { formatMoney } from '../../lib/money.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import * as catalog from './catalog.js';
 import * as imp from './import.js';
+import * as menuPhoto from './menu-photo.js';
 import * as store from './store-sync.js';
 import * as cartSvc from './cart.js';
 import * as orders from './orders.js';
@@ -482,6 +483,57 @@ export function registerCommerceRoutes(r) {
         meta: { source: found.source, created: result.created },
       });
       res.json({ source: found.source, ...result });
+    },
+  );
+
+  // ---------------- Menu import from a photo (D-223) ----------------
+  r.post(
+    '/products/import/menu-photo',
+    requirePermission('commerce.manage'),
+    rateLimit({
+      name: 'menu-photo',
+      limit: 30,
+      windowSec: 3600,
+      key: (req) => req.ctx.workspace.id,
+    }),
+    express.raw({ type: () => true, limit: menuPhoto.MAX_MENU_BYTES + 1024 }),
+    validate({ params: WS }),
+    async (req, res) => {
+      const mime = String(req.headers['content-type'] ?? '')
+        .split(';')[0]
+        .trim();
+      const out = await menuPhoto.startMenuRead(req.ctx.workspace, {
+        buffer: Buffer.isBuffer(req.body) ? req.body : null,
+        mime,
+      });
+      res.status(202).json(out);
+    },
+  );
+  r.get(
+    '/products/import/menu-photo/:readId',
+    requirePermission('commerce.manage'),
+    validate({ params: z.object({ ws: ULID, readId: ULID }) }),
+    async (req, res) => {
+      res.json(await menuPhoto.getMenuRead(req.ctx.workspace, req.valid.params.readId));
+    },
+  );
+  r.post(
+    '/products/import/menu',
+    requirePermission('commerce.manage'),
+    validate({
+      params: WS,
+      body: z.object({ items: z.array(menuPhoto.menuItemSchema).min(1).max(300) }),
+    }),
+    async (req, res) => {
+      const result = await imp.saveImported(
+        req.ctx.repo,
+        req.ctx.workspace,
+        req.valid.body.items.map(menuPhoto.productInput),
+      );
+      await audit(req, 'products.import', {
+        meta: { source: 'menu_photo', created: result.created },
+      });
+      res.json(result);
     },
   );
 

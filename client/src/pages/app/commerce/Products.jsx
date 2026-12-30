@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { Package, Plus, Sparkles, Tv, Upload, Wifi, Zap, Smartphone } from 'lucide-react';
+import { Camera, Package, Plus, Sparkles, Tv, Upload, Wifi, Zap, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/table';
-import { CommerceTabs } from './common';
+import { CommerceTabs, isFoodBusiness } from './common';
 import ImportProductsDialog from './ImportProductsDialog';
 import UtilityImportDialog from './UtilityImportDialog';
 import StoreSyncCard from './StoreSyncCard';
@@ -158,6 +158,11 @@ export default function Products() {
                     <Sparkles className="size-4" /> Try sample products
                   </Button>
                 )}
+                {isFoodBusiness(workspace) && !(q || category || status) && (
+                  <Button variant="outline" onClick={() => setImporting('menu')}>
+                    <Camera className="size-4" /> Import menu from a photo
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setImporting(true)}>
                   Import
                 </Button>
@@ -237,7 +242,13 @@ export default function Products() {
       {sampling && <SampleDialog open onClose={() => setSampling(false)} />}
       {importing && (
         <ImportProductsDialog
-          initialTab={importing === 'store' ? 'store' : 'url'}
+          initialTab={
+            importing === 'store'
+              ? 'store'
+              : importing === 'menu' || isFoodBusiness(workspace)
+                ? 'menu'
+                : 'url'
+          }
           onClose={() => setImporting(false)}
         />
       )}

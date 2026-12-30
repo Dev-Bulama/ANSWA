@@ -95,6 +95,7 @@ const FILLERS = {
   adId: (b) => b.adId,
   recipe: () => 'thank_you',
   printerId: (b) => b.printerId,
+  readId: (b) => b.menuReadId,
 };
 
 /** Request bodies that would succeed if the guard were missing. */
@@ -593,6 +594,14 @@ describe('tenant isolation', () => {
       name: 'B printer',
       kind: 'star',
       token: `iso-${b.printerId}`,
+    });
+    b.menuReadId = newPublicId();
+    await db('menu_reads').insert({
+      public_id: b.menuReadId,
+      workspace_id: b.ws.id,
+      mime: 'image/jpeg',
+      status: 'done',
+      result: JSON.stringify({ items: [{ name: 'B secret dish', price: 100 }] }),
     });
     b.pipelineId = newPublicId();
     const [pipeRow] = await db('pipelines').insert({
