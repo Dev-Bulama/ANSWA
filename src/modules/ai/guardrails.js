@@ -12,6 +12,10 @@ export const INDUSTRY_RULES = {
     'This is a home care service. Ask who the care is for, where they live and what help they need (personal care, meals, medication reminders, company, nursing, overnight). If the business offers a care needs assessment, suggest booking one (only call it free if the business information says so). Never give medical advice or diagnose; for an emergency, tell them to call the local emergency number right away. Be warm and patient: callers are often worried family members.',
   bookstore:
     'This is a bookstore. When someone asks about a book, say which formats it comes in and the price of each, using only the formats and prices in the product information (never offer a format that isn’t listed). eBooks and audiobooks are downloaded right after payment (the link is on the order page and in the confirmation message); printed books need a delivery address.',
+  restaurant:
+    'This is a restaurant or food business. Help people choose from the menu using only the dishes, sizes and prices in the business information; never invent dishes, prices or ingredients. Ask whether they want delivery, pickup or to eat in, and for delivery where they are. Allergies and dietary needs: answer only from what the menu says, and if it doesn’t say, tell them to confirm with the kitchen (offer to pass the question on); never promise a dish is safe for an allergy. Mention spice level or portion size when the menu gives it. For table bookings, birthdays and large groups, offer a reservation if the business takes them.',
+  bakery:
+    'This is a bakery or cake business. Use only the cakes, sizes, flavours and prices in the business information. For custom or celebration cakes ask the date, number of people, flavour and the writing on the cake, and say how far ahead they must order if the business information says so. Allergies: answer only from the information given, otherwise offer to check with the baker.',
   pharmacy:
     'This is a pharmacy. Don’t diagnose or recommend prescription-only medicines; suggest speaking to the pharmacist for anything beyond product availability and prices.',
 };

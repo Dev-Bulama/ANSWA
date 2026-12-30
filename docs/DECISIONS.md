@@ -3119,3 +3119,27 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
   (`nearbyPlaces`, built-in city list without AI, same state first), saves them to "Where to look" (`autoAdded`), tells
   the owner which, and searches again in 15 minutes. At most `growth.maxAutoPlaces` (12) per agent; owners can remove
   them or switch off `autoPlaces`.
+
+## D-221: Restaurants and food vendors
+
+- Industry `restaurant` is labelled "Restaurant, eatery & food vendor" (`bakery` "Bakery & cakes"). Food businesses
+  (`restaurant`, `bakery`, `events`, `hotel`) get a **Kitchen** tab and the **Restaurant & kitchen** settings card;
+  other businesses see the card only once they have used it.
+- Settings `commerce.kitchen` (`kitchen.js`): `hoursOn` + `hours` (same shape as booking hours, workspace timezone),
+  `closedMessage`, `prepMinutes`, `deliveryMinutes`, `dineIn { enabled, tables }`.
+- **Kitchen hours**: `placeOrder` refuses customer orders (no `userId`) with 422 `KITCHEN_CLOSED` and the next opening
+  ("tomorrow at 9am") while closed. Only orders with physical items wait: downloads, tokens and airtime still sell.
+  Orders the team adds by hand are always allowed. The shop and checkout show the closed message.
+- **Ready times**: `readyText()` adds "Ready in about 25 minutes" / "Delivery in about 45 minutes" to the paid and
+  "being prepared" messages. Estimates only: no countdowns or promises.
+- **Table orders**: `orders.fulfilment` gains `table` and `orders.table_label` (migration 20270601000001). A QR code per
+  table (`tableLinks`, `GET /commerce/kitchen`) opens `/s/:slug?table=N`; the table is remembered in sessionStorage,
+  carried to checkout (`?table=`), priced like pickup (no delivery fee) and shown on the order page, the order detail
+  and the kitchen ticket. Ignored when dine-in is off (`NO_DINE_IN`).
+- **Kitchen screen** (`orders/kitchen`): `GET /commerce/kitchen/orders` lists the last 24 hours' open orders, oldest first,
+  that are paid or pay-on-delivery (unpaid online orders aren't cooked). It polls every 10 s and chimes for new tickets.
+  One tap moves each order on through the existing `POST /orders/:id/status`, so customers get the usual messages.
+- **AI**: `INDUSTRY_RULES.restaurant` / `.bakery` (menu-only dishes and prices, ask delivery/pickup/eat-in, allergens only
+  from the menu, reservations) and a live context provider `kitchenContext` (open/closed now, cooking time, dine-in).
+- **Reservations**: a restaurant template in `bookings/suggest.js` (Table for 2/4, group table, celebration).
+- Not done: reading a menu from a photo (the chat drivers have no image input yet); kitchen printers.

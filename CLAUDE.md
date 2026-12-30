@@ -661,6 +661,16 @@ uamt|upay|ucancel`), `utility-fulfil.js` (VTpass account on `integrations`, `ful
   `guidesReady`), D-118.
 - SPA: `TicketDetail` in `pages/app/help/Help.jsx`; admin `pages/admin/Support.jsx`. Tests `tests/api/ticket-ai.test.js`.
 
+## Where things live (restaurants, D-221)
+
+- `src/modules/commerce/kitchen.js` (`kitchenOf`, `kitchenStatus`, `closedText`, `assertKitchenOpen` in `placeOrder`,
+  `readyText` in `CUSTOMER_TEXT`, `cleanTable`, `tableLinks`, `kitchenOrders`, context provider `kitchenContext`); settings
+  `commerce.kitchen` (`DEFAULT_KITCHEN` in `settings.js`). Routes `GET /commerce/kitchen(/orders)` in `commerce/routes.js`.
+- Dine-in: `orders.fulfilment = 'table'` + `orders.table_label`; `/s/:slug?table=N` → `public/js/shop.js` → checkout `?table=`.
+- AI: `INDUSTRY_RULES.restaurant|bakery` in `ai/guardrails.js`; reservation template in `bookings/suggest.js`.
+- SPA `commerce/Kitchen.jsx` (`orders/kitchen`, tab for `isFoodBusiness`), `commerce/KitchenCard.jsx` (+ `TableCodes`).
+  Tests `tests/api/restaurant.test.js`.
+
 ## Gotchas learned the hard way
 
 - Prettier reformats files: scripted edits must assert the old text exists, or they can silently no-op.

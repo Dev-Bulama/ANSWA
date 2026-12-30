@@ -8,6 +8,8 @@
   <% if (typeof closed !== 'undefined' && closed) { %>
   <div class="card closed-note"><h1><%= business %></h1><p class="muted">This store is closed for now. Please check back soon<% if (chatUrl) { %>, or <a href="<%= chatUrl %>">chat with us</a><% } %>.</p></div>
   <% } else { %>
+  <% if (typeof kitchenClosed !== 'undefined' && kitchenClosed) { %><div class="notice bad" role="status"><%= kitchenClosed %></div><% } %>
+  <% if (typeof table !== 'undefined' && table) { %><div class="notice info" role="status">You’re ordering for <b>table <%= table %></b>. Add your food, then check out: we’ll bring it to your table.<%= readyEta ? ' ' + readyEta.replace('Ready in', 'Usually ready in') : '' %></div><% } %>
   <%
     var deals = products.filter(function(p){ return p.view.off >= 1 && p.inStock; }).sort(function(a,b){ return b.view.off - a.view.off; }).slice(0, 12);
     var fresh = products.length >= 8 ? products.slice().sort(function(a,b){ return b.view.created - a.view.created; }).slice(0, 12) : [];
@@ -85,7 +87,7 @@
 </main>
 <div class="cartbar" id="cartbar" role="region" aria-label="Cart"><div class="wrap"><div><b id="cartcount">0 items</b><div class="muted small" id="carttotal"></div></div><a class="btn" id="checkout" href="#">Checkout</a></div></div>
 <%- include('../partials/store-foot') %>
-<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug }).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug, table: typeof table !== 'undefined' ? table : null }).replace(/</g, '\\u003c') %></script>
 <script src="/js/shop.js?v=<%= assetVersion %>" defer></script>
 <% if (typeof botKey !== 'undefined' && botKey) { %><script src="/widget.js?v=<%= assetVersion %>" data-bot="<%= botKey %>" data-lift="84" nonce="<%= cspNonce %>" async></script><% } %>
 </body>

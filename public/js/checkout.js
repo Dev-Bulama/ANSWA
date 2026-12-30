@@ -127,6 +127,7 @@
     if (e.target.name === 'fulfilment') {
       $('deliveryFields').classList.toggle('hidden', fulfilment() !== 'delivery');
       $('pickupInfo').classList.toggle('hidden', fulfilment() !== 'pickup');
+      if ($('tableInfo')) $('tableInfo').classList.toggle('hidden', fulfilment() !== 'table');
       refresh();
     }
     if (e.target.id === 'zone' || e.target.id === 'pod') refresh();
@@ -165,6 +166,7 @@
       phone: $('phone').value,
       email: $('email').value,
       fulfilment: fulfilment(),
+      table: cfg.table || null,
       zoneId: $('zone') ? $('zone').value || null : null,
       address: $('address') ? $('address').value : null,
       note: $('note').value,

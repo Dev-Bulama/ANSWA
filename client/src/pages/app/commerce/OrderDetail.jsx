@@ -460,7 +460,11 @@ export default function OrderDetail() {
           <Card>
             <CardHeader>
               <CardTitle className="capitalize">
-                {o.fulfilment === 'none' ? 'Fulfilment' : o.fulfilment}
+                {o.fulfilment === 'none'
+                  ? 'Fulfilment'
+                  : o.fulfilment === 'table'
+                    ? 'Dine in'
+                    : o.fulfilment}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
@@ -476,7 +480,11 @@ export default function OrderDetail() {
                 </>
               ) : (
                 <p className="text-muted-foreground">
-                  {o.fulfilment === 'pickup' ? 'Customer collects.' : 'Nothing to deliver.'}
+                  {o.fulfilment === 'pickup'
+                    ? 'Customer collects.'
+                    : o.fulfilment === 'table'
+                      ? `Bring it to table ${o.table}.`
+                      : 'Nothing to deliver.'}
                 </p>
               )}
               {o.note && <p className="rounded-md bg-muted p-2">“{o.note}”</p>}

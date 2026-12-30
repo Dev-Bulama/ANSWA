@@ -306,6 +306,25 @@ export const TOURS = {
       },
     ],
   },
+  'orders/kitchen': {
+    title: 'Kitchen screen',
+    steps: [
+      {
+        title: 'Orders to cook',
+        text: 'Paid and pay-on-delivery orders appear here as tickets, oldest first, with the table number or Delivery/Pickup. A new order rings.',
+      },
+      {
+        title: 'One tap per step',
+        text: 'Tap Start cooking, then Ready (or Out for delivery), then Done. The customer gets a message at each step, with the ready time you set.',
+        target: 'actions',
+      },
+      {
+        title: 'Kitchen hours and tables',
+        text: 'Set your kitchen hours, cooking time and table QR codes in Delivery & shop.',
+        target: 'tabs',
+      },
+    ],
+  },
   'orders/transfers': {
     title: 'Bank transfers',
     steps: [

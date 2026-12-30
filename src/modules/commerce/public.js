@@ -33,6 +33,7 @@ import { catalogCsv } from './wa-catalog.js';
 import { orderDownloads, sendDownload } from './downloads.js';
 import { logoUrl, storeBot } from './storefront.js';
 import * as productReviewSvc from './reviews.js';
+import { cleanTable, closedText, kitchenOf, kitchenStatus, readyText } from './kitchen.js';
 
 /**
  * Puts `rating` ({ average, count }, D-200) and `view` (what the store cards show, D-202) on hydrated
@@ -241,13 +242,25 @@ const checkoutSchema = z.object({
     .trim()
     .regex(/^\+?[0-9 ()-]{7,20}$/, 'A phone number we can reach you on'),
   email: z.union([z.email('Check the email address'), z.literal('')]).optional(),
-  fulfilment: z.enum(['delivery', 'pickup']).default('delivery'),
+  fulfilment: z.enum(['delivery', 'pickup', 'table']).default('delivery'),
+  table: z.string().trim().max(20).nullish(),
   zoneId: z.string().max(26).nullish(),
   address: z.string().trim().max(500).nullish(),
   note: z.string().trim().max(1000).nullish(),
   payOnDelivery: z.boolean().default(false),
   payWith: z.enum(['checkout', 'transfer']).default('checkout'),
 });
+
+/** D-221: the table this guest is ordering from (QR link) and whether the kitchen is closed. */
+function kitchenView(ws, tableParam) {
+  const k = kitchenOf(ws);
+  const st = kitchenStatus(ws);
+  return {
+    table: k.dineIn.enabled ? cleanTable(tableParam) : null,
+    kitchenClosed: st.open ? null : closedText(ws, st),
+    readyEta: readyText(ws, 'pickup'),
+  };
+}
 
 export function registerStorePages(router) {
   // ---------------- WhatsApp / Meta catalogue feed (D-143) ----------------
@@ -316,6 +329,7 @@ export function registerStorePages(router) {
       slug: ws.slug,
       products,
       categories,
+      ...kitchenView(ws, req.query.table),
       facts: storeFacts(ws),
       q: String(req.query.q ?? '').slice(0, 80),
       links: await storeLinks(ws),
@@ -382,7 +396,8 @@ export function registerStorePages(router) {
       const { ws, cart } = await shopCart(req);
       res.json(
         await cartView(ws, cart, {
-          fulfilment: req.query.fulfilment === 'pickup' ? 'pickup' : 'delivery',
+          // Dine-in (D-221) is priced like pickup: no delivery fee.
+          fulfilment: ['pickup', 'table'].includes(req.query.fulfilment) ? 'pickup' : 'delivery',
           zoneId: req.query.zone || null,
         }),
       );
@@ -472,6 +487,7 @@ export function registerStorePages(router) {
       : null;
     res.render('pages/checkout', {
       ...(await brand(ws)),
+      ...kitchenView(ws, req.query.table),
       title: `Checkout · ${ws.name}`,
       slug: ws.slug,
       token: cart.token,
@@ -525,7 +541,7 @@ export function registerStorePages(router) {
     const { o, ws } = found;
     const detail = await orders.orderDetail(o);
     const steps =
-      o.fulfilment === 'pickup'
+      o.fulfilment === 'pickup' || o.fulfilment === 'table'
         ? ['paid', 'processing', 'ready', 'completed']
         : o.fulfilment === 'delivery'
           ? ['paid', 'processing', 'out_for_delivery', 'completed']

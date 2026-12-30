@@ -55,6 +55,7 @@ const Automations = lazy(() => import('@/pages/app/automations/Automations'));
 const SiteEditor = lazy(() => import('@/pages/app/sites/SiteEditor'));
 const DocumentDetail = lazy(() => import('@/pages/app/commerce/DocumentDetail'));
 const Transfers = lazy(() => import('@/pages/app/commerce/Transfers'));
+const Kitchen = lazy(() => import('@/pages/app/commerce/Kitchen'));
 const CommerceSettings = lazy(() => import('@/pages/app/commerce/CommerceSettings'));
 const PaymentSettings = lazy(() => import('@/pages/app/settings/PaymentSettings'));
 const Bookings = lazy(() => import('@/pages/app/bookings/Bookings'));
@@ -342,6 +343,7 @@ export default function App() {
           <Route path="orders/documents" element={lazyPage(<Documents />)} />
           <Route path="orders/documents/:docId" element={lazyPage(<DocumentDetail />)} />
           <Route path="orders/transfers" element={lazyPage(<Transfers />)} />
+          <Route path="orders/kitchen" element={lazyPage(<Kitchen />)} />
           <Route path="orders/settings" element={lazyPage(<CommerceSettings />)} />
           <Route path="orders/:orderId" element={lazyPage(<OrderDetail />)} />
           <Route path="bookings" element={lazyPage(<Bookings />)} />

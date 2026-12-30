@@ -5,7 +5,8 @@
 <%- include('../partials/store-top', { homeHref: '/s/' + slug }) %>
 <main class="wrap">
   <h1>Checkout</h1>
-  <p class="muted">Check your order, choose delivery or pickup, then pay.</p>
+  <p class="muted"><%= table ? 'Check your order, then pay. We’ll bring it to your table.' : 'Check your order, choose delivery or pickup, then pay.' %></p>
+  <% if (kitchenClosed) { %><div class="notice bad" role="status"><%= kitchenClosed %></div><% } %>
   <div class="two">
     <form class="card" id="form" novalidate>
       <h2>Your details</h2>
@@ -13,12 +14,14 @@
       <div class="field"><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel" value="<%= prefill.phone %>" required><div class="err" data-err="phone"></div></div>
       <div class="field"><label for="email">Email <span class="muted small">(for your receipt)</span></label><input id="email" name="email" type="email" autocomplete="email" value="<%= prefill.email %>"><div class="err" data-err="email"></div></div>
       <div id="fulfil">
-        <h2>Delivery or pickup</h2>
+        <h2><%= table ? 'Where to bring it' : 'Delivery or pickup' %></h2>
         <div class="choice field" role="radiogroup">
-          <% if (settings.delivery) { %><label><input type="radio" name="fulfilment" value="delivery" checked> Delivery</label><% } %>
-          <% if (settings.pickup.enabled) { %><label><input type="radio" name="fulfilment" value="pickup" <%= settings.delivery ? '' : 'checked' %>> Pickup</label><% } %>
+          <% if (table) { %><label><input type="radio" name="fulfilment" value="table" checked> At my table (table <%= table %>)</label><% } %>
+          <% if (settings.delivery) { %><label><input type="radio" name="fulfilment" value="delivery" <%= table ? '' : 'checked' %>> Delivery</label><% } %>
+          <% if (settings.pickup.enabled) { %><label><input type="radio" name="fulfilment" value="pickup" <%= table || settings.delivery ? '' : 'checked' %>> Pickup</label><% } %>
         </div>
-        <div id="deliveryFields" class="<%= settings.delivery ? '' : 'hidden' %>">
+        <div id="tableInfo" class="notice info <%= table ? '' : 'hidden' %>">We’ll bring your order to table <%= table %>.<%= readyEta ? ' ' + readyEta.replace('Ready in', 'Usually ready in') : '' %><div class="err" data-err="table"></div></div>
+        <div id="deliveryFields" class="<%= settings.delivery && !table ? '' : 'hidden' %>">
           <% if (zones.length) { %>
           <div class="field"><label for="zone">Delivery area</label>
             <select id="zone" name="zoneId"><option value="">Choose your area…</option>
@@ -27,7 +30,7 @@
           <% } %>
           <div class="field"><label for="address">Delivery address</label><textarea id="address" name="address" autocomplete="street-address" placeholder="House number, street, area, landmark"></textarea><div class="err" data-err="address"></div></div>
         </div>
-        <div id="pickupInfo" class="notice info <%= settings.delivery ? 'hidden' : '' %>">Pickup<%= settings.pickup.address ? ' at ' + settings.pickup.address : '' %>. <%= settings.pickup.note %></div>
+        <div id="pickupInfo" class="notice info <%= settings.delivery || table ? 'hidden' : '' %>">Pickup<%= settings.pickup.address ? ' at ' + settings.pickup.address : '' %>. <%= settings.pickup.note %></div>
       </div>
       <div class="field"><label for="note">Note <span class="muted small">(optional)</span></label><textarea id="note" name="note" placeholder="Anything we should know?"></textarea></div>
       <% if (settings.payOnDelivery) { %><label class="u1 small"><input class="u2" type="checkbox" id="pod"> Pay on delivery / at pickup instead</label><% } %>
@@ -51,7 +54,7 @@
   </div>
 </main>
 <footer class="foot">Secure checkout powered by <%= branding.name %></footer>
-<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug, token: token }).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="cfg"><%- JSON.stringify({ slug: slug, token: token, table: table }).replace(/</g, '\\u003c') %></script>
 <script src="/js/checkout.js?v=<%= assetVersion %>" defer></script>
 </body>
 </html>

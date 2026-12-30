@@ -271,6 +271,27 @@ export const ARTICLES = [
     ],
   },
   {
+    slug: 'restaurants',
+    category: 'sell',
+    title: 'Restaurants and food vendors: kitchen hours, table orders and the kitchen screen',
+    summary:
+      'Take food orders only while the kitchen is open, tell customers when food is ready, let guests order from their table, and cook from one screen.',
+    minutes: 5,
+    app: 'orders/settings',
+    steps: [
+      'Set your business type to **Restaurant, eatery & food vendor** as the **Industry** in **Settings → Business profile** (bakeries work too). Add your dishes as products with prices and photos.',
+      'Go to **Orders & Products → Delivery & shop**. In **Restaurant & kitchen**, switch on **Only take orders when the kitchen is open** and set your hours. Outside them the shop and your assistant tell customers when you open.',
+      'Enter your **Cooking time** and **Delivery time** in minutes. Customers see “Ready in about 25 minutes” or “Delivery in about 45 minutes” when they pay and when you start cooking.',
+      'Switch on **Order from the table**, enter how many tables you have and click **Save**. Download each table’s QR code from **Table QR codes**, print it and put it on the table. Guests scan, order and pay (or pay at the table if you allow pay on delivery).',
+      'Open **Orders & Products → Kitchen** on a tablet or screen in the kitchen. New orders ring. Tap **Start cooking**, then **Ready** or **Out for delivery**, then **Done**. The customer gets a message at each step.',
+    ],
+    tips: [
+      'Your assistant follows restaurant rules: it only offers dishes and prices from your menu, asks delivery, pickup or eat-in, and never promises a dish is safe for an allergy unless your menu says so.',
+      'Take table reservations too: in **Bookings → Services**, click **Fill in for me** to start with “Table for 2”, “Table for 4” and group tables.',
+      'You and your team can still add an order by hand when the kitchen is closed.',
+    ],
+  },
+  {
     slug: 'payments',
     category: 'sell',
     title: 'Get paid online (Paystack, Flutterwave, Stripe, PayPal)',

@@ -24,6 +24,7 @@ import * as storefront from './storefront.js';
 import * as productReviews from './reviews.js';
 import * as samples from './samples.js';
 import { commerceSettings, commerceSettingsSchema, saveSettings } from './settings.js';
+import * as kitchen from './kitchen.js';
 import * as pay from '../payments/service.js';
 import * as alerts from '../payments/alerts.js';
 import * as transfers from '../payments/transfer.js';
@@ -765,6 +766,23 @@ export function registerCommerceRoutes(r) {
       res.json({ settings: await saveSettings(req.ctx.workspace, 'commerce', req.valid.body) });
     },
   );
+
+  // D-221: restaurants. Settings live in commerce.kitchen (PUT /commerce/settings { kitchen }).
+  r.get('/commerce/kitchen', requirePermission('workspace.read'), async (req, res) => {
+    const ws = req.ctx.workspace;
+    const k = kitchen.kitchenOf(ws);
+    res.json({
+      kitchen: k,
+      status: kitchen.kitchenStatus(ws),
+      tables: k.dineIn.enabled ? await kitchen.tableLinks(ws) : [],
+    });
+  });
+  r.get('/commerce/kitchen/orders', requirePermission('inbox.reply'), async (req, res) => {
+    res.json({
+      orders: await kitchen.kitchenOrders(req.ctx.workspace),
+      status: kitchen.kitchenStatus(req.ctx.workspace),
+    });
+  });
 
   r.get('/commerce/summary', requirePermission('workspace.read'), async (req, res) => {
     const since = new Date(Date.now() - 30 * 86400_000);

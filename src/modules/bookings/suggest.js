@@ -169,6 +169,21 @@ export function parseHours(text) {
 
 const TEMPLATES = [
   {
+    // D-221: restaurants take table reservations.
+    match:
+      /\b(restaurant|eatery|bistro|grill|lounge|buka|cafe|café|canteen|food ?court|kitchen)\b/i,
+    services: [
+      ['Table for 2', 90, 'Reserve a table for two.'],
+      ['Table for 4', 90, 'Reserve a table for up to four people.'],
+      ['Group table (6–10)', 120, 'For bigger groups: tell us the number of people.'],
+      [
+        'Birthday or celebration',
+        150,
+        'A table for a celebration: tell us about the cake or decorations.',
+      ],
+    ],
+  },
+  {
     match: /\b(home ?care|caregiv|elderly|nursing|aged care|carers?\b)/i,
     services: [
       ['Care needs assessment', 60, 'We visit, meet your loved one and plan the right care.'],

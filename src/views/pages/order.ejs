@@ -63,7 +63,8 @@
     <div class="sum total"><span>Total</span><span><%= order.totalLabel %></span></div>
   </section>
   <section class="u9 card">
-    <h2><%= order.fulfilment === 'pickup' ? 'Pickup' : order.fulfilment === 'delivery' ? 'Delivery' : 'Details' %></h2>
+    <h2><%= order.fulfilment === 'pickup' ? 'Pickup' : order.fulfilment === 'delivery' ? 'Delivery' : order.fulfilment === 'table' ? 'Dine in' : 'Details' %></h2>
+    <% if (order.fulfilment === 'table') { %><p>Table <%= order.table %>. We’ll bring it to you.</p><% } %>
     <% if (order.fulfilment === 'pickup') { %><p><%= pickup.address || 'We’ll message you with pickup details.' %></p><% } %>
     <% if (order.fulfilment === 'delivery') { %><p><%= order.address %><% if (order.zone) { %><br><span class="muted small"><%= order.zone.name %><%= order.zone.eta ? ' · ' + order.zone.eta : '' %></span><% } %></p><% } %>
     <p class="muted small">For <%= order.customer.name || 'you' %> · placed <%= new Date(order.createdAt).toUTCString().slice(5, 22) %> UTC</p>

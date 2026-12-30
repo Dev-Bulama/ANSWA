@@ -9,6 +9,20 @@
     /* storage blocked: cart lasts for this page only */
   }
   var base = '/s/' + cfg.slug + '/api/cart';
+  // D-221: a table QR link (?table=5) is remembered for this visit and carried to checkout.
+  var TKEY = 'shop.table.' + cfg.slug;
+  var table = cfg.table || null;
+  try {
+    if (table) sessionStorage.setItem(TKEY, table);
+    else table = sessionStorage.getItem(TKEY);
+  } catch (e) {
+    /* storage blocked */
+  }
+  function checkoutUrl(t) {
+    return (
+      '/s/' + cfg.slug + '/checkout/' + t + (table ? '?table=' + encodeURIComponent(table) : '')
+    );
+  }
 
   function req(method, url, body) {
     return fetch(url, {
@@ -45,7 +59,7 @@
     }
     if (hdr) {
       hdr.setAttribute('aria-label', 'Cart, ' + n + (n === 1 ? ' item' : ' items'));
-      hdr.href = n ? '/s/' + cfg.slug + '/checkout/' + c.token : '#';
+      hdr.href = n ? checkoutUrl(c.token) : '#';
     }
     if (!n) {
       bar.classList.remove('on');
@@ -55,7 +69,7 @@
     document.getElementById('cartcount').textContent =
       c.count + (c.count === 1 ? ' item' : ' items');
     document.getElementById('carttotal').textContent = c.labels.subtotal;
-    document.getElementById('checkout').href = '/s/' + cfg.slug + '/checkout/' + c.token;
+    document.getElementById('checkout').href = checkoutUrl(c.token);
   }
   if (token)
     req('GET', base + '/' + token)

@@ -1,12 +1,19 @@
 import { SectionTabs } from '@/components/SectionTabs';
 import { Badge } from '@/components/ui/misc';
+import { useWorkspace } from '@/hooks/useWorkspace';
+
+// D-221: food businesses get a Kitchen screen tab.
+const FOOD = ['restaurant', 'bakery', 'events', 'hotel'];
+export const isFoodBusiness = (ws) => FOOD.includes(ws?.industry);
 
 export function CommerceTabs() {
+  const { workspace } = useWorkspace();
   return (
     <SectionTabs
       label="Orders & Products"
       tabs={[
         ['orders', 'Orders', true],
+        ...(isFoodBusiness(workspace) ? [['orders/kitchen', 'Kitchen']] : []),
         ['orders/products', 'Products'],
         ['orders/coupons', 'Discounts'],
         ['orders/documents', 'Quotes & invoices'],

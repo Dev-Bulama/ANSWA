@@ -17,8 +17,9 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Switch, Textarea } from '@/components/ui/form';
 import { ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Snippet } from '@/pages/app/channels/common';
-import { CommerceTabs, toMajorInput, toMinor } from './common';
+import { CommerceTabs, isFoodBusiness, toMajorInput, toMinor } from './common';
 import UtilityProviderCard from './UtilityProviderCard';
+import KitchenCard, { TableCodes } from './KitchenCard';
 
 export default function CommerceSettings() {
   const { workspace } = useWorkspace();
@@ -46,6 +47,7 @@ export default function CommerceSettings() {
         minOrder: Number(s.minOrder) || 0,
       });
       qc.setQueryData(['commerce-settings', workspace.id], { ...sq.data, settings: r.settings });
+      qc.invalidateQueries({ queryKey: ['kitchen', workspace.id] });
       toast.success('Settings saved');
     } catch (err) {
       toast.error(err.message);
@@ -131,6 +133,16 @@ export default function CommerceSettings() {
                 </Field>
               </CardContent>
             </Card>
+            {(isFoodBusiness(workspace) ||
+              s.kitchen.hoursOn ||
+              s.kitchen.dineIn.enabled ||
+              s.kitchen.prepMinutes > 0) && (
+              <KitchenCard
+                value={s.kitchen}
+                onChange={(k) => setS({ ...s, kitchen: k })}
+                disabled={!canManage}
+              />
+            )}
             <Card>
               <CardHeader>
                 <CardTitle>Automatic messages</CardTitle>
@@ -249,6 +261,7 @@ export default function CommerceSettings() {
                 </Link>
               </CardContent>
             </Card>
+            <TableCodes workspace={workspace} />
             <UtilityProviderCard workspace={workspace} canManage={canManage} />
           </div>
         </div>

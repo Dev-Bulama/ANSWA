@@ -19,6 +19,7 @@ import { registerPaymentHandler, startPayment, serializePayment } from '../payme
 import { adjustStock } from './catalog.js';
 import { newToken, totals } from './cart.js';
 import { commerceSettings } from './settings.js';
+import { assertKitchenOpen, cleanTable, kitchenOf, readyText } from './kitchen.js';
 import { messageCustomer, resolveCustomer } from './customers.js';
 
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
@@ -71,6 +72,17 @@ export async function placeOrder(ws, cart, details, { channel = 'shop', userId =
   if (t.warnings.length) throw new AppError('OUT_OF_STOCK', t.warnings[0], 422);
   if (t.minOrderError) throw new AppError('MIN_ORDER', t.minOrderError, 422);
   if (t.couponError) throw new AppError('COUPON_INVALID', t.couponError, 422);
+  // D-221: customers can't order food while the kitchen is closed (the team still can).
+  if (!userId) assertKitchenOpen(ws, t.lines);
+  const table = fulfilment === 'table' ? cleanTable(details.table) : null;
+  if (t.needsDelivery && fulfilment === 'table') {
+    if (!kitchenOf(ws).dineIn.enabled)
+      throw new AppError('NO_DINE_IN', 'Ordering at the table isn’t available.', 422);
+    if (!table)
+      throw new AppError('VALIDATION_FAILED', 'Please check the highlighted fields', 422, {
+        details: { fields: { table: 'Which table are you at?' } },
+      });
+  }
   if (t.needsDelivery) {
     if (fulfilment === 'pickup' && !settings.pickup.enabled)
       throw new AppError('NO_PICKUP', 'Pickup isn’t available.', 422);
@@ -124,6 +136,7 @@ export async function placeOrder(ws, cart, details, { channel = 'shop', userId =
       customer_phone: details.phone ?? contact?.phone_e164 ?? null,
       customer_email: details.email ?? contact?.email ?? null,
       address: fulfilment === 'delivery' ? (details.address ?? null) : null,
+      table_label: t.needsDelivery ? table : null,
       note: details.note ?? null,
       subtotal: t.subtotal,
       discount: t.discount,
@@ -211,11 +224,15 @@ const CUSTOMER_TEXT = {
   paid: (o, s) =>
     s?.downloads
       ? `Payment received ✅ Order #${o.number} is confirmed. Your download${s.downloads > 1 ? 's are' : ' is'} ready here: ${orderUrl(o)}`
-      : `Payment received ✅ Order #${o.number} is confirmed. Track it here: ${orderUrl(o)}`,
-  processing: (o) =>
-    `We’re preparing your order #${o.number}. We’ll let you know when it’s on its way.`,
+      : `Payment received ✅ Order #${o.number} is confirmed.${s?.eta ? ` ${s.eta}` : ''} Track it here: ${orderUrl(o)}`,
+  processing: (o, s) =>
+    o.fulfilment === 'table'
+      ? `We’re preparing your order #${o.number} for table ${o.table_label}.${s?.eta ? ` ${s.eta}` : ''}`
+      : `We’re preparing your order #${o.number}.${s?.eta ? ` ${s.eta}` : ''} We’ll let you know when it’s ${o.fulfilment === 'delivery' ? 'on its way' : 'ready'}.`,
   ready: (o, s) =>
-    `Your order #${o.number} is ready for pickup${s.pickup.address ? ` at ${s.pickup.address}` : ''}. See you soon!`,
+    o.fulfilment === 'table'
+      ? `Your order #${o.number} is ready and on its way to table ${o.table_label}. Enjoy your meal!`
+      : `Your order #${o.number} is ready for pickup${s.pickup.address ? ` at ${s.pickup.address}` : ''}. See you soon!`,
   out_for_delivery: (o) => `Your order #${o.number} is on its way! 🚚`,
   completed: (o, s) =>
     !s?.reviewable
@@ -271,6 +288,9 @@ export async function setOrderStatus(
     const s = { ...commerceSettings(ws) };
     // D-197: eBooks / audiobooks are ready the moment payment lands.
     if (status === 'paid') s.downloads = (await orderDownloads(fresh)).length;
+    // D-221: how long the food takes, when the business set a preparation time.
+    if (['paid', 'processing'].includes(status) && fresh.fulfilment !== 'none')
+      s.eta = readyText(ws, fresh.fulfilment);
     // D-200: ask for a review only when something in the order can be reviewed.
     if (status === 'completed')
       s.reviewable = canReview(ws, fresh) && (await reviewableItems(fresh)).length > 0;
@@ -451,6 +471,7 @@ export function serializeOrder(o, { contact = null, itemCount = null } = {}) {
     statusLabel: STATUS_LABEL[o.status],
     paymentStatus: o.payment_status,
     fulfilment: o.fulfilment,
+    table: o.table_label ?? null,
     channel: o.channel,
     // Copied from an online store (D-163): the order number the customer saw there.
     externalRef: o.external_ref ?? null,

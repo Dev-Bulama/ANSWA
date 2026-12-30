@@ -483,6 +483,8 @@ export const INDUSTRIES = [
 
 /** Labels for the industry picker (anything missing is title-cased). */
 export const INDUSTRY_LABELS = {
+  restaurant: 'Restaurant, eatery & food vendor',
+  bakery: 'Bakery & cakes',
   real_estate: 'Real estate',
   home_services: 'Home services & repairs',
   law_firm: 'Law firm',

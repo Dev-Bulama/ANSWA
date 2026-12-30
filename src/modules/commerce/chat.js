@@ -5,6 +5,7 @@
  * booking and cart intents. Shopping questions still get an AI answer, with
  * matching product cards attached (D-060).
  */
+import { kitchenContext } from './kitchen.js';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../lib/errors.js';
@@ -673,6 +674,8 @@ async function catalogueOverview(workspace) {
 }
 
 registerContextProvider(liveProductContext);
+// D-221: kitchen open/closed, preparation time and dine-in for restaurants.
+registerContextProvider(kitchenContext);
 registerContextProvider(async (ctx) =>
   commerceSettings(ctx.workspace).enabled ? utilitySalesContext(ctx) : [],
 );
