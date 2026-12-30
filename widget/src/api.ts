@@ -8,6 +8,8 @@ export interface Msg {
   files: { id: string; name: string; mime: string; size: number; url: string }[];
   agentName: string | null;
   agentAvatar?: string | null;
+  /** Length of a voice note, in seconds. */
+  seconds?: number | null;
   at: string;
   buttons?: { id: string; title: string }[] | null;
   cards?:
@@ -86,11 +88,12 @@ export class Api {
     on: (event: string, data: any) => void,
     signal?: AbortSignal,
     buttonId?: string,
+    voiceSeconds?: number,
   ) {
     const res = await fetch(this.url('/messages'), {
       method: 'POST',
       headers: this.headers({ 'content-type': 'application/json' }),
-      body: JSON.stringify(buttonId ? { text, files, buttonId } : { text, files }),
+      body: JSON.stringify({ text, files, buttonId, voiceSeconds }),
       credentials: 'omit',
       signal,
     });

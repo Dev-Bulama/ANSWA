@@ -81,6 +81,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .comp .go{background:var(--c);color:var(--ct)}.comp .go:hover{background:var(--c);opacity:.9;color:var(--ct)}
 .comp .go:disabled{opacity:.4;cursor:default}
 .rec{color:#dc2626!important;animation:pulse 1s infinite}
+.vrec{align-items:center}.vrec canvas{flex:1;min-width:0;height:32px}
+.vdot{width:10px;height:10px;border-radius:50%;background:#dc2626;flex:none;animation:pulse 1s infinite}
+.vrec.paused .vdot{animation:none;opacity:.4}
+.vtime{font-variant-numeric:tabular-nums;font-size:14px;min-width:38px;color:var(--fg)}
+.comp .vdel{color:#dc2626}
+.vn{display:flex;align-items:center;gap:8px;min-width:190px;padding:2px 0}
+.vn button{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;background:rgba(0,0,0,.08);color:inherit}
+.m.visitor .vn button{background:rgba(255,255,255,.22)}
+.vn button svg{width:16px;height:16px;fill:currentColor}
+.vbar{flex:1;height:4px;border-radius:2px;background:rgba(127,127,127,.35);position:relative;overflow:hidden}
+.vbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:currentColor}
+.vlen{font-size:12px;font-variant-numeric:tabular-nums;opacity:.85}
 @keyframes pulse{50%{opacity:.5}}
 .pend{display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0}
 .pend span{font-size:12px;padding:4px 6px 4px 8px;background:var(--bub);border-radius:8px;display:flex;gap:6px;align-items:center;max-width:100%;min-width:0}.pend b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}.pend img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}.pend button{border:0;background:none;padding:2px;cursor:pointer;color:inherit;display:flex;flex-shrink:0}.pend button svg{width:14px;height:14px}

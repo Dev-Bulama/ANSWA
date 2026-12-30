@@ -264,6 +264,38 @@ describe('website chat widget', () => {
     expect(
       await db('usage_events').where({ workspace_id: owner.ws.id, kind: 'stt' }).first(),
     ).toBeTruthy();
+    // WhatsApp-style voice note (D-218): stored, transcribed, answered, and playable in the inbox.
+    const note = await pub
+      .post(W('/voice-note'))
+      .set('x-widget-token', s.body.token)
+      .set('content-type', 'audio/webm;codecs=opus')
+      .set('x-voice-seconds', '6')
+      .send(Buffer.alloc(2048, 7));
+    expect(note.status).toBe(201);
+    expect(note.body.file.mime).toBe('audio/webm');
+    expect(note.body.text).toBeTruthy();
+    const vres = await pub
+      .post(W('/messages'))
+      .set('x-widget-token', s.body.token)
+      .send({ text: note.body.text, files: [note.body.file.id], voiceSeconds: 6 });
+    const vev = parseSse(vres.text);
+    const ack = vev.find((e) => e.event === 'ack').data.message;
+    expect(ack).toMatchObject({ type: 'audio', seconds: 6, text: note.body.text });
+    expect(ack.files[0].mime).toBe('audio/webm');
+    expect(vev.some((e) => e.event === 'done')).toBe(true);
+    const thread = await a.get(`/api/w/${ws}/inbox/conversations/${s.body.conversationId}`);
+    const inInbox = thread.body.messages.find((m) => m.id === ack.id);
+    expect(inInbox).toMatchObject({ type: 'audio', seconds: 6, meta: { transcribed: true } });
+    expect(inInbox.files[0].url).toContain('/files/');
+    expect(
+      (
+        await pub
+          .post(W('/voice-note'))
+          .set('x-widget-token', s.body.token)
+          .set('content-type', 'image/png')
+          .send(Buffer.alloc(2048, 7))
+      ).status,
+    ).toBe(415);
     const bad = await pub
       .post(W('/stt'))
       .set('x-widget-token', s.body.token)

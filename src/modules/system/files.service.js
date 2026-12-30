@@ -73,6 +73,7 @@ export async function storeUpload({
       'audio/x-m4a': 'm4a',
       'audio/aac': 'aac',
       'audio/ogg': 'ogg',
+      'audio/webm': 'webm',
     }[mime] ?? 'bin';
   const scope = workspaceId ? `w${workspaceId}` : 'platform';
   const folder =

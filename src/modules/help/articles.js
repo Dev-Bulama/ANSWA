@@ -82,6 +82,7 @@ export const ARTICLES = [
     tips: [
       'No website? Share your **chat link** or print the **QR code** from the same page. It works on any phone.',
       'Under **Allowed websites** you can stop other sites from using your chat bubble.',
+      'Customers can tap the microphone to send a voice note, like on WhatsApp. The assistant answers what they said, and you can play the recording in the **Inbox**. Turn voice notes off in the chat settings if you prefer.',
     ],
   },
   // ---------------- channels ----------------

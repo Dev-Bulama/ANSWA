@@ -314,6 +314,7 @@ export function publicMessage(m, files = [], avatars = null) {
     buttons: payload.buttons ?? null,
     cards: payload.cards ?? null,
     link: payload.link ?? null,
+    seconds: payload.voiceSeconds ?? null,
     at: m.created_at,
   };
 }
@@ -544,6 +545,7 @@ export async function visitorMessage({
   channel = 'widget',
   inbound: stored = null,
   buttonId = null,
+  voice = null,
 }) {
   const body = String(text ?? '')
     .trim()
@@ -562,8 +564,9 @@ export async function visitorMessage({
     (await addMessage(conv, {
       direction: 'in',
       sender: 'contact',
-      type: fileIds.length ? 'file' : 'text',
+      type: voice ? 'audio' : fileIds.length ? 'file' : 'text',
       body: body || null,
+      payload: voice ? { voiceSeconds: voice.seconds, transcribed: voice.transcribed } : null,
       fileIds,
     }));
   onEvent({ type: 'ack', message: inbound.message });

@@ -3072,3 +3072,17 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
   webhook finds the business from the agent id. Plan limit `phone_numbers` applies to our lines.
 - **Not done**: buying numbers through an API (none exists that we could verify), provider subaccounts, provider
   invoices import. When a provider publishes a number API, add a driver and switch its `automation` to `api`.
+
+## D-218: Chat widget voice notes work like WhatsApp's
+
+- **Before**: the widget's mic used the browser's dictation (or `/stt`) to type words into the box. Customers expected a
+  voice message, and the business never heard the recording.
+- **Now**: tap the mic → a recording bar replaces the composer (delete, red dot + timer, live waveform, pause/continue,
+  send). Notes stop and send by themselves at 3 minutes. The note shows as a play/progress/length bubble.
+- **Server**: `POST /api/widget/:key/voice-note` stores the audio (`chat:<conversation>` file, browser containers
+  `video/webm|mp4`, `audio/opus` normalised to audio types) and returns its transcript (metered like `/stt`; empty when
+  no transcription is available). The widget then posts the message with `files` + `voiceSeconds`; it is saved as
+  type `audio` with `payload.voiceSeconds/transcribed`, so the AI answers the words and the inbox plays the recording
+  under "Voice note · 0:05 · transcribed". Without a transcript the note still reaches the inbox for a person.
+- The visitor's own bubble shows only the recording; the transcript is for the team. CSP `media-src` allows `blob:`.
+- `/stt` stays for widget scripts cached before this change.

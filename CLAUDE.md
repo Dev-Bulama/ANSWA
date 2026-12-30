@@ -376,6 +376,13 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
 - Tables `ad_campaigns`, `ad_creatives`, `ad_leads`; limit `ad_campaigns`; settings group `ads`, `messaging.meta.adsConfigId`.
 - SPA `campaigns/WhatsappAds.jsx` (`campaigns/whatsapp-ads`). Tests `tests/api/whatsapp-ads.test.js`.
 
+## Where things live (widget voice notes, D-218)
+
+- Widget: `voice()`, `recBar()`, `drawWave()`, `pauseVoice()`, `stopVoice(send)`, `recorded()`, player `voiceNote()`/`play()`/
+  `showPlay()` in `widget/src/index.ts`. Server: `POST /api/widget/:key/voice-note` + `transcribeVoice()` in
+  `widget/routes.js`; `/messages` takes `voiceSeconds` → `visitorMessage({ voice })` saves type `audio`. Tests in
+  `tests/api/widget.test.js`; screenshots `docs/screenshots/voice-notes/`.
+
 ## Where things live (AI phone calling, D-217)
 
 - Adapters: `src/adapters/voice/elevenlabs.js` (`elevenLabsClient`, `elevenLabsFor`, demo client `demoElevenLabs()` +

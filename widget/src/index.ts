@@ -85,6 +85,12 @@ const h = <K extends keyof HTMLElementTagNameMap>(
   return el;
 };
 
+/** 0:07, 1:12 */
+function clock(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 function contrast(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -122,7 +128,25 @@ class Widget {
   menuOpen = false;
   pending: { id: string; name: string; mime: string; size: number; url: string }[] = [];
   pollTimer: number | undefined;
-  recording: { stop: () => void } | null = null;
+  /** Voice note being recorded (D-218), shown in place of the composer like WhatsApp's. */
+  rec: {
+    mr: MediaRecorder;
+    stream: MediaStream;
+    ctx: AudioContext | null;
+    analyser: AnalyserNode | null;
+    chunks: Blob[];
+    ms: number;
+    since: number;
+    paused: boolean;
+    levels: number[];
+    send: boolean;
+    raf: number;
+  } | null = null;
+  recTime: HTMLElement | null = null;
+  recWave: HTMLCanvasElement | null = null;
+  /** The voice note playing now, and the controls showing it (renders rebuild them). */
+  playing: { url: string; audio: HTMLAudioElement; seconds: number } | null = null;
+  playUi = new Map<string, { btn: HTMLElement; fill: HTMLElement; len: HTMLElement }>();
   sheet: HTMLElement | null = null;
   draft = '';
   sendAfter = false;
@@ -423,35 +447,37 @@ class Widget {
       tabindex: '-1',
       onchange: (e: Event) => this.upload(e.target as HTMLInputElement),
     });
-    const comp = h(
-      'div',
-      { class: 'comp' },
-      cfg.allowUploads
-        ? h('button', {
-            class: 'ib',
-            'aria-label': t.attach,
-            html: I.clip,
-            onclick: () => file.click(),
-          })
-        : null,
-      cfg.allowUploads ? file : null,
-      this.input,
-      cfg.allowVoice && this.canVoice()
-        ? h('button', {
-            class: `ib ${this.recording ? 'rec' : ''}`,
-            'aria-label': this.recording ? t.stopVoice : t.voice,
-            title: this.recording ? t.listening : t.voice,
-            html: I.mic,
-            onclick: () => this.voice(),
-          })
-        : null,
-      h('button', {
-        class: 'ib go',
-        'aria-label': t.send,
-        html: I.send,
-        onclick: () => this.submit(),
-      }),
-    );
+    const comp = this.rec
+      ? this.recBar()
+      : h(
+          'div',
+          { class: 'comp' },
+          cfg.allowUploads
+            ? h('button', {
+                class: 'ib',
+                'aria-label': t.attach,
+                html: I.clip,
+                onclick: () => file.click(),
+              })
+            : null,
+          cfg.allowUploads ? file : null,
+          this.input,
+          cfg.allowVoice && this.canVoice()
+            ? h('button', {
+                class: 'ib',
+                'aria-label': t.voice,
+                title: t.voice,
+                html: I.mic,
+                onclick: () => this.voice(),
+              })
+            : null,
+          h('button', {
+            class: 'ib go',
+            'aria-label': t.send,
+            html: I.send,
+            onclick: () => this.submit(),
+          }),
+        );
     const showQR = cfg.quickReplies.length && !this.msgs.some((m) => m.from === 'visitor');
     const acts = [
       cfg.whatsappNumber
@@ -581,29 +607,39 @@ class Widget {
   }
 
   bubble(
-    m: Pick<Msg, 'from' | 'text' | 'citations' | 'files'> & Partial<Pick<Msg, 'cards' | 'link'>>,
+    m: Pick<Msg, 'from' | 'text' | 'citations' | 'files'> &
+      Partial<Pick<Msg, 'cards' | 'link' | 'seconds'>>,
   ) {
     const el = h('div', { class: `m ${m.from}` });
-    el.innerHTML = m.from === 'visitor' ? md(m.text).replace(/<a /g, '<a ') : md(m.text);
+    const audio = (m.files ?? []).some((f) => f.mime.startsWith('audio/'));
+    // A visitor's voice note shows as the recording only; its transcript is for the team.
+    el.innerHTML =
+      audio && m.from === 'visitor'
+        ? ''
+        : m.from === 'visitor'
+          ? md(m.text).replace(/<a /g, '<a ')
+          : md(m.text);
     for (const f of m.files ?? []) {
       el.append(
-        f.mime.startsWith('image/')
-          ? h(
-              'a',
-              { class: 'file', href: this.abs(f.url), target: '_blank', rel: 'noopener' },
-              h('img', { src: this.abs(f.url), alt: f.name }),
-            )
-          : h(
-              'a',
-              {
-                class: 'file',
-                href: this.abs(f.url),
-                target: '_blank',
-                rel: 'noopener',
-                html: `${I.file}`,
-              },
-              f.name,
-            ),
+        f.mime.startsWith('audio/')
+          ? this.voiceNote(this.abs(f.url), m.seconds ?? 0)
+          : f.mime.startsWith('image/')
+            ? h(
+                'a',
+                { class: 'file', href: this.abs(f.url), target: '_blank', rel: 'noopener' },
+                h('img', { src: this.abs(f.url), alt: f.name }),
+              )
+            : h(
+                'a',
+                {
+                  class: 'file',
+                  href: this.abs(f.url),
+                  target: '_blank',
+                  rel: 'noopener',
+                  html: `${I.file}`,
+                },
+                f.name,
+              ),
       );
     }
     if (m.citations?.length) {
@@ -766,7 +802,7 @@ class Widget {
     this.menuOpen = false;
     this.sheet = null;
     this.save({ open: false });
-    this.recording?.stop();
+    this.stopVoice(false);
     this.apply(this.cfg);
     if (this.store.token) this.schedulePoll(30_000);
   }
@@ -859,14 +895,17 @@ class Widget {
     this.send(text);
   }
 
-  async send(text: string, buttonId?: string) {
+  async send(
+    text: string,
+    buttonId?: string,
+    voice?: { files: Msg['files']; seconds: number; temp: Msg },
+  ) {
     if (this.busy) return;
-    this.recording?.stop();
-    const files = this.pending;
-    this.pending = [];
+    const files = voice ? voice.files : this.pending;
+    if (!voice) this.pending = [];
     this.busy = true;
     this.liveText = '';
-    const temp: Msg = {
+    const temp: Msg = voice?.temp ?? {
       id: `tmp${Date.now()}`,
       from: 'visitor',
       type: 'text',
@@ -876,7 +915,7 @@ class Widget {
       agentName: null,
       at: new Date().toISOString(),
     };
-    this.msgs.push(temp);
+    if (!this.msgs.includes(temp)) this.msgs.push(temp);
     this.render();
     try {
       if (!this.api.token) await this.session();
@@ -915,6 +954,7 @@ class Widget {
         },
         undefined,
         buttonId,
+        voice?.seconds,
       );
       this.busy = false;
       this.render();
@@ -994,78 +1034,251 @@ class Widget {
     }
   }
 
-  // ---------- voice ----------
+  // ---------- voice notes (D-218) ----------
   canVoice() {
-    const w = window as any;
-    return Boolean(
-      w.SpeechRecognition ||
-      w.webkitSpeechRecognition ||
-      (navigator.mediaDevices && w.MediaRecorder),
+    return Boolean((navigator.mediaDevices as any)?.getUserMedia && (window as any).MediaRecorder);
+  }
+
+  /** The recording bar that replaces the composer: delete, timer, live waveform, pause, send. */
+  recBar() {
+    const { t } = this;
+    const r = this.rec!;
+    this.recTime = h('span', { class: 'vtime', 'aria-live': 'off' }, clock(r.ms / 1000));
+    this.recWave = h('canvas', { 'aria-hidden': 'true' }) as HTMLCanvasElement;
+    return h(
+      'div',
+      { class: `comp vrec ${r.paused ? 'paused' : ''}`, role: 'group', 'aria-label': t.voice },
+      h('button', {
+        class: 'ib vdel',
+        'aria-label': t.deleteVoice,
+        title: t.deleteVoice,
+        html: I.trash,
+        onclick: () => this.stopVoice(false),
+      }),
+      h('span', { class: 'vdot' }),
+      this.recTime,
+      this.recWave,
+      h('button', {
+        class: 'ib',
+        'aria-label': r.paused ? t.resumeVoice : t.pauseVoice,
+        title: r.paused ? t.resumeVoice : t.pauseVoice,
+        html: r.paused ? I.mic : I.pause,
+        onclick: () => this.pauseVoice(),
+      }),
+      h('button', {
+        class: 'ib go',
+        'aria-label': t.sendVoice,
+        title: t.sendVoice,
+        html: I.send,
+        onclick: () => this.stopVoice(true),
+      }),
     );
   }
 
-  voice() {
-    if (this.recording) {
-      this.recording.stop();
+  async voice() {
+    if (this.rec) return;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      this.notice(this.t.micBlocked);
       return;
     }
-    const w = window as any;
-    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-    const done = () => {
-      this.recording = null;
-      this.render();
-      this.input?.focus();
+    const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+    const mimeType = types.find((x) => MediaRecorder.isTypeSupported?.(x));
+    const mr = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    let ctx: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    try {
+      ctx = new AudioContext();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+    } catch {
+      /* no waveform: still records */
+    }
+    const r = (this.rec = {
+      mr,
+      stream,
+      ctx,
+      analyser,
+      chunks: [] as Blob[],
+      ms: 0,
+      since: Date.now(),
+      paused: false,
+      levels: [] as number[],
+      send: false,
+      raf: 0,
+    });
+    mr.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
+    mr.onstop = () => this.recorded(r);
+    mr.start(250);
+    this.render();
+    const buf = new Uint8Array(analyser ? analyser.fftSize : 0);
+    let lastPush = 0;
+    const tick = () => {
+      if (this.rec !== r) return;
+      const ms = r.ms + (r.paused ? 0 : Date.now() - r.since);
+      if (this.recTime) this.recTime.textContent = clock(ms / 1000);
+      if (!r.paused && analyser && Date.now() - lastPush > 90) {
+        lastPush = Date.now();
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += (v - 128) ** 2;
+        r.levels.push(Math.sqrt(Math.min(1, Math.sqrt(sum / buf.length) / 48)));
+        if (r.levels.length > 120) r.levels.shift();
+      }
+      this.drawWave(r.levels);
+      // Long notes are sent automatically, like a full voice message.
+      if (ms >= 180_000) return this.stopVoice(true);
+      r.raf = requestAnimationFrame(tick);
     };
-    if (SR) {
-      const rec = new SR();
-      rec.lang = this.cfg.language === 'auto' ? navigator.language : this.cfg.language;
-      rec.interimResults = true;
-      const before = this.input.value ? `${this.input.value} ` : '';
-      rec.onresult = (e: any) => {
-        let text = '';
-        for (const r of e.results) text += r[0].transcript;
-        this.input.value = before + text;
-        this.autosize();
-      };
-      rec.onend = done;
-      rec.onerror = done;
-      rec.start();
-      this.recording = { stop: () => rec.stop() };
-      this.render();
+    r.raf = requestAnimationFrame(tick);
+  }
+
+  drawWave(levels: number[]) {
+    const c = this.recWave;
+    if (!c || !c.isConnected) return;
+    const w = c.clientWidth;
+    const hgt = c.clientHeight;
+    if (!w) return;
+    const dpr = devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr)) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(hgt * dpr);
+    }
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, hgt);
+    g.fillStyle = this.cfg.color || '#2563eb';
+    const step = 4;
+    const n = Math.floor(w / step);
+    const shown = levels.slice(-n);
+    // Newest on the right; quiet stretches show as dots, like WhatsApp.
+    for (let i = 0; i < n; i++) {
+      const v = shown[i - (n - shown.length)] ?? 0;
+      const bh = Math.max(2, v * hgt);
+      g.fillRect(i * step, (hgt - bh) / 2, 2, bh);
+    }
+  }
+
+  pauseVoice() {
+    const r = this.rec;
+    if (!r) return;
+    if (r.paused) {
+      r.mr.resume?.();
+      r.since = Date.now();
+      r.paused = false;
+    } else {
+      r.mr.pause?.();
+      r.ms += Date.now() - r.since;
+      r.paused = true;
+    }
+    this.render();
+  }
+
+  /** Stop recording; send the note, or throw it away. */
+  stopVoice(send: boolean) {
+    const r = this.rec;
+    if (!r) return;
+    if (!r.paused) r.ms += Date.now() - r.since;
+    r.paused = true;
+    r.send = send;
+    cancelAnimationFrame(r.raf);
+    this.rec = null;
+    if (r.mr.state !== 'inactive') r.mr.stop();
+    else this.recorded(r);
+    this.render();
+    this.input?.focus();
+  }
+
+  async recorded(r: NonNullable<Widget['rec']>) {
+    r.stream.getTracks().forEach((tr) => tr.stop());
+    r.ctx?.close().catch(() => {});
+    if (!r.send) return;
+    const seconds = Math.max(1, Math.round(r.ms / 1000));
+    const type = (r.mr.mimeType || 'audio/webm').split(';')[0];
+    const blob = new Blob(r.chunks, { type });
+    if (r.ms < 700 || !blob.size) return;
+    const local = URL.createObjectURL(blob);
+    const temp: Msg = {
+      id: `tmp${Date.now()}`,
+      from: 'visitor',
+      type: 'audio',
+      text: '',
+      citations: [],
+      files: [{ id: '', name: 'voice-note', mime: type, size: blob.size, url: local }],
+      agentName: null,
+      seconds,
+      at: new Date().toISOString(),
+    };
+    this.msgs.push(temp);
+    this.renderMessages();
+    try {
+      if (!this.api.token) await this.session();
+      const { file, text } = await this.api.req('POST', '/voice-note', undefined, {
+        data: blob,
+        type,
+        headers: { 'x-voice-seconds': String(seconds) },
+      });
+      // Wait for a reply that is still streaming, then send the note as its own message.
+      while (this.busy) await new Promise((ok) => setTimeout(ok, 300));
+      temp.files = [{ ...temp.files[0], id: file.id }];
+      await this.send(text || '', undefined, { files: temp.files, seconds, temp });
+    } catch (e) {
+      this.msgs = this.msgs.filter((m) => m !== temp);
+      this.notice(e instanceof ApiError ? e.message : this.t.error);
+    }
+  }
+
+  /** A WhatsApp-style voice note player: play/pause, progress and length. */
+  voiceNote(url: string, seconds: number) {
+    const { t } = this;
+    const btn = h('button', {
+      'aria-label': t.play,
+      html: I.play,
+      onclick: () => this.play(url, seconds),
+    });
+    const fill = h('i');
+    const len = h('span', { class: 'vlen' }, clock(seconds));
+    this.playUi.set(url, { btn, fill, len });
+    if (this.playing?.url === url) this.showPlay();
+    return h('div', { class: 'vn' }, btn, h('div', { class: 'vbar' }, fill), len);
+  }
+
+  play(url: string, seconds: number) {
+    const p = this.playing;
+    if (p?.url === url) {
+      if (p.audio.paused) p.audio.play().catch(() => {});
+      else p.audio.pause();
       return;
     }
-    // No speech recognition in this browser: record and let the server transcribe.
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(
-      (stream) => {
-        const mr = new MediaRecorder(stream);
-        const chunks: Blob[] = [];
-        const t0 = Date.now();
-        mr.ondataavailable = (e) => chunks.push(e.data);
-        const timer = setTimeout(() => mr.state === 'recording' && mr.stop(), 60_000);
-        mr.onstop = async () => {
-          clearTimeout(timer);
-          stream.getTracks().forEach((tr) => tr.stop());
-          done();
-          const blob = new Blob(chunks, { type: (mr.mimeType || 'audio/webm').split(';')[0] });
-          try {
-            if (!this.api.token) await this.session();
-            const { text } = await this.api.req('POST', '/stt', undefined, {
-              data: blob,
-              type: blob.type,
-              headers: { 'x-voice-seconds': String(Math.round((Date.now() - t0) / 1000)) },
-            });
-            this.input.value = `${this.input.value ? `${this.input.value} ` : ''}${text}`;
-            this.autosize();
-          } catch (e) {
-            this.notice(e instanceof ApiError ? e.message : this.t.error);
-          }
-        };
-        mr.start();
-        this.recording = { stop: () => mr.state === 'recording' && mr.stop() };
-        this.render();
-      },
-      () => this.notice(this.t.error),
-    );
+    p?.audio.pause();
+    const audio = new Audio(url);
+    this.playing = { url, audio, seconds };
+    const update = () => this.showPlay();
+    audio.ontimeupdate = update;
+    audio.onplay = update;
+    audio.onpause = update;
+    audio.onended = () => {
+      audio.currentTime = 0;
+      update();
+    };
+    audio.play().catch(() => {
+      this.playing = null;
+    });
+  }
+
+  showPlay() {
+    const p = this.playing;
+    const ui = p && this.playUi.get(p.url);
+    if (!p || !ui) return;
+    const total = p.seconds || (isFinite(p.audio.duration) ? p.audio.duration : 0) || 1;
+    const on = !p.audio.paused && !p.audio.ended;
+    ui.btn.innerHTML = on ? I.pause : I.play;
+    ui.fill.style.setProperty('width', `${Math.min(100, (p.audio.currentTime / total) * 100)}%`);
+    ui.len.textContent = clock(on || p.audio.currentTime ? p.audio.currentTime : total);
   }
 
   ding() {

@@ -107,7 +107,11 @@ function Message({ m, seen, ticks }) {
               </>
             ) : (
               <>
-                <Mic className="size-3" aria-hidden /> Voice note · transcribed
+                <Mic className="size-3" aria-hidden /> Voice note
+                {m.seconds
+                  ? ` · ${Math.floor(m.seconds / 60)}:${String(m.seconds % 60).padStart(2, '0')}`
+                  : ''}{' '}
+                · transcribed
               </>
             )}
           </p>

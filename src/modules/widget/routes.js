@@ -223,6 +223,8 @@ widgetRouter.post(
     body: z.object({
       text: z.string().max(2000).default(''),
       files: z.array(z.string().regex(ULID)).max(5).default([]),
+      // A recorded voice note (D-218): the files hold the audio, the text its transcript.
+      voiceSeconds: z.number().int().min(1).max(300).optional(),
       buttonId: z
         .string()
         .regex(/^(shop|book):[\w:-]{1,200}$/)
@@ -231,13 +233,17 @@ widgetRouter.post(
   }),
   async (req, res) => {
     const { bot, workspace } = req.widget;
-    const { text, files, buttonId } = req.valid.body;
+    const { text, files, buttonId, voiceSeconds } = req.valid.body;
     let fileIds = [];
+    let voice = null;
     if (files.length) {
-      const rows = await db('files')
+      const found = await db('files')
         .where({ workspace_id: workspace.id, purpose: `chat:${req.conv.public_id}` })
         .whereIn('public_id', files)
-        .pluck('id');
+        .select('id', 'mime');
+      const rows = found.map((f) => f.id);
+      if (voiceSeconds && found.some((f) => f.mime.startsWith('audio/')))
+        voice = { seconds: voiceSeconds, transcribed: Boolean(text.trim()) };
       if (rows.length !== files.length)
         throw new AppError(
           'FILE_NOT_FOUND',
@@ -267,6 +273,7 @@ widgetRouter.post(
         text,
         fileIds,
         buttonId,
+        voice,
         signal: abort.signal,
         onEvent: (e) => send(e.type, e),
       });
@@ -307,6 +314,85 @@ widgetRouter.post(
     res
       .status(201)
       .json({ file: { id: file.id, mime: file.mime, size: file.size, url: file.url } });
+  },
+);
+
+/** Turn a recording into text and meter it. Returns null when no transcription is available. */
+async function transcribeVoice({ bot, workspace }, buffer, mime, seconds) {
+  const stt = await resolveTranscription(workspace);
+  if (!stt) return null;
+  const t0 = Date.now();
+  const { text } = await stt.driver.transcribe(buffer, {
+    model: stt.model,
+    mime: mime === 'video/webm' ? 'audio/webm' : mime,
+    filename: `voice.${mime.split('/')[1]}`,
+  });
+  const ai = await getSetting('ai');
+  await recordUsage({
+    workspaceId: workspace.id,
+    botId: bot.id,
+    kind: 'stt',
+    provider: stt.keySource === 'mock' ? 'mock' : 'openai',
+    model: stt.model,
+    units: seconds,
+    costMicros:
+      stt.keySource === 'mock' ? 0 : Math.round(((ai.sttUsdPerMinute ?? 0) * 1e6 * seconds) / 60),
+    keySource: stt.keySource,
+    latencyMs: Date.now() - t0,
+  });
+  return text?.trim() || null;
+}
+
+/** Audio types a browser recorder produces, as stored (video/* containers hold audio only here). */
+const VOICE_STORED = {
+  'audio/webm': 'audio/webm',
+  'video/webm': 'audio/webm',
+  'video/x-matroska': 'audio/webm',
+  'audio/ogg': 'audio/ogg',
+  'audio/opus': 'audio/ogg',
+  'audio/mp4': 'audio/mp4',
+  'video/mp4': 'audio/mp4',
+  'audio/x-m4a': 'audio/mp4',
+  'audio/aac': 'audio/aac',
+  'audio/mpeg': 'audio/mpeg',
+  'audio/wav': 'audio/wav',
+};
+
+/**
+ * WhatsApp-style voice note (D-218): keep the recording so the team can play it in the inbox, and
+ * return its transcript so the assistant can answer what was said.
+ */
+widgetRouter.post(
+  '/:key/voice-note',
+  needConversation,
+  byIp('widget-voice', 20, 600),
+  express.raw({ type: () => true, limit: 4 * 1024 * 1024 }),
+  async (req, res) => {
+    const { workspace, cfg } = req.widget;
+    if (!cfg.allowVoice)
+      throw new AppError('VOICE_OFF', 'Voice notes are turned off for this chat.', 403);
+    const sent = String(req.get('content-type') || '')
+      .split(';')[0]
+      .trim();
+    const mime = VOICE_STORED[sent];
+    if (!mime) throw new AppError('FILE_TYPE', 'That audio format isn’t supported', 415);
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (buffer.length < 200) throw new AppError('EMPTY_FILE', 'The recording is empty', 400);
+    const file = await storeUpload({
+      buffer,
+      filename: `voice-note.${mime.split('/')[1]}`,
+      allowed: Object.keys(VOICE_STORED),
+      maxBytes: 4 * 1024 * 1024,
+      workspaceId: workspace.id,
+      purpose: `chat:${req.conv.public_id}`,
+      forceMime: mime,
+    });
+    const seconds = Math.min(300, Math.max(1, Number(req.get('x-voice-seconds')) || 10));
+    const text = await transcribeVoice(req.widget, buffer, mime, seconds).catch(() => null);
+    res.status(201).json({
+      file: { id: file.id, mime: file.mime, size: file.size, url: file.url },
+      text: text ?? '',
+    });
   },
 );
 
