@@ -89,6 +89,7 @@ _Sign up, tell the app about your business and get your AI assistant in about 5 
 
 - Use your real business email so customers’ receipts and your alerts reach you. Temporary inboxes (like 10-minute mail) can’t be used to sign up.
 - You can run several businesses from one login: use the business switcher at the top left.
+- Finish setting up within 30 days of signing up. Accounts that never set up their assistant get a few reminder emails and a bar at the top of the dashboard, then are deleted to keep your details safe. Finishing the setup wizard, training your assistant, adding a product or connecting a channel keeps your account.
 - To sign in with a different email, open **Settings → My profile → Change email**, enter the new address and your password, then click the link we send to the new address.
 
 <a id="train-assistant"></a>

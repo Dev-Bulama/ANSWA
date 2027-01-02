@@ -713,6 +713,29 @@ function StorageTab({ settings, secrets }) {
   );
 }
 
+/** Comma-separated whole numbers, kept as typed until the field loses focus. */
+function DaysInput({ value, onChange, ...rest }) {
+  const [text, setText] = useState(null);
+  const parse = (t) =>
+    t
+      .split(/[,\s]+/)
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 10);
+  return (
+    <Input
+      {...rest}
+      value={text ?? value.join(', ')}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parse(e.target.value));
+      }}
+      onBlur={() => setText(null)}
+      placeholder="2, 7, 14, 21, 27"
+    />
+  );
+}
+
 function SecurityTab({ settings }) {
   const g = useGroup('security', settings.security);
   return (
@@ -837,6 +860,45 @@ function SecurityTab({ settings }) {
                 />
               )}
             </Field>
+          </div>
+          <div className="space-y-4 border-t border-border pt-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-medium">Delete accounts that never set up</p>
+                <p className="text-sm text-muted-foreground">
+                  People who sign up but never set up their assistant (no training, no setup wizard,
+                  no products, channels, chats or payments) get reminder emails and a dashboard
+                  banner, then their account is deleted for good. Nobody is deleted within 3 days of
+                  signing in or of their last reminder.
+                </p>
+              </div>
+              <Switch
+                checked={g.values.inactive?.enabled !== false}
+                onChange={(v) => g.setPath('inactive.enabled', v)}
+                label="Delete accounts that never set up"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Delete after (days from sign-up)" hint="0 = only send reminders">
+                {(a) => (
+                  <Input
+                    {...a}
+                    {...g.bind('inactive.deleteAfterDays', { type: 'number' })}
+                    type="number"
+                    min={0}
+                  />
+                )}
+              </Field>
+              <Field label="Reminder days" hint="Days after sign-up, comma separated">
+                {(a) => (
+                  <DaysInput
+                    {...a}
+                    value={g.values.inactive?.remindDays ?? []}
+                    onChange={(v) => g.setPath('inactive.remindDays', v)}
+                  />
+                )}
+              </Field>
+            </div>
           </div>
         </CardContent>
         <CardFooter>

@@ -80,6 +80,7 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   destructive,
   loading,
+  confirmDisabled = false,
   children,
 }) {
   return (
@@ -98,6 +99,7 @@ export function ConfirmDialog({
             variant={destructive ? 'destructive' : 'default'}
             onClick={onConfirm}
             loading={loading}
+            disabled={confirmDisabled}
           >
             {confirmLabel}
           </Button>

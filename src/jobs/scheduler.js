@@ -15,6 +15,7 @@ export const TASKS = {
   'kb.resync': { every: 30, job: 'kb.resync' },
   'trial.cleanup': { every: 60, job: 'trial.cleanup' },
   'auth.signup.cleanup': { every: 360, job: 'auth.signup.cleanup' },
+  'auth.inactive.tick': { every: 360, job: 'auth.inactive.tick' },
   'inbox.wake': { every: 1, job: 'inbox.wake' },
   'social.tick': { every: 1, job: 'social.tick' },
   'ads.sync': { every: 30, job: 'ads.sync' },

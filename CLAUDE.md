@@ -309,6 +309,14 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   `/billing/renew-now`, `/billing/continue-free`. SPA `components/layout/RenewalPrompt.jsx` (in AppShell). Tests
   `tests/api/renewal-reminders.test.js`.
 
+## Where things live (inactive accounts + delete completely, D-224)
+
+- `src/modules/auth/inactive.js` (`isSetUp`, `inactiveSettings` = `security.inactive`, `deletionNotice` → `mePayload.deletion`,
+  `runInactive` job `auth.inactive.tick`, email `setup_reminder`, `erasePreview`/`eraseUser` hard delete). Columns
+  `users.setup_reminder_step|setup_reminded_at`. Admin `GET /api/admin/users/:id/erase`, `DELETE /api/admin/users/:id`.
+  SPA `SetupDeadlineBanner` in `layout/Banners.jsx`, "Delete completely" in `pages/admin/Users.jsx`, settings in `SecurityTab`.
+  Tests `tests/api/inactive-accounts.test.js`.
+
 ## Where things live (platform email inbox check, D-210)
 
 - `checkSenderDomain()` + `PROVIDER_HINTS` in `src/modules/mail/deliverability.js` (SPF/DKIM/DMARC/MX of the From

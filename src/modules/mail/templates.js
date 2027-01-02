@@ -156,6 +156,14 @@ export const DEFAULT_TEMPLATES = [
     variables: ['name', 'business', 'kind', 'number', 'total', 'due', 'intro', 'buttonUrl'],
   },
   {
+    key: 'setup_reminder',
+    name: 'Finish setting up (accounts that never set up)',
+    subject: '{{subject}}',
+    body_html:
+      '<h1 style="font-size:22px;margin:0 0 12px">{{headline}}</h1><p>Hi {{name}}, {{intro}}</p>{{{button}}}<p style="color:#6b7280;font-size:13px">{{note}}</p>',
+    variables: ['name', 'brand', 'subject', 'headline', 'intro', 'note', 'deleteOn', 'buttonUrl'],
+  },
+  {
     key: 'payment_alert',
     name: 'Payment alert (to the business)',
     subject: '{{subject}}',

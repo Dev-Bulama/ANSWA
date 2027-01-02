@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Ban, Eye, FlaskConical, MailWarning } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Ban, Clock, Eye, FlaskConical, MailWarning } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useBootstrap, useMe } from '@/hooks/useSession';
@@ -74,6 +75,48 @@ export function VerifyEmailBanner() {
       <Button size="sm" variant="link" className="h-auto p-0" onClick={resend} disabled={sent}>
         {sent ? 'Sent. Check your inbox' : 'Resend email'}
       </Button>
+    </div>
+  );
+}
+
+/** Accounts that never set up are deleted after a while (D-224): say when, and link to the setup. */
+export function SetupDeadlineBanner() {
+  const { data } = useMe();
+  const ctx = useWorkspace();
+  const d = data?.deletion;
+  if (!d) return null;
+  const urgent = d.daysLeft <= 7;
+  const date = new Date(d.deleteOn).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+  });
+  const ws = ctx?.workspace ?? data?.workspaces?.[0];
+  const to = ws ? `/app/w/${ws.id}/onboarding` : '/app';
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm',
+        urgent ? 'border-danger/30 bg-danger/10' : 'border-border bg-warning/10',
+      )}
+      role={urgent ? 'alert' : 'status'}
+    >
+      <Clock
+        className={cn('size-4 shrink-0', urgent ? 'text-danger' : 'text-warning')}
+        aria-hidden
+      />
+      <span className="min-w-0">
+        {urgent ? (
+          <b>
+            Your account will be deleted in {d.daysLeft} day{d.daysLeft === 1 ? '' : 's'} ({date}).
+          </b>
+        ) : (
+          <b>Finish setting up your assistant.</b>
+        )}{' '}
+        Accounts that aren’t set up by {date} are deleted. It takes about 5 minutes.
+      </span>
+      <Link to={to} className="font-medium text-primary underline">
+        Set up now
+      </Link>
     </div>
   );
 }

@@ -38,6 +38,7 @@ import {
   DemoBadge,
   ImpersonationBanner,
   MaintenanceBanner,
+  SetupDeadlineBanner,
   SuspendedBanner,
   VerifyEmailBanner,
 } from './Banners';
@@ -380,6 +381,7 @@ export function AppShell() {
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <VerifyEmailBanner />
+          <SetupDeadlineBanner />
           <SuspendedBanner />
           <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-6">
             <Button

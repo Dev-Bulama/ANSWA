@@ -32,6 +32,7 @@ import { resolveStorage } from '../../adapters/storage/index.js';
 import { storeUpload, IMAGE_TYPES } from '../system/files.service.js';
 import { publicUser } from '../auth/service.js';
 import * as signupGuard from '../auth/signup-guard.js';
+import * as inactive from '../auth/inactive.js';
 import { switchSession } from '../auth/session.js';
 import { DEFAULT_TEMPLATES } from '../mail/templates.js';
 import { env } from '../../config/env.js';
@@ -235,6 +236,8 @@ adminRouter.get(
         lastLoginAt: u.last_login_at,
         risk,
         signupIp: regIp,
+        deletion: u.deleted_at ? null : await inactive.deletionNotice(u),
+        setUp: await inactive.isSetUp(u.id),
       },
       memberships,
       logins: logins.map((l) => ({
@@ -319,6 +322,48 @@ adminRouter.post(
       meta: { added: r.added.length },
     });
     res.json({ ok: true, added: r.added });
+  },
+);
+
+// D-224: delete a person completely (their businesses, files and the account itself).
+async function eraseTarget(req) {
+  const u = await db('users').where({ public_id: req.valid.params.id }).first();
+  if (!u) throw notFound('User');
+  if (u.platform_role || Number(u.id) === Number(req.ctx.user.id))
+    throw new AppError('SELF_CHANGE', 'Staff accounts can’t be deleted here', 400);
+  return u;
+}
+
+adminRouter.get(
+  '/users/:id/erase',
+  requirePlatform('admin.users.write'),
+  validate({ params: z.object({ id: ULID }) }),
+  async (req, res) => {
+    const u = await eraseTarget(req);
+    const { remove, leave } = await inactive.erasePreview(u.id);
+    res.json({
+      remove: remove.map(({ id, name }) => ({ id, name })),
+      leave,
+    });
+  },
+);
+
+adminRouter.delete(
+  '/users/:id',
+  requirePlatform('admin.users.write'),
+  validate({ params: z.object({ id: ULID }), body: z.object({ confirm: z.string().max(320) }) }),
+  async (req, res) => {
+    const u = await eraseTarget(req);
+    const typed = req.valid.body.confirm.trim().toLowerCase();
+    if (typed !== String(u.email).toLowerCase() && typed !== 'delete')
+      throw new AppError('CONFIRM', 'Type the person’s email address to confirm', 400);
+    const r = await inactive.eraseUser(u.id);
+    await audit(req, 'admin.user.erased', {
+      targetType: 'user',
+      targetId: u.public_id,
+      meta: { workspaces: r.workspaces },
+    });
+    res.json({ ok: true, workspaces: r.workspaces });
   },
 );
 
@@ -1211,6 +1256,14 @@ const GROUP_SCHEMAS = {
             .max(24 * 60),
           purgeUnverifiedDays: z.number().int().min(0).max(3650),
           blocklist: z.string().max(50_000),
+          since: z.string().max(40),
+        })
+        .partial(),
+      inactive: z
+        .object({
+          enabled: z.boolean(),
+          deleteAfterDays: z.number().int().min(0).max(3650),
+          remindDays: z.array(z.number().int().min(1).max(3650)).max(10),
           since: z.string().max(40),
         })
         .partial(),

@@ -24,6 +24,7 @@ import { sendTemplate } from '../mail/mailer.js';
 import { env } from '../../config/env.js';
 
 import { checkSignup } from './signup-guard.js';
+import * as inactive from './inactive.js';
 
 export const authRouter = Router();
 
@@ -64,6 +65,8 @@ async function mePayload(req) {
     workspaces,
     impersonator,
     marketer: Boolean(await marketers.marketerFor(user.id)),
+    // D-224: shown as a banner until the business is set up.
+    deletion: await inactive.deletionNotice(user),
   };
 }
 

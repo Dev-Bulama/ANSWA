@@ -33,6 +33,8 @@ export const SETTING_DEFAULTS = {
       purgeUnverifiedDays: 30,
       blocklist: '',
     },
+    // D-224: reminders, then deletion, for accounts that never set up (src/modules/auth/inactive.js).
+    inactive: { enabled: true, deleteAfterDays: 30, remindDays: [2, 7, 14, 21, 27] },
   },
   email: {
     // auto = mock in Demo Mode when the selected provider has no credentials

@@ -3179,3 +3179,21 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
 - Nothing is saved until the owner reviews the list (edit names/prices, untick) and clicks Add (`POST /products/import/menu`
   → `saveImported`, existing names skipped). The photo bytes are deleted once read; rows older than 2 days are removed.
 - Demo Mode (no AI key) returns a sample menu flagged `demo` so the flow can be tried.
+
+## D-224 Inactive accounts: reminders, then deletion; admin "Delete completely"
+
+- **Set up** (`isSetUp` in `src/modules/auth/inactive.js`) = any business the person owns finished the setup wizard, has a
+  knowledge source or Q&A, its own (non-sample) products, a channel other than the website chat, a conversation or a paid
+  invoice. Invited team members (any non-owner membership), staff and marketers are never cleaned up.
+- Job `auth.inactive.tick` (every 6 h): reminder emails `setup_reminder` on `security.inactive.remindDays` (default 2, 7, 14,
+  21, 27 days after sign-up; each step sent once, `users.setup_reminder_step`), then deletion after `deleteAfterDays` (30).
+  Days count from `max(created_at, inactive.since)`, so accounts older than the release get the full period from the deploy.
+- Safety: nobody is deleted within 3 days of signing in, and confirmed addresses always get the "Last reminder" at least 3 days
+  before deletion. Unconfirmed addresses aren't emailed (they may be fake; they already had the confirmation email).
+- Dashboard banner `SetupDeadlineBanner` from `mePayload.deletion` (`deletionNotice`), red in the last 7 days, links to onboarding.
+- Deletion is a hard erase (`eraseUser`): businesses the person alone owns are deleted row and all (FK cascades; bookings first
+  because bookings → services is RESTRICT; tables without FKs: jobs, usage, email logs, audit logs) with their stored files,
+  their agency, sessions, avatar files and the user row. Businesses with another owner keep running; only the membership goes.
+  The sign-up tombstone soft delete (D-204) still exists for unconfirmed accounts.
+- Admin: `GET /api/admin/users/:id/erase` (what goes, what stays) and `DELETE /api/admin/users/:id { confirm: email }`, audit
+  `admin.user.erased` (no email stored). Staff accounts can't be erased there. Settings in Admin → Settings → Security.

@@ -9,6 +9,7 @@ import {
   MailCheck,
   Search,
   ShieldCheck,
+  Trash2,
   Users as UsersIcon,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -85,6 +86,33 @@ function UserDetail({ id, onClose }) {
       setBusy(false);
     }
   };
+  // D-224: delete completely.
+  const [erasing, setErasing] = useState(false);
+  const [typed, setTyped] = useState('');
+  const preview = useQuery({
+    queryKey: ['admin-user-erase', id],
+    queryFn: () => api.get(`/admin/users/${id}/erase`),
+    enabled: erasing,
+  });
+  const erase = async () => {
+    setBusy(true);
+    try {
+      const r = await api.delete(`/admin/users/${id}`, { confirm: typed });
+      toast.success(
+        r.workspaces
+          ? `Deleted, with ${r.workspaces} business${r.workspaces === 1 ? '' : 'es'}`
+          : 'Deleted',
+      );
+      setErasing(false);
+      setTyped('');
+      qc.invalidateQueries({ queryKey: ['/admin/users'] });
+      onClose();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const impersonate = async () => {
     setBusy(true);
     try {
@@ -139,6 +167,12 @@ function UserDetail({ id, onClose }) {
                 <p className="mt-1 text-xs text-muted-foreground">Signed up from {u.signupIp}</p>
               )}
             </div>
+          )}
+          {u.deletion && (
+            <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              Not set up yet: reminders are being sent, and the account is deleted automatically on{' '}
+              <b>{formatDate(u.deletion.deleteOn)}</b> unless they set it up.
+            </p>
           )}
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -210,6 +244,11 @@ function UserDetail({ id, onClose }) {
                 <Ban /> Block fraud
               </Button>
             )}
+            {!u.platformRole && (
+              <Button variant="destructive" onClick={() => setErasing(true)}>
+                <Trash2 /> Delete completely
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -256,6 +295,53 @@ function UserDetail({ id, onClose }) {
             placeholder="e.g. Fraud reports"
           />
         </Field>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={erasing}
+        onClose={() => {
+          setErasing(false);
+          setTyped('');
+        }}
+        onConfirm={erase}
+        loading={busy}
+        destructive
+        confirmDisabled={typed.trim().toLowerCase() !== String(u?.email).toLowerCase()}
+        title={`Delete ${u?.name} completely?`}
+        description="This can’t be undone. The account, and every business they alone own with its chats, contacts, products, orders, files and connections, are deleted for good. They can sign up again with the same email."
+        confirmLabel="Delete for good"
+      >
+        <div className="space-y-3 text-sm">
+          {preview.data?.remove?.length > 0 && (
+            <div>
+              <p className="font-medium">Businesses deleted with them</p>
+              <ul className="list-disc pl-5 text-muted-foreground">
+                {preview.data.remove.map((w) => (
+                  <li key={w.id}>{w.name}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {preview.data?.leave?.length > 0 && (
+            <div>
+              <p className="font-medium">Kept (someone else also owns or runs them)</p>
+              <ul className="list-disc pl-5 text-muted-foreground">
+                {preview.data.leave.map((w) => (
+                  <li key={w.id}>{w.name}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <Field label={`Type ${u?.email} to confirm`}>
+            {(a) => (
+              <Input
+                {...a}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+              />
+            )}
+          </Field>
+        </div>
       </ConfirmDialog>
     </Dialog>
   );
