@@ -3197,3 +3197,13 @@ Communications, FlyNumber or CloudyVoice, either sold by us or from their own ac
   The sign-up tombstone soft delete (D-204) still exists for unconfirmed accounts.
 - Admin: `GET /api/admin/users/:id/erase` (what goes, what stays) and `DELETE /api/admin/users/:id { confirm: email }`, audit
   `admin.user.erased` (no email stored). Staff accounts can't be erased there. Settings in Admin → Settings → Security.
+
+## D-225 WhatsApp ads are a Growth-and-up feature
+
+- Plan limit `ad_campaigns`: Free 0, Starter **0** (was 1), Growth 5, Pro 20, Agency 50. Migration
+  `20270606000001_ads_growth_only` sets Starter to 0 only when it still holds the old default 1 (an admin's own value stays).
+- Free and Starter see `LockedCard` in `campaigns/WhatsappAds.jsx` (what the AI does + "See the Growth plan") instead of the
+  one-click card; the server already refuses with 402 `PLAN_LIMIT` through `assertWithinLimit` in `oneClick`.
+- The ads still run in the business's own Facebook ad account and Meta bills it (D-216). Running them from the platform's
+  own ad account (a "managed" mode where the business pays us an ad budget) was not built: it means holding customers' ad
+  money, Meta agency rules and a wallet, and is a separate decision.

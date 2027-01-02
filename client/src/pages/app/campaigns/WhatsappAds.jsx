@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Circle,
   Loader2,
+  Lock,
   Megaphone,
   MessageCircle,
   Pause,
@@ -19,7 +20,7 @@ import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/utils';
 import { useWorkspace, wsPath } from '@/hooks/useWorkspace';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, ErrorState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -358,6 +359,45 @@ function CampaignCard({ c, open, onToggle }) {
   );
 }
 
+/** Plans without WhatsApp ads (D-225): what they'd get, and the way to Growth. */
+function LockedCard() {
+  const { workspace } = useWorkspace();
+  return (
+    <Card className="border-primary/30">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Lock className="size-5 text-primary" /> WhatsApp ads are on the Growth plan
+        </CardTitle>
+        <CardDescription>
+          Upgrade and the AI runs Facebook and Instagram ads for you that open a WhatsApp chat with
+          your business. Your AI answers every chat and you see what each ad brought in.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <ul className="grid gap-2 text-sm sm:grid-cols-2">
+          {[
+            'The AI picks what to promote and writes the ad',
+            'It makes the picture and chooses who sees it',
+            'Three versions, with the costly ones paused',
+            'Spend, reach, chats, sales and cost per chat',
+          ].map((t) => (
+            <li key={t} className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
+        <Link
+          to={wsPath(workspace, 'billing/plans')}
+          className={buttonVariants({ size: 'lg', className: 'w-full sm:w-auto' })}
+        >
+          See the Growth plan
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** Click-to-WhatsApp ads set up end to end by the AI (D-216). */
 export default function WhatsappAds() {
   const { workspace } = useWorkspace();
@@ -418,7 +458,11 @@ export default function WhatsappAds() {
       ) : (
         <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-4">
-            <OneClickCard status={q.data.status} busy={busy} onGo={go} />
+            {q.data.status.plan.limit === 0 ? (
+              <LockedCard />
+            ) : (
+              <OneClickCard status={q.data.status} busy={busy} onGo={go} />
+            )}
             {q.data.campaigns.map((c) => (
               <CampaignCard
                 key={c.id}

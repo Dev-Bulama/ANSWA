@@ -416,6 +416,7 @@ export const ARTICLES = [
       'Follow the results on the same page: WhatsApp chats, cost per chat, orders and sales from the ad. Pause, resume or stop at any time.',
     ],
     tips: [
+      'WhatsApp ads are included on the **Growth** plan and higher (Growth runs 5 ads at once, Pro 20). On Free and Starter the page shows what you get and a button to see the Growth plan.',
       'You need a Facebook Page and a Facebook ad account with a working card. Link your WhatsApp number to your Page (Page settings → Linked accounts → WhatsApp).',
       'Facebook bills your own ad account directly. {brand} takes nothing from your ad money, and Facebook never spends more than the amount shown.',
       'Chats that start from an ad are free on WhatsApp for up to 7 days for people on the WhatsApp phone app, so your AI can follow up at no message cost.',

@@ -361,6 +361,19 @@ describe('WhatsApp ads: one click, end to end', () => {
       .send({ provider: 'demo', type: 'whatsapp' });
     const r = await fa.post(`/api/w/${free.ws.public_id}/ads/one-click`).send({});
     expect(r.status, JSON.stringify(r.body)).toBe(402);
+
+    // D-225: Growth and up only.
+    const starter = await makeUser({ name: 'Starter Ads', plan: 'starter' });
+    const sa = await loginAs(starter);
+    const st = await sa.get(`/api/w/${starter.ws.public_id}/ads`);
+    expect(st.body.status.plan.limit).toBe(0);
+    await sa.post(`/api/w/${starter.ws.public_id}/ads/connect`).send({ demo: true });
+    await sa
+      .post(`/api/w/${starter.ws.public_id}/channels/connect`)
+      .send({ provider: 'demo', type: 'whatsapp' });
+    expect((await sa.post(`/api/w/${starter.ws.public_id}/ads/one-click`).send({})).status).toBe(
+      402,
+    );
   });
 
   it('template words when there is no AI never invent prices', async () => {

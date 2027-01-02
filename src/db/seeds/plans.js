@@ -66,7 +66,7 @@ export const PLANS = [
       sms_messages: 50,
       // Campaign emails a month (D-215), counted as each email goes.
       campaign_emails: 2000,
-      ad_campaigns: 1,
+      ad_campaigns: 0,
       monitors: 3,
       scan_interval_min: 5,
       email_domains: 1,

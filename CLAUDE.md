@@ -382,7 +382,8 @@ Tests use `DB_NAME_TEST` (dropped and re-migrated on every run). Quote `.env` va
   (`syncCampaign`, `optimise`, notifications), `recordAdChat`/`adNote` (called from `messaging/inbound.js` when an event
   has `referral`), `campaignResults`, `campaignAction`. Routes `/ads*` in `ads/routes.js` (`registerAdsRoutes`).
 - Tables `ad_campaigns`, `ad_creatives`, `ad_leads`; limit `ad_campaigns`; settings group `ads`, `messaging.meta.adsConfigId`.
-- SPA `campaigns/WhatsappAds.jsx` (`campaigns/whatsapp-ads`). Tests `tests/api/whatsapp-ads.test.js`.
+- SPA `campaigns/WhatsappAds.jsx` (`campaigns/whatsapp-ads`; `LockedCard` when the plan limit is 0: Growth and up only, D-225).
+  Tests `tests/api/whatsapp-ads.test.js`.
 
 ## Where things live (widget voice notes, D-218)
 
